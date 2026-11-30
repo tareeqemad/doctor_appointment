@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOrganization;
 use App\Support\BlindIndex;
 use Database\Factories\PatientPhoneFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -13,16 +14,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class PatientPhone extends Model
 {
     /** @use HasFactory<PatientPhoneFactory> */
-    use HasFactory;
+    use BelongsToOrganization, HasFactory;
 
-    protected $fillable = [
-        'organization_id',
-        'patient_id',
-        'phone_type',
-        'number',
-        'is_primary',
-        'can_receive_sms',
-    ];
+    protected $guarded = ['id'];
 
     protected function casts(): array
     {

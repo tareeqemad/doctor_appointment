@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToOrganization;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** One attempt to check who a caller or link user is. */
+class IdentityVerification extends Model
+{
+    use BelongsToOrganization;
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'is_successful' => 'boolean',
+            'attempted_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<Patient, $this> */
+    public function patient(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class);
+    }
+
+    /** @return BelongsTo<AgentConversation, $this> */
+    public function agentConversation(): BelongsTo
+    {
+        return $this->belongsTo(AgentConversation::class);
+    }
+
+    /** @return BelongsTo<PatientAccessToken, $this> */
+    public function accessToken(): BelongsTo
+    {
+        return $this->belongsTo(PatientAccessToken::class, 'patient_access_token_id');
+    }
+}

@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Actor;
+use App\Models\Concerns\BelongsToOrganization;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** A signed link for one appointment or form. Never shows clinical data. */
+class PatientAccessToken extends Model
+{
+    use BelongsToOrganization;
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'scopes' => 'array',
+            'is_step_up_required' => 'boolean',
+            'stepped_up_at' => 'datetime',
+            'created_via' => Actor::class,
+            'expires_at' => 'datetime',
+            'last_used_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<Patient, $this> */
+    public function patient(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class);
+    }
+
+    /** @return BelongsTo<Appointment, $this> */
+    public function appointment(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class);
+    }
+
+    /** @return BelongsTo<FollowUpRequest, $this> */
+    public function followUpRequest(): BelongsTo
+    {
+        return $this->belongsTo(FollowUpRequest::class);
+    }
+}

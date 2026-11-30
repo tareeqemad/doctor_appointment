@@ -41,7 +41,7 @@ return new class extends Migration
             $table->string('idempotency_key', 100);
             $table->char('request_hash', 64);
             $table->smallInteger('response_status')->nullable();
-            $table->jsonb('response_body')->nullable();
+            $table->text('response_body')->nullable();               // encrypted JSON
             $table->timestampTz('expires_at')->index();
             $table->timestampsTz();
 

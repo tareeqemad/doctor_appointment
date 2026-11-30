@@ -1,0 +1,96 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Appointment;
+use App\Models\Location;
+use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\Provider;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use ReflectionClass;
+use ReflectionMethod;
+use ReflectionNamedType;
+use Tests\TestCase;
+
+class ModelRelationsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /**
+     * Runs every relationship of every model against the real schema, so a wrong
+     * table, foreign key or pivot column fails here instead of in a screen.
+     */
+    public function test_every_relationship_matches_the_database(): void
+    {
+        $checked = 0;
+
+        foreach (Relation::morphMap() as $class) {
+            foreach ((new ReflectionClass($class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+                $type = $method->getReturnType();
+
+                if ($method->class !== $class || $method->getNumberOfParameters() > 0
+                    || ! $type instanceof ReflectionNamedType || ! is_subclass_of($type->getName(), Relation::class)
+                    || $type->getName() === MorphTo::class) {
+                    continue;
+                }
+
+                try {
+                    (new $class)->{$method->name}()->exists();
+                    $checked++;
+                } catch (QueryException $exception) {
+                    $this->fail("{$class}::{$method->name}() does not match the database: {$exception->getMessage()}");
+                }
+            }
+        }
+
+        $this->assertGreaterThan(100, $checked);
+    }
+
+    public function test_every_model_is_in_the_morph_map_and_uses_its_table(): void
+    {
+        $files = glob(app_path('Models/*.php'));
+
+        $this->assertCount(count($files), Relation::morphMap());
+
+        foreach (Relation::morphMap() as $class) {
+            /** @var Model $model */
+            $model = new $class;
+            $this->assertTrue(
+                $this->app['db']->getSchemaBuilder()->hasTable($model->getTable()),
+                "{$class} points at a missing table {$model->getTable()}",
+            );
+        }
+    }
+
+    public function test_the_appointment_factory_builds_a_valid_booking_with_its_relations(): void
+    {
+        $appointment = Appointment::factory()->create();
+
+        $appointment->load('patient', 'provider', 'location', 'appointmentType');
+
+        $this->assertSame($appointment->organization_id, $appointment->patient->organization_id);
+        $this->assertSame($appointment->organization_id, $appointment->provider->organization_id);
+        $this->assertEquals(30, $appointment->starts_at->diffInMinutes($appointment->ends_at));
+    }
+
+    public function test_tenant_models_only_see_and_create_rows_of_the_current_organization(): void
+    {
+        $clinic = Organization::factory()->create();
+        $otherClinic = Organization::factory()->create();
+        Patient::factory()->for($clinic)->create(['last_name' => 'Mine']);
+        Patient::factory()->for($otherClinic)->create(['last_name' => 'Theirs']);
+
+        app(TenantContext::class)->organizationId = $clinic->id;
+        $location = Location::create(['name' => 'Main Street', 'timezone' => 'America/New_York']);
+
+        $this->assertSame(['Mine'], Patient::pluck('last_name')->all());
+        $this->assertSame($clinic->id, $location->organization_id);
+        $this->assertNull(Provider::find(Provider::factory()->for($otherClinic)->create()->id));
+    }
+}

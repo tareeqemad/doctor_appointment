@@ -7,12 +7,14 @@ use App\Contracts\HasBadge;
 /**
  * Lifecycle of an appointment.
  *
- * pending ──► confirmed ──► checked_in ──► completed
- *    │            │
- *    └► expired   └► cancelled / no_show
+ * requested ─┐
+ * pending ────┴─► confirmed ──► checked_in ──► completed
+ *    │                │
+ *    └► expired       └► cancelled / no_show
  */
 enum AppointmentStatus: string implements HasBadge
 {
+    case Requested = 'requested';   // booked by the agent, waiting for staff approval
     case Pending = 'pending';       // held by the AI agent, awaiting patient confirmation
     case Confirmed = 'confirmed';
     case CheckedIn = 'checked_in';  // patient arrived, in the waiting room
@@ -24,6 +26,7 @@ enum AppointmentStatus: string implements HasBadge
     public function label(): string
     {
         return match ($this) {
+            self::Requested => 'Requested',
             self::Pending => 'Pending',
             self::Confirmed => 'Confirmed',
             self::CheckedIn => 'Checked in',
@@ -38,6 +41,7 @@ enum AppointmentStatus: string implements HasBadge
     public function color(): string
     {
         return match ($this) {
+            self::Requested => 'purple',
             self::Pending => 'warning',
             self::Confirmed => 'primary',
             self::CheckedIn => 'info',
@@ -50,6 +54,6 @@ enum AppointmentStatus: string implements HasBadge
     /** Statuses that occupy a time slot (used by availability & overlap checks). */
     public static function blocking(): array
     {
-        return [self::Pending, self::Confirmed, self::CheckedIn];
+        return [self::Requested, self::Pending, self::Confirmed, self::CheckedIn];
     }
 }

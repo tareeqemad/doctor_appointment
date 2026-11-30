@@ -25,6 +25,9 @@ class ResolveOrganization
             $organizationId = Organization::value('id');
         }
 
+        // Never run a web request without an organization: every tenant query depends on it.
+        abort_if($organizationId === null, 403, 'Choose a clinic first.');
+
         app(TenantContext::class)->organizationId = $organizationId;
 
         return $next($request);

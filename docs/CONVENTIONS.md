@@ -67,6 +67,12 @@ docs/                      architecture & conventions
 - **Controller**: validate → query or call an Action → `Inertia::render()` / redirect. Simple CRUD (`Model::create($request->validated())`) stays here.
 - **Action**: only when a use case has several steps in a transaction, or the AI agent and staff share it (`BookAppointment`, `CancelAppointment`). One `handle()` method.
 - **Model**: relationships, `casts()`, query scopes. No HTTP, no side effects.
+  - Tenant-owned → `use BelongsToOrganization` (queries see only the current organization, new rows get it automatically). Public id → `use HasPublicUlid`.
+  - `protected $guarded = ['id'];` (we only ever pass `$request->validated()`).
+  - Every column with a fixed set of values is cast to its enum (`AppointmentStatus`, `BookedVia`, `Actor`, …); encrypted columns use `encrypted` / `encrypted:array`.
+  - Every relationship has a return type and `@return Relation<Model, $this>`; `ModelRelationsTest` runs all of them against the real schema.
+  - New models go in the morph map (`AppServiceProvider`): polymorphic columns store `'appointment'`, never a class name.
+  - Strict mode is on outside production: lazy loading in a loop, unknown attributes and dropped attributes throw. Eager load with `with()`.
 - **Enum**: labels, colours and allowed transitions of a status live in the enum, not in Vue.
 - **Resource**: the exact fields a page or the API needs. Props are sent to the browser as JSON, so never pass a whole model.
 - **Vue page**: displays props and sends forms. No business rules; formatting is done on the server (dates as `m/d/Y`, money, phone).

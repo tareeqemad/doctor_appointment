@@ -1,0 +1,165 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\AppointmentStatus;
+use App\Enums\BookedVia;
+use App\Enums\VisitMode;
+use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HasPublicUlid;
+use Database\Factories\AppointmentFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/** A booked visit. Overlaps are blocked by the database (appointments_no_overlap). */
+class Appointment extends Model
+{
+    /** @use HasFactory<AppointmentFactory> */
+    use BelongsToOrganization, HasFactory, HasPublicUlid, SoftDeletes;
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => AppointmentStatus::class,
+            'visit_mode' => VisitMode::class,
+            'booked_via' => BookedVia::class,
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
+            'hold_expires_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'confirmed_at' => 'datetime',
+            'checked_in_at' => 'datetime',
+            'roomed_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'checked_out_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'is_overbooked' => 'boolean',
+            'is_new_patient' => 'boolean',
+            'has_rule_override' => 'boolean',
+            'patient_note' => 'encrypted',
+            'no_show_risk_score' => 'decimal:3',
+        ];
+    }
+
+    /** @return BelongsTo<Patient, $this> */
+    public function patient(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class);
+    }
+
+    /** @return BelongsTo<Provider, $this> */
+    public function provider(): BelongsTo
+    {
+        return $this->belongsTo(Provider::class);
+    }
+
+    /** @return BelongsTo<Location, $this> */
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    /** @return BelongsTo<AppointmentType, $this> */
+    public function appointmentType(): BelongsTo
+    {
+        return $this->belongsTo(AppointmentType::class);
+    }
+
+    /** @return BelongsTo<VisitReason, $this> */
+    public function visitReason(): BelongsTo
+    {
+        return $this->belongsTo(VisitReason::class);
+    }
+
+    /** @return BelongsTo<QueueStage, $this> */
+    public function queueStage(): BelongsTo
+    {
+        return $this->belongsTo(QueueStage::class);
+    }
+
+    /**
+     * The follow-up this visit fulfils.
+     *
+     * @return BelongsTo<FollowUpRequest, $this>
+     */
+    public function followUpRequest(): BelongsTo
+    {
+        return $this->belongsTo(FollowUpRequest::class);
+    }
+
+    /** @return BelongsTo<Appointment, $this> */
+    public function rescheduledFrom(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class, 'rescheduled_from_appointment_id');
+    }
+
+    /**
+     * The conversation in which the AI agent booked it.
+     *
+     * @return BelongsTo<AgentConversation, $this>
+     */
+    public function agentConversation(): BelongsTo
+    {
+        return $this->belongsTo(AgentConversation::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function bookedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'booked_by_user_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by_user_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_user_id');
+    }
+
+    /** @return HasMany<AppointmentStatusChange, $this> */
+    public function statusChanges(): HasMany
+    {
+        return $this->hasMany(AppointmentStatusChange::class)->orderBy('changed_at');
+    }
+
+    /** @return HasMany<AppointmentStageChange, $this> */
+    public function stageChanges(): HasMany
+    {
+        return $this->hasMany(AppointmentStageChange::class)->orderBy('changed_at');
+    }
+
+    /** @return HasMany<AppointmentRuleOverride, $this> */
+    public function ruleOverrides(): HasMany
+    {
+        return $this->hasMany(AppointmentRuleOverride::class);
+    }
+
+    /** @return HasMany<AppointmentReminder, $this> */
+    public function reminders(): HasMany
+    {
+        return $this->hasMany(AppointmentReminder::class);
+    }
+
+    /** @return HasMany<FormRequest, $this> */
+    public function formRequests(): HasMany
+    {
+        return $this->hasMany(FormRequest::class);
+    }
+
+    /** Appointments that hold their time: requested, pending, confirmed or checked in. */
+    public function scopeBlocking(Builder $query): Builder
+    {
+        return $query->whereIn('status', AppointmentStatus::blocking())->where('is_overbooked', false);
+    }
+}

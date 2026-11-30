@@ -4,10 +4,11 @@ namespace App\Models;
 
 use App\Enums\PatientStatus;
 use App\Enums\SexAtBirth;
+use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\Filterable;
+use App\Models\Concerns\HasPublicUlid;
 use Database\Factories\PatientFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,22 +19,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Patient extends Model
 {
     /** @use HasFactory<PatientFactory> */
-    use Filterable, HasFactory, HasUlids, SoftDeletes;
+    use BelongsToOrganization, Filterable, HasFactory, HasPublicUlid, SoftDeletes;
 
-    protected $fillable = [
-        'organization_id',
-        'mrn',
-        'first_name',
-        'middle_name',
-        'last_name',
-        'preferred_name',
-        'date_of_birth',
-        'sex_at_birth',
-        'gender_identity',
-        'preferred_language',
-        'preferred_contact_channel',
-        'status',
-    ];
+    protected $guarded = ['id'];
 
     protected function casts(): array
     {
@@ -42,23 +30,6 @@ class Patient extends Model
             'sex_at_birth' => SexAtBirth::class,
             'status' => PatientStatus::class,
         ];
-    }
-
-    /** The ULID column is generated automatically; the numeric id stays internal. */
-    public function uniqueIds(): array
-    {
-        return ['ulid'];
-    }
-
-    public function getRouteKeyName(): string
-    {
-        return 'ulid';
-    }
-
-    /** @return BelongsTo<Organization, $this> */
-    public function organization(): BelongsTo
-    {
-        return $this->belongsTo(Organization::class);
     }
 
     /** @return HasMany<PatientPhone, $this> */
@@ -71,6 +42,84 @@ class Patient extends Model
     public function primaryPhone(): HasOne
     {
         return $this->hasOne(PatientPhone::class)->where('is_primary', true);
+    }
+
+    /** @return BelongsTo<Provider, $this> */
+    public function primaryProvider(): BelongsTo
+    {
+        return $this->belongsTo(Provider::class, 'primary_provider_id');
+    }
+
+    /** @return HasMany<PatientIdentifier, $this> */
+    public function identifiers(): HasMany
+    {
+        return $this->hasMany(PatientIdentifier::class);
+    }
+
+    /** @return HasMany<PatientEmail, $this> */
+    public function emails(): HasMany
+    {
+        return $this->hasMany(PatientEmail::class);
+    }
+
+    /** @return HasMany<PatientAddress, $this> */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(PatientAddress::class);
+    }
+
+    /** @return HasMany<PatientContact, $this> */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(PatientContact::class);
+    }
+
+    /** @return HasMany<PatientDocument, $this> */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(PatientDocument::class);
+    }
+
+    /** @return HasMany<PatientConsent, $this> */
+    public function consents(): HasMany
+    {
+        return $this->hasMany(PatientConsent::class);
+    }
+
+    /** @return HasMany<InsurancePolicy, $this> */
+    public function insurancePolicies(): HasMany
+    {
+        return $this->hasMany(InsurancePolicy::class)->orderBy('priority');
+    }
+
+    /** @return HasMany<Appointment, $this> */
+    public function appointments(): HasMany
+    {
+        return $this->hasMany(Appointment::class)->orderByDesc('starts_at');
+    }
+
+    /** @return HasMany<FollowUpRequest, $this> */
+    public function followUpRequests(): HasMany
+    {
+        return $this->hasMany(FollowUpRequest::class);
+    }
+
+    /** @return HasMany<WaitlistEntry, $this> */
+    public function waitlistEntries(): HasMany
+    {
+        return $this->hasMany(WaitlistEntry::class);
+    }
+
+    /** @return HasMany<PatientMessage, $this> */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(PatientMessage::class);
+    }
+
+    /** @return HasMany<AgentConversation, $this> */
+    public function agentConversations(): HasMany
+    {
+        return $this->hasMany(AgentConversation::class);
     }
 
     protected function fullName(): Attribute

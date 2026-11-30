@@ -21,7 +21,8 @@ class PatientFactory extends Factory
         $sex = fake()->randomElement([SexAtBirth::Female, SexAtBirth::Male]);
 
         return [
-            'organization_id' => Organization::factory(),
+            // One clinic per test unless a test asks for another one with ->for($clinic).
+            'organization_id' => fn () => Organization::query()->value('id') ?? Organization::factory(),
             'mrn' => 'MRN-'.fake()->unique()->numerify('######'),
             'first_name' => fake()->firstName($sex === SexAtBirth::Female ? 'female' : 'male'),
             'last_name' => fake()->lastName(),

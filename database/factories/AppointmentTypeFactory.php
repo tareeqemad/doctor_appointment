@@ -1,0 +1,27 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Enums\AppointmentCategory;
+use App\Models\AppointmentType;
+use App\Models\Organization;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * What is booked.
+ *
+ * @extends Factory<AppointmentType>
+ */
+class AppointmentTypeFactory extends Factory
+{
+    public function definition(): array
+    {
+        return [
+            'organization_id' => fn () => Organization::query()->value('id') ?? Organization::factory(),
+            'name' => 'Follow-up',
+            'code' => fn () => fake()->unique()->bothify('FU-###'),
+            'category' => AppointmentCategory::FollowUp,
+            'default_duration_minutes' => 30,
+        ];
+    }
+}

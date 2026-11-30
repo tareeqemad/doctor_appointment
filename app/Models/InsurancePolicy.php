@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToOrganization;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class InsurancePolicy extends Model
+{
+    use BelongsToOrganization, SoftDeletes;
+
+    protected $table = 'insurance_policies';
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'member_id' => 'encrypted',
+            'subscriber_name' => 'encrypted',
+            'subscriber_date_of_birth' => 'encrypted',
+            'starts_on' => 'date',
+            'ends_on' => 'date',
+        ];
+    }
+
+    /** @return BelongsTo<Patient, $this> */
+    public function patient(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class);
+    }
+
+    /** @return BelongsTo<Payer, $this> */
+    public function payer(): BelongsTo
+    {
+        return $this->belongsTo(Payer::class);
+    }
+
+    /** @return BelongsTo<PatientDocument, $this> */
+    public function cardFront(): BelongsTo
+    {
+        return $this->belongsTo(PatientDocument::class, 'card_front_document_id');
+    }
+
+    /** @return BelongsTo<PatientDocument, $this> */
+    public function cardBack(): BelongsTo
+    {
+        return $this->belongsTo(PatientDocument::class, 'card_back_document_id');
+    }
+}

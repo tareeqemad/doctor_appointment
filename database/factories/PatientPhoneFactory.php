@@ -17,7 +17,7 @@ class PatientPhoneFactory extends Factory
     {
         return [
             'patient_id' => Patient::factory(),
-            'organization_id' => fn (array $attributes) => Patient::find($attributes['patient_id'])->organization_id,
+            'organization_id' => fn (array $attributes) => Patient::withoutGlobalScopes()->find($attributes['patient_id'])->organization_id,
             'phone_type' => 'mobile',
             'number' => fake()->numerify('(###) 555-01##'),
             'is_primary' => true,

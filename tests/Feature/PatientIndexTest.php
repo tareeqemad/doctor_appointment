@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\PatientStatus;
 use App\Filters\PatientFilter;
+use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientPhone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +14,13 @@ use Tests\TestCase;
 class PatientIndexTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Organization::factory()->create();
+    }
 
     public function test_it_lists_patients(): void
     {

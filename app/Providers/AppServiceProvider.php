@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models;
 use App\Support\Tenancy\TenantBlueprint;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\ServiceProvider;
 
@@ -17,5 +20,70 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Blueprint::mixin(new TenantBlueprint);
+
+        // Outside production: fail on lazy loading (N+1), on unknown attributes and on silently dropped ones.
+        Model::shouldBeStrict(! $this->app->isProduction());
+
+        // Polymorphic columns (tasks.subject_type, audit_logs.subject_type, …) store these short names, not class names.
+        Relation::enforceMorphMap([
+            'agent_conversation' => Models\AgentConversation::class,
+            'agent_conversation_review' => Models\AgentConversationReview::class,
+            'agent_escalation_rule' => Models\AgentEscalationRule::class,
+            'agent_handoff' => Models\AgentHandoff::class,
+            'agent_message' => Models\AgentMessage::class,
+            'agent_tool_call' => Models\AgentToolCall::class,
+            'ai_prompt' => Models\AiPrompt::class,
+            'api_client' => Models\ApiClient::class,
+            'api_idempotency_key' => Models\ApiIdempotencyKey::class,
+            'appointment' => Models\Appointment::class,
+            'appointment_reminder' => Models\AppointmentReminder::class,
+            'appointment_rule_override' => Models\AppointmentRuleOverride::class,
+            'appointment_stage_change' => Models\AppointmentStageChange::class,
+            'appointment_status_change' => Models\AppointmentStatusChange::class,
+            'appointment_type' => Models\AppointmentType::class,
+            'audit_log' => Models\AuditLog::class,
+            'constant' => Models\Constant::class,
+            'constant_detail' => Models\ConstantDetail::class,
+            'data_import' => Models\DataImport::class,
+            'data_import_row' => Models\DataImportRow::class,
+            'external_reference' => Models\ExternalReference::class,
+            'follow_up_outreach_attempt' => Models\FollowUpOutreachAttempt::class,
+            'follow_up_request' => Models\FollowUpRequest::class,
+            'form_request' => Models\FormRequest::class,
+            'form_template' => Models\FormTemplate::class,
+            'identity_verification' => Models\IdentityVerification::class,
+            'import_column_mapping' => Models\ImportColumnMapping::class,
+            'import_value_mapping' => Models\ImportValueMapping::class,
+            'insurance_policy' => Models\InsurancePolicy::class,
+            'location' => Models\Location::class,
+            'location_closure' => Models\LocationClosure::class,
+            'organization' => Models\Organization::class,
+            'organization_user' => Models\OrganizationUser::class,
+            'patient' => Models\Patient::class,
+            'patient_access_token' => Models\PatientAccessToken::class,
+            'patient_address' => Models\PatientAddress::class,
+            'patient_consent' => Models\PatientConsent::class,
+            'patient_contact' => Models\PatientContact::class,
+            'patient_document' => Models\PatientDocument::class,
+            'patient_email' => Models\PatientEmail::class,
+            'patient_identifier' => Models\PatientIdentifier::class,
+            'patient_message' => Models\PatientMessage::class,
+            'patient_phone' => Models\PatientPhone::class,
+            'payer' => Models\Payer::class,
+            'provider' => Models\Provider::class,
+            'provider_time_off' => Models\ProviderTimeOff::class,
+            'queue_stage' => Models\QueueStage::class,
+            'role' => Models\Role::class,
+            'schedule_template' => Models\ScheduleTemplate::class,
+            'schedule_template_block' => Models\ScheduleTemplateBlock::class,
+            'scheduling_rule' => Models\SchedulingRule::class,
+            'task' => Models\Task::class,
+            'task_event' => Models\TaskEvent::class,
+            'user' => Models\User::class,
+            'visit_reason' => Models\VisitReason::class,
+            'waitlist_entry' => Models\WaitlistEntry::class,
+            'waitlist_offer' => Models\WaitlistOffer::class,
+            'work_queue' => Models\WorkQueue::class,
+        ]);
     }
 }

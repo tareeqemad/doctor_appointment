@@ -18,7 +18,7 @@ class AppointmentStatusTest extends TestCase
     public function test_only_active_statuses_block_a_time_slot(): void
     {
         $this->assertSame(
-            [AppointmentStatus::Pending, AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn],
+            [AppointmentStatus::Requested, AppointmentStatus::Pending, AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn],
             AppointmentStatus::blocking(),
         );
     }

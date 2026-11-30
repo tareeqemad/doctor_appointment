@@ -23,6 +23,12 @@ class ConstantDetail extends Model
         ];
     }
 
+    /** @return BelongsTo<Organization, $this> */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
     /** @return BelongsTo<Constant, $this> */
     public function constant(): BelongsTo
     {

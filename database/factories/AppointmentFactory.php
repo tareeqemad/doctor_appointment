@@ -1,0 +1,36 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Enums\AppointmentStatus;
+use App\Enums\BookedVia;
+use App\Models\Appointment;
+use App\Models\AppointmentType;
+use App\Models\Location;
+use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\Provider;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * A confirmed 30-minute appointment next Monday at 9:00 (clinic time), booked by staff.
+ *
+ * @extends Factory<Appointment>
+ */
+class AppointmentFactory extends Factory
+{
+    public function definition(): array
+    {
+        return [
+            'organization_id' => fn () => Organization::query()->value('id') ?? Organization::factory(),
+            'patient_id' => fn (array $attributes) => Patient::factory()->create(['organization_id' => $attributes['organization_id']]),
+            'provider_id' => fn (array $attributes) => Provider::factory()->create(['organization_id' => $attributes['organization_id']]),
+            'location_id' => fn (array $attributes) => Location::factory()->create(['organization_id' => $attributes['organization_id']]),
+            'appointment_type_id' => fn (array $attributes) => AppointmentType::factory()->create(['organization_id' => $attributes['organization_id']]),
+            'status' => AppointmentStatus::Confirmed,
+            'starts_at' => fn () => now('America/New_York')->next('Monday')->setTime(9, 0)->utc(),
+            'ends_at' => fn (array $attributes) => $attributes['starts_at']->copy()->addMinutes(30),
+            'booked_via' => BookedVia::Staff,
+        ];
+    }
+}
