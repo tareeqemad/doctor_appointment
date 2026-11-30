@@ -31,6 +31,7 @@ class Patient extends Model
             'date_of_birth' => 'date',
             'sex_at_birth' => SexAtBirth::class,
             'status' => PatientStatus::class,
+            'deceased_on' => 'date',
         ];
     }
 
@@ -91,7 +92,7 @@ class Patient extends Model
     /** @return HasMany<InsurancePolicy, $this> */
     public function insurancePolicies(): HasMany
     {
-        return $this->hasMany(InsurancePolicy::class)->orderBy('priority');
+        return $this->hasMany(InsurancePolicy::class)->orderBy('coverage_order');
     }
 
     /** @return HasMany<Appointment, $this> */

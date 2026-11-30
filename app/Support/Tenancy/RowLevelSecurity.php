@@ -17,31 +17,72 @@ class RowLevelSecurity
 
     public const SETTING = 'app.organization_id';
 
-    /** Restrict a table to rows of the current organization. */
+    /** SQL for the current organization; NULL (no row matches) when none is set. */
+    public const CURRENT = "NULLIF(current_setting('app.organization_id', true), '')::bigint";
+
+    /**
+     * Restrict a table to rows of the current organization.
+     *
+     * With $allowsSharedRows, rows whose organization_id is NULL (built-in roles, default prompts)
+     * can be read by everyone but written by no tenant: reading and writing get separate policies.
+     */
     public static function enable(string $table, string $column = 'organization_id', bool $allowsSharedRows = false): void
     {
-        $current = "NULLIF(current_setting('".self::SETTING."', true), '')::bigint";
-        $using = $allowsSharedRows
-            ? "({$column} IS NULL OR {$column} = {$current})"
-            : "({$column} = {$current})";
+        $own = "{$column} = ".self::CURRENT;
+        $role = self::RUNTIME_ROLE;
 
+        self::reset($table);
         DB::statement("ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY");
-        DB::statement("DROP POLICY IF EXISTS tenant_isolation ON {$table}");
-        DB::statement(sprintf(
-            'CREATE POLICY tenant_isolation ON %s TO %s USING %s WITH CHECK (%s = %s)',
-            $table, self::RUNTIME_ROLE, $using, $column, $current,
-        ));
+
+        if (! $allowsSharedRows) {
+            DB::statement("CREATE POLICY tenant_isolation ON {$table} TO {$role} USING ({$own}) WITH CHECK ({$own})");
+
+            return;
+        }
+
+        DB::statement("CREATE POLICY tenant_read ON {$table} FOR SELECT TO {$role} USING ({$column} IS NULL OR {$own})");
+        DB::statement("CREATE POLICY tenant_insert ON {$table} FOR INSERT TO {$role} WITH CHECK ({$own})");
+        DB::statement("CREATE POLICY tenant_update ON {$table} FOR UPDATE TO {$role} USING ({$own}) WITH CHECK ({$own})");
+        DB::statement("CREATE POLICY tenant_delete ON {$table} FOR DELETE TO {$role} USING ({$own})");
     }
 
     public static function disable(string $table): void
     {
-        DB::statement("DROP POLICY IF EXISTS tenant_isolation ON {$table}");
+        self::reset($table);
         DB::statement("ALTER TABLE {$table} DISABLE ROW LEVEL SECURITY");
     }
 
-    /** Insert-only tables: the app may read and add rows, never change or remove them. */
-    public static function appendOnly(string $table): void
+    /**
+     * History tables: the app may add rows, never change or remove them, except the listed
+     * columns that record what happened later (e.g. a message's delivery status).
+     *
+     * @param  list<string>  $updatableColumns
+     */
+    public static function appendOnly(string $table, array $updatableColumns = []): void
     {
-        DB::statement(sprintf('REVOKE UPDATE, DELETE, TRUNCATE ON %s FROM %s', $table, self::RUNTIME_ROLE));
+        $role = self::RUNTIME_ROLE;
+
+        DB::statement("REVOKE UPDATE, DELETE, TRUNCATE ON {$table} FROM {$role}");
+
+        if ($updatableColumns !== []) {
+            DB::statement(sprintf('GRANT UPDATE (%s) ON %s TO %s', implode(', ', $updatableColumns), $table, $role));
+        }
+    }
+
+    /**
+     * A partition must only be reached through its parent (which has the policies and grants).
+     * Run this for every new partition, e.g. the monthly audit_logs partitions.
+     */
+    public static function protectPartition(string $partition): void
+    {
+        DB::statement(sprintf('REVOKE ALL ON %s FROM %s', $partition, self::RUNTIME_ROLE));
+        DB::statement("ALTER TABLE {$partition} ENABLE ROW LEVEL SECURITY");
+    }
+
+    private static function reset(string $table): void
+    {
+        foreach (['tenant_isolation', 'tenant_read', 'tenant_insert', 'tenant_update', 'tenant_delete'] as $policy) {
+            DB::statement("DROP POLICY IF EXISTS {$policy} ON {$table}");
+        }
     }
 }

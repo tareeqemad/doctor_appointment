@@ -99,6 +99,12 @@ return [
 
     'key' => env('APP_KEY'),
 
+    /*
+    | Key of the blind indexes (searchable hashes of encrypted columns). Separate from APP_KEY:
+    | rotating APP_KEY must not break patient look-ups. See App\Support\BlindIndex.
+    */
+    'blind_index_key' => env('BLIND_INDEX_KEY'),
+
     'previous_keys' => [
         ...array_filter(
             explode(',', (string) env('APP_PREVIOUS_KEYS', ''))

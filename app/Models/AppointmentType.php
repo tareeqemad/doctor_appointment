@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
-use App\Enums\VisitMode;
 use App\Models\Concerns\BelongsToOrganization;
 use Database\Factories\AppointmentTypeFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,12 +23,11 @@ class AppointmentType extends Model
     {
         return [
             'category' => AppointmentCategory::class,
-            'visit_mode' => VisitMode::class,
-            'is_new_patient_only' => 'boolean',
+            'allowed_visit_mode' => AllowedVisitMode::class,
             'is_referral_required' => 'boolean',
             'is_prior_auth_required' => 'boolean',
             'is_staff_approval_required' => 'boolean',
-            'is_bookable_by_agent' => 'boolean',
+            'can_agent_book' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -49,12 +48,6 @@ class AppointmentType extends Model
     public function appointments(): HasMany
     {
         return $this->hasMany(Appointment::class);
-    }
-
-    /** @return BelongsToMany<ScheduleTemplateBlock, $this> */
-    public function scheduleTemplateBlocks(): BelongsToMany
-    {
-        return $this->belongsToMany(ScheduleTemplateBlock::class)->withTimestamps();
     }
 
     /** Minutes this type takes with a provider: the provider's own duration, otherwise the default. */

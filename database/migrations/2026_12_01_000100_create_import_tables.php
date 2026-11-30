@@ -1,10 +1,5 @@
 <?php
 
-use App\Enums\ImportEntity;
-use App\Enums\ImportField;
-use App\Enums\ImportRowStatus;
-use App\Enums\ImportStatus;
-use App\Enums\ImportTransform;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -37,7 +32,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('data_import_id', 'data_imports', 'cascade');
-            $table->integer('row_number');
+            $table->integer('source_row_number');                    // line in the uploaded file
             $table->text('raw_data');                                // encrypted JSON
             $table->string('status', 15);                            // pending | imported | skipped | failed | needs_review
             $table->text('error_message')->nullable();
@@ -45,7 +40,7 @@ return new class extends Migration
             $table->unsignedBigInteger('record_id')->nullable();
             $table->timestampsTz();
 
-            $table->unique(['data_import_id', 'row_number']);
+            $table->unique(['data_import_id', 'source_row_number']);
             $table->index(['data_import_id', 'status']);
         });
 
@@ -76,7 +71,8 @@ return new class extends Migration
             $table->unique(['organization_id', 'source_system_name', 'field', 'source_value']);
         });
 
-        // Makes re-imports update instead of duplicate.
+        // Makes re-imports update instead of duplicate. Not for patients: their old numbers are
+        // PHI and live, encrypted and searchable, in patient_identifiers.
         Schema::create('external_references', function (Blueprint $table) {
             $table->id();
             $table->tenant();
@@ -91,12 +87,13 @@ return new class extends Migration
             $table->index(['record_type', 'record_id']);
         });
 
-        Constraint::enum('data_imports', 'entity', ImportEntity::class);
-        Constraint::enum('data_imports', 'status', ImportStatus::class);
-        Constraint::enum('data_import_rows', 'status', ImportRowStatus::class);
-        Constraint::enum('import_column_mappings', 'entity', ImportEntity::class);
-        Constraint::enum('import_column_mappings', 'transform', ImportTransform::class);
-        Constraint::enum('import_value_mappings', 'field', ImportField::class);
+        Constraint::in('data_imports', 'entity', ['patients', 'appointments', 'insurance_policies', 'providers']);
+        Constraint::in('data_imports', 'status', ['uploaded', 'mapping', 'validating', 'importing', 'done', 'failed']);
+        Constraint::in('data_import_rows', 'status', ['pending', 'imported', 'skipped', 'failed', 'needs_review']);
+        Constraint::in('import_column_mappings', 'entity', ['patients', 'appointments', 'insurance_policies', 'providers']);
+        Constraint::in('import_column_mappings', 'transform', ['date_mdy', 'phone_e164', 'upper', 'split_name']);
+        Constraint::in('import_value_mappings', 'field', ['provider', 'appointment_type', 'payer', 'status', 'location']);
+        Constraint::check('external_references', 'not_for_patients', "record_type <> 'patient'");
     }
 
     public function down(): void

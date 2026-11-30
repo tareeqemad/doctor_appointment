@@ -20,7 +20,7 @@ class FollowUpOutreachAttempt extends Model
         return [
             'outcome' => OutreachOutcome::class,
             'channel' => Channel::class,
-            'attempted_via' => Actor::class,
+            'attempted_by_type' => Actor::class,
             'attempted_at' => 'datetime',
         ];
     }

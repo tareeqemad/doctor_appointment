@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
-use App\Enums\BookedVia;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Location;
@@ -13,7 +13,7 @@ use App\Models\Provider;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * A confirmed 30-minute appointment next Monday at 9:00 (clinic time), booked by staff.
+ * A confirmed 30-minute appointment next Monday at 9:00 (clinic time), as if imported (no staff user needed).
  *
  * @extends Factory<Appointment>
  */
@@ -30,7 +30,7 @@ class AppointmentFactory extends Factory
             'status' => AppointmentStatus::Confirmed,
             'starts_at' => fn () => now('America/New_York')->next('Monday')->setTime(9, 0)->utc(),
             'ends_at' => fn (array $attributes) => $attributes['starts_at']->copy()->addMinutes(30),
-            'booked_via' => BookedVia::Staff,
+            'booked_by_type' => Actor::System,
         ];
     }
 }

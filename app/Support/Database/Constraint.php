@@ -2,7 +2,6 @@
 
 namespace App\Support\Database;
 
-use BackedEnum;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -12,15 +11,18 @@ use Illuminate\Support\Facades\DB;
 class Constraint
 {
     /**
-     * The column only accepts the cases of a PHP enum: {table}_{column}_enum.
+     * The column only accepts these values: {table}_{column}_enum.
      *
-     * @param  class-string<BackedEnum>  $enum
+     * The list is written out in each migration (not read from the PHP enum) so a migration
+     * always builds the same schema. ModelRelationsTest checks the lists still match the enums.
+     *
+     * @param  list<string>  $values
      */
-    public static function enum(string $table, string $column, string $enum): void
+    public static function in(string $table, string $column, array $values): void
     {
-        $values = implode(', ', array_map(fn (BackedEnum $case) => "'{$case->value}'", $enum::cases()));
+        $list = implode(', ', array_map(fn (string $value) => "'{$value}'", $values));
 
-        DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_{$column}_enum CHECK ({$column} IN ({$values}))");
+        DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_{$column}_enum CHECK ({$column} IN ({$list}))");
     }
 
     /** A named CHECK: {table}_{name}. */

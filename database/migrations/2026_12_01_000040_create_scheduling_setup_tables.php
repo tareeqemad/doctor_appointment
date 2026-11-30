@@ -1,14 +1,9 @@
 <?php
 
-use App\Enums\AppointmentCategory;
-use App\Enums\BlockKind;
-use App\Enums\RulePeriod;
-use App\Enums\SchedulingRuleType;
-use App\Enums\Urgency;
-use App\Enums\VisitMode;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -36,20 +31,19 @@ return new class extends Migration
             $table->tenant();
             $table->string('name', 100);
             $table->string('code', 20);
-            $table->string('category', 20);                          // new_patient | follow_up | procedure | annual | same_day | non_patient
+            $table->string('category', 20);                          // new_patient | follow_up | procedure | annual | same_day
             $table->smallInteger('default_duration_minutes');
             $table->smallInteger('buffer_before_minutes')->default(0);
             $table->smallInteger('buffer_after_minutes')->default(0);
-            $table->string('visit_mode', 15)->default('in_person');  // in_person | telehealth | either
+            $table->string('allowed_visit_mode', 15)->default('in_person');  // in_person | telehealth | either
             $table->char('color', 7)->nullable();
             $table->integer('min_notice_minutes')->default(0);
             $table->smallInteger('max_days_ahead')->default(180);
             $table->smallInteger('recall_interval_days')->nullable();
-            $table->boolean('is_new_patient_only')->default(false);
             $table->boolean('is_referral_required')->default(false);
             $table->boolean('is_prior_auth_required')->default(false);
             $table->boolean('is_staff_approval_required')->default(false);   // agent bookings start as requested
-            $table->boolean('is_bookable_by_agent')->default(true);
+            $table->boolean('can_agent_book')->default(true);
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
 
@@ -76,7 +70,7 @@ return new class extends Migration
             $table->string('urgency', 10)->default('routine');       // routine | soon | same_day
             $table->tenantForeignId('intake_form_template_id', 'form_templates')->nullable();
             $table->boolean('is_staff_review_required')->default(false);
-            $table->boolean('is_bookable_by_agent')->default(true);
+            $table->boolean('can_agent_book')->default(true);
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
 
@@ -104,7 +98,7 @@ return new class extends Migration
             $table->time('start_time');                              // local to the location
             $table->time('end_time');
             $table->string('block_kind', 20);                        // open | reserved | same_day_hold | non_bookable
-            $table->jsonb('appointment_categories')->nullable();     // allowed categories when reserved
+            $table->jsonb('appointment_categories')->nullable();     // allowed categories when reserved: ["new_patient", …]
             $table->smallInteger('max_concurrent')->default(1);      // wave scheduling
             $table->smallInteger('max_overbook')->default(0);        // staff only
             $table->integer('release_minutes_before')->nullable();   // hold becomes open this long before
@@ -112,16 +106,6 @@ return new class extends Migration
             $table->boolean('can_patient_book')->default(false);
             $table->string('label', 50)->nullable();                 // Lunch, Admin time
             $table->timestampsTz();
-        });
-
-        Schema::create('appointment_type_schedule_template_block', function (Blueprint $table) {
-            $table->id();
-            $table->tenant();
-            $table->tenantForeignId('appointment_type_id', 'appointment_types', 'cascade');
-            $table->tenantForeignId('schedule_template_block_id', 'schedule_template_blocks', 'cascade');
-            $table->timestampsTz();
-
-            $table->unique(['appointment_type_id', 'schedule_template_block_id']);
         });
 
         Schema::create('scheduling_rules', function (Blueprint $table) {
@@ -133,18 +117,17 @@ return new class extends Migration
             $table->smallInteger('max_count')->nullable();
             $table->string('per_period', 10)->nullable();            // session | day | week
             $table->jsonb('params')->default('{}');
-            $table->integer('version')->default(1);
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
         });
 
-        Schema::create('provider_time_off', function (Blueprint $table) {
+        // A whole day off is stored as the clinic-time midnights converted to UTC by the app.
+        Schema::create('provider_absences', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->tenantForeignId('provider_id', 'providers');
+            $table->tenantForeignId('provider_id', 'providers', index: false);
             $table->timestampTz('starts_at');
             $table->timestampTz('ends_at');
-            $table->boolean('is_all_day')->default(false);
             $table->string('reason', 150)->nullable();
             $table->foreignId('created_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampsTz();
@@ -162,11 +145,12 @@ return new class extends Migration
             $table->timestampsTz();
         });
 
-        Schema::create('queue_stages', function (Blueprint $table) {
+        // The clinic's own patient-flow steps for a visit: Arrived, In exam room, With provider, Checkout.
+        Schema::create('visit_stages', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->tenantForeignId('location_id', 'locations')->nullable();   // NULL = every location
-            $table->string('name', 50);                              // Arrived, In exam room, With provider, Checkout
+            $table->tenantForeignId('location_id', 'locations', index: false)->nullable();   // NULL = every location
+            $table->string('name', 50);
             $table->smallInteger('sort_order');
             $table->char('color', 7)->nullable();
             $table->boolean('is_waiting')->default(false);           // counts towards wait time
@@ -177,34 +161,42 @@ return new class extends Migration
             $table->unique(['organization_id', 'location_id', 'name'])->nullsNotDistinct();
         });
 
-        Constraint::enum('appointment_types', 'category', AppointmentCategory::class);
-        Constraint::enum('appointment_types', 'visit_mode', VisitMode::class);
+        Constraint::in('appointment_types', 'category', ['new_patient', 'follow_up', 'procedure', 'annual', 'same_day']);
+        Constraint::in('appointment_types', 'allowed_visit_mode', ['in_person', 'telehealth', 'either']);
+        Constraint::check('appointment_types', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
         Constraint::check('appointment_types', 'positive_duration', 'default_duration_minutes > 0');
         Constraint::check('appointment_types', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');
         Constraint::check('appointment_types', 'valid_window', 'min_notice_minutes >= 0 AND max_days_ahead > 0');
         Constraint::check('appointment_type_provider', 'positive_duration', 'duration_minutes IS NULL OR duration_minutes > 0');
-        Constraint::enum('visit_reasons', 'urgency', Urgency::class);
+        Constraint::in('visit_reasons', 'urgency', ['routine', 'soon', 'same_day']);
         Constraint::check('schedule_templates', 'dates_in_order', 'ends_on IS NULL OR ends_on >= starts_on');
         Constraint::check('schedule_templates', 'valid_repeat', 'repeat_every_weeks >= 1');
-        Constraint::enum('schedule_template_blocks', 'block_kind', BlockKind::class);
+        Constraint::in('schedule_template_blocks', 'block_kind', ['open', 'reserved', 'same_day_hold', 'non_bookable']);
         Constraint::check('schedule_template_blocks', 'valid_day', 'day_of_week BETWEEN 0 AND 6');
         Constraint::check('schedule_template_blocks', 'times_in_order', 'end_time > start_time');
-        Constraint::check('schedule_template_blocks', 'valid_capacity', 'max_concurrent >= 1 AND max_overbook >= 0');
+        Constraint::check('schedule_template_blocks', 'valid_capacity', 'max_concurrent BETWEEN 1 AND 10 AND max_overbook BETWEEN 0 AND 10');
+        Constraint::check('schedule_template_blocks', 'valid_categories', "appointment_categories IS NULL OR appointment_categories <@ '[\"new_patient\", \"follow_up\", \"procedure\", \"annual\", \"same_day\"]'::jsonb");
+
+        // Blocks of one template may not overlap on the same weekday.
+        DB::statement("ALTER TABLE schedule_template_blocks ADD CONSTRAINT schedule_template_blocks_no_overlap EXCLUDE USING gist (
+            schedule_template_id WITH =, day_of_week WITH =,
+            tsrange('2000-01-01'::date + start_time, '2000-01-01'::date + end_time) WITH &&
+        )");
         Constraint::check('schedule_template_blocks', 'valid_release', 'release_minutes_before IS NULL OR release_minutes_before >= 0');
-        Constraint::enum('scheduling_rules', 'rule_type', SchedulingRuleType::class);
-        Constraint::enum('scheduling_rules', 'per_period', RulePeriod::class);
-        Constraint::check('provider_time_off', 'times_in_order', 'ends_at > starts_at');
+        Constraint::in('scheduling_rules', 'rule_type', ['max_per_period', 'only_between', 'not_after', 'min_gap']);
+        Constraint::in('scheduling_rules', 'per_period', ['session', 'day', 'week']);
+        Constraint::check('provider_absences', 'times_in_order', 'ends_at > starts_at');
         Constraint::check('location_closures', 'dates_in_order', 'ends_on >= starts_on');
-        Constraint::check('queue_stages', 'valid_sort_order', 'sort_order >= 0');
+        Constraint::check('visit_stages', 'valid_sort_order', 'sort_order >= 0');
+        Constraint::check('visit_stages', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('queue_stages');
+        Schema::dropIfExists('visit_stages');
         Schema::dropIfExists('location_closures');
-        Schema::dropIfExists('provider_time_off');
+        Schema::dropIfExists('provider_absences');
         Schema::dropIfExists('scheduling_rules');
-        Schema::dropIfExists('appointment_type_schedule_template_block');
         Schema::dropIfExists('schedule_template_blocks');
         Schema::dropIfExists('schedule_templates');
         Schema::dropIfExists('visit_reasons');

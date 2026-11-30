@@ -35,6 +35,6 @@ class DataImport extends Model
     /** @return HasMany<DataImportRow, $this> */
     public function rows(): HasMany
     {
-        return $this->hasMany(DataImportRow::class)->orderBy('row_number');
+        return $this->hasMany(DataImportRow::class)->orderBy('source_row_number');
     }
 }

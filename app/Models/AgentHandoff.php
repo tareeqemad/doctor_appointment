@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\HandoffMode;
 use App\Enums\HandoffReason;
-use App\Enums\TaskPriority;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,7 +20,6 @@ class AgentHandoff extends Model
         return [
             'handoff_mode' => HandoffMode::class,
             'reason_code' => HandoffReason::class,
-            'urgency' => TaskPriority::class,
             'accepted_at' => 'datetime',
         ];
     }

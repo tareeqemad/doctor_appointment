@@ -26,16 +26,16 @@ class AppointmentStageChange extends Model
         return $this->belongsTo(Appointment::class);
     }
 
-    /** @return BelongsTo<QueueStage, $this> */
+    /** @return BelongsTo<VisitStage, $this> */
     public function fromStage(): BelongsTo
     {
-        return $this->belongsTo(QueueStage::class, 'from_queue_stage_id');
+        return $this->belongsTo(VisitStage::class, 'from_visit_stage_id');
     }
 
-    /** @return BelongsTo<QueueStage, $this> */
+    /** @return BelongsTo<VisitStage, $this> */
     public function toStage(): BelongsTo
     {
-        return $this->belongsTo(QueueStage::class, 'to_queue_stage_id');
+        return $this->belongsTo(VisitStage::class, 'to_visit_stage_id');
     }
 
     /** @return BelongsTo<User, $this> */

@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\NewPatientPolicy;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -17,7 +16,7 @@ return new class extends Migration
             $table->string('legal_name', 200)->nullable();
             $table->string('npi', 10)->nullable();
             $table->text('ein')->nullable();                        // employer id number, encrypted
-            $table->string('timezone', 64);
+            $table->string('timezone', 64);                          // default for new locations; each location has its own
             $table->jsonb('settings')->default('{}');
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
@@ -84,13 +83,12 @@ return new class extends Migration
             $table->foreignId('user_id')->nullable()->index()->constrained()->restrictOnDelete();
             $table->string('first_name', 100);
             $table->string('last_name', 100);
-            $table->string('credentials', 30)->nullable();           // MD, DO, NP, PA
-            $table->string('specialty', 100)->nullable();
+            $table->string('credential_suffix', 30)->nullable();     // MD, DO, NP, PA (code from constants: provider_credentials)
+            $table->string('specialty', 100)->nullable();            // code from constants: specialties
             $table->string('npi', 10)->nullable();
             $table->char('color', 7)->nullable();
             $table->boolean('is_bookable')->default(true);
-            $table->boolean('is_accepting_new_patients')->default(true);
-            $table->string('accepts_new_patients_from', 20)->default('anyone');
+            $table->string('new_patient_policy', 20)->default('anyone');      // anyone | referral_only | existing_family | closed
             $table->integer('target_panel_size')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
@@ -106,7 +104,11 @@ return new class extends Migration
             $table->unique(['location_id', 'provider_id']);
         });
 
-        Constraint::enum('providers', 'accepts_new_patients_from', NewPatientPolicy::class);
+        Constraint::in('providers', 'new_patient_policy', ['anyone', 'referral_only', 'existing_family', 'closed']);
+        Constraint::check('providers', 'valid_npi', "npi IS NULL OR npi ~ '^[0-9]{10}$'");
+        Constraint::check('providers', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
+        Constraint::check('organizations', 'valid_npi', "npi IS NULL OR npi ~ '^[0-9]{10}$'");
+        Constraint::check('locations', 'valid_state', "state IS NULL OR state ~ '^[A-Z]{2}$'");
         Constraint::uniqueWhere('providers', 'one_per_user', 'organization_id, user_id', 'user_id IS NOT NULL');
         Constraint::sameOrganization('organization_user_role', 'role_id', 'roles');
     }

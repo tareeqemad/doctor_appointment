@@ -20,7 +20,7 @@ class AppointmentStatusChange extends Model
         return [
             'from_status' => AppointmentStatus::class,
             'to_status' => AppointmentStatus::class,
-            'changed_via' => Actor::class,
+            'changed_by_type' => Actor::class,
             'changed_at' => 'datetime',
         ];
     }

@@ -2,10 +2,9 @@
 
 namespace App\Enums;
 
-/** In person or by video. */
+/** How a booked appointment happens. */
 enum VisitMode: string
 {
     case InPerson = 'in_person';
     case Telehealth = 'telehealth';
-    case Either = 'either';
 }

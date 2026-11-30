@@ -10,5 +10,4 @@ enum AppointmentCategory: string
     case Procedure = 'procedure';
     case Annual = 'annual';
     case SameDay = 'same_day';
-    case NonPatient = 'non_patient';
 }

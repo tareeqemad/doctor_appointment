@@ -1,10 +1,5 @@
 <?php
 
-use App\Enums\Actor;
-use App\Enums\TaskEventType;
-use App\Enums\TaskPriority;
-use App\Enums\TaskStatus;
-use App\Enums\TaskType;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -34,7 +29,7 @@ return new class extends Migration
         Schema::create('user_work_queue', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->restrictOnDelete();
             $table->tenantForeignId('work_queue_id', 'work_queues', 'cascade');
             $table->boolean('can_claim')->default(true);
             $table->boolean('is_following')->default(false);
@@ -48,7 +43,7 @@ return new class extends Migration
             $table->tenant();
             $table->ulid('ulid')->unique();
             $table->string('task_type', 30);                         // agent_handoff | booking_approval | callback | waitlist_offer | follow_up_outreach | import_review …
-            $table->tenantForeignId('work_queue_id', 'work_queues')->nullable();
+            $table->tenantForeignId('work_queue_id', 'work_queues', index: false)->nullable();   // covered by the queue index below
             $table->foreignId('assigned_to_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->tenantForeignId('patient_id', 'patients')->nullable();
             $table->tenantForeignId('appointment_id', 'appointments')->nullable();
@@ -63,7 +58,7 @@ return new class extends Migration
             $table->foreignId('completed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampTz('completed_at')->nullable();
             $table->string('resolution', 255)->nullable();
-            $table->string('created_via', 10);                       // staff | agent | system
+            $table->string('created_by_type', 15);                   // staff | agent | system
             $table->foreignId('created_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampsTz();
 
@@ -86,14 +81,15 @@ return new class extends Migration
         });
 
         Constraint::sameOrganization('work_queues', 'role_id', 'roles');
-        Constraint::enum('tasks', 'task_type', TaskType::class);
-        Constraint::enum('tasks', 'status', TaskStatus::class);
-        Constraint::enum('tasks', 'priority', TaskPriority::class);
-        Constraint::enum('tasks', 'created_via', Actor::class);
+        Constraint::in('tasks', 'task_type', ['agent_handoff', 'booking_approval', 'callback', 'waitlist_offer', 'follow_up_outreach', 'import_review']);
+        Constraint::in('tasks', 'status', ['open', 'claimed', 'waiting', 'done', 'cancelled']);
+        Constraint::in('tasks', 'priority', ['stat', 'high', 'normal', 'low']);
+        Constraint::in('tasks', 'created_by_type', ['staff', 'agent', 'patient_link', 'system']);
+        Constraint::check('tasks', 'staff_task_has_user', "created_by_type <> 'staff' OR created_by_user_id IS NOT NULL");
         Constraint::check('tasks', 'has_owner', 'work_queue_id IS NOT NULL OR assigned_to_user_id IS NOT NULL');
         Constraint::check('tasks', 'claimed_has_who_and_when', "status <> 'claimed' OR (claimed_by_user_id IS NOT NULL AND claimed_at IS NOT NULL)");
         Constraint::check('tasks', 'done_has_time', "status <> 'done' OR completed_at IS NOT NULL");
-        Constraint::enum('task_events', 'event_type', TaskEventType::class);
+        Constraint::in('task_events', 'event_type', ['created', 'assigned', 'claimed', 'reassigned', 'commented', 'status_changed', 'escalated']);
     }
 
     public function down(): void

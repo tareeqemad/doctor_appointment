@@ -1,16 +1,9 @@
 <?php
 
-use App\Enums\Actor;
-use App\Enums\Channel;
-use App\Enums\Direction;
-use App\Enums\FormRequestStatus;
-use App\Enums\MessageAuthor;
-use App\Enums\MessageStatus;
-use App\Enums\ReminderStatus;
-use App\Enums\TokenPurpose;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -35,8 +28,9 @@ return new class extends Migration
             $table->timestampTz('stepped_up_at')->nullable();
             $table->smallInteger('max_uses')->nullable();
             $table->smallInteger('use_count')->default(0);
-            $table->string('created_via', 10);                       // staff | agent | system
+            $table->string('created_by_type', 15);                   // staff | agent | system
             $table->timestampTz('expires_at');
+            $table->timestampTz('revoked_at')->nullable();
             $table->timestampTz('last_used_at')->nullable();
             $table->timestampsTz();
         });
@@ -59,7 +53,7 @@ return new class extends Migration
         Schema::create('patient_messages', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->tenantForeignId('patient_id', 'patients')->nullable();
+            $table->tenantForeignId('patient_id', 'patients', index: false)->nullable();   // covered by (organization_id, patient_id, created_at)
             $table->string('direction', 10);                         // inbound | outbound
             $table->string('channel', 10);                           // sms | email | voice
             $table->string('author_type', 15);                       // patient | staff | agent | system
@@ -84,8 +78,10 @@ return new class extends Migration
             $table->tenantForeignId('patient_message_id', 'patient_messages')->nullable();
             $table->timestampsTz();
 
-            $table->index(['status', 'scheduled_at']);
         });
+
+        // The reminder job only looks at reminders still to send.
+        DB::statement("CREATE INDEX appointment_reminders_due ON appointment_reminders (scheduled_at) WHERE status = 'scheduled'");
 
         Schema::table('patient_consents', function (Blueprint $table) {
             $table->foreign(['organization_id', 'evidence_patient_message_id'])
@@ -102,16 +98,16 @@ return new class extends Migration
                 ->references(['organization_id', 'id'])->on('patient_access_tokens')->restrictOnDelete();
         });
 
-        Constraint::enum('patient_access_tokens', 'purpose', TokenPurpose::class);
-        Constraint::enum('patient_access_tokens', 'created_via', Actor::class);
+        Constraint::in('patient_access_tokens', 'purpose', ['appointment_action', 'intake', 'check_in', 'follow_up_booking']);
+        Constraint::in('patient_access_tokens', 'created_by_type', ['staff', 'agent', 'patient_link', 'system']);
         Constraint::check('patient_access_tokens', 'uses_within_limit', 'max_uses IS NULL OR use_count <= max_uses');
-        Constraint::enum('form_requests', 'status', FormRequestStatus::class);
-        Constraint::enum('patient_messages', 'direction', Direction::class);
-        Constraint::enum('patient_messages', 'channel', Channel::class);
-        Constraint::enum('patient_messages', 'author_type', MessageAuthor::class);
-        Constraint::enum('patient_messages', 'status', MessageStatus::class);
-        Constraint::enum('appointment_reminders', 'channel', Channel::class);
-        Constraint::enum('appointment_reminders', 'status', ReminderStatus::class);
+        Constraint::in('form_requests', 'status', ['sent', 'started', 'completed', 'expired']);
+        Constraint::in('patient_messages', 'direction', ['inbound', 'outbound']);
+        Constraint::in('patient_messages', 'channel', ['voice', 'sms', 'email', 'web']);
+        Constraint::in('patient_messages', 'author_type', ['patient', 'staff', 'agent', 'system']);
+        Constraint::in('patient_messages', 'status', ['queued', 'sent', 'delivered', 'failed', 'received']);
+        Constraint::in('appointment_reminders', 'channel', ['voice', 'sms', 'email', 'web']);
+        Constraint::in('appointment_reminders', 'status', ['scheduled', 'sent', 'failed', 'skipped']);
     }
 
     public function down(): void

@@ -10,7 +10,7 @@ use Illuminate\Database\Schema\ColumnDefinition;
  * Blueprint macros for tenant-owned tables (mixed into Blueprint by AppServiceProvider).
  *
  *     $table->tenant();                                     organization_id + UNIQUE (organization_id, id)
- *     $table->tenantForeignId('patient_id', 'patients');    composite FK (organization_id, patient_id)
+ *     $table->tenantForeignId('patient_id', 'patients');    composite FK (organization_id, patient_id) + its index
  *
  * The composite FK makes it impossible for a row to point at another organization's data,
  * even for code that bypasses RLS (see docs/DATABASE.md §3).
@@ -33,7 +33,7 @@ class TenantBlueprint
 
     public function tenantForeignId(): Closure
     {
-        return function (string $column, string $on, string $onDelete = 'restrict'): ColumnDefinition {
+        return function (string $column, string $on, string $onDelete = 'restrict', bool $index = true): ColumnDefinition {
             /** @var Blueprint $this */
             $definition = $this->unsignedBigInteger($column);
 
@@ -42,7 +42,10 @@ class TenantBlueprint
                 ->on($on)
                 ->onDelete($onDelete);
 
-            $this->index(['organization_id', $column]);
+            // Pass index: false when a wider index already starts with (organization_id, column).
+            if ($index) {
+                $this->index(['organization_id', $column]);
+            }
 
             return $definition;
         };

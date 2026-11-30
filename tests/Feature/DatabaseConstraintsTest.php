@@ -131,7 +131,7 @@ class DatabaseConstraintsTest extends TestCase
             'organization_id' => $this->clinic['organization_id'],
             'appointment_id' => $appointmentId,
             'to_status' => 'confirmed',
-            'changed_via' => 'staff',
+            'changed_by_type' => 'staff',
             'changed_at' => now(),
         ]);
 
@@ -149,7 +149,7 @@ class DatabaseConstraintsTest extends TestCase
 
     public function test_a_column_only_accepts_the_values_of_its_enum(): void
     {
-        $this->assertRejected('23514', fn () => $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['booked_via' => 'carrier_pigeon']));
+        $this->assertRejected('23514', fn () => $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['booked_by_type' => 'carrier_pigeon']));
     }
 
     public function test_a_patient_has_only_one_primary_phone(): void
@@ -199,6 +199,110 @@ class DatabaseConstraintsTest extends TestCase
         $this->assertRejected('23503', fn () => $assign($theirRole));
     }
 
+    public function test_a_clinic_cannot_take_over_or_delete_a_built_in_role(): void
+    {
+        $builtIn = DB::table('roles')->insertGetId([
+            'organization_id' => null, 'name' => 'Front desk', 'slug' => 'front_desk', 'permissions' => '[]', 'is_system' => true,
+        ]);
+
+        $this->actAsAppRole($this->clinic['organization_id']);
+        $visible = DB::table('roles')->where('id', $builtIn)->exists();
+        $updated = DB::table('roles')->where('id', $builtIn)->update(['organization_id' => $this->clinic['organization_id']]);
+        $deleted = DB::table('roles')->where('id', $builtIn)->delete();
+        DB::statement('RESET ROLE');
+
+        $this->assertTrue($visible);
+        $this->assertSame(0, $updated);
+        $this->assertSame(0, $deleted);
+        $this->assertNull(DB::table('roles')->where('id', $builtIn)->value('organization_id'));
+    }
+
+    public function test_the_audit_log_partition_cannot_be_read_directly(): void
+    {
+        $this->actAsAppRole($this->clinic['organization_id']);
+
+        $this->assertRejected('42501', fn () => DB::table('audit_logs_default')->count());
+
+        DB::statement('RESET ROLE');
+    }
+
+    public function test_a_sign_in_event_without_a_clinic_can_be_logged_but_not_read_back(): void
+    {
+        $this->actAsAppRole(null);
+        DB::table('audit_logs')->insert(['action' => 'login', 'occurred_at' => now(), 'row_hash' => str_repeat('c', 64)]);
+        $readable = DB::table('audit_logs')->count();
+        DB::statement('RESET ROLE');
+
+        $this->assertSame(0, $readable);
+        $this->assertSame(1, DB::table('audit_logs')->whereNull('organization_id')->count());
+    }
+
+    public function test_a_message_delivery_status_can_change_but_its_text_cannot(): void
+    {
+        $messageId = DB::table('patient_messages')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'patient_id' => $this->clinic['patient_id'],
+            'direction' => 'outbound', 'channel' => 'sms', 'author_type' => 'system', 'body' => 'x', 'status' => 'queued',
+        ]);
+
+        $this->actAsAppRole($this->clinic['organization_id']);
+        $updated = DB::table('patient_messages')->where('id', $messageId)->update(['status' => 'delivered']);
+        $this->assertRejected('42501', fn () => DB::table('patient_messages')->where('id', $messageId)->update(['body' => 'changed']));
+        DB::statement('RESET ROLE');
+
+        $this->assertSame(1, $updated);
+    }
+
+    public function test_a_clinic_number_finds_its_clinic_before_any_clinic_is_chosen(): void
+    {
+        DB::table('clinic_phone_numbers')->insert([
+            'organization_id' => $this->clinic['organization_id'], 'location_id' => $this->clinic['location_id'], 'number' => '+15550100000',
+        ]);
+
+        $this->actAsAppRole(null);
+        $found = DB::selectOne('SELECT * FROM tenant_for_inbound_number(?)', ['+15550100000']);
+        DB::statement('RESET ROLE');
+
+        $this->assertSame($this->clinic['organization_id'], $found->organization_id);
+        $this->assertSame($this->clinic['location_id'], $found->location_id);
+    }
+
+    public function test_a_patient_cannot_have_two_overlapping_primary_policies(): void
+    {
+        $payerId = DB::table('payers')->insertGetId(['organization_id' => $this->clinic['organization_id'], 'name' => 'Aetna']);
+        $policy = fn (string $startsOn, string $endsOn) => DB::table('insurance_policies')->insert([
+            'organization_id' => $this->clinic['organization_id'], 'patient_id' => $this->clinic['patient_id'], 'payer_id' => $payerId,
+            'coverage_order' => 'primary', 'member_number' => 'x', 'starts_on' => $startsOn, 'ends_on' => $endsOn,
+        ]);
+
+        $policy('2025-01-01', '2025-12-31');
+        $policy('2026-01-01', '2026-12-31');
+
+        $this->assertRejected('23P01', fn () => $policy('2026-06-01', '2027-05-31'));
+    }
+
+    public function test_blocks_of_a_schedule_template_cannot_overlap(): void
+    {
+        $templateId = DB::table('schedule_templates')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'provider_id' => $this->clinic['provider_id'],
+            'location_id' => $this->clinic['location_id'], 'name' => 'Week', 'starts_on' => '2026-12-01',
+        ]);
+        $block = fn (string $from, string $to) => DB::table('schedule_template_blocks')->insert([
+            'organization_id' => $this->clinic['organization_id'], 'schedule_template_id' => $templateId,
+            'day_of_week' => 1, 'start_time' => $from, 'end_time' => $to, 'block_kind' => 'open',
+        ]);
+
+        $block('09:00', '12:00');
+        $block('12:00', '13:00');
+
+        $this->assertRejected('23P01', fn () => $block('11:30', '12:30'));
+    }
+
+    public function test_a_concurrency_slot_is_bounded_and_a_request_needs_a_deadline(): void
+    {
+        $this->assertRejected('23514', fn () => $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['concurrency_slot' => 11]));
+        $this->assertRejected('23514', fn () => $this->book('2026-12-07 10:00', '2026-12-07 10:30', ['status' => 'requested']));
+    }
+
     /** @param  array<string, mixed>  $overrides */
     private function book(string $startsAt, string $endsAt, array $overrides = []): int
     {
@@ -212,7 +316,7 @@ class DatabaseConstraintsTest extends TestCase
             'status' => 'confirmed',
             'starts_at' => $startsAt,
             'ends_at' => $endsAt,
-            'booked_via' => 'staff',
+            'booked_by_type' => 'system',
             ...$overrides,
         ]);
     }

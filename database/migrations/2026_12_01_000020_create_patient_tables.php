@@ -1,14 +1,5 @@
 <?php
 
-use App\Enums\Channel;
-use App\Enums\ConsentPurpose;
-use App\Enums\ConsentSource;
-use App\Enums\ConsentType;
-use App\Enums\DocumentCategory;
-use App\Enums\DocumentSource;
-use App\Enums\IdentifierType;
-use App\Enums\PatientStatus;
-use App\Enums\SexAtBirth;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -33,11 +24,12 @@ return new class extends Migration
             $table->string('preferred_name', 100)->nullable();
             $table->date('date_of_birth');
             $table->string('sex_at_birth', 20)->default('unknown');
-            $table->string('gender_identity', 50)->nullable();
-            $table->string('preferred_language', 10)->default('en');
+            $table->string('gender_identity', 50)->nullable();       // code from constants: gender_identities
+            $table->string('preferred_language', 10)->default('en'); // code from constants: languages
             $table->string('preferred_contact_channel', 10)->nullable();   // sms | voice | email
             $table->tenantForeignId('primary_provider_id', 'providers')->nullable();
             $table->string('status', 20)->default('active');
+            $table->date('deceased_on')->nullable();
             $table->timestampsTz();
             $table->softDeletesTz();                                 // clinical records are never hard-deleted
 
@@ -73,6 +65,7 @@ return new class extends Migration
             $table->timestampsTz();
 
             $table->index(['organization_id', 'number_hash']);
+            $table->unique(['patient_id', 'number_hash']);
         });
 
         Schema::create('patient_emails', function (Blueprint $table) {
@@ -135,34 +128,35 @@ return new class extends Migration
             $table->softDeletesTz();
         });
 
-        // Append-only: the latest row per consent_type is the patient's current choice.
+        // Append-only: every decision is a new row; the latest row per consent_type is the patient's current choice.
         Schema::create('patient_consents', function (Blueprint $table) {
             $table->id();
             $table->tenant();
             $table->tenantForeignId('patient_id', 'patients');
             $table->string('consent_type', 30);                      // sms | voice_calls | call_recording | ai_communication | privacy_notice
             $table->string('purpose', 20)->nullable();               // appointment | care | billing | marketing
-            $table->string('disclosure_version', 20);
-            $table->string('source', 20);                            // staff | agent | link | import
-            $table->timestampTz('granted_at');
-            $table->timestampTz('revoked_at')->nullable();
-            $table->string('revocation_method', 30)->nullable();
+            $table->boolean('is_granted');                           // false = the patient said no or withdrew
+            $table->string('disclosure_version', 20)->nullable();    // the wording they agreed to (required when granted)
+            $table->string('source', 20);                            // staff | agent | patient_link | import
+            $table->timestampTz('decided_at');
             $table->unsignedBigInteger('evidence_patient_message_id')->nullable();   // FK added once patient_messages exists
             $table->timestampsTz();
 
-            $table->index(['organization_id', 'patient_id', 'consent_type']);
+            $table->index(['organization_id', 'patient_id', 'consent_type', 'decided_at']);
             $table->index(['organization_id', 'evidence_patient_message_id']);
         });
 
-        Constraint::enum('patients', 'sex_at_birth', SexAtBirth::class);
-        Constraint::enum('patients', 'status', PatientStatus::class);
-        Constraint::enum('patients', 'preferred_contact_channel', Channel::class);
-        Constraint::enum('patient_identifiers', 'identifier_type', IdentifierType::class);
-        Constraint::enum('patient_documents', 'category', DocumentCategory::class);
-        Constraint::enum('patient_documents', 'source', DocumentSource::class);
-        Constraint::enum('patient_consents', 'consent_type', ConsentType::class);
-        Constraint::enum('patient_consents', 'purpose', ConsentPurpose::class);
-        Constraint::enum('patient_consents', 'source', ConsentSource::class);
+        Constraint::in('patients', 'sex_at_birth', ['female', 'male', 'unknown']);
+        Constraint::in('patients', 'status', ['active', 'inactive', 'deceased']);
+        Constraint::in('patients', 'preferred_contact_channel', ['voice', 'sms', 'email', 'web']);
+        Constraint::in('patient_identifiers', 'identifier_type', ['legacy_chart_number', 'external_system_id', 'drivers_license']);
+        Constraint::in('patient_documents', 'category', ['legacy_record', 'insurance_card', 'photo_id', 'consent_form', 'lab_result', 'referral_letter']);
+        Constraint::in('patient_documents', 'source', ['staff', 'patient_upload', 'import', 'generated']);
+        Constraint::in('patient_consents', 'consent_type', ['sms', 'voice_calls', 'call_recording', 'ai_communication', 'privacy_notice']);
+        Constraint::in('patient_consents', 'purpose', ['appointment', 'care', 'billing', 'marketing']);
+        Constraint::in('patient_consents', 'source', ['staff', 'agent', 'patient_link', 'import']);
+        Constraint::check('patient_consents', 'granted_has_disclosure', 'NOT is_granted OR disclosure_version IS NOT NULL');
+        Constraint::check('patients', 'deceased_has_date', "status <> 'deceased' OR deceased_on IS NOT NULL");
 
         Constraint::uniqueWhere('patient_phones', 'one_primary', 'patient_id', 'is_primary');
         Constraint::uniqueWhere('patient_emails', 'one_primary', 'patient_id', 'is_primary');

@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
-use App\Enums\BookedVia;
 use App\Enums\CancellationParty;
 use App\Enums\CheckInMethod;
 use App\Enums\ConfirmationMethod;
@@ -31,13 +31,13 @@ class Appointment extends Model
     protected function casts(): array
     {
         return [
-            'confirmed_via' => ConfirmationMethod::class,
-            'checked_in_via' => CheckInMethod::class,
+            'confirmation_method' => ConfirmationMethod::class,
+            'check_in_method' => CheckInMethod::class,
             'continuity_match' => ContinuityMatch::class,
             'cancelled_by_party' => CancellationParty::class,
             'status' => AppointmentStatus::class,
             'visit_mode' => VisitMode::class,
-            'booked_via' => BookedVia::class,
+            'booked_by_type' => Actor::class,
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'hold_expires_at' => 'datetime',
@@ -86,10 +86,10 @@ class Appointment extends Model
         return $this->belongsTo(VisitReason::class);
     }
 
-    /** @return BelongsTo<QueueStage, $this> */
-    public function queueStage(): BelongsTo
+    /** @return BelongsTo<VisitStage, $this> */
+    public function visitStage(): BelongsTo
     {
-        return $this->belongsTo(QueueStage::class);
+        return $this->belongsTo(VisitStage::class);
     }
 
     /**

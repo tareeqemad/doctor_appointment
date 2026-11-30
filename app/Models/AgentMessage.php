@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Enums\MessageRole;
+use App\Enums\Speaker;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,7 +17,7 @@ class AgentMessage extends Model
     protected function casts(): array
     {
         return [
-            'role' => MessageRole::class,
+            'speaker' => Speaker::class,
             'content' => 'encrypted',
             'sent_at' => 'datetime',
         ];

@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-/** Who did something: staff in the app, the AI agent, the patient through a link, or the system. */
+/** Who did something: staff in the app, the AI agent, the patient through a link, or the system (jobs, imports). */
 enum Actor: string
 {
     case Staff = 'staff';

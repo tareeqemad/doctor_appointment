@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /** Who said a line of an agent conversation. */
-enum MessageRole: string
+enum Speaker: string
 {
     case Patient = 'patient';
     case Agent = 'agent';

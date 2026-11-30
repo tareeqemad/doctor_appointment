@@ -8,4 +8,5 @@ enum NewPatientPolicy: string
     case Anyone = 'anyone';
     case ReferralOnly = 'referral_only';
     case ExistingFamily = 'existing_family';
+    case Closed = 'closed';
 }

@@ -7,11 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Vacation, conference or surgery day. */
-class ProviderTimeOff extends Model
+class ProviderAbsence extends Model
 {
     use BelongsToOrganization;
-
-    protected $table = 'provider_time_off';
 
     protected $guarded = ['id'];
 
@@ -20,7 +18,6 @@ class ProviderTimeOff extends Model
         return [
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
-            'is_all_day' => 'boolean',
         ];
     }
 

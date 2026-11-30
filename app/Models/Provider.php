@@ -24,9 +24,8 @@ class Provider extends Model
     protected function casts(): array
     {
         return [
-            'accepts_new_patients_from' => NewPatientPolicy::class,
+            'new_patient_policy' => NewPatientPolicy::class,
             'is_bookable' => 'boolean',
-            'is_accepting_new_patients' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -73,10 +72,10 @@ class Provider extends Model
         return $this->hasMany(ScheduleTemplate::class);
     }
 
-    /** @return HasMany<ProviderTimeOff, $this> */
-    public function timeOff(): HasMany
+    /** @return HasMany<ProviderAbsence, $this> */
+    public function absences(): HasMany
     {
-        return $this->hasMany(ProviderTimeOff::class);
+        return $this->hasMany(ProviderAbsence::class);
     }
 
     /** @return HasMany<SchedulingRule, $this> */
@@ -100,7 +99,7 @@ class Provider extends Model
     /** "Ada Lovelace, MD" */
     protected function displayName(): Attribute
     {
-        return Attribute::get(fn () => trim("{$this->first_name} {$this->last_name}".($this->credentials ? ", {$this->credentials}" : '')));
+        return Attribute::get(fn () => trim("{$this->first_name} {$this->last_name}".($this->credential_suffix ? ", {$this->credential_suffix}" : '')));
     }
 
     /** @return HasMany<FollowUpRequest, $this> */

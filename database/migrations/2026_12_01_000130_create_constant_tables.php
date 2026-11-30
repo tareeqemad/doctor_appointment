@@ -29,7 +29,7 @@ return new class extends Migration
         Schema::create('constant_details', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->foreignId('constant_id')->index()->constrained()->cascadeOnDelete();
+            $table->foreignId('constant_id')->index()->constrained()->restrictOnDelete();
             $table->string('code', 50);                              // patient_sick
             $table->string('name', 150);                             // Patient is sick
             $table->smallInteger('sort_order')->default(0);

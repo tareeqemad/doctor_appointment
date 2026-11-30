@@ -6,11 +6,10 @@ use App\Enums\ConsentPurpose;
 use App\Enums\ConsentSource;
 use App\Enums\ConsentType;
 use App\Models\Concerns\BelongsToOrganization;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** One consent decision. Append-only: the latest row per consent_type is the current choice. */
+/** One consent decision (granted or refused/withdrawn). Append-only: the latest row per consent_type is the current choice. */
 class PatientConsent extends Model
 {
     use BelongsToOrganization;
@@ -23,8 +22,8 @@ class PatientConsent extends Model
             'purpose' => ConsentPurpose::class,
             'consent_type' => ConsentType::class,
             'source' => ConsentSource::class,
-            'granted_at' => 'datetime',
-            'revoked_at' => 'datetime',
+            'is_granted' => 'boolean',
+            'decided_at' => 'datetime',
         ];
     }
 
@@ -42,11 +41,5 @@ class PatientConsent extends Model
     public function evidenceMessage(): BelongsTo
     {
         return $this->belongsTo(PatientMessage::class, 'evidence_patient_message_id');
-    }
-
-    /** Consents still in force. */
-    public function scopeGranted(Builder $query): Builder
-    {
-        return $query->whereNull('revoked_at');
     }
 }

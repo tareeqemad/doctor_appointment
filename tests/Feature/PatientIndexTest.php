@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\PatientStatus;
 use App\Filters\PatientFilter;
 use App\Models\Organization;
 use App\Models\Patient;
@@ -179,7 +178,7 @@ class PatientIndexTest extends TestCase
 
     public function test_status_enum_drives_the_badge(): void
     {
-        Patient::factory()->create(['status' => PatientStatus::Deceased]);
+        Patient::factory()->deceased()->create();
 
         $this->get('/patients')->assertInertia(fn (Assert $page) => $page
             ->where('patients.data.0.status', ['value' => 'deceased', 'label' => 'Deceased', 'color' => 'secondary']));

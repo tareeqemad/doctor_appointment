@@ -33,7 +33,7 @@ class PatientEmail extends Model
     {
         return Attribute::set(fn (string $value) => [
             'email' => encrypt(mb_strtolower(trim($value)), false),
-            'email_hash' => BlindIndex::email($value),
+            'email_hash' => BlindIndex::email($value, $this->organization_id),
         ]);
     }
 }

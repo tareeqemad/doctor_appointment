@@ -21,7 +21,7 @@ class FollowUpRequest extends Model
     protected function casts(): array
     {
         return [
-            'priority' => Urgency::class,
+            'urgency' => Urgency::class,
             'source' => FollowUpSource::class,
             'status' => FollowUpStatus::class,
             'due_on' => 'date',

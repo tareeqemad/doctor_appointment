@@ -32,6 +32,7 @@ class PatientFactory extends Factory
                 PatientStatus::Active, PatientStatus::Active, PatientStatus::Active, PatientStatus::Active,
                 PatientStatus::Inactive, PatientStatus::Deceased,
             ]),
+            'deceased_on' => fn (array $attributes) => $attributes['status'] === PatientStatus::Deceased ? fake()->dateTimeBetween('-1 year') : null,
             'created_at' => fake()->dateTimeBetween('-2 years'),
         ];
     }
@@ -46,6 +47,11 @@ class PatientFactory extends Factory
     public function active(): static
     {
         return $this->state(['status' => PatientStatus::Active]);
+    }
+
+    public function deceased(): static
+    {
+        return $this->state(['status' => PatientStatus::Deceased, 'deceased_on' => fake()->dateTimeBetween('-1 year')]);
     }
 
     public function inactive(): static

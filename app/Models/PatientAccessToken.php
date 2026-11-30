@@ -22,8 +22,9 @@ class PatientAccessToken extends Model
             'scopes' => 'array',
             'is_step_up_required' => 'boolean',
             'stepped_up_at' => 'datetime',
-            'created_via' => Actor::class,
+            'created_by_type' => Actor::class,
             'expires_at' => 'datetime',
+            'revoked_at' => 'datetime',
             'last_used_at' => 'datetime',
         ];
     }

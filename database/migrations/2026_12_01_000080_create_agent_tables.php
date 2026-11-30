@@ -1,18 +1,5 @@
 <?php
 
-use App\Enums\AgentTool;
-use App\Enums\Channel;
-use App\Enums\ConversationOutcome;
-use App\Enums\ConversationStatus;
-use App\Enums\Direction;
-use App\Enums\EscalationAction;
-use App\Enums\EscalationRuleKind;
-use App\Enums\HandoffMode;
-use App\Enums\HandoffReason;
-use App\Enums\MessageRole;
-use App\Enums\TaskPriority;
-use App\Enums\ToolCallStatus;
-use App\Enums\VerificationMethod;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -26,24 +13,37 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Clinic phone numbers. The number a patient dialled or texted tells us which clinic (and site) it is,
+        // before any clinic is known: see tenant_for_inbound_number() in the RLS migration.
+        Schema::create('clinic_phone_numbers', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('location_id', 'locations')->nullable();   // NULL = the whole clinic
+            $table->string('number', 16)->unique();                  // E.164, e.g. +15550101234
+            $table->boolean('can_receive_calls')->default(true);
+            $table->boolean('can_receive_sms')->default(true);
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+        });
+
         Schema::create('agent_conversations', function (Blueprint $table) {
             $table->id();
             $table->tenant();
             $table->ulid('ulid')->unique();
             $table->tenantForeignId('patient_id', 'patients')->nullable();          // NULL until identified
             $table->tenantForeignId('location_id', 'locations')->nullable();
+            $table->tenantForeignId('clinic_phone_number_id', 'clinic_phone_numbers')->nullable();   // the number dialled or texted
             $table->string('channel', 10);                           // voice | sms | web
             $table->string('direction', 10);                         // inbound | outbound
             $table->char('caller_phone_hash', 64)->nullable();
             $table->string('external_call_id', 100)->nullable();     // telephony vendor id
-            $table->string('status', 15);                            // active | ended | handed_off
+            $table->string('status', 15);                            // active | ended
             $table->string('outcome', 15)->nullable();               // booked | rescheduled | cancelled | answered | handed_off | abandoned
             $table->timestampTz('identity_verified_at')->nullable();
             $table->text('summary')->nullable();                     // encrypted
-            $table->string('model', 100);
+            $table->string('llm_model', 100);
             $table->foreignId('ai_prompt_id')->nullable()->index()->constrained()->restrictOnDelete();
             $table->text('recording_path')->nullable();              // only with call_recording consent
-            $table->boolean('is_contained')->nullable();             // finished without a human
             $table->integer('duration_seconds')->nullable();
             $table->integer('cost_cents')->nullable();
             $table->timestampTz('started_at');
@@ -58,7 +58,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations');
-            $table->string('role', 10);                              // patient | agent | staff | system
+            $table->string('speaker', 10);                           // patient | agent | staff | system
             $table->text('content');                                 // encrypted
             $table->timestampTz('sent_at');
             $table->timestampsTz();
@@ -72,10 +72,8 @@ return new class extends Migration
             $table->string('tool_name', 50);                         // find_slots | hold_slot | book | cancel | reschedule | find_patient | verify_identity | handoff
             $table->text('arguments');                               // encrypted JSON
             $table->text('result')->nullable();                      // encrypted JSON
-            $table->string('status', 10);                            // ok | error | denied
-            $table->string('idempotency_key', 100)->nullable();
+            $table->string('status', 10)->nullable();                // ok | error | denied (NULL while the call runs)
             $table->tenantForeignId('appointment_id', 'appointments')->nullable();
-            $table->integer('scheduling_rules_version')->nullable();
             $table->integer('duration_ms')->nullable();
             $table->timestampTz('called_at');
             $table->timestampsTz();
@@ -106,7 +104,6 @@ return new class extends Migration
             $table->tenantForeignId('agent_escalation_rule_id', 'agent_escalation_rules')->nullable();
             $table->string('handoff_mode', 20);                      // warm_transfer | on_call_transfer | callback | next_business_day
             $table->string('reason_code', 20);                       // red_flag | never_automate | patient_request | identity_failed | needs_approval | tool_error
-            $table->string('urgency', 10);
             $table->string('insurance_status', 20)->nullable();
             $table->string('sentiment', 10)->nullable();
             $table->foreignId('accepted_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
@@ -150,20 +147,21 @@ return new class extends Migration
             });
         }
 
-        Constraint::enum('agent_conversations', 'channel', Channel::class);
-        Constraint::enum('agent_conversations', 'direction', Direction::class);
-        Constraint::enum('agent_conversations', 'status', ConversationStatus::class);
-        Constraint::enum('agent_conversations', 'outcome', ConversationOutcome::class);
+        Constraint::in('agent_conversations', 'channel', ['voice', 'sms', 'email', 'web']);
+        Constraint::in('agent_conversations', 'direction', ['inbound', 'outbound']);
+        Constraint::in('agent_conversations', 'status', ['active', 'ended']);
+        Constraint::in('agent_conversations', 'outcome', ['booked', 'rescheduled', 'cancelled', 'answered', 'handed_off', 'abandoned']);
         Constraint::sameOrganization('agent_conversations', 'ai_prompt_id', 'ai_prompts');
-        Constraint::enum('agent_messages', 'role', MessageRole::class);
-        Constraint::enum('agent_tool_calls', 'tool_name', AgentTool::class);
-        Constraint::enum('agent_tool_calls', 'status', ToolCallStatus::class);
-        Constraint::enum('agent_escalation_rules', 'rule_kind', EscalationRuleKind::class);
-        Constraint::enum('agent_escalation_rules', 'action', EscalationAction::class);
-        Constraint::enum('agent_handoffs', 'handoff_mode', HandoffMode::class);
-        Constraint::enum('agent_handoffs', 'reason_code', HandoffReason::class);
-        Constraint::enum('agent_handoffs', 'urgency', TaskPriority::class);
-        Constraint::enum('identity_verifications', 'method', VerificationMethod::class);
+        Constraint::check('agent_conversations', 'ended_has_time', "status <> 'ended' OR ended_at IS NOT NULL");
+        Constraint::check('clinic_phone_numbers', 'valid_number', "number ~ '^\\+[1-9][0-9]{7,14}$'");
+        Constraint::in('agent_messages', 'speaker', ['patient', 'agent', 'staff', 'system']);
+        Constraint::in('agent_tool_calls', 'tool_name', ['find_slots', 'hold_slot', 'book', 'cancel', 'reschedule', 'find_patient', 'verify_identity', 'handoff']);
+        Constraint::in('agent_tool_calls', 'status', ['ok', 'error', 'denied']);
+        Constraint::in('agent_escalation_rules', 'rule_kind', ['red_flag', 'never_automate', 'needs_approval']);
+        Constraint::in('agent_escalation_rules', 'action', ['stop_and_911', 'warm_transfer', 'callback', 'request_approval']);
+        Constraint::in('agent_handoffs', 'handoff_mode', ['warm_transfer', 'on_call_transfer', 'callback', 'next_business_day']);
+        Constraint::in('agent_handoffs', 'reason_code', ['red_flag', 'never_automate', 'patient_request', 'identity_failed', 'needs_approval', 'tool_error']);
+        Constraint::in('identity_verifications', 'method', ['name_and_dob', 'sms_code', 'staff']);
         Constraint::check('agent_conversation_reviews', 'valid_score', 'score BETWEEN 1 AND 5');
     }
 
@@ -183,5 +181,6 @@ return new class extends Migration
         Schema::dropIfExists('agent_tool_calls');
         Schema::dropIfExists('agent_messages');
         Schema::dropIfExists('agent_conversations');
+        Schema::dropIfExists('clinic_phone_numbers');
     }
 };

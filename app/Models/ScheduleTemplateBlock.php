@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /** A block of time in a template and who may book it. */
 class ScheduleTemplateBlock extends Model
@@ -34,15 +33,5 @@ class ScheduleTemplateBlock extends Model
     public function template(): BelongsTo
     {
         return $this->belongsTo(ScheduleTemplate::class, 'schedule_template_id');
-    }
-
-    /**
-     * Optional: only these types may be booked here.
-     *
-     * @return BelongsToMany<AppointmentType, $this>
-     */
-    public function appointmentTypes(): BelongsToMany
-    {
-        return $this->belongsToMany(AppointmentType::class)->withTimestamps();
     }
 }

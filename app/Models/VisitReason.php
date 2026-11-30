@@ -20,7 +20,7 @@ class VisitReason extends Model
         return [
             'urgency' => Urgency::class,
             'is_staff_review_required' => 'boolean',
-            'is_bookable_by_agent' => 'boolean',
+            'can_agent_book' => 'boolean',
             'is_active' => 'boolean',
         ];
     }

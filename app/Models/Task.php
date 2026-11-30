@@ -31,7 +31,7 @@ class Task extends Model
             'task_type' => TaskType::class,
             'status' => TaskStatus::class,
             'priority' => TaskPriority::class,
-            'created_via' => Actor::class,
+            'created_by_type' => Actor::class,
             'due_at' => 'datetime',
             'claimed_at' => 'datetime',
             'completed_at' => 'datetime',

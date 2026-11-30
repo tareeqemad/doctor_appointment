@@ -21,7 +21,7 @@ class InsurancePolicy extends Model
     {
         return [
             'subscriber_relationship' => SubscriberRelationship::class,
-            'priority' => CoveragePriority::class,
+            'coverage_order' => CoveragePriority::class,
             'member_number' => 'encrypted',
             'subscriber_name' => 'encrypted',
             'subscriber_date_of_birth' => 'encrypted',
@@ -45,12 +45,12 @@ class InsurancePolicy extends Model
     /** @return BelongsTo<PatientDocument, $this> */
     public function cardFront(): BelongsTo
     {
-        return $this->belongsTo(PatientDocument::class, 'card_front_document_id');
+        return $this->belongsTo(PatientDocument::class, 'card_front_patient_document_id');
     }
 
     /** @return BelongsTo<PatientDocument, $this> */
     public function cardBack(): BelongsTo
     {
-        return $this->belongsTo(PatientDocument::class, 'card_back_document_id');
+        return $this->belongsTo(PatientDocument::class, 'card_back_patient_document_id');
     }
 }

@@ -5,24 +5,24 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Turns on Row Level Security for every tenant-owned table, and makes the history
- * tables insert-only for the app role.
+ * Row Level Security for every tenant-owned table, insert-only history tables, and the few
+ * look-ups that must find the organization before one is known.
  */
 return new class extends Migration
 {
-    /** Tables where organization_id NULL marks a row shared by every organization. */
+    /** Tables where organization_id NULL marks a row shared by every organization (read-only for tenants). */
     private const SHARED_ROW_TABLES = ['roles', 'ai_prompts'];
 
+    /** History tables, with the columns that may still be filled in later. */
     private const APPEND_ONLY_TABLES = [
-        'audit_logs',
-        'audit_logs_default',
-        'appointment_status_changes',
-        'appointment_stage_changes',
-        'task_events',
-        'patient_consents',
-        'patient_messages',
-        'agent_messages',
-        'agent_tool_calls',
+        'audit_logs' => [],
+        'appointment_status_changes' => [],
+        'appointment_stage_changes' => [],
+        'task_events' => [],
+        'patient_consents' => [],
+        'agent_messages' => [],
+        'patient_messages' => ['status', 'sent_at', 'external_message_id', 'updated_at'],
+        'agent_tool_calls' => ['status', 'result', 'appointment_id', 'duration_ms', 'updated_at'],
     ];
 
     public function up(): void
@@ -33,15 +33,63 @@ return new class extends Migration
 
         RowLevelSecurity::enable('organizations', column: 'id');
 
-        foreach (self::APPEND_ONLY_TABLES as $table) {
-            RowLevelSecurity::appendOnly($table);
+        $this->auditLogPolicies();
+
+        foreach (self::APPEND_ONLY_TABLES as $table => $updatableColumns) {
+            RowLevelSecurity::appendOnly($table, $updatableColumns);
         }
+
+        $this->tenantLookups();
     }
 
     public function down(): void
     {
+        foreach (['tenant_for_api_token(char)', 'tenant_for_access_token(char)', 'tenant_for_inbound_number(varchar)', 'organizations_for_user(bigint)'] as $function) {
+            DB::statement("DROP FUNCTION IF EXISTS {$function}");
+        }
+
         foreach ([...$this->tenantTables(), 'organizations'] as $table) {
             RowLevelSecurity::disable($table);
+        }
+    }
+
+    /**
+     * Sign-in events have no organization yet, so the log accepts rows with organization_id NULL
+     * (written, never read back by tenants). Partitions are only reachable through the parent.
+     */
+    private function auditLogPolicies(): void
+    {
+        $own = 'organization_id = '.RowLevelSecurity::CURRENT;
+        $role = RowLevelSecurity::RUNTIME_ROLE;
+
+        DB::statement('DROP POLICY tenant_isolation ON audit_logs');
+        DB::statement("CREATE POLICY tenant_read ON audit_logs FOR SELECT TO {$role} USING ({$own})");
+        DB::statement("CREATE POLICY tenant_insert ON audit_logs FOR INSERT TO {$role} WITH CHECK (organization_id IS NULL OR {$own})");
+
+        RowLevelSecurity::protectPartition('audit_logs_default');
+    }
+
+    /**
+     * Requests that arrive before we know the clinic: an API call (its token), a patient link,
+     * a call or text to a clinic number, and a user choosing a clinic after signing in.
+     * Each function returns only organization ids, and only for an exact match.
+     */
+    private function tenantLookups(): void
+    {
+        $functions = [
+            'tenant_for_api_token(p_token_hash char) RETURNS bigint' => 'SELECT organization_id FROM api_clients WHERE token_hash = p_token_hash AND is_active',
+            'tenant_for_access_token(p_token_hash char) RETURNS bigint' => 'SELECT organization_id FROM patient_access_tokens WHERE token_hash = p_token_hash AND revoked_at IS NULL AND expires_at > now()',
+            'tenant_for_inbound_number(p_number varchar) RETURNS TABLE (organization_id bigint, location_id bigint)' => 'SELECT organization_id, location_id FROM clinic_phone_numbers WHERE number = p_number AND is_active',
+            'organizations_for_user(p_user_id bigint) RETURNS SETOF bigint' => 'SELECT organization_id FROM organization_user WHERE user_id = p_user_id AND is_active',
+        ];
+
+        foreach ($functions as $signature => $query) {
+            DB::statement("CREATE OR REPLACE FUNCTION {$signature} LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS \$\$ {$query} \$\$");
+
+            $name = strstr($signature, ' RETURNS', true);
+            $types = preg_replace('/p_\w+ /', '', $name);
+            DB::statement("REVOKE ALL ON FUNCTION {$types} FROM PUBLIC");
+            DB::statement("GRANT EXECUTE ON FUNCTION {$types} TO ".RowLevelSecurity::RUNTIME_ROLE);
         }
     }
 

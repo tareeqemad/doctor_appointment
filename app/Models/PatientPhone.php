@@ -32,7 +32,7 @@ class PatientPhone extends Model
     {
         return Attribute::set(fn (string $value) => [
             'number' => encrypt(BlindIndex::normalizePhone($value), false),
-            'number_hash' => BlindIndex::phone($value),
+            'number_hash' => BlindIndex::phone($value, $this->organization_id),
         ]);
     }
 

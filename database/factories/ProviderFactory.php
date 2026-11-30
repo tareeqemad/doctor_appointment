@@ -19,7 +19,7 @@ class ProviderFactory extends Factory
             'organization_id' => fn () => Organization::query()->value('id') ?? Organization::factory(),
             'first_name' => fake()->firstName(),
             'last_name' => fake()->lastName(),
-            'credentials' => fake()->randomElement(['MD', 'DO', 'NP', 'PA']),
+            'credential_suffix' => fake()->randomElement(['MD', 'DO', 'NP', 'PA']),
             'specialty' => 'family_medicine',
             'npi' => fake()->numerify('##########'),
         ];

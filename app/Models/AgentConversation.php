@@ -31,7 +31,6 @@ class AgentConversation extends Model
             'outcome' => ConversationOutcome::class,
             'identity_verified_at' => 'datetime',
             'summary' => 'encrypted',
-            'is_contained' => 'boolean',
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
         ];
@@ -97,5 +96,15 @@ class AgentConversation extends Model
     public function appointments(): HasMany
     {
         return $this->hasMany(Appointment::class);
+    }
+
+    /**
+     * The clinic number the patient dialled or texted.
+     *
+     * @return BelongsTo<ClinicPhoneNumber, $this>
+     */
+    public function clinicPhoneNumber(): BelongsTo
+    {
+        return $this->belongsTo(ClinicPhoneNumber::class);
     }
 }

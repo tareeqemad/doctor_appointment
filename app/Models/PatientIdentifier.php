@@ -36,7 +36,7 @@ class PatientIdentifier extends Model
     {
         return Attribute::set(fn (string $value) => [
             'value' => encrypt($value, false),
-            'value_hash' => BlindIndex::value($value),
+            'value_hash' => BlindIndex::value($value, $this->organization_id),
         ]);
     }
 }

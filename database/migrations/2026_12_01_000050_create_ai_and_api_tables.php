@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -20,6 +21,9 @@ return new class extends Migration
 
             $table->unique(['organization_id', 'prompt_key', 'version'])->nullsNotDistinct();
         });
+
+        // Only one version of a prompt is live at a time.
+        DB::statement('CREATE UNIQUE INDEX ai_prompts_one_active ON ai_prompts (organization_id, prompt_key) NULLS NOT DISTINCT WHERE is_active');
 
         // The AI agent is an API client with no clinical read scope.
         Schema::create('api_clients', function (Blueprint $table) {

@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** A step of the clinic's own front-desk flow (Arrived, In room, …). */
-class QueueStage extends Model
+/** A step of the clinic's own patient flow for a visit (Arrived, In room, …). */
+class VisitStage extends Model
 {
     use BelongsToOrganization;
 

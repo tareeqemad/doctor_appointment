@@ -27,7 +27,7 @@ class TaskFactory extends Factory
             'title' => 'Call the patient back',
             'status' => TaskStatus::Open,
             'priority' => TaskPriority::Normal,
-            'created_via' => Actor::System,
+            'created_by_type' => Actor::System,
         ];
     }
 }
