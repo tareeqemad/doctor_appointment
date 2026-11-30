@@ -1749,8 +1749,45 @@ html[data-theme-mode='dark'] .app-toast {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   Sign-in page (resources/js/pages/auth/Login.vue). Night scene by default;
-   html[data-scene='day'] switches to the day palette.
+   Pulse, the assistant mascot (resources/js/components/Mascot.vue)
+   ───────────────────────────────────────────────────────────────────────────── */
+.mascot {
+    display: block;
+    overflow: visible;
+    animation: mascot-bob 3.5s ease-in-out infinite;
+}
+.mascot-heart,
+.mascot-eyes,
+.mascot-glow {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+.mascot-heart { animation: mascot-heartbeat 1.1s ease-in-out infinite; }
+.mascot-eyes { animation: mascot-blink 4.5s infinite; }
+.mascot-mic { animation: fade-pulse 2.2s ease-in-out infinite; }
+.mascot-glow { opacity: 0.35; animation: mascot-glow 3.5s ease-in-out infinite; }
+.mascot-beat {
+    stroke-dasharray: 40;
+    animation: mascot-beat 1.6s linear infinite;
+}
+.mascot-hand { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.mascot.is-looking .mascot-eyes { animation: none; transform: translate(3px, 3px); }
+.mascot.is-sad .mascot-eyes { animation: none; transform: scaleY(0.6); }
+.mascot.is-shy .mascot-hand.left { transform: translate(22px, -48px); }
+.mascot.is-shy .mascot-hand.right { transform: translate(-21px, -48px); }
+.mascot.is-happy { animation: mascot-jump 0.6s ease-in-out 2; }
+
+@keyframes mascot-bob { 50% { transform: translateY(-6px); } }
+@keyframes mascot-jump { 50% { transform: translateY(-16px); } }
+@keyframes mascot-heartbeat { 15% { transform: scale(1.25); } 30% { transform: scale(1); } 45% { transform: scale(1.15); } }
+@keyframes mascot-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes mascot-beat { from { stroke-dashoffset: 80; } to { stroke-dashoffset: 0; } }
+@keyframes mascot-glow { 50% { transform: scaleX(0.75); opacity: 0.2; } }
+@keyframes fade-pulse { 50% { opacity: 0.35; } }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Sign-in page (resources/js/pages/auth/Login.vue). Follows the app's light/dark
+   mode (html[data-theme-mode]); guest.blade.php starts it dark.
    ───────────────────────────────────────────────────────────────────────────── */
 .guest-body {
     margin: 0;
@@ -1768,6 +1805,7 @@ html[data-theme-mode='dark'] .app-toast {
     --field-bg: rgba(255, 255, 255, 0.06);
     --field-border: rgba(165, 173, 223, 0.25);
     --accent: #7fe3ff;
+    --teal: #2ec4b6;
     --rose: #ff6b81;
 
     position: relative;
@@ -1781,10 +1819,10 @@ html[data-theme-mode='dark'] .app-toast {
     transition: background 0.6s ease;
 }
 
-html[data-scene='day'] .login-page {
+html[data-theme-mode='light'] .login-page {
     --sky-top: #8fd3ff;
     --sky-bottom: #e8f4ff;
-    --card-bg: rgba(255, 255, 255, 0.82);
+    --card-bg: rgba(255, 255, 255, 0.85);
     --card-border: rgba(58, 166, 232, 0.25);
     --text: #17204f;
     --muted: #5a6493;
@@ -1793,7 +1831,7 @@ html[data-scene='day'] .login-page {
     --accent: #2f86c4;
 }
 
-/* Sky: stars, moon (sun by day), a passing comet */
+/* Sky: stars and a moon (a sun in light mode) */
 .login-sky {
     position: absolute;
     inset: 0;
@@ -1807,36 +1845,24 @@ html[data-scene='day'] .login-page {
     aspect-ratio: 1;
     border-radius: 50%;
     background: #fff;
-    animation: login-twinkle calc(2s + mod(var(--i), 5) * 0.7s) ease-in-out infinite;
+    animation: fade-pulse calc(2s + mod(var(--i), 5) * 0.7s) ease-in-out infinite;
     animation-delay: calc(var(--i) * -0.3s);
 }
 .login-moon {
     position: absolute;
     top: 9%;
     left: 8%;
-    width: 64px;
+    width: 56px;
     aspect-ratio: 1;
     border-radius: 50%;
     background: #fff6d8;
-    box-shadow: inset -14px -6px 0 #e9dca8, 0 0 60px 18px rgba(255, 246, 216, 0.25);
+    box-shadow: inset -12px -5px 0 #e9dca8, 0 0 60px 18px rgba(255, 246, 216, 0.22);
     transition: all 0.6s ease;
 }
-.login-comet {
-    position: absolute;
-    top: 14%;
-    left: 70%;
-    width: 120px;
-    height: 2px;
-    background: linear-gradient(90deg, #fff, transparent);
-    opacity: 0;
-    transform: rotate(-20deg);
-    animation: login-comet 9s ease-in 3s infinite;
-}
-html[data-scene='day'] .login-star,
-html[data-scene='day'] .login-comet {
+html[data-theme-mode='light'] .login-star {
     display: none;
 }
-html[data-scene='day'] .login-moon {
+html[data-theme-mode='light'] .login-moon {
     background: #ffd56b;
     box-shadow: 0 0 80px 30px rgba(255, 213, 107, 0.55);
 }
@@ -1872,8 +1898,8 @@ html[data-scene='day'] .login-moon {
     z-index: 2;
     display: grid;
     flex: 1;
-    grid-template-columns: minmax(0, 1.25fr) minmax(360px, 440px);
-    gap: 2rem;
+    grid-template-columns: minmax(0, 1.3fr) minmax(360px, 430px);
+    gap: 3rem;
     align-items: center;
     width: 100%;
     max-width: 1320px;
@@ -1881,157 +1907,228 @@ html[data-scene='day'] .login-moon {
     padding: 4.5rem 2rem 3rem;
     box-sizing: border-box;
 }
-
-/* Illustration */
 .login-art {
-    position: relative;
     min-width: 0;
 }
-.clinic-scene {
-    display: block;
-    width: 100%;
-    height: auto;
-    filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.35));
-}
-.clinic-scene-float {
-    animation: login-float 7s ease-in-out infinite;
-}
-.clinic-scene .window {
-    animation: login-window 6s ease-in-out infinite;
-}
-.clinic-scene .cross-glow {
-    filter: drop-shadow(0 0 8px rgba(255, 107, 129, 0.9));
-}
-.clinic-scene .signal {
-    transform-box: fill-box;
-    transform-origin: center;
-    opacity: 0;
-    animation: login-signal 2.4s ease-out infinite;
-}
-.clinic-scene .signal-2 { animation-delay: 0.4s; }
-.clinic-scene .signal-3 { animation-delay: 0.8s; }
-.clinic-scene .siren { animation: login-siren 0.9s steps(2) infinite; }
-.clinic-scene .blink-1 { animation: login-blink 1.8s infinite; }
-.clinic-scene .blink-2 { animation: login-blink 2.3s infinite 0.4s; }
-.clinic-scene .blink-3 { animation: login-blink 2.9s infinite 0.9s; }
-.clinic-scene .twinkle-soft { animation: login-blink 3s ease-in-out infinite; }
-.clinic-scene .lamp { animation: login-window 4s ease-in-out infinite; }
-
-.login-pulse {
-    position: absolute;
-    top: 40%;
-    right: -3.5rem;
-    width: 24%;
-    height: 60px;
-    overflow: visible;
-}
-.login-pulse path {
-    fill: none;
-    stroke: var(--rose);
-    stroke-width: 2.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-dasharray: 520;
-    stroke-dashoffset: 520;
-    filter: drop-shadow(0 0 6px rgba(255, 107, 129, 0.8));
-    animation: login-ecg 3.2s linear infinite;
-}
-
 .login-tagline {
-    max-width: 32rem;
-    margin: -1rem 0 0 2rem;
-}
-.login-tagline h2 {
-    margin: 0 0 0.4rem;
+    margin: 1.5rem 0 0;
     color: var(--text);
     font-size: clamp(1.4rem, 2.4vw, 2rem);
     font-weight: 800;
     letter-spacing: -0.02em;
+    text-align: center;
 }
 
-/* Panel: mascot, card, copyright */
-.login-panel {
+/* Booking flow illustration (components/auth/BookingFlow.vue): a 16:10 box that scales like a picture */
+.flow {
+    position: relative;
+    container-type: inline-size;
+    aspect-ratio: 16 / 10;
+}
+.flow-links {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+.flow-links path {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-dasharray: 6 8;
+    opacity: 0.45;
+}
+.flow-links circle {
+    fill: var(--rose);
+    filter: drop-shadow(0 0 6px var(--rose));
+}
+.flow-card {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid var(--card-border);
+    border-radius: 1.6cqw;
+    background: var(--card-bg);
+    box-shadow: 0 2cqw 4cqw rgba(4, 8, 40, 0.35);
+    backdrop-filter: blur(10px);
+    font-size: 1.55cqw;
+    animation: mascot-bob 6s ease-in-out infinite;
+}
+.flow-channel {
+    display: flex;
+    align-items: center;
+    gap: 1.2cqw;
+    width: 30%;
+    padding: 1.4cqw 1.6cqw;
+}
+.flow-channel.is-call { top: 7%; left: 0; }
+.flow-channel.is-text { top: 41%; left: 3%; animation-delay: -2s; }
+.flow-channel.is-web { top: 76%; left: 0; animation-delay: -4s; }
+.flow-channel strong {
+    display: block;
+    margin-bottom: 0.5cqw;
+    font-size: 1.6cqw;
+}
+.flow-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 4.4cqw;
+    height: 4.4cqw;
+    border-radius: 1.2cqw;
+    background: color-mix(in srgb, var(--teal) 22%, transparent);
+    color: var(--teal);
+    font-size: 2.4cqw;
+}
+.flow-wave {
+    display: flex;
+    align-items: center;
+    gap: 0.45cqw;
+    height: 2.2cqw;
+}
+.flow-wave i {
+    width: 0.45cqw;
+    height: 100%;
+    border-radius: 1cqw;
+    background: var(--accent);
+    transform-origin: center;
+    animation: flow-wave 1s ease-in-out infinite;
+    animation-delay: calc(var(--n) * -0.13s);
+}
+.flow-sms {
+    display: block;
+    padding: 0.6cqw 1cqw;
+    border-radius: 1cqw 1cqw 1cqw 0.2cqw;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--muted);
+}
+.flow-pills {
+    display: flex;
+    gap: 0.5cqw;
+}
+.flow-pills i {
+    width: 3.4cqw;
+    height: 1.7cqw;
+    border-radius: 1cqw;
+    background: var(--field-border);
+}
+.flow-pills i.is-picked {
+    background: var(--rose);
+    animation: fade-pulse 2s ease-in-out infinite;
+}
+
+.flow-hub {
+    position: absolute;
+    top: 50%;
+    left: 50%;
     display: flex;
     flex-direction: column;
-    align-items: stretch;
+    align-items: center;
+    width: 19%;
+    transform: translate(-50%, -42%);
 }
-.login-mascot {
-    position: relative;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    gap: 0.75rem;
-    height: 136px;
-    margin-bottom: -30px;
-    z-index: 1;
+.flow-hub::before {
+    content: '';
+    position: absolute;
+    top: -10%;
+    left: 50%;
+    z-index: -1;
+    width: 150%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--teal) 35%, transparent), transparent 65%);
+    transform: translateX(-50%);
 }
-.mascot {
-    width: 124px;
-    height: 133px;
-    overflow: visible;
-    animation: login-bob 3.5s ease-in-out infinite;
+.flow-hub .mascot {
+    width: 100%;
+    height: auto;
 }
-.mascot-heart {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: login-heart 1.1s ease-in-out infinite;
-}
-.mascot-eyes {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: login-eyes 4.5s infinite;
-}
-.mascot.is-looking .mascot-eyes {
-    animation: none;
-    transform: translate(3px, 3px);
-}
-.mascot.is-sad .mascot-eyes {
-    animation: none;
-    transform: scaleY(0.6);
-}
-.mascot-hand {
-    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.mascot.is-shy .mascot-hand.left {
-    transform: translate(22px, -48px);
-}
-.mascot.is-shy .mascot-hand.right {
-    transform: translate(-21px, -48px);
-}
-.mascot-beat {
-    stroke-dasharray: 40;
-    animation: login-beat 1.6s linear infinite;
-}
-.mascot-mic {
-    animation: login-blink 2.2s ease-in-out infinite;
-}
-.mascot-glow {
-    opacity: 0.35;
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: login-glow 3.5s ease-in-out infinite;
-}
-.mascot.is-happy {
-    animation: login-jump 0.6s ease-in-out 2;
-}
-.login-bubble {
-    position: relative;
-    max-width: 210px;
-    margin-bottom: 64px;
-    padding: 0.55rem 0.8rem;
-    border-radius: 0.9rem 0.9rem 0.2rem 0.9rem;
+.flow-bubble {
+    position: absolute;
+    bottom: 104%;
+    width: max-content;
+    max-width: 24cqw;
+    padding: 1cqw 1.4cqw;
+    border-radius: 1.4cqw;
     background: #fff;
     color: #17204f;
-    font-size: 0.82rem;
+    font-size: 1.5cqw;
     font-weight: 600;
     line-height: 1.35;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-    animation: login-pop 0.35s ease;
+    text-align: center;
+    box-shadow: 0 1cqw 3cqw rgba(0, 0, 0, 0.25);
+}
+.flow-bubble::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    border: 0.8cqw solid transparent;
+    border-top-color: #fff;
+    transform: translateX(-50%);
 }
 
+.flow-schedule {
+    top: 15%;
+    right: 0;
+    width: 32%;
+    padding: 1.6cqw;
+    animation-delay: -3s;
+}
+.flow-schedule header {
+    display: flex;
+    align-items: center;
+    gap: 0.8cqw;
+    margin-bottom: 1.2cqw;
+    font-size: 1.7cqw;
+}
+.flow-schedule header i {
+    color: var(--teal);
+    font-size: 2.2cqw;
+}
+.flow-schedule header span {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 1.4cqw;
+}
+.flow-slot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4cqw 1.2cqw;
+    margin-top: 0.8cqw;
+    padding: 1cqw 1.2cqw;
+    border-left: 0.4cqw solid var(--teal);
+    border-radius: 0.8cqw;
+    background: var(--field-bg);
+}
+.flow-slot time {
+    width: 4cqw;
+    color: var(--muted);
+    font-weight: 700;
+}
+.flow-slot.is-open {
+    border-left-color: var(--field-border);
+    border-left-style: dashed;
+    color: var(--muted);
+}
+.flow-slot.is-new {
+    border-left-color: var(--rose);
+    background: color-mix(in srgb, var(--rose) 14%, transparent);
+    animation: flow-booked 6s ease-in-out infinite;
+}
+.flow-slot em {
+    width: 100%;
+    padding-left: 5.2cqw;
+    color: var(--rose);
+    font-size: 1.25cqw;
+    font-style: normal;
+    font-weight: 700;
+}
+
+/* Sign-in card */
 .login-card {
     position: relative;
-    padding: 2.4rem 2rem 1.5rem;
+    padding: 2.2rem 2rem 1.5rem;
     border: 1px solid var(--card-border);
     border-radius: 1.5rem;
     background: var(--card-bg);
@@ -2065,7 +2162,7 @@ html[data-scene='day'] .login-moon {
     width: 2.1rem;
     height: 2.1rem;
     border-radius: 0.65rem;
-    background: linear-gradient(135deg, #ff6b81, #7c5cff);
+    background: linear-gradient(135deg, var(--teal), #3b82f6);
     color: #fff;
     font-size: 1.2rem;
 }
@@ -2088,9 +2185,9 @@ html[data-scene='day'] .login-moon {
 .login-field > span {
     display: block;
     margin-bottom: 0.4rem;
+    color: var(--muted);
     font-size: 0.82rem;
     font-weight: 600;
-    color: var(--muted);
 }
 .login-input {
     display: flex;
@@ -2106,7 +2203,8 @@ html[data-scene='day'] .login-moon {
     border-color: var(--accent);
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
 }
-.login-input > i {
+.login-input > i,
+.login-eye {
     color: var(--muted);
     font-size: 1.15rem;
 }
@@ -2128,8 +2226,6 @@ html[data-scene='day'] .login-moon {
     padding: 0.25rem;
     border: 0;
     background: none;
-    color: var(--muted);
-    font-size: 1.15rem;
     cursor: pointer;
 }
 .login-field.has-error .login-input {
@@ -2212,14 +2308,21 @@ html[data-scene='day'] .login-moon {
     background: #fff;
     color: #17204f;
     font: inherit;
-    font-weight: 800;
     font-size: 1rem;
+    font-weight: 800;
     box-shadow: 0 10px 30px rgba(127, 227, 255, 0.25);
     cursor: pointer;
     transition: transform 0.15s, box-shadow 0.2s;
 }
-html[data-scene='day'] .login-submit {
-    background: linear-gradient(135deg, #3aa6e8, #7c5cff);
+.login-submit i {
+    color: var(--rose);
+    font-size: 1.3rem;
+}
+html[data-theme-mode='light'] .login-submit {
+    background: linear-gradient(135deg, #2ec4b6, #3b82f6);
+    color: #fff;
+}
+html[data-theme-mode='light'] .login-submit i {
     color: #fff;
 }
 .login-submit:hover:not(:disabled) {
@@ -2229,13 +2332,6 @@ html[data-scene='day'] .login-submit {
 .login-submit:disabled {
     opacity: 0.75;
     cursor: progress;
-}
-.login-submit i {
-    font-size: 1.3rem;
-    color: var(--rose);
-}
-html[data-scene='day'] .login-submit i {
-    color: #fff;
 }
 .login-spinner {
     width: 1.1rem;
@@ -2258,7 +2354,7 @@ html[data-scene='day'] .login-submit i {
     font-size: 0.78rem;
 }
 .login-foot i {
-    color: #3fc5a0;
+    color: var(--teal);
 }
 .login-copy {
     margin: 1rem 0 0;
@@ -2276,27 +2372,9 @@ html[data-scene='day'] .login-submit i {
     opacity: 0.8;
 }
 
-@keyframes login-twinkle { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
-@keyframes login-comet {
-    0% { opacity: 0; transform: translate(0, 0) rotate(-20deg); }
-    5% { opacity: 1; }
-    15% { opacity: 0; transform: translate(-380px, 140px) rotate(-20deg); }
-    100% { opacity: 0; transform: translate(-380px, 140px) rotate(-20deg); }
-}
-@keyframes login-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-@keyframes login-window { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-@keyframes login-signal { 0% { opacity: 0.9; transform: scale(0.4); } 100% { opacity: 0; transform: scale(1.2); } }
-@keyframes login-siren { 0% { fill: #7fe3ff; } 100% { fill: #ff6b81; } }
-@keyframes login-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-@keyframes login-ecg { to { stroke-dashoffset: -520; } }
-@keyframes login-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-@keyframes login-heart { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } 45% { transform: scale(1.15); } }
-@keyframes login-eyes { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
-@keyframes login-jump { 50% { transform: translateY(-16px); } }
-@keyframes login-pop { from { opacity: 0; transform: translateY(6px) scale(0.95); } }
+@keyframes flow-wave { 50% { transform: scaleY(0.3); } }
+@keyframes flow-booked { 0%, 12% { opacity: 0; transform: scale(0.9); } 20%, 100% { opacity: 1; transform: scale(1); } }
 @keyframes login-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-@keyframes login-beat { from { stroke-dashoffset: 80; } to { stroke-dashoffset: 0; } }
-@keyframes login-glow { 0%, 100% { transform: scaleX(1); opacity: 0.35; } 50% { transform: scaleX(0.75); opacity: 0.2; } }
 @keyframes login-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2306,29 +2384,55 @@ html[data-scene='day'] .login-submit i {
         animation: none !important;
         transition: none !important;
     }
+    .flow-links circle {
+        display: none;
+    }
 }
 
+/* Phones and small tablets: Pulse and its bubble above the card; the rest of the flow is hidden. */
 @media (max-width: 960px) {
     .login-layout {
         grid-template-columns: minmax(0, 1fr);
         gap: 0;
-        max-width: 520px;
-        padding: 4.25rem 1rem 1.5rem;
+        max-width: 480px;
+        padding: 4.5rem 1rem 1.5rem;
     }
-    .login-art {
-        margin: 0 -0.5rem;
+    .flow {
+        aspect-ratio: auto;
+        container-type: normal;
+        display: flex;
+        justify-content: center;
+        padding-top: 4.5rem;
     }
-    .login-pulse,
+    .flow-links,
+    .flow-card,
     .login-tagline {
         display: none;
     }
-    .login-moon {
-        width: 44px;
+    .flow-hub {
+        position: relative;
+        top: auto;
         left: auto;
-        right: 8%;
-        top: 2.5%;
+        width: 120px;
+        margin-bottom: -26px;
+        transform: none;
+    }
+    .flow-bubble {
+        max-width: 240px;
+        padding: 0.55rem 0.8rem;
+        border-radius: 0.9rem;
+        font-size: 0.82rem;
+    }
+    .flow-bubble::after {
+        border-width: 7px;
+    }
+    .login-moon {
+        top: 1.4rem;
+        right: 1.25rem;
+        left: auto;
+        width: 40px;
     }
     .login-card {
-        padding: 2.1rem 1.25rem 1.25rem;
+        padding: 2rem 1.25rem 1.25rem;
     }
 }

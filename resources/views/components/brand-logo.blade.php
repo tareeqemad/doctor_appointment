@@ -1,6 +1,6 @@
 {{--
     App logo: rounded gradient tile with a medical cross + wordmark from config('app.name').
-    The last word of the name is tinted ("Clinic Desk" → "Clinic" + blue "Desk").
+    With more than one word, the last word is tinted ("Vistora Health" → "Vistora" + blue "Health").
 
     The theme shows/hides these by class depending on menu colour and collapsed state:
       desktop-logo                 → full logo on light backgrounds

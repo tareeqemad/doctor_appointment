@@ -81,6 +81,9 @@ export const warning_msg = (message, title, options) => show_msg('warning', mess
 export const info_msg = (message, title, options) => show_msg('info', message, title, options);
 export { set_toast_sound, show_msg, sound_enabled };
 
+/** Product name from APP_NAME (VITE_APP_NAME mirrors it in .env). */
+export const app_name = import.meta.env.VITE_APP_NAME || 'Vistora';
+
 /** 1234.5 → "1,234.50" */
 export const num_format = (number, decimals = 2) =>
     Number(number).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });

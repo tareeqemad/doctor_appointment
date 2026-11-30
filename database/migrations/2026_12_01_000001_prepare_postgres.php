@@ -15,7 +15,7 @@ return new class extends Migration
     public function up(): void
     {
         if (DB::getDriverName() !== 'pgsql') {
-            throw new RuntimeException('Clinic Desk requires PostgreSQL (RLS and exclusion constraints). See README.');
+            throw new RuntimeException('Vistora requires PostgreSQL (RLS and exclusion constraints). See README.');
         }
 
         DB::statement('CREATE EXTENSION IF NOT EXISTS btree_gist');

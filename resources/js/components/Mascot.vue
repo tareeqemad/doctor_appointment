@@ -1,5 +1,5 @@
 <!--
-  Pulse: Clinic Desk's assistant. The same character answers patients' calls and texts,
+  Pulse: Vistora's assistant. The same character answers patients' calls and texts,
   so it wears a headset; the scrubs cap and the heartbeat mouth say "clinic".
 
   <Mascot mood="idle" />   mood → idle | looking | shy (covers its eyes) | sad | happy

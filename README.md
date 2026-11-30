@@ -1,4 +1,4 @@
-# Clinic Desk
+# Vistora
 
 Multi-tenant SaaS for US medical clinics: appointment scheduling, patient records and an AI booking agent.
 

@@ -1,19 +1,18 @@
 <script setup>
 import { focus_first_error } from '@/autofocus';
-import ClinicScene from '@/components/auth/ClinicScene.vue';
-import Mascot from '@/components/Mascot.vue';
-import { danger_msg, info_msg, set_toast_sound, sound_enabled, success_msg } from '@/helpers';
+import BookingFlow from '@/components/auth/BookingFlow.vue';
+import { app_name, danger_msg, info_msg, set_toast_sound, sound_enabled, success_msg } from '@/helpers';
+import { setThemeMode } from '@/theme';
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-
-const SCENE_KEY = 'clinic-login-scene';
 
 const form = useForm({ email: '', password: '', remember: false });
 const showPassword = ref(false);
 const focused = ref(null);
 const soundOn = ref(sound_enabled());
-const scene = ref(document.documentElement.dataset.scene === 'day' ? 'day' : 'night');
+const isDark = ref(document.documentElement.getAttribute('data-theme-mode') === 'dark');
 
+/** Pulse reacts to what the user is doing. */
 const mood = computed(() => {
     if (form.recentlySuccessful) return 'happy';
     if (form.hasErrors) return 'sad';
@@ -22,15 +21,13 @@ const mood = computed(() => {
     return 'idle';
 });
 
-const bubble = computed(
-    () =>
-        ({
-            happy: 'Welcome in! Opening your schedule…',
-            sad: "Hmm, that didn't work. Check and try again.",
-            shy: "I'm not looking, promise!",
-            looking: 'Use the email your clinic invited.',
-        })[mood.value] ?? "Hi, I'm Pulse. Sign in and let's get started.",
-);
+const bubbles = {
+    idle: "Hi, I'm Pulse. I book your patients' visits.",
+    looking: 'Use the email your clinic invited.',
+    shy: "I'm not looking, promise!",
+    sad: "That didn't work. Check and try again.",
+    happy: 'Welcome in. Opening your schedule…',
+};
 
 function submit() {
     form.post('/login', {
@@ -48,14 +45,10 @@ function toggleSound() {
     set_toast_sound(soundOn.value);
 }
 
-function toggleScene() {
-    scene.value = scene.value === 'night' ? 'day' : 'night';
-    document.documentElement.dataset.scene = scene.value;
-    try {
-        localStorage.setItem(SCENE_KEY, scene.value);
-    } catch {
-        // storage unavailable (private mode): the toggle still works for this visit
-    }
+/** Same light/dark preference as the rest of the app. */
+function toggleTheme() {
+    isDark.value = !isDark.value;
+    setThemeMode(isDark.value ? 'dark' : 'light');
 }
 </script>
 
@@ -66,42 +59,28 @@ function toggleScene() {
         <div class="login-sky" aria-hidden="true">
             <span v-for="n in 60" :key="n" class="login-star" :style="{ '--i': n }" />
             <span class="login-moon" />
-            <span class="login-comet" />
         </div>
 
         <div class="login-tools">
             <button type="button" class="login-tool" :title="soundOn ? 'Mute sounds' : 'Turn sounds on'" @click="toggleSound">
                 <i class="ti" :class="soundOn ? 'ti-volume' : 'ti-volume-off'" />
             </button>
-            <button type="button" class="login-tool" :title="scene === 'night' ? 'Day mode' : 'Night mode'" @click="toggleScene">
-                <i class="ti" :class="scene === 'night' ? 'ti-sun' : 'ti-moon'" />
+            <button type="button" class="login-tool" :title="isDark ? 'Light mode' : 'Dark mode'" @click="toggleTheme">
+                <i class="ti" :class="isDark ? 'ti-sun' : 'ti-moon'" />
             </button>
         </div>
 
         <div class="login-layout">
             <section class="login-art">
-                <ClinicScene />
-
-                <!-- ECG line from the clinic to the sign-in card -->
-                <svg class="login-pulse" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true">
-                    <path d="M0 30 H110 L122 30 L130 8 L140 52 L150 18 L158 30 H300" />
-                </svg>
-
-                <div class="login-tagline">
-                    <h2>Your clinic, always open.</h2>
-                </div>
+                <BookingFlow :mood="mood" :message="bubbles[mood]" />
+                <h2 class="login-tagline">Your clinic, always open.</h2>
             </section>
 
             <section class="login-panel">
-                <div class="login-mascot">
-                    <div class="login-bubble" aria-live="polite">{{ bubble }}</div>
-                    <Mascot :mood="mood" />
-                </div>
-
                 <form class="login-card" novalidate @submit.prevent="submit">
                     <div class="login-brand">
                         <span class="login-logo"><i class="ti ti-heartbeat" /></span>
-                        <span>Clinic Desk</span>
+                        <span>{{ app_name }}</span>
                     </div>
 
                     <h1>Sign in</h1>
@@ -113,13 +92,13 @@ function toggleScene() {
                             <i class="ti ti-mail" />
                             <input
                                 v-model="form.email"
+                                v-autofocus
                                 type="email"
                                 name="email"
                                 autocomplete="username"
                                 placeholder="you@clinic.com"
-                                v-autofocus
-                                :aria-invalid="Boolean(form.errors.email)"
                                 required
+                                :aria-invalid="Boolean(form.errors.email)"
                                 @focus="focused = 'email'"
                                 @blur="focused = null"
                             />
@@ -136,9 +115,9 @@ function toggleScene() {
                                 :type="showPassword ? 'text' : 'password'"
                                 name="password"
                                 autocomplete="current-password"
-                                :aria-invalid="Boolean(form.errors.password)"
                                 placeholder="••••••••"
                                 required
+                                :aria-invalid="Boolean(form.errors.password)"
                                 @focus="focused = 'password'"
                                 @blur="focused = null"
                             />
@@ -177,7 +156,7 @@ function toggleScene() {
                     </div>
                 </form>
 
-                <p class="login-copy">© {{ new Date().getFullYear() }} Clinic Desk · Smart scheduling for modern clinics</p>
+                <p class="login-copy">© {{ new Date().getFullYear() }} {{ app_name }} · Smart scheduling for modern clinics</p>
             </section>
         </div>
 

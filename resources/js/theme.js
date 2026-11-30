@@ -8,7 +8,7 @@ const THEME_KEY = 'clinic-theme-mode';
 const html = document.documentElement;
 
 // The sidebar stays dark in both modes (data-menu-styles="dark" is fixed in the layout).
-function setThemeMode(mode) {
+export function setThemeMode(mode) {
     html.setAttribute('data-theme-mode', mode);
     html.setAttribute('data-header-styles', mode);
     try {

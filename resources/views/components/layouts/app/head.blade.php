@@ -4,17 +4,7 @@
 <title inertia>{{ config('app.name') }}</title>
 <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
 
-{{-- Apply the saved light/dark mode before first paint to avoid a flash --}}
-<script>
-    try {
-        const mode = localStorage.getItem('clinic-theme-mode');
-        if (mode === 'dark') {
-            for (const attr of ['data-theme-mode', 'data-header-styles']) {
-                document.documentElement.setAttribute(attr, 'dark');
-            }
-        }
-    } catch {}
-</script>
+<x-theme-mode />
 
 {{-- Theme (static, from public/theme) --}}
 <link href="{{ asset('theme/libs/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
