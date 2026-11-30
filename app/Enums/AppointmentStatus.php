@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Enums;
+
+use App\Contracts\HasBadge;
+
+/**
+ * Lifecycle of an appointment.
+ *
+ * pending ──► confirmed ──► checked_in ──► completed
+ *    │            │
+ *    └► expired   └► cancelled / no_show
+ */
+enum AppointmentStatus: string implements HasBadge
+{
+    case Pending = 'pending';       // held by the AI agent, awaiting patient confirmation
+    case Confirmed = 'confirmed';
+    case CheckedIn = 'checked_in';  // patient arrived, in the waiting room
+    case Completed = 'completed';
+    case Cancelled = 'cancelled';
+    case NoShow = 'no_show';
+    case Expired = 'expired';       // pending hold that was never confirmed
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Pending => 'Pending',
+            self::Confirmed => 'Confirmed',
+            self::CheckedIn => 'Checked in',
+            self::Completed => 'Completed',
+            self::Cancelled => 'Cancelled',
+            self::NoShow => 'No-show',
+            self::Expired => 'Expired',
+        };
+    }
+
+    /** Bootstrap contextual colour used for badges. */
+    public function color(): string
+    {
+        return match ($this) {
+            self::Pending => 'warning',
+            self::Confirmed => 'primary',
+            self::CheckedIn => 'info',
+            self::Completed => 'success',
+            self::NoShow => 'danger',
+            self::Cancelled, self::Expired => 'secondary',
+        };
+    }
+
+    /** Statuses that occupy a time slot (used by availability & overlap checks). */
+    public static function blocking(): array
+    {
+        return [self::Pending, self::Confirmed, self::CheckedIn];
+    }
+}
