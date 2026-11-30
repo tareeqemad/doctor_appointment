@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\SubscriptionStatus;
+use App\Models\Concerns\Filterable;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\OrganizationFactory;
@@ -9,12 +11,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /** The tenant: one clinic or clinic group. */
 class Organization extends Model
 {
     /** @use HasFactory<OrganizationFactory> */
-    use HasFactory, HasPublicUlid, RecordsAuthors;
+    use Filterable, HasFactory, HasPublicUlid, RecordsAuthors;
 
     protected $fillable = [
         'name',
@@ -76,5 +79,37 @@ class Organization extends Model
     public function roles(): HasMany
     {
         return $this->hasMany(Role::class);
+    }
+
+    /** @return HasMany<Subscription, $this> */
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    /**
+     * The subscription that is not canceled (at most one, enforced by subscriptions_one_current).
+     *
+     * @return HasOne<Subscription, $this>
+     */
+    public function currentSubscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class)->where('status', '<>', SubscriptionStatus::Canceled);
+    }
+
+    /**
+     * The newest subscription, canceled or not: what the platform console shows.
+     *
+     * @return HasOne<Subscription, $this>
+     */
+    public function latestSubscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class)->latestOfMany();
+    }
+
+    /** @return HasMany<UsageRecord, $this> */
+    public function usageRecords(): HasMany
+    {
+        return $this->hasMany(UsageRecord::class);
     }
 }

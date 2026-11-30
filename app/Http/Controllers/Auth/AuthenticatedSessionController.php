@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class AuthenticatedSessionController extends Controller
 {
@@ -17,7 +18,8 @@ class AuthenticatedSessionController extends Controller
         return Inertia::render('auth/Login');
     }
 
-    public function store(LoginRequest $request): RedirectResponse
+    /** A full page load into the app: the app has a different root view (the Blade shell) than sign-in. */
+    public function store(LoginRequest $request): HttpResponse
     {
         $request->authenticate();
         $request->session()->regenerate();
@@ -25,14 +27,10 @@ class AuthenticatedSessionController extends Controller
         $user = $request->user();
         $user->forceFill(['last_login_at' => now()])->save();
 
-        // Staff of a single clinic go straight in; choosing between clinics comes with the clinic switcher.
-        $organizationIds = $user->organizations()->wherePivot('is_active', true)->pluck('organizations.id');
+        // Platform staff without a clinic go to the console; clinic staff to their clinic (the 'tenant' middleware picks it).
+        $home = $user->isPlatformStaff() && $user->clinics()->isEmpty() ? route('platform.dashboard') : route('dashboard');
 
-        if ($organizationIds->count() === 1) {
-            $request->session()->put('organization_id', $organizationIds->first());
-        }
-
-        return redirect()->intended(route('dashboard'));
+        return Inertia::location(redirect()->intended($home)->getTargetUrl());
     }
 
     public function destroy(Request $request): RedirectResponse

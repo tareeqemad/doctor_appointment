@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Middleware\EnsurePlatformStaff;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveOrganization;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,8 +16,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'tenant' => ResolveOrganization::class,
+            'platform' => EnsurePlatformStaff::class,
+        ]);
+
+        // The clinic must be known before route-model binding and permission checks run.
+        $middleware->appendToPriorityList(AuthenticatesRequests::class, ResolveOrganization::class);
+
         $middleware->web(append: [
-            ResolveOrganization::class,
             HandleInertiaRequests::class,
             // Pages hold patient data: never keep them in the browser or a proxy cache (back button included).
             'cache.headers:no_store;private',

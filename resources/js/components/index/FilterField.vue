@@ -1,4 +1,4 @@
-<!-- One labelled field in the filter grid, with its validation error. -->
+<!-- One labelled field with its validation error: filter grids and forms (inside .form-grid). -->
 <script setup>
 defineProps({
     label: { type: String, required: true },

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -15,7 +14,7 @@ class DashboardTest extends TestCase
     {
         parent::setUp();
 
-        Organization::factory()->create();
+        $this->signInToClinic();
     }
 
     public function test_root_redirects_to_dashboard(): void

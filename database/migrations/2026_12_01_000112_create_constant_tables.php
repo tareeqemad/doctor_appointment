@@ -1,7 +1,6 @@
 <?php
 
 use App\Support\Database\Constraint;
-use App\Support\Tenancy\RowLevelSecurity;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -13,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
  * constant_details  the values of a list, per organization, so each clinic can edit its own
  *
  * Other tables store the value's code (e.g. appointments.cancellation_reason = 'patient_sick').
+ * RLS and the updated_at triggers come from the enable_row_level_security migration.
  */
 return new class extends Migration
 {
@@ -41,8 +41,6 @@ return new class extends Migration
         });
 
         Constraint::check('constant_details', 'valid_sort_order', 'sort_order >= 0');
-
-        RowLevelSecurity::enable('constant_details');
     }
 
     public function down(): void

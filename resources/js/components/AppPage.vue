@@ -10,9 +10,9 @@
     breadcrumbs → [{ label, url? }] (the last one usually has no url)
 -->
 <script setup>
-import { show_msg } from '@/helpers';
+import { useFlashToasts } from '@/composables/useFlashToasts';
 import { Head, usePage } from '@inertiajs/vue3';
-import { watch } from 'vue';
+import { computed } from 'vue';
 
 defineProps({
     title: { type: String, required: true },
@@ -20,17 +20,11 @@ defineProps({
     breadcrumbs: { type: Array, default: () => [] },
 });
 
-const page = usePage();
+useFlashToasts();
 
-watch(
-    () => page.props.flash,
-    (flash) => {
-        if (flash?.success) show_msg('success', flash.success);
-        if (flash?.warning) show_msg('warning', flash.warning);
-        if (flash?.error) show_msg('danger', flash.error);
-    },
-    { immediate: true },
-);
+// "Home" is the platform overview inside the platform console, the clinic dashboard elsewhere.
+const page = usePage();
+const homeUrl = computed(() => (page.url.startsWith('/platform') ? '/platform' : '/dashboard'));
 </script>
 
 <template>
@@ -41,7 +35,7 @@ watch(
             <h1 class="main-content-title mb-1">{{ title }}</h1>
             <p v-if="subtitle" class="page-subtitle mb-2">{{ subtitle }}</p>
             <ol v-if="breadcrumbs.length" class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="/dashboard">Home</a></li>
+                <li class="breadcrumb-item"><a :href="homeUrl">Home</a></li>
                 <li
                     v-for="crumb in breadcrumbs"
                     :key="crumb.label"

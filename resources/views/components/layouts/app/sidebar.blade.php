@@ -1,6 +1,12 @@
+@php
+    $inPlatform = request()->routeIs('platform.*');
+    $clinic = $inPlatform ? null : App\Models\Organization::find(tenant_id());
+    $canSwitchClinic = ! $inPlatform && auth()->user()?->clinics()->count() > 1;
+@endphp
+
 <aside class="app-sidebar sticky" id="sidebar">
     <div class="main-sidebar-header">
-        <a href="{{ route('dashboard') }}" class="header-logo">
+        <a href="{{ route($inPlatform ? 'platform.dashboard' : 'dashboard') }}" class="header-logo">
             <x-brand-logo />
         </a>
     </div>
@@ -11,18 +17,20 @@
                 <i class="ti ti-chevron-left fs-20"></i>
             </div>
 
-            {{-- Current clinic (workspace). TODO: becomes the clinic switcher once multi-tenancy lands. --}}
-            <div class="sidebar-workspace">
-                <span class="workspace-avatar"><i class="ti ti-building-hospital"></i></span>
+            {{-- Where the user is working: their clinic (switchable when they have several) or the platform console --}}
+            <a href="{{ $canSwitchClinic ? route('clinics.choose') : '#' }}" class="sidebar-workspace" @unless ($canSwitchClinic) aria-disabled="true" @endunless>
+                <span class="workspace-avatar"><i class="ti {{ $inPlatform ? 'ti-shield-lock' : 'ti-building-hospital' }}"></i></span>
                 <span class="workspace-text">
-                    <b>{{ config('app.name') }}</b>
-                    <small>Clinic workspace</small>
+                    <b>{{ $inPlatform ? config('app.name') : $clinic?->name }}</b>
+                    <small>{{ $inPlatform ? 'Platform console' : 'Clinic workspace' }}</small>
                 </span>
-                <i class="ti ti-selector workspace-switch" aria-hidden="true"></i>
-            </div>
+                @if ($canSwitchClinic)
+                    <i class="ti ti-selector workspace-switch" title="Switch clinic"></i>
+                @endif
+            </a>
 
             <ul class="main-menu">
-                @foreach (config('navigation') as $item)
+                @foreach (config($inPlatform ? 'navigation.platform' : 'navigation.clinic') as $item)
                     <x-layouts.app.sidebar-item :item="$item" />
                 @endforeach
             </ul>

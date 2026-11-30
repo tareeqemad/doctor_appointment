@@ -2,12 +2,15 @@
 
 namespace App\Providers;
 
+use App\Enums\Permission;
 use App\Models;
+use App\Models\User;
 use App\Support\Tenancy\TenantBlueprint;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -20,6 +23,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Blueprint::mixin(new TenantBlueprint);
+
+        // Clinic permissions ('patients.view', …) come from the user's roles in the current clinic.
+        Gate::before(fn (User $user, string $ability) => Permission::tryFrom($ability) ? $user->hasPermission(Permission::from($ability)) : null);
 
         // Outside production: fail on lazy loading (N+1), on unknown attributes and on silently dropped ones.
         Model::shouldBeStrict(! $this->app->isProduction());
@@ -70,15 +76,20 @@ class AppServiceProvider extends ServiceProvider
             'patient_message' => Models\PatientMessage::class,
             'patient_phone' => Models\PatientPhone::class,
             'payer' => Models\Payer::class,
+            'plan' => Models\Plan::class,
+            'plan_feature' => Models\PlanFeature::class,
+            'platform_staff' => Models\PlatformStaff::class,
             'provider' => Models\Provider::class,
             'provider_absence' => Models\ProviderAbsence::class,
             'role' => Models\Role::class,
             'schedule_template' => Models\ScheduleTemplate::class,
             'schedule_template_block' => Models\ScheduleTemplateBlock::class,
             'scheduling_rule' => Models\SchedulingRule::class,
+            'subscription' => Models\Subscription::class,
             'task' => Models\Task::class,
             'task_comment' => Models\TaskComment::class,
-            'user' => Models\User::class,
+            'usage_record' => Models\UsageRecord::class,
+            'user' => User::class,
             'visit_reason' => Models\VisitReason::class,
             'visit_stage' => Models\VisitStage::class,
             'waitlist_entry' => Models\WaitlistEntry::class,

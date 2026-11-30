@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
 use App\Models\Concerns\RecordsAuthors;
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
@@ -50,6 +52,58 @@ class User extends Authenticatable
     public function provider(): HasOne
     {
         return $this->hasOne(Provider::class);
+    }
+
+    /** @return HasOne<PlatformStaff, $this> */
+    public function platformStaff(): HasOne
+    {
+        return $this->hasOne(PlatformStaff::class);
+    }
+
+    /** @var array<int, list<string>> permission values per organization, for this request */
+    private array $permissionsByOrganization = [];
+
+    /** @var Collection<int, object>|null */
+    private ?Collection $clinicList = null;
+
+    private ?bool $isPlatformStaff = null;
+
+    /**
+     * Clinics this user may enter (active membership in an active clinic). Read through the
+     * organizations_for_user() database function because no clinic is chosen yet, so RLS hides the rows.
+     *
+     * @return Collection<int, object{organization_id: int, ulid: string, name: string}>
+     */
+    public function clinics(): Collection
+    {
+        return $this->clinicList ??= collect(DB::select('SELECT * FROM organizations_for_user(?)', [$this->id]));
+    }
+
+    /** @return list<string> permission values from every role this user holds in the organization */
+    public function permissionsIn(int $organizationId): array
+    {
+        return $this->permissionsByOrganization[$organizationId] ??= Role::query()
+            ->join('organization_user_role', 'organization_user_role.role_id', '=', 'roles.id')
+            ->join('organization_user', 'organization_user.id', '=', 'organization_user_role.organization_user_id')
+            ->where('organization_user.organization_id', $organizationId)
+            ->where('organization_user.user_id', $this->id)
+            ->where('organization_user.is_active', true)
+            ->pluck('roles.permissions')
+            ->flatten()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /** In the current clinic. Use ->can('patients.view') in code; this is what the Gate calls. */
+    public function hasPermission(Permission $permission): bool
+    {
+        return tenant_id() !== null && in_array($permission->value, $this->permissionsIn(tenant_id()), true);
+    }
+
+    public function isPlatformStaff(): bool
+    {
+        return $this->isPlatformStaff ??= $this->platformStaff()->where('is_active', true)->exists();
     }
 
     /** @return BelongsToMany<WorkQueue, $this> */

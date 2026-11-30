@@ -1,0 +1,289 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Actions\Access\InstallSystemRoles;
+use App\Actions\Settings\InstallDefaultConstants;
+use App\Enums\Actor;
+use App\Enums\AllowedVisitMode;
+use App\Enums\AppointmentCategory;
+use App\Enums\AppointmentStatus;
+use App\Enums\CancellationParty;
+use App\Enums\CheckInMethod;
+use App\Enums\ConfirmationMethod;
+use App\Enums\SubscriptionStatus;
+use App\Enums\UsageMetric;
+use App\Enums\VisitMode;
+use App\Models\AgentConversation;
+use App\Models\Appointment;
+use App\Models\AppointmentType;
+use App\Models\Location;
+use App\Models\Organization;
+use App\Models\OrganizationUser;
+use App\Models\Patient;
+use App\Models\Plan;
+use App\Models\Provider;
+use App\Models\Role;
+use App\Models\Subscription;
+use App\Models\UsageRecord;
+use App\Models\User;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
+
+/**
+ * A fake clinic to try everything on: Sunrise Family Clinic with two locations, four providers,
+ * a staff account for every role, ~200 patients and four weeks of appointments (two past, two ahead).
+ * A few more clinics in different subscription states fill the platform console.
+ *
+ * Synthetic data only. Run on an empty database: php artisan migrate:fresh --seed
+ * Every demo account's password is "password".
+ */
+class DemoClinicSeeder extends Seeder
+{
+    private const PASSWORD = 'password';
+
+    private const TIMEZONE = 'America/New_York';
+
+    /** Working hours of every provider, in clinic time: [start, end] (lunch 12–13). */
+    private const SESSIONS = [['09:00', '12:00'], ['13:00', '17:00']];
+
+    private const SLOT_MINUTES = 30;
+
+    /** Percent of slots that are booked. */
+    private const FILL_PERCENT = 65;
+
+    /** @var list<array{string, string, string}> email, role, name of each demo login (printed at the end) */
+    private array $logins = [];
+
+    public function run(): void
+    {
+        (new InstallSystemRoles)->handle();
+        $this->call(PlanSeeder::class);
+
+        $this->sunriseClinic();
+        $this->otherClinics();
+
+        $this->command?->table(['Email', 'Role', 'Name'], $this->logins);
+        $this->command?->info('Every demo password: '.self::PASSWORD);
+    }
+
+    private function sunriseClinic(): void
+    {
+        $clinic = Organization::create([
+            'name' => 'Sunrise Family Clinic',
+            'legal_name' => 'Sunrise Family Clinic, PLLC',
+            'timezone' => self::TIMEZONE,
+        ]);
+        app(TenantContext::class)->organizationId = $clinic->id;
+        (new InstallDefaultConstants)->handle($clinic);
+
+        $main = Location::create(['name' => 'Main office', 'address_line1' => '120 Sunrise Ave', 'city' => 'Raleigh', 'state' => 'NC', 'postal_code' => '27601', 'phone' => '(919) 555-0100', 'timezone' => self::TIMEZONE]);
+        $westside = Location::create(['name' => 'Westside', 'address_line1' => '48 Oak Park Dr', 'city' => 'Raleigh', 'state' => 'NC', 'postal_code' => '27607', 'phone' => '(919) 555-0140', 'timezone' => self::TIMEZONE]);
+
+        $this->member($clinic, 'Dana Brooks', 'admin@sunrise.test', InstallSystemRoles::CLINIC_ADMIN);
+        $frontDesk = $this->member($clinic, 'Leo Martinez', 'frontdesk@sunrise.test', 'front_desk');
+        $this->member($clinic, 'Priya Shah', 'ma@sunrise.test', 'medical_assistant');
+        $this->member($clinic, 'Owen Clarke', 'billing@sunrise.test', 'billing');
+
+        $providers = collect([
+            ['Maya', 'Rivera', 'MD', 'mrivera@sunrise.test', '#2EC4B6', [$main]],
+            ['James', 'Okafor', 'DO', 'jokafor@sunrise.test', '#3B82F6', [$main]],
+            ['Sarah', 'Kim', 'NP', 'skim@sunrise.test', '#7C5CFF', [$westside]],
+            ['Daniel', 'Price', 'PA', 'dprice@sunrise.test', '#FF6B81', [$westside, $main]],
+        ])->map(function (array $row) use ($clinic) {
+            [$first, $last, $credential, $email, $color, $locations] = $row;
+            $user = $this->member($clinic, "{$first} {$last}, {$credential}", $email, 'provider');
+
+            $provider = Provider::create([
+                'user_id' => $user->id, 'first_name' => $first, 'last_name' => $last, 'credential_suffix' => $credential,
+                'specialty' => 'family_medicine', 'npi' => fake()->unique()->numerify('1#########'), 'color' => $color,
+            ]);
+            $provider->locations()->attach(collect($locations)->mapWithKeys(fn (Location $location) => [$location->id => ['organization_id' => $clinic->id]]));
+
+            return $provider->setRelation('locations', collect($locations));
+        });
+
+        $types = collect([
+            ['New patient visit', 'NEW', AppointmentCategory::NewPatient, AllowedVisitMode::InPerson],
+            ['Follow-up', 'FU', AppointmentCategory::FollowUp, AllowedVisitMode::Either],
+            ['Annual physical', 'PE', AppointmentCategory::Annual, AllowedVisitMode::InPerson],
+            ['Same-day sick visit', 'SICK', AppointmentCategory::SameDay, AllowedVisitMode::Either],
+        ])->map(fn (array $type) => AppointmentType::create([
+            'name' => $type[0], 'code' => $type[1], 'category' => $type[2], 'allowed_visit_mode' => $type[3],
+            'default_duration_minutes' => self::SLOT_MINUTES,
+        ]));
+
+        $patients = Patient::factory(200)->for($clinic)->create()->where('status', '!=', 'deceased')->values();
+
+        $this->appointments($clinic, $providers, $types, $patients, $frontDesk);
+
+        $this->subscribe($clinic, 'growth', SubscriptionStatus::Active, seats: 4);
+        $this->usageHistory($clinic);
+
+        app(TenantContext::class)->organizationId = null;
+    }
+
+    /**
+     * Two weeks back and two weeks ahead, every weekday, every provider: past visits completed
+     * (a few no-shows and cancellations), today in progress, the future confirmed or awaiting approval.
+     *
+     * @param  Collection<int, Provider>  $providers
+     * @param  Collection<int, AppointmentType>  $types
+     * @param  Collection<int, Patient>  $patients
+     */
+    private function appointments(Organization $clinic, Collection $providers, Collection $types, Collection $patients, User $frontDesk): void
+    {
+        $now = CarbonImmutable::now(self::TIMEZONE);
+        $conversations = AgentConversation::factory(20)->create(['organization_id' => $clinic->id]);
+
+        foreach (range(-14, 14) as $offset) {
+            $day = $now->startOfDay()->addDays($offset);
+            if ($day->isWeekend()) {
+                continue;
+            }
+
+            foreach ($providers as $provider) {
+                foreach ($this->slots($day) as $startsAt) {
+                    if (! fake()->boolean(self::FILL_PERCENT)) {
+                        continue;
+                    }
+
+                    $byAgent = fake()->boolean(35);
+                    $type = $types->random();
+                    $status = $this->statusFor($startsAt, $now);
+
+                    Appointment::create([
+                        'patient_id' => $patients->random()->id,
+                        'provider_id' => $provider->id,
+                        'location_id' => $provider->locations->random()->id,
+                        'appointment_type_id' => $type->id,
+                        'visit_mode' => $type->allowed_visit_mode === AllowedVisitMode::Either && fake()->boolean(25) ? VisitMode::Telehealth : VisitMode::InPerson,
+                        'starts_at' => $startsAt->utc(),
+                        'ends_at' => $startsAt->addMinutes(self::SLOT_MINUTES)->utc(),
+                        'booked_by_type' => $byAgent ? Actor::Agent : Actor::Staff,
+                        'agent_conversation_id' => $byAgent ? $conversations->random()->id : null,
+                        'created_by_user_id' => $byAgent ? null : $frontDesk->id,
+                        ...$this->statusColumns($status, $startsAt),
+                    ]);
+                }
+            }
+        }
+    }
+
+    /** @return list<CarbonImmutable> slot start times of one day */
+    private function slots(CarbonImmutable $day): array
+    {
+        $slots = [];
+        foreach (self::SESSIONS as [$from, $to]) {
+            for ($time = $day->setTimeFromTimeString($from); $time < $day->setTimeFromTimeString($to); $time = $time->addMinutes(self::SLOT_MINUTES)) {
+                $slots[] = $time;
+            }
+        }
+
+        return $slots;
+    }
+
+    private function statusFor(CarbonImmutable $startsAt, CarbonImmutable $now): AppointmentStatus
+    {
+        if ($startsAt->isAfter($now)) {
+            return fake()->randomElement([...array_fill(0, 12, AppointmentStatus::Confirmed), AppointmentStatus::Requested, AppointmentStatus::Cancelled]);
+        }
+
+        if ($startsAt->isSameDay($now) && $startsAt->diffInMinutes($now) < 60) {
+            return AppointmentStatus::CheckedIn;
+        }
+
+        return fake()->randomElement([...array_fill(0, 16, AppointmentStatus::Completed), AppointmentStatus::NoShow, AppointmentStatus::Cancelled]);
+    }
+
+    /** @return array<string, mixed> the columns each status requires */
+    private function statusColumns(AppointmentStatus $status, CarbonImmutable $startsAt): array
+    {
+        $confirmed = ['confirmed_at' => $startsAt->subDays(2)->utc(), 'confirmation_method' => fake()->randomElement(ConfirmationMethod::cases())];
+
+        return ['status' => $status, ...match ($status) {
+            AppointmentStatus::Requested => ['hold_expires_at' => now()->addDay()],
+            AppointmentStatus::Confirmed, AppointmentStatus::NoShow => $confirmed,
+            AppointmentStatus::CheckedIn => [...$confirmed, 'checked_in_at' => $startsAt->subMinutes(10)->utc(), 'check_in_method' => CheckInMethod::FrontDesk],
+            AppointmentStatus::Completed => [...$confirmed, 'checked_in_at' => $startsAt->subMinutes(10)->utc(), 'check_in_method' => CheckInMethod::FrontDesk, 'completed_at' => $startsAt->addMinutes(self::SLOT_MINUTES)->utc()],
+            AppointmentStatus::Cancelled => ['cancelled_at' => $startsAt->subDay()->utc(), 'cancelled_by_party' => CancellationParty::Patient, 'cancellation_reason' => fake()->randomElement(['patient_request', 'patient_sick', 'schedule_conflict', 'transportation'])],
+            default => [],
+        }];
+    }
+
+    /** More clinics for the platform console, one per subscription state. No patients. */
+    private function otherClinics(): void
+    {
+        $clinics = [
+            ['Lakeside Pediatrics', 'starter', SubscriptionStatus::Trialing, 2],
+            ['Harbor Internal Medicine', 'practice', SubscriptionStatus::PastDue, 6],
+            ['Maple Street Dermatology', 'growth', SubscriptionStatus::Active, 3],
+            ['Pine Valley Urgent Care', 'starter', SubscriptionStatus::Canceled, 2],
+        ];
+
+        foreach ($clinics as [$name, $plan, $status, $seats]) {
+            $clinic = Organization::create(['name' => $name, 'timezone' => self::TIMEZONE]);
+            app(TenantContext::class)->organizationId = $clinic->id;
+            (new InstallDefaultConstants)->handle($clinic);
+            Location::create(['name' => 'Main office', 'timezone' => self::TIMEZONE]);
+            $this->subscribe($clinic, $plan, $status, $seats);
+            $this->usageHistory($clinic);
+        }
+        app(TenantContext::class)->organizationId = null;
+
+        // The Sunrise admin also works at Lakeside, to try the clinic switcher.
+        $lakeside = Organization::where('name', 'Lakeside Pediatrics')->sole();
+        $admin = User::where('email', 'admin@sunrise.test')->sole();
+        $this->addMembership($lakeside, $admin, InstallSystemRoles::CLINIC_ADMIN);
+    }
+
+    private function member(Organization $clinic, string $name, string $email, string $role): User
+    {
+        $user = User::create(['name' => $name, 'email' => $email, 'password' => self::PASSWORD, 'email_verified_at' => now()]);
+        $this->addMembership($clinic, $user, $role);
+        $this->logins[] = [$email, Role::whereNull('organization_id')->where('slug', $role)->value('name'), $name];
+
+        return $user;
+    }
+
+    private function addMembership(Organization $clinic, User $user, string $role): void
+    {
+        $membership = OrganizationUser::create(['organization_id' => $clinic->id, 'user_id' => $user->id, 'is_active' => true, 'joined_at' => now()->subMonths(3)]);
+        $membership->roles()->attach(Role::whereNull('organization_id')->where('slug', $role)->value('id'), ['organization_id' => $clinic->id]);
+    }
+
+    private function subscribe(Organization $clinic, string $planCode, SubscriptionStatus $status, int $seats): void
+    {
+        $plan = Plan::where('code', $planCode)->sole();
+        $start = today()->subDays(fake()->numberBetween(1, 25));
+
+        Subscription::create([
+            'organization_id' => $clinic->id,
+            'plan_id' => $plan->id,
+            'status' => $status,
+            'provider_seats' => $seats,
+            'trial_ends_on' => $status === SubscriptionStatus::Trialing ? today()->addDays(3) : null,
+            'current_period_starts_on' => $start,
+            'current_period_ends_on' => $status === SubscriptionStatus::Trialing ? today()->addDays(3) : $start->copy()->addMonth(),
+            'canceled_at' => $status === SubscriptionStatus::Canceled ? now()->subDays(5) : null,
+            'cancellation_reason' => $status === SubscriptionStatus::Canceled ? 'Went back to their old system' : null,
+        ]);
+    }
+
+    /** Six months of AI minutes and texts, growing a little each month. */
+    private function usageHistory(Organization $clinic): void
+    {
+        foreach (range(5, 0) as $monthsAgo) {
+            foreach ([[UsageMetric::AiMinutes, 300, 900], [UsageMetric::SmsSegments, 500, 1400]] as [$metric, $min, $max]) {
+                UsageRecord::create([
+                    'organization_id' => $clinic->id,
+                    'metric' => $metric,
+                    'month_starts_on' => now()->startOfMonth()->subMonths($monthsAgo),
+                    'quantity' => (int) (fake()->numberBetween($min, $max) * (1 - $monthsAgo * 0.08)),
+                ]);
+            }
+        }
+    }
+}

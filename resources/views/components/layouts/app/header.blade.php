@@ -1,5 +1,6 @@
 @php
     $user = auth()->user();
+    $inPlatform = request()->routeIs('platform.*');
 @endphp
 
 <header class="app-header">
@@ -9,7 +10,7 @@
         <div class="header-content-left align-items-center">
             <div class="header-element">
                 <div class="horizontal-logo">
-                    <a href="{{ route('dashboard') }}" class="header-logo">
+                    <a href="{{ route($inPlatform ? 'platform.dashboard' : 'dashboard') }}" class="header-logo">
                         <x-brand-logo />
                     </a>
                 </div>
@@ -21,6 +22,7 @@
             </div>
 
             {{-- Global patient search: POST like every index filter, so names/DOBs never reach the URL --}}
+            @can('patients.view')
             <form class="main-header-center ms-3 d-sm-none d-md-none d-lg-block form-group" role="search"
                   action="{{ route('patients.filter') }}" method="POST">
                 @csrf
@@ -28,6 +30,7 @@
                 <input class="form-control" name="search" placeholder="Search patients by name, DOB or MRN..." type="search" data-global-search>
                 <kbd class="search-shortcut">/</kbd>
             </form>
+            @endcan
         </div>
 
         {{-- Right: theme mode, notifications, fullscreen, profile --}}
@@ -84,8 +87,15 @@
                 <ul class="main-header-dropdown dropdown-menu pt-0 overflow-hidden header-profile-dropdown dropdown-menu-end"
                     aria-labelledby="mainHeaderProfile">
                     <li><a class="dropdown-item d-flex border-bottom" href="#"><i class="ti ti-user-circle fs-16 me-2 op-7"></i>Profile</a></li>
-                    <li><a class="dropdown-item d-flex border-bottom" href="#"><i class="ti ti-settings fs-16 me-2 op-7"></i>Settings</a></li>
-                    @if ($user && Route::has('logout'))
+                    @if ($user?->clinics()->count() > 1)
+                        <li><a class="dropdown-item d-flex border-bottom" href="{{ route('clinics.choose') }}"><i class="ti ti-switch-horizontal fs-16 me-2 op-7"></i>Switch clinic</a></li>
+                    @endif
+                    @if (! $inPlatform && $user?->isPlatformStaff())
+                        <li><a class="dropdown-item d-flex border-bottom" href="{{ route('platform.dashboard') }}"><i class="ti ti-shield-lock fs-16 me-2 op-7"></i>Platform console</a></li>
+                    @elseif ($inPlatform && $user->clinics()->isNotEmpty())
+                        <li><a class="dropdown-item d-flex border-bottom" href="{{ route('dashboard') }}"><i class="ti ti-building-hospital fs-16 me-2 op-7"></i>Clinic workspace</a></li>
+                    @endif
+                    @if ($user)
                         <li>
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf

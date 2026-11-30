@@ -2,28 +2,25 @@
 
 namespace Database\Seeders;
 
-use App\Actions\Settings\InstallDefaultConstants;
-use App\Models\Organization;
-use App\Models\Patient;
+use App\Enums\PlatformRole;
+use App\Models\PlatformStaff;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
+/**
+ * Local development: the demo clinics (DemoClinicSeeder) and a platform owner.
+ * Rebuild any time with: php artisan migrate:fresh --seed (every password: "password").
+ */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
+    /** Model events stay on: they fill organization_id, ulids and authors. */
     public function run(): void
     {
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $owner = User::create(['name' => 'Platform Owner', 'email' => 'owner@vistora.test', 'password' => 'password', 'email_verified_at' => now()]);
+        PlatformStaff::create(['user_id' => $owner->id, 'role' => PlatformRole::Owner]);
 
-        $clinic = Organization::factory()->create(['name' => 'Demo Family Clinic']);
-        (new InstallDefaultConstants)->handle($clinic);
+        $this->call(DemoClinicSeeder::class);
 
-        // Synthetic patients for local development (no real PHI)
-        Patient::factory(60)->for($clinic)->create();
+        $this->command->info('Platform console: owner@vistora.test');
     }
 }

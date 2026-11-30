@@ -10,7 +10,10 @@
     $soon = '<span class="side-menu__soon">Soon</span>';
 @endphp
 
-@if (isset($item['category']))
+@if (isset($item['can']) && Gate::denies($item['can']))
+    {{-- hidden: the user's roles don't include this permission --}}
+
+@elseif (isset($item['category']))
     <li class="slide__category"><span class="category-name">{{ $item['category'] }}</span></li>
 
 @elseif ($children)

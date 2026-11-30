@@ -23,8 +23,9 @@ export function focus_field(field) {
     }
 }
 
+/** v-autofocus, or v-autofocus="condition" (e.g. only the first item of a list). */
 export const autofocus = {
-    mounted: (el) => nextTick(() => focus_field(el)),
+    mounted: (el, binding) => binding.value !== false && nextTick(() => focus_field(el)),
 };
 
 /** After a failed submit: put the cursor in the first field marked invalid (.is-invalid or aria-invalid). */

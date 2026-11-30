@@ -2,40 +2,43 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\Organization;
+use App\Support\Tenancy\RowLevelSecurity;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Picks the organization for this request.
+ * Route middleware 'tenant': the clinic this request works in.
  *
- * TEMPORARY until login exists: the organization in the session, otherwise the only
- * organization when there is exactly one (local development). Login will replace this
- * with the signed-in user's chosen organization and also set Postgres RLS per transaction.
+ * The clinic chosen in the session, if the signed-in user still belongs to it; otherwise their only
+ * clinic; otherwise they choose one. It is set for Eloquent (TenantContext) and for Postgres RLS.
  */
 class ResolveOrganization
 {
-    /** Routes that run before a clinic is known (signing in and out). */
-    private const WITHOUT_ORGANIZATION = ['login', 'login.store', 'logout'];
-
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->routeIs(self::WITHOUT_ORGANIZATION)) {
-            return $next($request);
-        }
-
+        $clinicIds = $request->user()->clinics()->pluck('organization_id');
         $organizationId = $request->session()->get('organization_id');
 
-        if ($organizationId === null && Organization::count() === 1) {
-            $organizationId = Organization::value('id');
+        if (! $clinicIds->contains($organizationId)) {
+            if ($clinicIds->isEmpty()) {
+                abort_unless($request->user()->isPlatformStaff(), 403, 'Your account has no active clinic. Ask your clinic admin for access.');
+
+                return redirect()->route('platform.dashboard');
+            }
+
+            if ($clinicIds->count() > 1) {
+                return redirect()->route('clinics.choose');
+            }
+
+            $organizationId = $clinicIds->first();
+            $request->session()->put('organization_id', $organizationId);
         }
 
-        // Never run a web request without an organization: every tenant query depends on it.
-        abort_if($organizationId === null, 403, 'Choose a clinic first.');
-
         app(TenantContext::class)->organizationId = $organizationId;
+        DB::select('SELECT set_config(?, ?, false)', [RowLevelSecurity::SETTING, (string) $organizationId]);
 
         return $next($request);
     }

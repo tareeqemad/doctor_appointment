@@ -18,7 +18,7 @@ class PatientIndexTest extends TestCase
     {
         parent::setUp();
 
-        Organization::factory()->create();
+        $this->signInToClinic(Organization::factory()->create());
     }
 
     public function test_it_lists_patients(): void

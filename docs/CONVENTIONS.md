@@ -185,6 +185,9 @@ Backend rules:
 
 ## 5. Data & security (HIPAA)
 
+- Access: clinic routes run inside `['auth', 'tenant']` (the clinic comes from the signed-in user's memberships). Each page or action needs a permission from `App\Enums\Permission`: route middleware `can:patients.view`, `@can` in Blade, `'can'` on a menu item in `config/navigation.php`. Built-in roles live in `App\Actions\Access\InstallSystemRoles`.
+- Platform console routes (`/platform`, middleware `platform`) are for platform staff only, use the platform database connection and never read patient tables.
+
 - Every tenant-owned table has `organization_id`, the `BelongsToOrganization` trait, and a Postgres RLS policy.
 - Clinical records use `SoftDeletes`; signed notes are immutable (addenda only).
 - Sensitive fields use the `encrypted` cast.
@@ -193,5 +196,5 @@ Backend rules:
 ## 6. Quality gates
 
 - Format: `vendor/bin/pint`
-- Tests: Pest. Every Action and every API endpoint has a feature test, including a cross-tenant isolation test.
+- Tests: PHPUnit (`php artisan test`). Every Action and every API endpoint has a feature test, including a cross-tenant isolation test.
 - Commits: small, one concern each, imperative message (`Add appointment booking action`).

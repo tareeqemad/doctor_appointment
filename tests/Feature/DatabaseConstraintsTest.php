@@ -2,8 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\PlatformRole;
+use App\Models\ConstantDetail;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\PlatformStaff;
+use App\Models\Subscription;
+use App\Models\User;
 use App\Support\Tenancy\RowLevelSecurity;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -151,6 +156,34 @@ class DatabaseConstraintsTest extends TestCase
 
         $this->assertNotNull($row->created_at);
         $this->assertStringStartsWith(now()->format('Y'), $row->updated_at);
+    }
+
+    public function test_clinics_read_their_subscription_but_cannot_change_it_or_see_platform_staff(): void
+    {
+        $subscription = Subscription::factory()->create(['organization_id' => $this->clinic['organization_id']]);
+        Subscription::factory()->create();
+        PlatformStaff::create(['user_id' => User::factory()->create()->id, 'role' => PlatformRole::Owner]);
+
+        $this->actAsAppRole($this->clinic['organization_id']);
+        $visible = DB::table('subscriptions')->pluck('id')->all();
+        DB::statement('RESET ROLE');
+        $this->assertSame([$subscription->id], $visible);
+
+        $this->actAsAppRole($this->clinic['organization_id']);
+        $this->assertRejected('42501', fn () => DB::table('subscriptions')->where('id', $subscription->id)->update(['provider_seats' => 99]));
+        $this->actAsAppRole($this->clinic['organization_id']);
+        $this->assertRejected('42501', fn () => DB::table('plans')->update(['price_per_provider_cents' => 0]));
+        $this->actAsAppRole($this->clinic['organization_id']);
+        $this->assertRejected('42501', fn () => DB::table('platform_staff')->count());
+        DB::statement('RESET ROLE');
+    }
+
+    public function test_lookup_values_get_updated_at_from_the_database_clock(): void
+    {
+        $detail = ConstantDetail::factory()->create(['organization_id' => $this->clinic['organization_id']]);
+        DB::table('constant_details')->where('id', $detail->id)->update(['name' => 'Renamed', 'updated_at' => '2000-01-01 00:00:00+00']);
+
+        $this->assertStringStartsWith(now()->format('Y'), DB::table('constant_details')->where('id', $detail->id)->value('updated_at'));
     }
 
     public function test_an_appointment_reason_must_belong_to_its_appointment_type(): void

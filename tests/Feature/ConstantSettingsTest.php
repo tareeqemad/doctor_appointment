@@ -22,7 +22,7 @@ class ConstantSettingsTest extends TestCase
 
         $this->clinic = Organization::factory()->create();
         (new InstallDefaultConstants)->handle($this->clinic);
-        $this->withSession(['organization_id' => $this->clinic->id]);
+        $this->signInToClinic($this->clinic);
     }
 
     public function test_it_shows_every_list_with_this_clinics_values_in_order(): void

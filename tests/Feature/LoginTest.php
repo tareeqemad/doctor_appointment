@@ -4,7 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Organization;
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -24,11 +29,15 @@ class LoginTest extends TestCase
     {
         $organization = Organization::factory()->create();
         Organization::factory()->create();
-        $user = User::factory()->create(['email' => 'nurse@clinic.test']);
-        $user->organizations()->attach($organization, ['is_active' => true]);
+        $user = $this->signInToClinic($organization);
+        $user->update(['email' => 'nurse@clinic.test']);
+        Auth::logout();
 
         $this->post('/login', ['email' => '  Nurse@Clinic.TEST ', 'password' => 'password'])
-            ->assertRedirect('/dashboard')
+            ->assertRedirect('/dashboard');
+
+        $this->get('/dashboard')
+            ->assertOk()
             ->assertSessionHas('organization_id', $organization->id);
 
         $this->assertAuthenticatedAs($user);
@@ -68,5 +77,31 @@ class LoginTest extends TestCase
             ->assertRedirect('/login');
 
         $this->assertGuest();
+    }
+
+    public function test_forgot_password_emails_a_link_without_revealing_whether_the_account_exists(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+
+        $this->post('/forgot-password', ['email' => $user->email])->assertSessionHas('success');
+        $this->post('/forgot-password', ['email' => 'nobody@clinic.test'])->assertSessionHas('success');
+
+        Notification::assertSentTo($user, ResetPassword::class);
+        Notification::assertCount(1);
+    }
+
+    public function test_the_emailed_link_sets_a_strong_new_password(): void
+    {
+        $user = User::factory()->create();
+        $token = Password::createToken($user);
+        $reset = fn (string $password) => $this->post('/reset-password', [
+            'token' => $token, 'email' => $user->email, 'password' => $password, 'password_confirmation' => $password,
+        ]);
+
+        $reset('short')->assertSessionHasErrors('password');
+        $reset('Correct-Horse-42')->assertRedirect('/login');
+
+        $this->assertTrue(Hash::check('Correct-Horse-42', $user->fresh()->password));
     }
 }

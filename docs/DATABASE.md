@@ -291,6 +291,29 @@ Other tables store the **code**, never the id:
 
 Defaults live in `App\Actions\Settings\InstallDefaultConstants`. Running it again adds missing values and keeps the clinic's edits.
 
+### 5.9 Platform: plans, subscriptions, usage
+
+The company that runs Vistora, not a clinic. Read and written by the platform console only, through its own database login (`config('database.platform')`, BYPASSRLS in production). The console never reads patient tables.
+
+```mermaid
+erDiagram
+  users ||--o| platform_staff : "works for the platform"
+  plans ||--o{ plan_features : "unlocks"
+  plans ||--o{ subscriptions : "sold as"
+  organizations ||--o{ subscriptions : "history"
+  organizations ||--o{ usage_records : "per month"
+```
+
+| Table | Columns | Notes |
+|---|---|---|
+| `platform_staff` | user_id (unique), role (owner / billing / support), is_active | Clinics can't read this table at all |
+| `plans` | code, name, price_per_provider_cents, included_ai_minutes, included_sms_segments, ai_minute_overage_cents, sms_segment_overage_cents, trial_days, sort_order, is_active, stripe_price_id | Amounts in cents. Included amounts are per provider per month. Retired plans stay for old subscriptions |
+| `plan_features` | plan_id, feature | `App\Enums\Feature` |
+| `subscriptions` | organization_id, plan_id, status, provider_seats, trial_ends_on, current_period_starts_on / _ends_on, canceled_at, cancellation_reason, stripe_subscription_id | At most one not canceled per clinic (`subscriptions_one_current`); a canceled one stays as history. Clinics may read their own, never change it |
+| `usage_records` | organization_id, metric, month_starts_on, quantity | One row per clinic, metric and month; `UsageRecord::add()` increments it |
+
+Revenue is never stored: monthly revenue = seats × plan price for `active` and `past_due` subscriptions (`Subscription::monthlyRevenueCents()`).
+
 ## 6. Constraints that protect the data
 
 **No double booking**, per provider and per concurrency slot:
@@ -402,6 +425,7 @@ In P1, the continuity order uses `patients.primary_provider_id`. Care teams take
 
 ## 12. Still to build on top of P1
 
-- `TenantContext` middleware: authenticate, pick the organization, `set_config('app.organization_id', …, true)` per transaction, and connect as the `app_runtime` login.
+- Connect web requests as the `app_runtime` login in production (the `tenant` middleware already sets `app.organization_id` from the signed-in user's clinic), and create the platform console's BYPASSRLS login.
+- Stripe Billing: fill `stripe_*` ids and let its webhooks change `subscriptions.status`.
 - Models, factories and Actions for the P1 tables (only `Organization`, `Patient` and `PatientPhone` exist so far).
 - A scheduled job that expires `pending` holds, and one that creates next month's `audit_logs` partition.
