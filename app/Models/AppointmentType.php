@@ -62,4 +62,28 @@ class AppointmentType extends Model
     {
         return $this->providers()->whereKey($provider->id)->value('duration_minutes') ?? $this->default_duration_minutes;
     }
+
+    /** @return HasMany<SchedulingRule, $this> */
+    public function schedulingRules(): HasMany
+    {
+        return $this->hasMany(SchedulingRule::class);
+    }
+
+    /** @return HasMany<FollowUpRequest, $this> */
+    public function followUpRequests(): HasMany
+    {
+        return $this->hasMany(FollowUpRequest::class);
+    }
+
+    /** @return HasMany<WaitlistEntry, $this> */
+    public function waitlistEntries(): HasMany
+    {
+        return $this->hasMany(WaitlistEntry::class);
+    }
+
+    /** @return HasMany<AgentEscalationRule, $this> */
+    public function escalationRules(): HasMany
+    {
+        return $this->hasMany(AgentEscalationRule::class);
+    }
 }

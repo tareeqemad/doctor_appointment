@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Actor;
+use App\Enums\TokenPurpose;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,7 @@ class PatientAccessToken extends Model
     protected function casts(): array
     {
         return [
+            'purpose' => TokenPurpose::class,
             'scopes' => 'array',
             'is_step_up_required' => 'boolean',
             'stepped_up_at' => 'datetime',

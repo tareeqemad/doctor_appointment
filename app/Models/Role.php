@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** A bundle of permissions. organization_id NULL = built-in role every organization can use. */
 class Role extends Model
@@ -29,5 +31,17 @@ class Role extends Model
     public function scopeAvailableTo(Builder $query, ?int $organizationId): Builder
     {
         return $query->where(fn (Builder $q) => $q->whereNull('organization_id')->orWhere('organization_id', $organizationId));
+    }
+
+    /** @return HasMany<WorkQueue, $this> */
+    public function workQueues(): HasMany
+    {
+        return $this->hasMany(WorkQueue::class);
+    }
+
+    /** @return BelongsToMany<OrganizationUser, $this> */
+    public function memberships(): BelongsToMany
+    {
+        return $this->belongsToMany(OrganizationUser::class, 'organization_user_role', 'role_id', 'organization_user_id')->withPivot('location_id')->withTimestamps();
     }
 }

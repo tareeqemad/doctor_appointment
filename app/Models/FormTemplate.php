@@ -26,4 +26,10 @@ class FormTemplate extends Model
     {
         return $this->hasMany(FormRequest::class);
     }
+
+    /** @return HasMany<VisitReason, $this> */
+    public function visitReasons(): HasMany
+    {
+        return $this->hasMany(VisitReason::class, 'intake_form_template_id');
+    }
 }

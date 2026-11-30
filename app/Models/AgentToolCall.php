@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\AgentTool;
+use App\Enums\ToolCallStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +18,8 @@ class AgentToolCall extends Model
     protected function casts(): array
     {
         return [
+            'tool_name' => AgentTool::class,
+            'status' => ToolCallStatus::class,
             'arguments' => 'encrypted:array',
             'result' => 'encrypted:array',
             'called_at' => 'datetime',

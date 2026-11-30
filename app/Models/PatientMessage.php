@@ -2,9 +2,10 @@
 
 namespace App\Models;
 
-use App\Enums\Actor;
 use App\Enums\Channel;
 use App\Enums\Direction;
+use App\Enums\MessageAuthor;
+use App\Enums\MessageStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,9 +20,10 @@ class PatientMessage extends Model
     protected function casts(): array
     {
         return [
+            'status' => MessageStatus::class,
             'direction' => Direction::class,
             'channel' => Channel::class,
-            'author_type' => Actor::class,
+            'author_type' => MessageAuthor::class,
             'body' => 'encrypted',
             'sent_at' => 'datetime',
         ];

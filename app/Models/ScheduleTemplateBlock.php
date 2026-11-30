@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentCategory;
 use App\Enums\BlockKind;
 use App\Models\Concerns\BelongsToOrganization;
 use Database\Factories\ScheduleTemplateBlockFactory;
+use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,7 +24,7 @@ class ScheduleTemplateBlock extends Model
     {
         return [
             'block_kind' => BlockKind::class,
-            'appointment_categories' => 'array',
+            'appointment_categories' => AsEnumCollection::of(AppointmentCategory::class),
             'can_agent_book' => 'boolean',
             'can_patient_book' => 'boolean',
         ];

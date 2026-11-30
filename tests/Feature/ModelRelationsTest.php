@@ -8,11 +8,13 @@ use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Support\Tenancy\TenantContext;
+use BackedEnum;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
@@ -66,6 +68,39 @@ class ModelRelationsTest extends TestCase
                 "{$class} points at a missing table {$model->getTable()}",
             );
         }
+    }
+
+    /** Every enum cast in a model is also enforced by the database, with exactly the same values. */
+    public function test_every_enum_column_has_a_matching_database_check(): void
+    {
+        $checked = 0;
+
+        foreach (Relation::morphMap() as $class) {
+            /** @var Model $model */
+            $model = new $class;
+
+            foreach ($model->getCasts() as $column => $cast) {
+                if (! is_string($cast) || ! enum_exists($cast) || ! is_subclass_of($cast, BackedEnum::class)) {
+                    continue;
+                }
+
+                $definition = DB::scalar(
+                    'SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = ?',
+                    ["{$model->getTable()}_{$column}_enum"],
+                );
+                $this->assertNotNull($definition, "{$model->getTable()}.{$column} has no CHECK for {$cast}");
+
+                preg_match_all("/'([^']+)'/", $definition, $matches);
+                $this->assertEqualsCanonicalizing(
+                    array_column($cast::cases(), 'value'),
+                    $matches[1],
+                    "{$model->getTable()}.{$column} CHECK differs from {$cast}",
+                );
+                $checked++;
+            }
+        }
+
+        $this->assertGreaterThan(60, $checked);
     }
 
     public function test_the_appointment_factory_builds_a_valid_booking_with_its_relations(): void

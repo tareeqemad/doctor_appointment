@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Channel;
+use App\Enums\ReminderStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ class AppointmentReminder extends Model
     protected function casts(): array
     {
         return [
+            'status' => ReminderStatus::class,
             'channel' => Channel::class,
             'scheduled_at' => 'datetime',
             'sent_at' => 'datetime',

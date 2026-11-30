@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DocumentCategory;
+use App\Enums\DocumentSource;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,7 @@ class PatientDocument extends Model
     protected function casts(): array
     {
         return [
+            'source' => DocumentSource::class,
             'category' => DocumentCategory::class,
             'is_patient_visible' => 'boolean',
             'released_at' => 'datetime',

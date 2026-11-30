@@ -4,6 +4,10 @@ namespace App\Models;
 
 use App\Enums\AppointmentStatus;
 use App\Enums\BookedVia;
+use App\Enums\CancellationParty;
+use App\Enums\CheckInMethod;
+use App\Enums\ConfirmationMethod;
+use App\Enums\ContinuityMatch;
 use App\Enums\VisitMode;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
@@ -13,6 +17,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** A booked visit. Overlaps are blocked by the database (appointments_no_overlap). */
@@ -26,6 +31,10 @@ class Appointment extends Model
     protected function casts(): array
     {
         return [
+            'confirmed_via' => ConfirmationMethod::class,
+            'checked_in_via' => CheckInMethod::class,
+            'continuity_match' => ContinuityMatch::class,
+            'cancelled_by_party' => CancellationParty::class,
             'status' => AppointmentStatus::class,
             'visit_mode' => VisitMode::class,
             'booked_via' => BookedVia::class,
@@ -84,16 +93,10 @@ class Appointment extends Model
     }
 
     /**
-     * The follow-up this visit fulfils.
+     * The appointment this one replaced.
      *
-     * @return BelongsTo<FollowUpRequest, $this>
+     * @return BelongsTo<Appointment, $this>
      */
-    public function followUpRequest(): BelongsTo
-    {
-        return $this->belongsTo(FollowUpRequest::class);
-    }
-
-    /** @return BelongsTo<Appointment, $this> */
     public function rescheduledFrom(): BelongsTo
     {
         return $this->belongsTo(Appointment::class, 'rescheduled_from_appointment_id');
@@ -161,5 +164,43 @@ class Appointment extends Model
     public function scopeBlocking(Builder $query): Builder
     {
         return $query->whereIn('status', AppointmentStatus::blocking())->where('is_overbooked', false);
+    }
+
+    /**
+     * The follow-up request this visit fulfils (follow_up_requests.appointment_id).
+     *
+     * @return HasOne<FollowUpRequest, $this>
+     */
+    public function followUpRequest(): HasOne
+    {
+        return $this->hasOne(FollowUpRequest::class);
+    }
+
+    /** @return HasMany<Task, $this> */
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
+    /** @return HasMany<AgentToolCall, $this> */
+    public function agentToolCalls(): HasMany
+    {
+        return $this->hasMany(AgentToolCall::class);
+    }
+
+    /** @return HasMany<PatientAccessToken, $this> */
+    public function accessTokens(): HasMany
+    {
+        return $this->hasMany(PatientAccessToken::class);
+    }
+
+    /**
+     * The appointment that replaced this one.
+     *
+     * @return HasOne<Appointment, $this>
+     */
+    public function rescheduledTo(): HasOne
+    {
+        return $this->hasOne(Appointment::class, 'rescheduled_from_appointment_id');
     }
 }

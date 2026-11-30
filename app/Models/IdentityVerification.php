@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\VerificationMethod;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ class IdentityVerification extends Model
     protected function casts(): array
     {
         return [
+            'method' => VerificationMethod::class,
             'is_successful' => 'boolean',
             'attempted_at' => 'datetime',
         ];

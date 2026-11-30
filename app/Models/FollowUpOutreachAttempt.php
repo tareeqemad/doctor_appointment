@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Actor;
 use App\Enums\Channel;
+use App\Enums\OutreachOutcome;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,7 @@ class FollowUpOutreachAttempt extends Model
     protected function casts(): array
     {
         return [
+            'outcome' => OutreachOutcome::class,
             'channel' => Channel::class,
             'attempted_via' => Actor::class,
             'attempted_at' => 'datetime',

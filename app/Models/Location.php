@@ -48,4 +48,22 @@ class Location extends Model
     {
         return $this->hasMany(Appointment::class);
     }
+
+    /** @return HasMany<WorkQueue, $this> */
+    public function workQueues(): HasMany
+    {
+        return $this->hasMany(WorkQueue::class);
+    }
+
+    /** @return HasMany<QueueStage, $this> */
+    public function queueStages(): HasMany
+    {
+        return $this->hasMany(QueueStage::class)->orderBy('sort_order');
+    }
+
+    /** @return HasMany<WaitlistEntry, $this> */
+    public function waitlistEntries(): HasMany
+    {
+        return $this->hasMany(WaitlistEntry::class);
+    }
 }

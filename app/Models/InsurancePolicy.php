@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\CoveragePriority;
+use App\Enums\SubscriberRelationship;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,6 +20,8 @@ class InsurancePolicy extends Model
     protected function casts(): array
     {
         return [
+            'subscriber_relationship' => SubscriberRelationship::class,
+            'priority' => CoveragePriority::class,
             'member_id' => 'encrypted',
             'subscriber_name' => 'encrypted',
             'subscriber_date_of_birth' => 'encrypted',

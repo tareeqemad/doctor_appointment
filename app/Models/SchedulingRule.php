@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\RulePeriod;
+use App\Enums\SchedulingRuleType;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +18,8 @@ class SchedulingRule extends Model
     protected function casts(): array
     {
         return [
+            'per_period' => RulePeriod::class,
+            'rule_type' => SchedulingRuleType::class,
             'params' => 'array',
             'is_active' => 'boolean',
         ];

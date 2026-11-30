@@ -60,7 +60,7 @@ class DatabaseConstraintsTest extends TestCase
 
     public function test_cancelled_and_overbooked_appointments_do_not_block_the_slot(): void
     {
-        $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['status' => 'cancelled']);
+        $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['status' => 'cancelled', 'cancelled_at' => now()]);
         $this->book('2026-12-07 09:00', '2026-12-07 09:30');
         $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['is_overbooked' => true]);
 
@@ -140,6 +140,63 @@ class DatabaseConstraintsTest extends TestCase
         $this->assertRejected('42501', fn () => DB::table('appointment_status_changes')->update(['to_status' => 'cancelled']));
 
         DB::statement('RESET ROLE');
+    }
+
+    public function test_a_cancelled_appointment_needs_the_time_it_was_cancelled(): void
+    {
+        $this->assertRejected('23514', fn () => $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['status' => 'cancelled']));
+    }
+
+    public function test_a_column_only_accepts_the_values_of_its_enum(): void
+    {
+        $this->assertRejected('23514', fn () => $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['booked_via' => 'carrier_pigeon']));
+    }
+
+    public function test_a_patient_has_only_one_primary_phone(): void
+    {
+        // The patient factory already gave the patient a primary phone.
+        $this->assertRejected('23505', fn () => DB::table('patient_phones')->insert([
+            'organization_id' => $this->clinic['organization_id'],
+            'patient_id' => $this->clinic['patient_id'],
+            'phone_type' => 'home',
+            'number' => 'x',
+            'number_hash' => str_repeat('b', 64),
+            'is_primary' => true,
+        ]));
+    }
+
+    public function test_a_scheduled_follow_up_must_point_at_its_appointment(): void
+    {
+        $this->assertRejected('23514', fn () => DB::table('follow_up_requests')->insert([
+            'organization_id' => $this->clinic['organization_id'],
+            'patient_id' => $this->clinic['patient_id'],
+            'appointment_type_id' => $this->clinic['appointment_type_id'],
+            'source' => 'checkout',
+            'due_on' => '2027-03-01',
+            'window_starts_on' => '2027-02-15',
+            'window_ends_on' => '2027-03-15',
+            'status' => 'scheduled',
+        ]));
+    }
+
+    public function test_a_member_cannot_get_a_role_of_another_organization(): void
+    {
+        $otherClinic = Organization::factory()->create();
+        $theirRole = DB::table('roles')->insertGetId([
+            'organization_id' => $otherClinic->id, 'name' => 'Their role', 'slug' => 'theirs', 'permissions' => '[]',
+        ]);
+        $builtInRole = DB::table('roles')->insertGetId([
+            'organization_id' => null, 'name' => 'Front desk', 'slug' => 'front_desk', 'permissions' => '[]', 'is_system' => true,
+        ]);
+        $userId = DB::table('users')->insertGetId(['name' => 'Staff', 'email' => 'staff@example.test', 'password' => 'x']);
+        $membership = DB::table('organization_user')->insertGetId(['organization_id' => $this->clinic['organization_id'], 'user_id' => $userId]);
+
+        $assign = fn (int $roleId) => DB::table('organization_user_role')->insert([
+            'organization_id' => $this->clinic['organization_id'], 'organization_user_id' => $membership, 'role_id' => $roleId,
+        ]);
+
+        $assign($builtInRole);
+        $this->assertRejected('23503', fn () => $assign($theirRole));
     }
 
     /** @param  array<string, mixed>  $overrides */

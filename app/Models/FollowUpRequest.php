@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\FollowUpSource;
 use App\Enums\FollowUpStatus;
+use App\Enums\Urgency;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,7 @@ class FollowUpRequest extends Model
     protected function casts(): array
     {
         return [
+            'priority' => Urgency::class,
             'source' => FollowUpSource::class,
             'status' => FollowUpStatus::class,
             'due_on' => 'date',

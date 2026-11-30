@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ImportEntity;
 use App\Enums\ImportStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ class DataImport extends Model
     protected function casts(): array
     {
         return [
+            'entity' => ImportEntity::class,
             'status' => ImportStatus::class,
             'started_at' => 'datetime',
             'finished_at' => 'datetime',

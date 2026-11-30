@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\ImportEntity;
+use App\Enums\ImportTransform;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 
@@ -11,4 +13,12 @@ class ImportColumnMapping extends Model
     use BelongsToOrganization;
 
     protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'transform' => ImportTransform::class,
+            'entity' => ImportEntity::class,
+        ];
+    }
 }

@@ -1,6 +1,6 @@
 # Database Design
 
-Status: **v3**. Phase 1 (P1) is migrated: `database/migrations/2026_12_01_*`. P2 and P3 are still design only.
+Status: **v3**. Phase 1 (P1) is migrated (`database/migrations/2026_12_0*`) with its models in `app/Models`. P2 and P3 are still design only.
 
 - **Full schema with every column, type and foreign key:** [`database.dbml`](database.dbml) (93 tables). Paste it into [dbdiagram.io](https://dbdiagram.io) to see the whole diagram.
 - **This file:** the rules, how the domains relate, the constraints that protect the data, and what is built in which phase.
@@ -166,7 +166,7 @@ erDiagram
   appointment_types ||--o{ appointments : "is a"
   visit_reasons |o--o{ appointments : "because of"
   appointments |o--o| appointments : "rescheduled from"
-  appointment_series |o--o{ appointments : "part of"
+  appointment_series |o--o{ appointments : "part of (P2)"
   appointments ||--o{ appointment_status_changes : history
   appointments ||--o{ appointment_stage_changes : "flow board"
   queue_stages |o--o{ appointments : "current stage"
@@ -290,6 +290,16 @@ ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
 - The constraint can't use `now()`, so a job flips expired `pending` holds to `expired` every minute. The booking Action also expires stale holds on the same provider inside its transaction.
 - SQLSTATE `23P01` → HTTP 409, and the API returns the next free slots.
 - `appointment_resources` has the same constraint per `bookable_resource_id`.
+
+**Fixed values are checked by the database.** Every column with a fixed set of values has a CHECK named `{table}_{column}_enum` that lists exactly the cases of its PHP enum (73 columns). `ModelRelationsTest` fails if a model's enum cast and the CHECK ever differ, so adding an enum case always comes with a migration.
+
+**Shared rows can't leak across clinics.** `roles` and `ai_prompts` have shared rows (`organization_id IS NULL`), so a composite FK can't protect the columns that point at them. A trigger (`guard_shared_reference`) refuses `organization_user_role.role_id`, `work_queues.role_id` and `agent_conversations.ai_prompt_id` when they point at another clinic's row.
+
+**One source of truth per fact.** A follow-up and the visit that fulfils it are linked only by `follow_up_requests.appointment_id` (unique). `appointments.queue_stage_id` is the only deliberate copy (the current stage, also derivable from `appointment_stage_changes`), kept for a fast flow board.
+
+**Unique rules:** one primary phone, email and address per patient; one active policy per priority per patient (`primary`, `secondary`, …); one provider row per user per clinic; unique names for locations, payers, work queues, visit reasons and queue stages within a clinic.
+
+**State rules:** a cancelled appointment has `cancelled_at`; a checked-in one has `checked_in_at`; a claimed task has who and when; a done task has `completed_at`; a scheduled or completed follow-up points at its appointment; every date range ends after it starts.
 
 **Safe retries**: `UNIQUE (organization_id, idempotency_key)` on appointments, plus `api_idempotency_keys`. The agent can retry a timed-out request without booking twice.
 

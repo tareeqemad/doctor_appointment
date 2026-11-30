@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ImportField;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 
@@ -11,4 +12,11 @@ class ImportValueMapping extends Model
     use BelongsToOrganization;
 
     protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'field' => ImportField::class,
+        ];
+    }
 }

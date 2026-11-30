@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Channel;
+use App\Enums\OfferResponse;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,7 @@ class WaitlistOffer extends Model
     protected function casts(): array
     {
         return [
+            'response' => OfferResponse::class,
             'channel' => Channel::class,
             'starts_at' => 'datetime',
             'sent_at' => 'datetime',

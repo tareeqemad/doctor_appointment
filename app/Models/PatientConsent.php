@@ -2,7 +2,8 @@
 
 namespace App\Models;
 
-use App\Enums\Actor;
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentSource;
 use App\Enums\ConsentType;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,8 +20,9 @@ class PatientConsent extends Model
     protected function casts(): array
     {
         return [
+            'purpose' => ConsentPurpose::class,
             'consent_type' => ConsentType::class,
-            'source' => Actor::class,
+            'source' => ConsentSource::class,
             'granted_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];

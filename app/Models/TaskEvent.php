@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TaskEventType;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ class TaskEvent extends Model
     protected function casts(): array
     {
         return [
+            'event_type' => TaskEventType::class,
             'comment' => 'encrypted',
             'occurred_at' => 'datetime',
         ];

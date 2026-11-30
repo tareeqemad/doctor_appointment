@@ -554,8 +554,7 @@ Table appointments {
   location_id bigint [not null, ref: > locations.id]
   appointment_type_id bigint [not null, ref: > appointment_types.id]
   visit_reason_id bigint [ref: > visit_reasons.id]
-  appointment_series_id bigint [ref: > appointment_series.id]
-  follow_up_request_id bigint [ref: > follow_up_requests.id]
+  appointment_series_id bigint [ref: > appointment_series.id, note: 'P2']
   rescheduled_from_appointment_id bigint [ref: > appointments.id]
   status varchar(20) [not null, note: 'requested | pending | confirmed | checked_in | completed | cancelled | no_show | expired']
   queue_stage_id bigint [ref: > queue_stages.id]
@@ -586,7 +585,7 @@ Table appointments {
   completed_at timestamptz
   checked_out_at timestamptz
   cancelled_at timestamptz
-  cancelled_by varchar(10) [note: 'patient | clinic']
+  cancelled_by_party varchar(10) [note: 'patient | clinic']
   cancelled_by_user_id bigint [ref: > users.id]
   cancellation_reason varchar(255)
   no_show_risk_score numeric(4,3)
@@ -722,7 +721,7 @@ Table follow_up_requests {
   window_ends_on date [not null]
   priority varchar(10) [not null, default: 'routine']
   status varchar(15) [not null, note: 'open | contacted | scheduled | completed | declined | expired | cancelled']
-  appointment_id bigint [ref: > appointments.id, note: 'the visit that fulfilled it']
+  appointment_id bigint [unique, ref: - appointments.id, note: 'the visit that fulfilled it (the only link between the two)']
   closed_reason varchar(100)
   can_patient_self_schedule boolean [not null, default: true]
   is_offerable_by_agent boolean [not null, default: true]

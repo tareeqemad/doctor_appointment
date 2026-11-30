@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\NewPatientPolicy;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
 use Database\Factories\ProviderFactory;
@@ -23,6 +24,7 @@ class Provider extends Model
     protected function casts(): array
     {
         return [
+            'accepts_new_patients_from' => NewPatientPolicy::class,
             'is_bookable' => 'boolean',
             'is_accepting_new_patients' => 'boolean',
             'is_active' => 'boolean',
@@ -99,5 +101,17 @@ class Provider extends Model
     protected function displayName(): Attribute
     {
         return Attribute::get(fn () => trim("{$this->first_name} {$this->last_name}".($this->credentials ? ", {$this->credentials}" : '')));
+    }
+
+    /** @return HasMany<FollowUpRequest, $this> */
+    public function followUpRequests(): HasMany
+    {
+        return $this->hasMany(FollowUpRequest::class);
+    }
+
+    /** @return HasMany<WaitlistEntry, $this> */
+    public function waitlistEntries(): HasMany
+    {
+        return $this->hasMany(WaitlistEntry::class);
     }
 }

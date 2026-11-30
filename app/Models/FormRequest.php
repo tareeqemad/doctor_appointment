@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FormRequestStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ class FormRequest extends Model
     protected function casts(): array
     {
         return [
+            'status' => FormRequestStatus::class,
             'answers' => 'encrypted:array',
             'sent_at' => 'datetime',
             'completed_at' => 'datetime',

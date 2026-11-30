@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Channel;
 use App\Enums\PatientStatus;
 use App\Enums\SexAtBirth;
 use App\Models\Concerns\BelongsToOrganization;
@@ -26,6 +27,7 @@ class Patient extends Model
     protected function casts(): array
     {
         return [
+            'preferred_contact_channel' => Channel::class,
             'date_of_birth' => 'date',
             'sex_at_birth' => SexAtBirth::class,
             'status' => PatientStatus::class,
@@ -135,5 +137,23 @@ class Patient extends Model
     protected function age(): Attribute
     {
         return Attribute::get(fn () => $this->date_of_birth?->age);
+    }
+
+    /** @return HasMany<Task, $this> */
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
+    /** @return HasMany<FormRequest, $this> */
+    public function formRequests(): HasMany
+    {
+        return $this->hasMany(FormRequest::class);
+    }
+
+    /** @return HasMany<PatientAccessToken, $this> */
+    public function accessTokens(): HasMany
+    {
+        return $this->hasMany(PatientAccessToken::class);
     }
 }

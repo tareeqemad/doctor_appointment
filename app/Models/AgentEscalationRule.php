@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\EscalationAction;
+use App\Enums\EscalationRuleKind;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +18,8 @@ class AgentEscalationRule extends Model
     protected function casts(): array
     {
         return [
+            'action' => EscalationAction::class,
+            'rule_kind' => EscalationRuleKind::class,
             'match_definition' => 'array',
             'approved_at' => 'datetime',
             'is_active' => 'boolean',
