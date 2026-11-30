@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Enums\ImportRowStatus;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class DataImportRow extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 

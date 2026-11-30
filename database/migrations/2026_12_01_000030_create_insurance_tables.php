@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('name', 150);
             $table->string('payer_code', 30)->nullable();            // clearinghouse payer id
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'name']);
         });
@@ -49,7 +49,7 @@ return new class extends Migration
             $table->date('ends_on')->nullable();
             $table->tenantForeignId('card_front_patient_document_id', 'patient_documents')->nullable();
             $table->tenantForeignId('card_back_patient_document_id', 'patient_documents')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
             $table->softDeletesTz();
         });
 
@@ -65,6 +65,8 @@ return new class extends Migration
         DB::statement("ALTER TABLE payer_provider ADD CONSTRAINT payer_provider_no_overlap EXCLUDE USING gist (
             payer_id WITH =, provider_id WITH =, COALESCE(location_id, 0) WITH =, daterange(starts_on, ends_on, '[]') WITH &&
         )");
+        // When the patient is the policy holder, the holder's name and birth date are the patient's own.
+        Constraint::check('insurance_policies', 'self_has_no_subscriber_copy', "subscriber_relationship <> 'self' OR (subscriber_name IS NULL AND subscriber_date_of_birth IS NULL)");
         Constraint::check('insurance_policies', 'dates_in_order', 'ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on');
         Constraint::check('payer_provider', 'dates_in_order', 'ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on');
     }

@@ -69,6 +69,7 @@ docs/                      architecture & conventions
 - **Model**: relationships, `casts()`, query scopes. No HTTP, no side effects.
   - Tenant-owned → `use BelongsToOrganization` (queries see only the current organization, new rows get it automatically). Public id → `use HasPublicUlid`.
   - `protected $guarded = ['id'];` (we only ever pass `$request->validated()`).
+  - Every model uses `RecordsAuthors` (fills `created_by_user_id` / `updated_by_user_id`; times come from the database). Never add a column that repeats the row's author or creation time.
   - Every column with a fixed set of values is cast to its enum (`AppointmentStatus`, `BookedVia`, `Actor`, …); encrypted columns use `encrypted` / `encrypted:array`.
   - Every relationship has a return type and `@return Relation<Model, $this>`; `ModelRelationsTest` runs all of them against the real schema.
   - New models go in the morph map (`AppServiceProvider`): polymorphic columns store `'appointment'`, never a class name.

@@ -2,7 +2,9 @@
 // Paste into https://dbdiagram.io to see the diagram.
 //
 // Conventions (see docs/DATABASE.md):
-// - Every table also has created_at / updated_at (timestamptz), omitted here to keep it readable.
+// - Every table also has the audit columns, omitted here to keep it readable:
+//     created_by_user_id → users, created_at (default now()), updated_by_user_id → users, updated_at (set by trigger to now()).
+//   So no table repeats "who added it / when" in a column of its own.
 // - Every tenant-owned table has organization_id, an RLS policy, UNIQUE (organization_id, id),
 //   and its foreign keys to other tenant tables are composite: (organization_id, x_id).
 // - [enc] = encrypted cast. *_hash = blind index used for exact-match search.
@@ -296,7 +298,6 @@ Table patient_documents {
   mime_type varchar(100) [not null]
   size_bytes bigint [not null]
   sha256 char(64) [not null]
-  uploaded_by_user_id bigint [ref: > users.id]
   is_patient_visible boolean [not null, default: false]
   released_at timestamptz
   sensitivity_category varchar(30)
@@ -484,7 +485,6 @@ Table provider_absences {
   reason varchar(150)
   external_calendar_connection_id bigint [ref: > external_calendar_connections.id]
   external_event_id varchar(255) [note: 'set when synced from Google/Outlook']
-  created_by_user_id bigint [ref: > users.id]
   Note: 'P1. Vacation, conferences, surgery days.'
 }
 
@@ -548,7 +548,6 @@ Table appointments {
   appointment_series_id bigint [ref: > appointment_series.id, note: 'P2']
   rescheduled_from_appointment_id bigint [ref: > appointments.id]
   status varchar(20) [not null, note: 'requested | pending | confirmed | checked_in | completed | cancelled | no_show | expired']
-  visit_stage_id bigint [ref: > visit_stages.id]
   visit_mode varchar(15) [not null, default: 'in_person']
   starts_at timestamptz [not null]
   ends_at timestamptz [not null]
@@ -561,7 +560,6 @@ Table appointments {
   continuity_match varchar(15) [note: 'own_pcp | care_team | other']
   patient_note text [note: 'enc, patient words']
   booked_by_type varchar(15) [not null, note: 'staff | agent | patient_link | system; the channel is on the agent conversation']
-  booked_by_user_id bigint [ref: > users.id]
   agent_conversation_id bigint [ref: > agent_conversations.id]
   idempotency_key varchar(100)
   hold_expires_at timestamptz [note: 'pending: hold ends; requested: approval deadline']
@@ -571,15 +569,12 @@ Table appointments {
   confirmation_method varchar(15) [note: 'staff | sms_reply | link | agent_call']
   checked_in_at timestamptz
   check_in_method varchar(15) [note: 'front_desk | sms_keyword | link | kiosk']
-  roomed_at timestamptz
   completed_at timestamptz
-  checked_out_at timestamptz
   cancelled_at timestamptz
   cancelled_by_party varchar(10) [note: 'patient | clinic']
   cancelled_by_user_id bigint [ref: > users.id]
   cancellation_reason varchar(50) [note: 'code from constants: cancellation_reasons']
   no_show_risk_score numeric(4,3)
-  has_rule_override boolean [not null, default: false, note: 'details in appointment_rule_overrides']
   lock_version integer [not null, default: 0]
   deleted_at timestamptz
   indexes {
@@ -598,8 +593,6 @@ Table appointment_rule_overrides {
   rule_code varchar(40) [not null, note: 'block_kind | max_per_period | min_notice | overbook | payer_not_accepted']
   scheduling_rule_id bigint [ref: > scheduling_rules.id]
   override_reason varchar(255) [not null]
-  overridden_by_user_id bigint [not null, ref: > users.id]
-  overridden_at timestamptz [not null]
   Note: 'P1. Staff may break a rule, but it is always recorded. The agent never can.'
 }
 
@@ -627,27 +620,12 @@ Table appointment_series {
   Note: 'P2. Recurring visits, e.g. physical therapy twice a week.'
 }
 
-Table appointment_status_changes {
-  id bigint [pk]
-  organization_id bigint [not null, ref: > organizations.id]
-  appointment_id bigint [not null, ref: > appointments.id]
-  from_status varchar(20)
-  to_status varchar(20) [not null]
-  changed_by_type varchar(15) [not null, note: 'staff | agent | patient_link | system']
-  changed_by_user_id bigint [ref: > users.id]
-  reason varchar(255)
-  changed_at timestamptz [not null]
-  Note: 'P1. Append-only history of status.'
-}
-
 Table appointment_stage_changes {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
   appointment_id bigint [not null, ref: > appointments.id]
   from_visit_stage_id bigint [ref: > visit_stages.id]
   to_visit_stage_id bigint [not null, ref: > visit_stages.id]
-  changed_by_user_id bigint [ref: > users.id]
-  changed_at timestamptz [not null]
   Note: 'P1. Feeds the patient-flow board and wait-time reports.'
 }
 
@@ -687,7 +665,6 @@ Table waitlist_offers {
   provider_id bigint [not null, ref: > providers.id]
   starts_at timestamptz [not null]
   channel varchar(10) [not null]
-  sent_at timestamptz [not null]
   expires_at timestamptz [not null]
   responded_at timestamptz
   response varchar(10) [note: 'accepted | declined | expired']
@@ -724,10 +701,8 @@ Table follow_up_outreach_attempts {
   channel varchar(10) [not null]
   outcome varchar(20) [not null, note: 'reached | no_answer | left_message | declined | booked']
   attempted_by_type varchar(15) [not null, note: 'staff | agent | system']
-  attempted_by_user_id bigint [ref: > users.id]
   agent_conversation_id bigint [ref: > agent_conversations.id]
   patient_message_id bigint [ref: > patient_messages.id]
-  attempted_at timestamptz [not null]
   Note: 'P1.'
 }
 
@@ -777,7 +752,6 @@ Table tasks {
   completed_at timestamptz
   resolution varchar(255)
   created_by_type varchar(15) [not null, note: 'staff | agent | system']
-  created_by_user_id bigint [ref: > users.id]
   indexes {
     (organization_id, work_queue_id, status, due_at)
     (organization_id, assigned_to_user_id, status)
@@ -785,17 +759,12 @@ Table tasks {
   Note: 'P1. One table for every piece of human work. CHECK: work_queue_id or assigned_to_user_id is set.'
 }
 
-Table task_events {
+Table task_comments {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
   task_id bigint [not null, ref: > tasks.id]
-  event_type varchar(20) [not null, note: 'created | assigned | claimed | reassigned | commented | status_changed | escalated']
-  from_value varchar(100)
-  to_value varchar(100)
-  comment text [note: 'enc']
-  acted_by_user_id bigint [ref: > users.id]
-  occurred_at timestamptz [not null]
-  Note: 'P1. Append-only.'
+  body text [not null, note: 'enc']
+  Note: 'P1. Notes people add to a task. Its other changes are in the audit log.'
 }
 
 // ───────────────────────────── AI agent (built in-house)
@@ -824,14 +793,12 @@ Table agent_conversations {
   external_call_id varchar(100) [note: 'telephony vendor id']
   status varchar(15) [not null, note: 'active | ended (handed off is the outcome)']
   outcome varchar(15) [note: 'booked | rescheduled | cancelled | answered | handed_off | abandoned']
-  identity_verified_at timestamptz
   summary text [note: 'enc']
   llm_model varchar(100) [not null]
   ai_prompt_id bigint [ref: > ai_prompts.id]
   recording_path text [note: 'only with call_recording consent']
   duration_seconds integer
   cost_cents integer [note: 'speech + model + telephony']
-  started_at timestamptz [not null]
   ended_at timestamptz
   Note: 'P1.'
 }
@@ -842,7 +809,6 @@ Table agent_messages {
   agent_conversation_id bigint [not null, ref: > agent_conversations.id]
   speaker varchar(10) [not null, note: 'patient | agent | staff | system']
   content text [not null, note: 'enc']
-  sent_at timestamptz [not null]
   Note: 'P1. Transcript.'
 }
 
@@ -857,7 +823,6 @@ Table agent_tool_calls {
   status varchar(10) [note: 'ok | error | denied; NULL while running']
   appointment_id bigint [ref: > appointments.id]
   duration_ms integer
-  called_at timestamptz [not null]
   Note: 'P1. Why did the agent do this? Answered here.'
 }
 
@@ -899,7 +864,6 @@ Table identity_verifications {
   patient_access_token_id bigint [ref: > patient_access_tokens.id]
   method varchar(15) [not null, note: 'name_and_dob | sms_code | staff']
   is_successful boolean [not null]
-  attempted_at timestamptz [not null]
   Note: 'P1.'
 }
 
@@ -907,11 +871,9 @@ Table agent_conversation_reviews {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
   agent_conversation_id bigint [not null, ref: > agent_conversations.id]
-  reviewed_by_user_id bigint [not null, ref: > users.id]
   score smallint [not null, note: '1..5']
   issue_type varchar(30)
   notes text
-  reviewed_at timestamptz [not null]
   Note: 'P1. Quality review of samples.'
 }
 
@@ -957,7 +919,6 @@ Table form_requests {
   patient_access_token_id bigint [ref: > patient_access_tokens.id]
   status varchar(15) [not null, note: 'sent | started | completed | expired']
   answers text [note: 'enc']
-  sent_at timestamptz [not null]
   completed_at timestamptz
   Note: 'P1.'
 }
@@ -970,7 +931,6 @@ Table patient_messages {
   direction varchar(10) [not null, note: 'inbound | outbound']
   channel varchar(10) [not null, note: 'sms | email | voice | portal']
   author_type varchar(15) [not null, note: 'patient | staff | agent | system']
-  author_user_id bigint [ref: > users.id]
   body text [not null, note: 'enc. SMS carries no health information, only a link']
   status varchar(15) [not null, note: 'queued | sent | delivered | failed | received']
   external_message_id varchar(100)
@@ -1138,7 +1098,6 @@ Table data_imports {
   total_rows integer
   imported_rows integer [not null, default: 0]
   failed_rows integer [not null, default: 0]
-  created_by_user_id bigint [not null, ref: > users.id]
   started_at timestamptz
   finished_at timestamptz
   Note: 'P1.'
@@ -1185,7 +1144,6 @@ Table external_references {
   record_id bigint [not null]
   source_system_name varchar(100) [not null]
   external_id varchar(100) [not null]
-  imported_at timestamptz [not null]
   indexes { (organization_id, source_system_name, record_type, external_id) [unique] }
   Note: 'P1. Makes re-imports update instead of duplicate.'
 }

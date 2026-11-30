@@ -32,7 +32,7 @@ return new class extends Migration
             $table->timestampTz('expires_at');
             $table->timestampTz('revoked_at')->nullable();
             $table->timestampTz('last_used_at')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('form_requests', function (Blueprint $table) {
@@ -44,9 +44,8 @@ return new class extends Migration
             $table->tenantForeignId('patient_access_token_id', 'patient_access_tokens')->nullable();
             $table->string('status', 15);                            // sent | started | completed | expired
             $table->text('answers')->nullable();                     // encrypted JSON
-            $table->timestampTz('sent_at');
             $table->timestampTz('completed_at')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         // Every SMS/email in or out. SMS bodies carry no health information, only a link.
@@ -57,12 +56,11 @@ return new class extends Migration
             $table->string('direction', 10);                         // inbound | outbound
             $table->string('channel', 10);                           // sms | email | voice
             $table->string('author_type', 15);                       // patient | staff | agent | system
-            $table->foreignId('author_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->text('body');                                    // encrypted
             $table->string('status', 15);                            // queued | sent | delivered | failed | received
             $table->string('external_message_id', 100)->nullable();
             $table->timestampTz('sent_at')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'patient_id', 'created_at']);
         });
@@ -76,7 +74,7 @@ return new class extends Migration
             $table->timestampTz('sent_at')->nullable();
             $table->string('status', 15);                            // scheduled | sent | failed | skipped
             $table->tenantForeignId('patient_message_id', 'patient_messages')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
 
         });
 
@@ -97,6 +95,13 @@ return new class extends Migration
             $table->foreign(['organization_id', 'patient_access_token_id'])
                 ->references(['organization_id', 'id'])->on('patient_access_tokens')->restrictOnDelete();
         });
+
+        foreach (['patient_access_tokens', 'form_requests'] as $table) {
+            Schema::table($table, function (Blueprint $blueprint) use ($table) {
+                $blueprint->foreign(['organization_id', 'appointment_id', 'patient_id'], $table.'_appointment_id_agrees')
+                    ->references(['organization_id', 'id', 'patient_id'])->on('appointments')->restrictOnDelete();
+            });
+        }
 
         Constraint::in('patient_access_tokens', 'purpose', ['appointment_action', 'intake', 'check_in', 'follow_up_booking']);
         Constraint::in('patient_access_tokens', 'created_by_type', ['staff', 'agent', 'patient_link', 'system']);

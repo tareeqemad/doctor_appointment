@@ -23,7 +23,8 @@ These extend [CONVENTIONS.md](CONVENTIONS.md).
 | Child table | Prefixed with its parent | `patient_phones`, `appointment_reminders` |
 | Pivot | Both singular models, alphabetical | `appointment_type_provider`, `payer_provider` |
 | Foreign key | `{singular}_id`; a second FK to the same table gets a role prefix | `rescheduled_from_appointment_id`, `covering_provider_id` |
-| Who did it | `{verb}_by_type` (staff, agent, patient_link, system) + `{verb}_by_user_id` when it was a person | `booked_by_type` + `booked_by_user_id` |
+| Who added / changed the row | Every table: `created_by_user_id`, `created_at`, `updated_by_user_id`, `updated_at` (gfc's ENTRY_USER / ENTRY_DATE / UPDATE_USER / UPDATE_DATE). Times from the database clock | `$table->auditColumns()` + `RecordsAuthors` |
+| Who did a business action | `{verb}_by_type` (staff, agent, patient_link, system), and `{verb}_by_user_id` only when it is not the row's creator | `booked_by_type`, `cancelled_by_user_id` |
 | How it was done | `{noun}_method` | `check_in_method`, `confirmation_method` |
 | Point in time | `{event}_at` (timestamptz, UTC) | `checked_in_at`, `hold_expires_at` |
 | Calendar date | `{event}_on` | `starts_on`, `due_on` |
@@ -63,6 +64,24 @@ CREATE POLICY tenant ON x
 ### What is encrypted, and why not everything
 
 Disk encryption and RLS protect every column. On top of that, field encryption (`encrypted` cast) is used for values that identify a person outside our system or reveal care, and that we never search by part: phone numbers, emails, addresses, legacy chart numbers, insurance member numbers and subscriber details, contact people, free text written by or about the patient (`patient_note`, messages, transcripts, tool-call arguments and results, form answers, import rows, audit changes) and the clinic's EIN. Exact-match search on encrypted values uses blind indexes (`*_hash`, with a per-clinic key derived from `BLIND_INDEX_KEY`, never `APP_KEY`). Names and date of birth stay plain because staff search them by prefix all day; they are protected by RLS, disk encryption and the audit log.
+
+### Normal form: where we stand
+
+The schema is in **third normal form**: every column depends on its table's key, the whole key and nothing else, and a fact lives in one place. The review removed the copies that used to break this: a follow-up linked from both sides, columns repeating the row's author or time (`booked_by_user_id`, `uploaded_by_user_id`, `reviewed_at`, `attempted_at`, `sent_at` …), `appointment_status_changes` (the audit log and the status times already hold it), the current visit stage on the appointment (it is the latest stage change), `is_new_patient_only`, `is_accepting_new_patients`, `is_contained`, `identity_verified_at`, and the patient's own name copied into their insurance policy.
+
+Where two columns could still contradict each other, a composite foreign key makes them agree: a rescheduled appointment, a follow-up, a waitlist entry, a task, a patient link or a form must name the same patient as the appointment they point at; a visit reason must belong to the booked appointment type.
+
+Deliberate exceptions, each with a reason and a guard:
+
+| Exception | Why | Guard |
+|---|---|---|
+| `organization_id` on child tables (it could be read from the parent) | Row Level Security filters each table on its own column | Composite foreign keys: it can never differ from the parent's |
+| Snapshots on an appointment: `buffer_*_minutes`, `is_new_patient`, `continuity_match` | They record how things were **at booking**; the type or the patient's history may change later | Written once, by the booking Action |
+| `appointments.status` next to its event times | The status is what the code and the overlap constraint use | CHECKs tie each status to its time |
+| `tasks.patient_id` / `appointment_id` next to the polymorphic subject | Work queues filter by patient and appointment | Composite FK: appointment and patient agree |
+| `jsonb` sets: `roles.permissions`, `api_clients.scopes`, `patient_access_tokens.scopes`, `schedule_template_blocks.appointment_categories`, `waitlist_entries.preferred_days` | Small sets of code-defined values, always read as a whole | CHECK on the allowed values where they drive scheduling |
+| `providers.first_name` / `last_name` next to `users.name` | The legal clinician name (claims, NPI) is not the login display name | — |
+| Per-clinic copies of the default lookup values | Each clinic edits its own list | — |
 
 ## 4. Domain map
 

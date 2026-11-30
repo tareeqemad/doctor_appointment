@@ -5,12 +5,13 @@ namespace App\Models;
 use App\Enums\Channel;
 use App\Enums\ReminderStatus;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AppointmentReminder extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 

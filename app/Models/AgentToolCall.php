@@ -5,13 +5,14 @@ namespace App\Models;
 use App\Enums\AgentTool;
 use App\Enums\ToolCallStatus;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Something the agent did through the API, with its input and result. */
 class AgentToolCall extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -22,7 +23,6 @@ class AgentToolCall extends Model
             'status' => ToolCallStatus::class,
             'arguments' => 'encrypted:array',
             'result' => 'encrypted:array',
-            'called_at' => 'datetime',
         ];
     }
 

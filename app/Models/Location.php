@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
+use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\LocationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Location extends Model
 {
     /** @use HasFactory<LocationFactory> */
-    use BelongsToOrganization, HasFactory, HasPublicUlid;
+    use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 

@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Enums\VerificationMethod;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** One attempt to check who a caller or link user is. */
 class IdentityVerification extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -19,7 +20,6 @@ class IdentityVerification extends Model
         return [
             'method' => VerificationMethod::class,
             'is_successful' => 'boolean',
-            'attempted_at' => 'datetime',
         ];
     }
 

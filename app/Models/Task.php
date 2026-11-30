@@ -8,6 +8,7 @@ use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
+use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -21,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 class Task extends Model
 {
     /** @use HasFactory<TaskFactory> */
-    use BelongsToOrganization, HasFactory, HasPublicUlid;
+    use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -62,12 +63,6 @@ class Task extends Model
         return $this->belongsTo(User::class, 'completed_by_user_id');
     }
 
-    /** @return BelongsTo<User, $this> */
-    public function createdBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'created_by_user_id');
-    }
-
     /** @return BelongsTo<Patient, $this> */
     public function patient(): BelongsTo
     {
@@ -90,10 +85,10 @@ class Task extends Model
         return $this->morphTo();
     }
 
-    /** @return HasMany<TaskEvent, $this> */
-    public function events(): HasMany
+    /** @return HasMany<TaskComment, $this> */
+    public function comments(): HasMany
     {
-        return $this->hasMany(TaskEvent::class)->orderBy('occurred_at');
+        return $this->hasMany(TaskComment::class)->orderBy('created_at')->orderBy('id');
     }
 
     /** @return HasOne<AgentHandoff, $this> */

@@ -5,13 +5,14 @@ namespace App\Models;
 use App\Enums\RulePeriod;
 use App\Enums\SchedulingRuleType;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** A rule across blocks, e.g. at most 3 new patients a day. provider_id NULL = whole organization. */
 class SchedulingRule extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 

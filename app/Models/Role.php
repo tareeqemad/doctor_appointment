@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** A bundle of permissions. organization_id NULL = built-in role every organization can use. */
 class Role extends Model
 {
+    use RecordsAuthors;
+
     protected $guarded = ['id'];
 
     protected function casts(): array

@@ -23,9 +23,10 @@ return new class extends Migration
             $table->boolean('can_receive_calls')->default(true);
             $table->boolean('can_receive_sms')->default(true);
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
+        // created_at is when the call or chat started.
         Schema::create('agent_conversations', function (Blueprint $table) {
             $table->id();
             $table->tenant();
@@ -39,18 +40,16 @@ return new class extends Migration
             $table->string('external_call_id', 100)->nullable();     // telephony vendor id
             $table->string('status', 15);                            // active | ended
             $table->string('outcome', 15)->nullable();               // booked | rescheduled | cancelled | answered | handed_off | abandoned
-            $table->timestampTz('identity_verified_at')->nullable();
             $table->text('summary')->nullable();                     // encrypted
             $table->string('llm_model', 100);
             $table->foreignId('ai_prompt_id')->nullable()->index()->constrained()->restrictOnDelete();
             $table->text('recording_path')->nullable();              // only with call_recording consent
             $table->integer('duration_seconds')->nullable();
             $table->integer('cost_cents')->nullable();
-            $table->timestampTz('started_at');
             $table->timestampTz('ended_at')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
 
-            $table->index(['organization_id', 'started_at']);
+            $table->index(['organization_id', 'created_at']);
             $table->index(['organization_id', 'caller_phone_hash']);
         });
 
@@ -60,8 +59,7 @@ return new class extends Migration
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations');
             $table->string('speaker', 10);                           // patient | agent | staff | system
             $table->text('content');                                 // encrypted
-            $table->timestampTz('sent_at');
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('agent_tool_calls', function (Blueprint $table) {
@@ -75,8 +73,7 @@ return new class extends Migration
             $table->string('status', 10)->nullable();                // ok | error | denied (NULL while the call runs)
             $table->tenantForeignId('appointment_id', 'appointments')->nullable();
             $table->integer('duration_ms')->nullable();
-            $table->timestampTz('called_at');
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         // Red-flag symptoms and never-automate topics, approved by a clinician.
@@ -92,7 +89,7 @@ return new class extends Migration
             $table->foreignId('approved_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampTz('approved_at')->nullable();
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         // Every handoff is also a task (1:1), so it shows up in the same work queue.
@@ -108,7 +105,7 @@ return new class extends Migration
             $table->string('sentiment', 10)->nullable();
             $table->foreignId('accepted_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampTz('accepted_at')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique('task_id');
         });
@@ -121,8 +118,7 @@ return new class extends Migration
             $table->unsignedBigInteger('patient_access_token_id')->nullable();       // FK added by the links migration
             $table->string('method', 15);                            // name_and_dob | sms_code | staff
             $table->boolean('is_successful');
-            $table->timestampTz('attempted_at');
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'patient_access_token_id']);
         });
@@ -131,12 +127,10 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations', 'cascade');
-            $table->foreignId('reviewed_by_user_id')->constrained('users')->restrictOnDelete();
             $table->smallInteger('score');                           // 1..5
             $table->string('issue_type', 30)->nullable();
             $table->text('notes')->nullable();
-            $table->timestampTz('reviewed_at');
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         foreach (['appointments', 'follow_up_outreach_attempts'] as $table) {

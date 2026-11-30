@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 /** Membership of a user in an organization (pivot with its own roles). */
 class OrganizationUser extends Pivot
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     public $incrementing = true;
 

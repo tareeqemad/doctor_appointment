@@ -6,6 +6,7 @@ use App\Enums\FollowUpSource;
 use App\Enums\FollowUpStatus;
 use App\Enums\Urgency;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** "Come back in 3 months" that is not booked yet (recall). */
 class FollowUpRequest extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 

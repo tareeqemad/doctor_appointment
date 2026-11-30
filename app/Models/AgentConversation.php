@@ -8,6 +8,7 @@ use App\Enums\ConversationStatus;
 use App\Enums\Direction;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
+use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\AgentConversationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class AgentConversation extends Model
 {
     /** @use HasFactory<AgentConversationFactory> */
-    use BelongsToOrganization, HasFactory, HasPublicUlid;
+    use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -29,9 +30,7 @@ class AgentConversation extends Model
             'direction' => Direction::class,
             'status' => ConversationStatus::class,
             'outcome' => ConversationOutcome::class,
-            'identity_verified_at' => 'datetime',
             'summary' => 'encrypted',
-            'started_at' => 'datetime',
             'ended_at' => 'datetime',
         ];
     }
@@ -61,13 +60,13 @@ class AgentConversation extends Model
     /** @return HasMany<AgentMessage, $this> */
     public function messages(): HasMany
     {
-        return $this->hasMany(AgentMessage::class)->orderBy('sent_at');
+        return $this->hasMany(AgentMessage::class)->orderBy('created_at')->orderBy('id');
     }
 
     /** @return HasMany<AgentToolCall, $this> */
     public function toolCalls(): HasMany
     {
-        return $this->hasMany(AgentToolCall::class)->orderBy('called_at');
+        return $this->hasMany(AgentToolCall::class)->orderBy('created_at')->orderBy('id');
     }
 
     /** @return HasMany<AgentHandoff, $this> */

@@ -22,10 +22,9 @@ return new class extends Migration
             $table->integer('total_rows')->nullable();
             $table->integer('imported_rows')->default(0);
             $table->integer('failed_rows')->default(0);
-            $table->foreignId('created_by_user_id')->constrained('users')->restrictOnDelete();
             $table->timestampTz('started_at')->nullable();
             $table->timestampTz('finished_at')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('data_import_rows', function (Blueprint $table) {
@@ -38,7 +37,7 @@ return new class extends Migration
             $table->text('error_message')->nullable();
             $table->string('record_type', 50)->nullable();
             $table->unsignedBigInteger('record_id')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['data_import_id', 'source_row_number']);
             $table->index(['data_import_id', 'status']);
@@ -53,7 +52,7 @@ return new class extends Migration
             $table->string('source_column', 100);
             $table->string('target_field', 100);
             $table->string('transform', 50)->nullable();             // date_mdy | phone_e164 | upper | split_name
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'source_system_name', 'entity', 'source_column']);
         });
@@ -66,7 +65,7 @@ return new class extends Migration
             $table->string('field', 30);                             // provider | appointment_type | payer | status | location
             $table->string('source_value', 150);
             $table->string('target_value', 150);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'source_system_name', 'field', 'source_value']);
         });
@@ -80,8 +79,7 @@ return new class extends Migration
             $table->unsignedBigInteger('record_id');
             $table->string('source_system_name', 100);
             $table->string('external_id', 100);
-            $table->timestampTz('imported_at');
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'source_system_name', 'record_type', 'external_id']);
             $table->index(['record_type', 'record_id']);

@@ -11,6 +11,7 @@ use App\Enums\ContinuityMatch;
 use App\Enums\VisitMode;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
+use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,7 +25,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Appointment extends Model
 {
     /** @use HasFactory<AppointmentFactory> */
-    use BelongsToOrganization, HasFactory, HasPublicUlid, SoftDeletes;
+    use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuthors, SoftDeletes;
 
     protected $guarded = ['id'];
 
@@ -44,13 +45,10 @@ class Appointment extends Model
             'approved_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'checked_in_at' => 'datetime',
-            'roomed_at' => 'datetime',
             'completed_at' => 'datetime',
-            'checked_out_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'is_overbooked' => 'boolean',
             'is_new_patient' => 'boolean',
-            'has_rule_override' => 'boolean',
             'patient_note' => 'encrypted',
             'no_show_risk_score' => 'decimal:3',
         ];
@@ -86,12 +84,6 @@ class Appointment extends Model
         return $this->belongsTo(VisitReason::class);
     }
 
-    /** @return BelongsTo<VisitStage, $this> */
-    public function visitStage(): BelongsTo
-    {
-        return $this->belongsTo(VisitStage::class);
-    }
-
     /**
      * The appointment this one replaced.
      *
@@ -113,12 +105,6 @@ class Appointment extends Model
     }
 
     /** @return BelongsTo<User, $this> */
-    public function bookedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'booked_by_user_id');
-    }
-
-    /** @return BelongsTo<User, $this> */
     public function approvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by_user_id');
@@ -130,16 +116,10 @@ class Appointment extends Model
         return $this->belongsTo(User::class, 'cancelled_by_user_id');
     }
 
-    /** @return HasMany<AppointmentStatusChange, $this> */
-    public function statusChanges(): HasMany
-    {
-        return $this->hasMany(AppointmentStatusChange::class)->orderBy('changed_at');
-    }
-
     /** @return HasMany<AppointmentStageChange, $this> */
     public function stageChanges(): HasMany
     {
-        return $this->hasMany(AppointmentStageChange::class)->orderBy('changed_at');
+        return $this->hasMany(AppointmentStageChange::class)->orderBy('created_at')->orderBy('id');
     }
 
     /** @return HasMany<AppointmentRuleOverride, $this> */

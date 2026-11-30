@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('timezone', 64);                          // default for new locations; each location has its own
             $table->jsonb('settings')->default('{}');
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('locations', function (Blueprint $table) {
@@ -35,7 +35,7 @@ return new class extends Migration
             $table->string('phone', 30)->nullable();
             $table->string('timezone', 64);                          // IANA, e.g. America/New_York
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'name']);
         });
@@ -47,7 +47,7 @@ return new class extends Migration
             $table->boolean('is_active')->default(true);
             $table->timestampTz('invited_at')->nullable();
             $table->timestampTz('joined_at')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'user_id']);
         });
@@ -60,7 +60,7 @@ return new class extends Migration
             $table->string('slug', 100);
             $table->jsonb('permissions');                            // ["appointments.book", "tasks.claim"]
             $table->boolean('is_system')->default(false);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'slug'])->nullsNotDistinct();
         });
@@ -71,7 +71,7 @@ return new class extends Migration
             $table->tenantForeignId('organization_user_id', 'organization_user', 'cascade');
             $table->foreignId('role_id')->index()->constrained()->restrictOnDelete();
             $table->tenantForeignId('location_id', 'locations')->nullable();   // NULL = every location
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_user_id', 'role_id', 'location_id'])->nullsNotDistinct();
         });
@@ -91,7 +91,7 @@ return new class extends Migration
             $table->string('new_patient_policy', 20)->default('anyone');      // anyone | referral_only | existing_family | closed
             $table->integer('target_panel_size')->nullable();
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('location_provider', function (Blueprint $table) {
@@ -99,7 +99,7 @@ return new class extends Migration
             $table->tenant();
             $table->tenantForeignId('location_id', 'locations', 'cascade');
             $table->tenantForeignId('provider_id', 'providers', 'cascade');
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['location_id', 'provider_id']);
         });

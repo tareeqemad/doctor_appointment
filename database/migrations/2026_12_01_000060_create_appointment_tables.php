@@ -27,7 +27,6 @@ return new class extends Migration
             $table->tenantForeignId('visit_reason_id', 'visit_reasons')->nullable();
             $table->tenantForeignId('rescheduled_from_appointment_id', 'appointments')->nullable();
             $table->string('status', 20);
-            $table->tenantForeignId('visit_stage_id', 'visit_stages')->nullable();    // current step of the visit flow
             $table->string('visit_mode', 15)->default('in_person');     // in_person | telehealth
             $table->timestampTz('starts_at');
             $table->timestampTz('ends_at');
@@ -39,7 +38,6 @@ return new class extends Migration
             $table->string('continuity_match', 15)->nullable();         // own_pcp | care_team | other
             $table->text('patient_note')->nullable();                   // encrypted, patient's words
             $table->string('booked_by_type', 15);                       // staff | agent | patient_link | system (imports)
-            $table->foreignId('booked_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->unsignedBigInteger('agent_conversation_id')->nullable();         // FK added by the agent migration; the channel is on the conversation
             $table->string('idempotency_key', 100)->nullable();
             $table->timestampTz('hold_expires_at')->nullable();         // pending: hold ends; requested: approval deadline
@@ -49,20 +47,18 @@ return new class extends Migration
             $table->string('confirmation_method', 15)->nullable();      // staff | sms_reply | link | agent_call
             $table->timestampTz('checked_in_at')->nullable();
             $table->string('check_in_method', 15)->nullable();          // front_desk | sms_keyword | link | kiosk
-            $table->timestampTz('roomed_at')->nullable();
             $table->timestampTz('completed_at')->nullable();
-            $table->timestampTz('checked_out_at')->nullable();
             $table->timestampTz('cancelled_at')->nullable();
             $table->string('cancelled_by_party', 10)->nullable();       // patient | clinic
             $table->foreignId('cancelled_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->string('cancellation_reason', 50)->nullable();      // code from constants: cancellation_reasons
             $table->decimal('no_show_risk_score', 4, 3)->nullable();
-            $table->boolean('has_rule_override')->default(false);
             $table->integer('lock_version')->default(0);
-            $table->timestampsTz();
+            $table->auditColumns();
             $table->softDeletesTz();
 
             $table->unique(['organization_id', 'idempotency_key']);
+            $table->unique(['organization_id', 'id', 'patient_id']);     // lets other rows check they name the same patient
             $table->index(['organization_id', 'provider_id', 'starts_at']);
             $table->index(['organization_id', 'patient_id', 'starts_at']);
             $table->index(['organization_id', 'location_id', 'starts_at']);
@@ -80,33 +76,17 @@ return new class extends Migration
             $table->string('rule_code', 40);                         // block_kind | max_per_period | min_notice | overbook | payer_not_accepted
             $table->tenantForeignId('scheduling_rule_id', 'scheduling_rules')->nullable();
             $table->string('override_reason', 255);
-            $table->foreignId('overridden_by_user_id')->constrained('users')->restrictOnDelete();
-            $table->timestampTz('overridden_at');
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
-        Schema::create('appointment_status_changes', function (Blueprint $table) {
-            $table->id();
-            $table->tenant();
-            $table->tenantForeignId('appointment_id', 'appointments');
-            $table->string('from_status', 20)->nullable();
-            $table->string('to_status', 20);
-            $table->string('changed_by_type', 15);                   // staff | agent | patient_link | system
-            $table->foreignId('changed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
-            $table->string('reason', 255)->nullable();
-            $table->timestampTz('changed_at');
-            $table->timestampsTz();
-        });
-
+        // The visit flow, step by step. The latest row is the current stage; created_at is when it moved.
         Schema::create('appointment_stage_changes', function (Blueprint $table) {
             $table->id();
             $table->tenant();
             $table->tenantForeignId('appointment_id', 'appointments');
             $table->tenantForeignId('from_visit_stage_id', 'visit_stages')->nullable();
             $table->tenantForeignId('to_visit_stage_id', 'visit_stages');
-            $table->foreignId('changed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
-            $table->timestampTz('changed_at');
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('waitlist_entries', function (Blueprint $table) {
@@ -123,7 +103,7 @@ return new class extends Migration
             $table->time('preferred_end_time')->nullable();
             $table->tenantForeignId('current_appointment_id', 'appointments')->nullable();
             $table->string('status', 15);                            // waiting | offered | booked | removed
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'status', 'appointment_type_id']);
         });
@@ -135,12 +115,11 @@ return new class extends Migration
             $table->tenantForeignId('provider_id', 'providers');
             $table->timestampTz('starts_at');
             $table->string('channel', 10);
-            $table->timestampTz('sent_at');
             $table->timestampTz('expires_at');
             $table->timestampTz('responded_at')->nullable();
             $table->string('response', 10)->nullable();              // accepted | declined | expired
             $table->tenantForeignId('appointment_id', 'appointments')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['waitlist_entry_id', 'starts_at']);
         });
@@ -164,7 +143,7 @@ return new class extends Migration
             $table->string('closed_reason', 100)->nullable();
             $table->boolean('can_patient_self_schedule')->default(true);
             $table->boolean('is_offerable_by_agent')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'status', 'due_on']);
         });
@@ -176,19 +155,25 @@ return new class extends Migration
             $table->string('channel', 10);
             $table->string('outcome', 20);                           // reached | no_answer | left_message | declined | booked
             $table->string('attempted_by_type', 15);                 // staff | agent | system
-            $table->foreignId('attempted_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->unsignedBigInteger('agent_conversation_id')->nullable();        // FK added by the agent migration
             $table->unsignedBigInteger('patient_message_id')->nullable();           // FK added by the links migration
-            $table->timestampTz('attempted_at');
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'patient_message_id']);
         });
 
+        // Facts stored next to each other must agree (no contradicting copies):
+        //  - a rescheduled appointment replaces one of the same patient
+        //  - the visit reason belongs to the booked appointment type
+        //  - a follow-up is fulfilled by a visit of the same patient, with a reason of its type
+        //  - a waiting patient moves up from one of their own appointments
+        $this->sameAs('appointments', ['rescheduled_from_appointment_id', 'patient_id'], 'appointments', ['id', 'patient_id']);
+        $this->sameAs('appointments', ['visit_reason_id', 'appointment_type_id'], 'visit_reasons', ['id', 'appointment_type_id']);
+        $this->sameAs('follow_up_requests', ['appointment_id', 'patient_id'], 'appointments', ['id', 'patient_id']);
+        $this->sameAs('follow_up_requests', ['visit_reason_id', 'appointment_type_id'], 'visit_reasons', ['id', 'appointment_type_id']);
+        $this->sameAs('waitlist_entries', ['current_appointment_id', 'patient_id'], 'appointments', ['id', 'patient_id']);
+
         Constraint::in('appointment_rule_overrides', 'rule_code', ['block_kind', 'max_per_period', 'min_notice', 'overbook', 'payer_not_accepted']);
-        Constraint::in('appointment_status_changes', 'from_status', ['requested', 'pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show', 'expired']);
-        Constraint::in('appointment_status_changes', 'to_status', ['requested', 'pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show', 'expired']);
-        Constraint::in('appointment_status_changes', 'changed_by_type', ['staff', 'agent', 'patient_link', 'system']);
         Constraint::in('waitlist_entries', 'status', ['waiting', 'offered', 'booked', 'removed']);
         Constraint::check('waitlist_entries', 'dates_in_order', 'latest_on IS NULL OR latest_on >= earliest_on');
         Constraint::check('waitlist_entries', 'times_in_order', 'preferred_end_time IS NULL OR preferred_start_time IS NULL OR preferred_end_time > preferred_start_time');
@@ -252,12 +237,26 @@ return new class extends Migration
         Constraint::check('appointments', 'valid_slot', 'concurrency_slot BETWEEN 1 AND 10');
         Constraint::check('appointments', 'valid_risk_score', 'no_show_risk_score IS NULL OR no_show_risk_score BETWEEN 0 AND 1');
         Constraint::check('appointments', 'hold_has_deadline', "status NOT IN ('pending', 'requested') OR hold_expires_at IS NOT NULL");
-        Constraint::check('appointments', 'staff_booking_has_user', "booked_by_type <> 'staff' OR booked_by_user_id IS NOT NULL");
+        Constraint::check('appointments', 'staff_booking_has_user', "booked_by_type <> 'staff' OR created_by_user_id IS NOT NULL");
         Constraint::check('appointments', 'agent_booking_has_conversation', "booked_by_type <> 'agent' OR agent_conversation_id IS NOT NULL");
         Constraint::check('appointments', 'approval_has_who_and_when', '(approved_at IS NULL) = (approved_by_user_id IS NULL)');
         Constraint::check('appointments', 'cancelled_has_time', "status <> 'cancelled' OR cancelled_at IS NOT NULL");
         Constraint::check('appointments', 'checked_in_has_time', "status <> 'checked_in' OR checked_in_at IS NOT NULL");
         Constraint::check('appointments', 'completed_has_time', "status <> 'completed' OR completed_at IS NOT NULL");
+    }
+
+    /**
+     * Composite foreign key that makes two columns agree with the row they point at.
+     *
+     * @param  list<string>  $columns
+     * @param  list<string>  $references
+     */
+    private function sameAs(string $table, array $columns, string $on, array $references): void
+    {
+        Schema::table($table, function (Blueprint $blueprint) use ($table, $columns, $on, $references) {
+            $blueprint->foreign(['organization_id', ...$columns], $table.'_'.$columns[0].'_agrees')
+                ->references(['organization_id', ...$references])->on($on)->restrictOnDelete();
+        });
     }
 
     public function down(): void
@@ -267,7 +266,6 @@ return new class extends Migration
         Schema::dropIfExists('waitlist_offers');
         Schema::dropIfExists('waitlist_entries');
         Schema::dropIfExists('appointment_stage_changes');
-        Schema::dropIfExists('appointment_status_changes');
         Schema::dropIfExists('appointment_rule_overrides');
         Schema::dropIfExists('appointments');
         DB::statement('DROP FUNCTION IF EXISTS appointments_set_blocked_range()');

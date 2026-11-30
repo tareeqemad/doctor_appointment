@@ -5,13 +5,14 @@ namespace App\Models;
 use App\Enums\HandoffMode;
 use App\Enums\HandoffReason;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** The agent handing a conversation to a person. Every handoff is also a task. */
 class AgentHandoff extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 

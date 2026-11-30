@@ -16,13 +16,11 @@ return new class extends Migration
     /** History tables, with the columns that may still be filled in later. */
     private const APPEND_ONLY_TABLES = [
         'audit_logs' => [],
-        'appointment_status_changes' => [],
         'appointment_stage_changes' => [],
-        'task_events' => [],
         'patient_consents' => [],
         'agent_messages' => [],
-        'patient_messages' => ['status', 'sent_at', 'external_message_id', 'updated_at'],
-        'agent_tool_calls' => ['status', 'result', 'appointment_id', 'duration_ms', 'updated_at'],
+        'patient_messages' => ['status', 'sent_at', 'external_message_id', 'updated_by_user_id', 'updated_at'],
+        'agent_tool_calls' => ['status', 'result', 'appointment_id', 'duration_ms', 'updated_by_user_id', 'updated_at'],
     ];
 
     public function up(): void
@@ -40,12 +38,21 @@ return new class extends Migration
         }
 
         $this->tenantLookups();
+
+        // updated_at from the database clock on every table that has one (gfc's UPDATE_DATE = sysdate).
+        foreach ($this->tablesWithColumn('updated_at') as $table) {
+            DB::statement("CREATE TRIGGER {$table}_set_updated_at BEFORE UPDATE ON {$table} FOR EACH ROW EXECUTE FUNCTION set_updated_at()");
+        }
     }
 
     public function down(): void
     {
         foreach (['tenant_for_api_token(char)', 'tenant_for_access_token(char)', 'tenant_for_inbound_number(varchar)', 'organizations_for_user(bigint)'] as $function) {
             DB::statement("DROP FUNCTION IF EXISTS {$function}");
+        }
+
+        foreach ($this->tablesWithColumn('updated_at') as $table) {
+            DB::statement("DROP TRIGGER IF EXISTS {$table}_set_updated_at ON {$table}");
         }
 
         foreach ([...$this->tenantTables(), 'organizations'] as $table) {
@@ -93,17 +100,24 @@ return new class extends Migration
         }
     }
 
+    /** @return list<string> */
+    private function tenantTables(): array
+    {
+        return $this->tablesWithColumn('organization_id');
+    }
+
     /**
-     * Every table (partition parents included, partitions excluded) with an organization_id column.
+     * Our tables (partition parents included, partitions excluded) that have the column.
      *
      * @return list<string>
      */
-    private function tenantTables(): array
+    private function tablesWithColumn(string $column): array
     {
         return DB::table('information_schema.columns as c')
             ->join('pg_class as t', 't.relname', '=', 'c.table_name')
             ->where('c.table_schema', 'public')
-            ->where('c.column_name', 'organization_id')
+            ->where('c.column_name', $column)
+            ->whereNotIn('c.table_name', ['migrations', 'jobs', 'job_batches', 'failed_jobs', 'cache', 'cache_locks', 'sessions'])
             ->where('t.relispartition', false)
             ->whereIn('t.relkind', ['r', 'p'])
             ->orderBy('c.table_name')

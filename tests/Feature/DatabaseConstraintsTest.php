@@ -126,20 +126,57 @@ class DatabaseConstraintsTest extends TestCase
 
     public function test_history_tables_are_insert_only_for_the_app_role(): void
     {
-        $appointmentId = $this->book('2026-12-07 09:00', '2026-12-07 09:30');
-        DB::table('appointment_status_changes')->insert([
-            'organization_id' => $this->clinic['organization_id'],
-            'appointment_id' => $appointmentId,
-            'to_status' => 'confirmed',
-            'changed_by_type' => 'staff',
-            'changed_at' => now(),
+        $conversationId = DB::table('agent_conversations')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(),
+            'channel' => 'voice', 'direction' => 'inbound', 'status' => 'active', 'llm_model' => 'test',
+        ]);
+        DB::table('agent_messages')->insert([
+            'organization_id' => $this->clinic['organization_id'], 'agent_conversation_id' => $conversationId,
+            'speaker' => 'patient', 'content' => 'x',
         ]);
 
         $this->actAsAppRole($this->clinic['organization_id']);
 
-        $this->assertRejected('42501', fn () => DB::table('appointment_status_changes')->update(['to_status' => 'cancelled']));
+        $this->assertRejected('42501', fn () => DB::table('agent_messages')->update(['content' => 'rewritten']));
 
         DB::statement('RESET ROLE');
+    }
+
+    public function test_created_and_updated_times_come_from_the_database_clock(): void
+    {
+        $locationId = $this->clinic['location_id'];
+        DB::table('locations')->where('id', $locationId)->update(['updated_at' => '2000-01-01 00:00:00+00']);
+
+        $row = DB::table('locations')->where('id', $locationId)->first(['created_at', 'updated_at']);
+
+        $this->assertNotNull($row->created_at);
+        $this->assertStringStartsWith(now()->format('Y'), $row->updated_at);
+    }
+
+    public function test_an_appointment_reason_must_belong_to_its_appointment_type(): void
+    {
+        $otherTypeId = DB::table('appointment_types')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'name' => 'Physical', 'code' => 'PE',
+            'category' => 'annual', 'default_duration_minutes' => 45,
+        ]);
+        $reasonId = DB::table('visit_reasons')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'name' => 'Annual physical', 'appointment_type_id' => $otherTypeId,
+        ]);
+
+        $this->assertRejected('23503', fn () => $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['visit_reason_id' => $reasonId]));
+    }
+
+    public function test_a_follow_up_is_fulfilled_by_a_visit_of_the_same_patient(): void
+    {
+        $appointmentId = $this->book('2026-12-07 09:00', '2026-12-07 09:30');
+        $otherPatient = Patient::factory()->create(['organization_id' => $this->clinic['organization_id']]);
+
+        $this->assertRejected('23503', fn () => DB::table('follow_up_requests')->insert([
+            'organization_id' => $this->clinic['organization_id'], 'patient_id' => $otherPatient->id,
+            'appointment_type_id' => $this->clinic['appointment_type_id'], 'appointment_id' => $appointmentId,
+            'source' => 'checkout', 'due_on' => '2027-03-01', 'window_starts_on' => '2027-02-15', 'window_ends_on' => '2027-03-15',
+            'status' => 'scheduled',
+        ]));
     }
 
     public function test_a_cancelled_appointment_needs_the_time_it_was_cancelled(): void

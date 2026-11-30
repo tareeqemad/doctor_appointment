@@ -5,13 +5,14 @@ namespace App\Models;
 use App\Enums\EscalationAction;
 use App\Enums\EscalationRuleKind;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Red-flag symptoms and never-automate topics, approved by a clinician. */
 class AgentEscalationRule extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 

@@ -24,7 +24,6 @@ class AgentConversationFactory extends Factory
             'direction' => Direction::Inbound,
             'status' => ConversationStatus::Ended,
             'llm_model' => 'gpt-realtime',
-            'started_at' => now()->subMinutes(4),
             'ended_at' => now(),
         ];
     }

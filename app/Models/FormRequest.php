@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Enums\FormRequestStatus;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** A form sent to a patient, and the answers. */
 class FormRequest extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -19,7 +20,6 @@ class FormRequest extends Model
         return [
             'status' => FormRequestStatus::class,
             'answers' => 'encrypted:array',
-            'sent_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
     }

@@ -34,6 +34,15 @@ return new class extends Migration
         DB::statement("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$role}");
         DB::statement("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {$role}");
 
+        // updated_at always comes from the database clock (a trigger per table, see the RLS migration).
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                NEW.updated_at := now();
+                RETURN NEW;
+            END $$
+        SQL);
+
         // Used by Constraint::sameOrganization(): a row may point at a shared row (organization_id NULL)
         // or at a row of its own organization, never at another organization's row.
         // SECURITY DEFINER so the check also sees rows that RLS hides from app_runtime.
@@ -66,6 +75,7 @@ return new class extends Migration
         $role = RowLevelSecurity::RUNTIME_ROLE;
 
         DB::statement('DROP FUNCTION IF EXISTS guard_shared_reference()');
+        DB::statement('DROP FUNCTION IF EXISTS set_updated_at()');
         DB::statement("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM {$role}");
         DB::statement("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE USAGE, SELECT ON SEQUENCES FROM {$role}");
     }

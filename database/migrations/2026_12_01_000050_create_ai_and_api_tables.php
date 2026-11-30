@@ -17,7 +17,7 @@ return new class extends Migration
             $table->integer('version');
             $table->text('body');
             $table->boolean('is_active')->default(false);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'prompt_key', 'version'])->nullsNotDistinct();
         });
@@ -34,7 +34,7 @@ return new class extends Migration
             $table->jsonb('scopes');                                 // ["availability.read", "appointments.book"]
             $table->timestampTz('last_used_at')->nullable();
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         // Same request twice → same answer, one booking.
@@ -47,7 +47,7 @@ return new class extends Migration
             $table->smallInteger('response_status')->nullable();
             $table->text('response_body')->nullable();               // encrypted JSON
             $table->timestampTz('expires_at')->index();
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['api_client_id', 'idempotency_key']);
         });

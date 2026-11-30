@@ -21,7 +21,7 @@ return new class extends Migration
             $table->integer('default_due_minutes')->nullable();
             $table->integer('escalate_after_minutes')->nullable();
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'name']);
         });
@@ -33,7 +33,7 @@ return new class extends Migration
             $table->tenantForeignId('work_queue_id', 'work_queues', 'cascade');
             $table->boolean('can_claim')->default(true);
             $table->boolean('is_following')->default(false);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['user_id', 'work_queue_id']);
         });
@@ -59,25 +59,20 @@ return new class extends Migration
             $table->timestampTz('completed_at')->nullable();
             $table->string('resolution', 255)->nullable();
             $table->string('created_by_type', 15);                   // staff | agent | system
-            $table->foreignId('created_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'work_queue_id', 'status', 'due_at']);
             $table->index(['organization_id', 'assigned_to_user_id', 'status']);
             $table->index(['subject_type', 'subject_id']);
         });
 
-        Schema::create('task_events', function (Blueprint $table) {
+        // Notes people add to a task. Its other changes are in the audit log.
+        Schema::create('task_comments', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->tenantForeignId('task_id', 'tasks');
-            $table->string('event_type', 20);                        // created | assigned | claimed | reassigned | commented | status_changed | escalated
-            $table->string('from_value', 100)->nullable();
-            $table->string('to_value', 100)->nullable();
-            $table->text('comment')->nullable();                     // encrypted
-            $table->foreignId('acted_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
-            $table->timestampTz('occurred_at');
-            $table->timestampsTz();
+            $table->tenantForeignId('task_id', 'tasks', 'cascade');
+            $table->text('body');                                    // encrypted
+            $table->auditColumns();
         });
 
         Constraint::sameOrganization('work_queues', 'role_id', 'roles');
@@ -86,15 +81,19 @@ return new class extends Migration
         Constraint::in('tasks', 'priority', ['stat', 'high', 'normal', 'low']);
         Constraint::in('tasks', 'created_by_type', ['staff', 'agent', 'patient_link', 'system']);
         Constraint::check('tasks', 'staff_task_has_user', "created_by_type <> 'staff' OR created_by_user_id IS NOT NULL");
+        Schema::table('tasks', function (Blueprint $table) {
+            $table->foreign(['organization_id', 'appointment_id', 'patient_id'], 'tasks_appointment_id_agrees')
+                ->references(['organization_id', 'id', 'patient_id'])->on('appointments')->restrictOnDelete();
+        });
+        Constraint::check('tasks', 'appointment_names_patient', 'appointment_id IS NULL OR patient_id IS NOT NULL');
         Constraint::check('tasks', 'has_owner', 'work_queue_id IS NOT NULL OR assigned_to_user_id IS NOT NULL');
         Constraint::check('tasks', 'claimed_has_who_and_when', "status <> 'claimed' OR (claimed_by_user_id IS NOT NULL AND claimed_at IS NOT NULL)");
         Constraint::check('tasks', 'done_has_time', "status <> 'done' OR completed_at IS NOT NULL");
-        Constraint::in('task_events', 'event_type', ['created', 'assigned', 'claimed', 'reassigned', 'commented', 'status_changed', 'escalated']);
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('task_events');
+        Schema::dropIfExists('task_comments');
         Schema::dropIfExists('tasks');
         Schema::dropIfExists('user_work_queue');
         Schema::dropIfExists('work_queues');

@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Enums\OverriddenRule;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** A scheduling rule staff broke on purpose, with the reason. */
 class AppointmentRuleOverride extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -18,7 +19,6 @@ class AppointmentRuleOverride extends Model
     {
         return [
             'rule_code' => OverriddenRule::class,
-            'overridden_at' => 'datetime',
         ];
     }
 
@@ -32,11 +32,5 @@ class AppointmentRuleOverride extends Model
     public function schedulingRule(): BelongsTo
     {
         return $this->belongsTo(SchedulingRule::class);
-    }
-
-    /** @return BelongsTo<User, $this> */
-    public function overriddenBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'overridden_by_user_id');
     }
 }

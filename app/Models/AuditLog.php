@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AuditAction;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 /** Who viewed, searched or changed what. Insert-only; hash-chained. */
 class AuditLog extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     public const UPDATED_AT = null;
 

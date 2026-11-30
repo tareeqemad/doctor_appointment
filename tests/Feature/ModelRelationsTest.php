@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\Provider;
+use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
 use Illuminate\Database\Eloquent\Model;
@@ -112,6 +113,24 @@ class ModelRelationsTest extends TestCase
         $this->assertSame($appointment->organization_id, $appointment->patient->organization_id);
         $this->assertSame($appointment->organization_id, $appointment->provider->organization_id);
         $this->assertEquals(30, $appointment->starts_at->diffInMinutes($appointment->ends_at));
+    }
+
+    public function test_models_record_who_created_and_who_last_changed_a_row(): void
+    {
+        $creator = User::factory()->create();
+        $editor = User::factory()->create();
+        $clinic = Organization::factory()->create();
+        app(TenantContext::class)->organizationId = $clinic->id;
+
+        $this->actingAs($creator);
+        $location = Location::create(['name' => 'Main Street', 'timezone' => 'America/New_York']);
+
+        $this->actingAs($editor);
+        $location->update(['name' => 'Main Street Clinic']);
+
+        $this->assertSame($creator->id, $location->created_by_user_id);
+        $this->assertSame($editor->id, $location->updated_by_user_id);
+        $this->assertTrue($location->load('createdBy', 'updatedBy')->createdBy->is($creator));
     }
 
     public function test_tenant_models_only_see_and_create_rows_of_the_current_organization(): void

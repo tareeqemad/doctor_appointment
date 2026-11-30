@@ -30,7 +30,7 @@ return new class extends Migration
             $table->tenantForeignId('primary_provider_id', 'providers')->nullable();
             $table->string('status', 20)->default('active');
             $table->date('deceased_on')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
             $table->softDeletesTz();                                 // clinical records are never hard-deleted
 
             $table->unique(['organization_id', 'mrn']);
@@ -48,7 +48,7 @@ return new class extends Migration
             $table->text('value');                                   // encrypted
             $table->char('value_hash', 64);
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'identifier_type', 'source_system', 'value_hash'])->nullsNotDistinct();
         });
@@ -62,7 +62,7 @@ return new class extends Migration
             $table->char('number_hash', 64);
             $table->boolean('is_primary')->default(false);
             $table->boolean('can_receive_sms')->default(false);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'number_hash']);
             $table->unique(['patient_id', 'number_hash']);
@@ -75,7 +75,7 @@ return new class extends Migration
             $table->text('email');                                   // encrypted
             $table->char('email_hash', 64);
             $table->boolean('is_primary')->default(false);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'email_hash']);
         });
@@ -93,7 +93,7 @@ return new class extends Migration
             $table->boolean('is_primary')->default(false);
             $table->date('starts_on')->nullable();
             $table->date('ends_on')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('patient_contacts', function (Blueprint $table) {
@@ -106,7 +106,7 @@ return new class extends Migration
             $table->boolean('is_emergency_contact')->default(false);
             $table->boolean('is_guardian')->default(false);
             $table->boolean('is_guarantor')->default(false);
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('patient_documents', function (Blueprint $table) {
@@ -120,11 +120,10 @@ return new class extends Migration
             $table->string('mime_type', 100);
             $table->bigInteger('size_bytes');
             $table->char('sha256', 64);
-            $table->foreignId('uploaded_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->boolean('is_patient_visible')->default(false);
             $table->timestampTz('released_at')->nullable();
             $table->string('sensitivity_category', 30)->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
             $table->softDeletesTz();
         });
 
@@ -140,7 +139,7 @@ return new class extends Migration
             $table->string('source', 20);                            // staff | agent | patient_link | import
             $table->timestampTz('decided_at');
             $table->unsignedBigInteger('evidence_patient_message_id')->nullable();   // FK added once patient_messages exists
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'patient_id', 'consent_type', 'decided_at']);
             $table->index(['organization_id', 'evidence_patient_message_id']);

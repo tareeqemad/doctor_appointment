@@ -21,7 +21,7 @@ return new class extends Migration
             $table->rememberToken();
             $table->timestampTz('mfa_enabled_at')->nullable();
             $table->timestampTz('last_login_at')->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         // One account per address, whatever its letter case.

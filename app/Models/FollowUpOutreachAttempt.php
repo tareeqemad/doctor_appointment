@@ -6,12 +6,13 @@ use App\Enums\Actor;
 use App\Enums\Channel;
 use App\Enums\OutreachOutcome;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FollowUpOutreachAttempt extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -21,7 +22,6 @@ class FollowUpOutreachAttempt extends Model
             'outcome' => OutreachOutcome::class,
             'channel' => Channel::class,
             'attempted_by_type' => Actor::class,
-            'attempted_at' => 'datetime',
         ];
     }
 
@@ -29,12 +29,6 @@ class FollowUpOutreachAttempt extends Model
     public function followUpRequest(): BelongsTo
     {
         return $this->belongsTo(FollowUpRequest::class);
-    }
-
-    /** @return BelongsTo<User, $this> */
-    public function attemptedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'attempted_by_user_id');
     }
 
     /** @return BelongsTo<AgentConversation, $this> */

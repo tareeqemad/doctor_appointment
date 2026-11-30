@@ -5,13 +5,14 @@ namespace App\Models;
 use App\Enums\CoveragePriority;
 use App\Enums\SubscriberRelationship;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class InsurancePolicy extends Model
 {
-    use BelongsToOrganization, SoftDeletes;
+    use BelongsToOrganization, RecordsAuthors, SoftDeletes;
 
     protected $table = 'insurance_policies';
 

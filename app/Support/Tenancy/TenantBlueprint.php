@@ -11,6 +11,7 @@ use Illuminate\Database\Schema\ColumnDefinition;
  *
  *     $table->tenant();                                     organization_id + UNIQUE (organization_id, id)
  *     $table->tenantForeignId('patient_id', 'patients');    composite FK (organization_id, patient_id) + its index
+ *     $table->auditColumns();                              created_by_user_id, created_at, updated_by_user_id, updated_at
  *
  * The composite FK makes it impossible for a row to point at another organization's data,
  * even for code that bypasses RLS (see docs/DATABASE.md §3).
@@ -48,6 +49,22 @@ class TenantBlueprint
             }
 
             return $definition;
+        };
+    }
+
+    /**
+     * Who added the row and when, who changed it last and when (gfc's ENTRY_USER / ENTRY_DATE /
+     * UPDATE_USER / UPDATE_DATE). The times come from the database clock: created_at defaults to
+     * now() and a trigger sets updated_at on every update. RecordsAuthors fills the user ids.
+     */
+    public function auditColumns(): Closure
+    {
+        return function (): void {
+            /** @var Blueprint $this */
+            $this->foreignId('created_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
+            $this->timestampTz('created_at')->useCurrent();
+            $this->foreignId('updated_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
+            $this->timestampTz('updated_at')->useCurrent();
         };
     }
 }

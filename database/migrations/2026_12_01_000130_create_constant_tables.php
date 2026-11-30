@@ -23,7 +23,7 @@ return new class extends Migration
             $table->string('code', 50)->unique();                    // cancellation_reasons
             $table->string('name', 100);                             // Cancellation reasons
             $table->string('description', 255)->nullable();
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('constant_details', function (Blueprint $table) {
@@ -34,7 +34,7 @@ return new class extends Migration
             $table->string('name', 150);                             // Patient is sick
             $table->smallInteger('sort_order')->default(0);
             $table->boolean('is_active')->default(true);             // retired values stay for old records
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'constant_id', 'code']);
             $table->index(['organization_id', 'constant_id', 'sort_order']);

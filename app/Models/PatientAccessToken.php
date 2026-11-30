@@ -5,13 +5,14 @@ namespace App\Models;
 use App\Enums\Actor;
 use App\Enums\TokenPurpose;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** A signed link for one appointment or form. Never shows clinical data. */
 class PatientAccessToken extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 

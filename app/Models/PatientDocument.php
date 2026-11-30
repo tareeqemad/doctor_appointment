@@ -6,6 +6,7 @@ use App\Enums\DocumentCategory;
 use App\Enums\DocumentSource;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 /** A file in the patient record (stored in encrypted object storage). */
 class PatientDocument extends Model
 {
-    use BelongsToOrganization, HasPublicUlid, SoftDeletes;
+    use BelongsToOrganization, HasPublicUlid, RecordsAuthors, SoftDeletes;
 
     protected $guarded = ['id'];
 
@@ -31,11 +32,5 @@ class PatientDocument extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class);
-    }
-
-    /** @return BelongsTo<User, $this> */
-    public function uploadedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'uploaded_by_user_id');
     }
 }

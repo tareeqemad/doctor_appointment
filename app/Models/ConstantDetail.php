@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\ConstantDetailFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ConstantDetail extends Model
 {
     /** @use HasFactory<ConstantDetailFactory> */
-    use HasFactory;
+    use HasFactory, RecordsAuthors;
 
     protected $fillable = ['organization_id', 'constant_id', 'code', 'name', 'sort_order', 'is_active'];
 

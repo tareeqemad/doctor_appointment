@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\AppointmentCategory;
 use App\Enums\BlockKind;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\ScheduleTemplateBlockFactory;
 use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ScheduleTemplateBlock extends Model
 {
     /** @use HasFactory<ScheduleTemplateBlockFactory> */
-    use BelongsToOrganization, HasFactory;
+    use BelongsToOrganization, HasFactory, RecordsAuthors;
 
     protected $guarded = ['id'];
 

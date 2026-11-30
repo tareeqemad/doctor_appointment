@@ -3,20 +3,20 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Append-only history of the front-desk flow (feeds the flow board and wait times). */
+/** One step of a visit's flow. The latest row is the current stage; created_at is when it moved. */
 class AppointmentStageChange extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToOrganization, RecordsAuthors;
 
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
         return [
-            'changed_at' => 'datetime',
         ];
     }
 
@@ -36,11 +36,5 @@ class AppointmentStageChange extends Model
     public function toStage(): BelongsTo
     {
         return $this->belongsTo(VisitStage::class, 'to_visit_stage_id');
-    }
-
-    /** @return BelongsTo<User, $this> */
-    public function changedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'changed_by_user_id');
     }
 }

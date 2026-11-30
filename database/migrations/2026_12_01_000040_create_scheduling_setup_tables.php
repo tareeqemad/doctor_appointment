@@ -21,7 +21,7 @@ return new class extends Migration
             $table->integer('version')->default(1);
             $table->jsonb('schema');                                 // questions
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'name', 'version']);
         });
@@ -45,7 +45,7 @@ return new class extends Migration
             $table->boolean('is_staff_approval_required')->default(false);   // agent bookings start as requested
             $table->boolean('can_agent_book')->default(true);
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'code']);
         });
@@ -56,7 +56,7 @@ return new class extends Migration
             $table->tenantForeignId('appointment_type_id', 'appointment_types', 'cascade');
             $table->tenantForeignId('provider_id', 'providers', 'cascade');
             $table->smallInteger('duration_minutes')->nullable();    // NULL = type default
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['appointment_type_id', 'provider_id']);
         });
@@ -72,9 +72,10 @@ return new class extends Migration
             $table->boolean('is_staff_review_required')->default(false);
             $table->boolean('can_agent_book')->default(true);
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'name']);
+            $table->unique(['organization_id', 'id', 'appointment_type_id']);   // lets rows check reason and type agree
         });
 
         Schema::create('schedule_templates', function (Blueprint $table) {
@@ -87,7 +88,7 @@ return new class extends Migration
             $table->date('ends_on')->nullable();
             $table->smallInteger('repeat_every_weeks')->default(1);
             $table->boolean('is_date_override')->default(false);     // replaces the normal template on these dates
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('schedule_template_blocks', function (Blueprint $table) {
@@ -105,7 +106,7 @@ return new class extends Migration
             $table->boolean('can_agent_book')->default(true);
             $table->boolean('can_patient_book')->default(false);
             $table->string('label', 50)->nullable();                 // Lunch, Admin time
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         Schema::create('scheduling_rules', function (Blueprint $table) {
@@ -118,7 +119,7 @@ return new class extends Migration
             $table->string('per_period', 10)->nullable();            // session | day | week
             $table->jsonb('params')->default('{}');
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         // A whole day off is stored as the clinic-time midnights converted to UTC by the app.
@@ -129,8 +130,7 @@ return new class extends Migration
             $table->timestampTz('starts_at');
             $table->timestampTz('ends_at');
             $table->string('reason', 150)->nullable();
-            $table->foreignId('created_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->index(['organization_id', 'provider_id', 'starts_at']);
         });
@@ -142,7 +142,7 @@ return new class extends Migration
             $table->string('name', 100);
             $table->date('starts_on');
             $table->date('ends_on');
-            $table->timestampsTz();
+            $table->auditColumns();
         });
 
         // The clinic's own patient-flow steps for a visit: Arrived, In exam room, With provider, Checkout.
@@ -156,7 +156,7 @@ return new class extends Migration
             $table->boolean('is_waiting')->default(false);           // counts towards wait time
             $table->boolean('is_terminal')->default(false);
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            $table->auditColumns();
 
             $table->unique(['organization_id', 'location_id', 'name'])->nullsNotDistinct();
         });
