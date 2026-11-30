@@ -145,7 +145,8 @@ Use `get_data` for small JSON calls inside a page (a look-up, options for a sele
 - Imports use the `@` alias for `resources/js` (`import Card from '@/components/Card.vue'`).
 - Icons: Tabler only (`ti ti-*`). Check the name exists in `public/theme/icon-fonts/tabler-icons/tabler-icons.min.css`.
 - Colours: use Bootstrap contextual classes (`primary`, `success`, …) or `tone-*` so they follow the design tokens.
-- Modals: always `<Modal v-model title subtitle icon size>` (`sm` | `md` | `lg` | `xl`; full screen on phones). Slots: `#toolbar` (search / tabs that stay visible), body, `#footer`, `#actions`. Esc, × and a click outside close it; `data-autofocus` picks the field that gets focus.
+- Focus: every page and form puts `v-autofocus` on the field people use first (the search on index pages, the first field of a form). Never the HTML `autofocus` attribute: it only works on a full page load. Skipped on touch screens. After a failed submit, move focus to the first field with an error.
+- Modals: always `<Modal v-model title subtitle icon size>` (`sm` | `md` | `lg` | `xl`; full screen on phones). Slots: `#toolbar` (search / tabs that stay visible), body, `#footer`, `#actions`. Esc, × and a click outside close it; `v-autofocus` picks the field that gets focus (else the first field).
 - Modals never show stale data: on `@opened` reload the data it shows (`router.reload({ only: [...] })`), on `@closed` clear anything typed and not saved.
 - Parent → child screens: the parents are an index page (filters, figures, `<IndexTable clickable @row-click>`), the children open in an xl modal and are edited in place. Reference: Settings → Lookup lists.
 - Every list screen has filters (search + the fields that matter), even short ones.

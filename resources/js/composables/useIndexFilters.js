@@ -5,13 +5,14 @@
  |   const filters = useIndexFilters('/patients/filter', props.filters, ['search', 'date_of_birth', 'status']);
  |   filters.form.search, filters.submit(), filters.clear(), filters.isEmpty
  */
+import { focus_first_error } from '@/autofocus';
 import { useForm } from '@inertiajs/vue3';
 import { computed, reactive } from 'vue';
 
 export function useIndexFilters(action, remembered, fields) {
     const form = useForm(Object.fromEntries(fields.map((field) => [field, remembered?.[field] ?? ''])));
 
-    const submit = () => form.post(action, { preserveScroll: true });
+    const submit = () => form.post(action, { preserveScroll: true, onError: () => focus_first_error() });
 
     const clear = () => {
         fields.forEach((field) => (form[field] = ''));

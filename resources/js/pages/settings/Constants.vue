@@ -1,5 +1,6 @@
 <script setup>
 import AppPage from '@/components/AppPage.vue';
+import { focus_first_error } from '@/autofocus';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
 import FilterField from '@/components/index/FilterField.vue';
@@ -109,6 +110,7 @@ const add = () =>
             addForm.reset();
             fillNames();
         },
+        onError: () => focus_first_error(),
     });
 </script>
 
@@ -123,9 +125,11 @@ const add = () =>
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input
                         id="filterSearch"
+                        v-autofocus
                         v-model="filters.form.search"
                         type="search"
                         class="form-control"
+                        :class="{ 'is-invalid': filters.form.errors.search }"
                         placeholder="List or value name"
                         autocomplete="off"
                     />
@@ -311,7 +315,7 @@ const add = () =>
                             placeholder="Add a value, e.g. Car broke down"
                             maxlength="150"
                             aria-label="New value"
-                            data-autofocus
+                            v-autofocus
                         />
                         <small v-if="addForm.errors.name" class="invalid-feedback d-block">{{ addForm.errors.name }}</small>
                     </div>

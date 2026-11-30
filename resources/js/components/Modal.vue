@@ -9,10 +9,11 @@
     </Modal>
 
     size → sm | md (default) | lg | xl. On phones every size fills the screen.
-    Closes with Esc, the × button or a click outside. Focuses [data-autofocus], otherwise the first field.
+    Closes with Esc, the × button or a click outside. Focuses the v-autofocus field, otherwise the first field.
     Nothing is cached: the body is created again on every open, so it never shows the last visit's state.
 -->
 <script setup>
+import { focus_field } from '@/autofocus';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 const open = defineModel({ type: Boolean, default: false });
@@ -43,8 +44,10 @@ watch(open, async (isOpen) => {
     document.addEventListener('keydown', onKeydown);
     emit('opened');
     await nextTick();
-    const field = dialog.value?.querySelector('[data-autofocus]') ?? dialog.value?.querySelector('input, select, textarea');
-    (field ?? dialog.value)?.focus();
+    // A v-autofocus field inside has already taken focus; otherwise the first field, else the dialog itself.
+    if (dialog.value?.contains(document.activeElement)) return;
+    const field = dialog.value?.querySelector('input:not([type=hidden]):not(:disabled), select, textarea');
+    field ? focus_field(field) : dialog.value?.focus();
 });
 
 onBeforeUnmount(() => {

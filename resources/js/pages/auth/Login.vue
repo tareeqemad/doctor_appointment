@@ -1,6 +1,7 @@
 <script setup>
-import CareBot from '@/components/auth/CareBot.vue';
+import { focus_first_error } from '@/autofocus';
 import ClinicScene from '@/components/auth/ClinicScene.vue';
+import Mascot from '@/components/Mascot.vue';
 import { danger_msg, info_msg, set_toast_sound, sound_enabled, success_msg } from '@/helpers';
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
@@ -28,18 +29,16 @@ const bubble = computed(
             sad: "Hmm, that didn't work. Check and try again.",
             shy: "I'm not looking, promise!",
             looking: 'Use the email your clinic invited.',
-        })[mood.value] ?? "Sign in and let's get the day started.",
+        })[mood.value] ?? "Hi, I'm Pulse. Sign in and let's get started.",
 );
-
-const greeting = computed(() => {
-    const hour = new Date().getHours();
-    return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-});
 
 function submit() {
     form.post('/login', {
         onSuccess: () => success_msg('Signed in.'),
-        onError: (errors) => danger_msg(errors.email ?? 'Please check the highlighted fields.'),
+        onError: (errors) => {
+            danger_msg(errors.email ?? 'Please check the highlighted fields.');
+            focus_first_error();
+        },
         onFinish: () => form.reset('password'),
     });
 }
@@ -90,14 +89,13 @@ function toggleScene() {
 
                 <div class="login-tagline">
                     <h2>Your clinic, always open.</h2>
-                    <p>Patients book with our AI assistant by phone, text or web — your team sees every visit in one calm schedule.</p>
                 </div>
             </section>
 
             <section class="login-panel">
                 <div class="login-mascot">
                     <div class="login-bubble" aria-live="polite">{{ bubble }}</div>
-                    <CareBot :mood="mood" />
+                    <Mascot :mood="mood" />
                 </div>
 
                 <form class="login-card" novalidate @submit.prevent="submit">
@@ -106,8 +104,8 @@ function toggleScene() {
                         <span>Clinic Desk</span>
                     </div>
 
-                    <h1>{{ greeting }}</h1>
-                    <p class="login-sub">Sign in to your clinic workspace.</p>
+                    <h1>Sign in</h1>
+                    <p class="login-sub">Access your clinic workspace.</p>
 
                     <label class="login-field" :class="{ 'has-error': form.errors.email }">
                         <span>Email</span>
@@ -119,7 +117,8 @@ function toggleScene() {
                                 name="email"
                                 autocomplete="username"
                                 placeholder="you@clinic.com"
-                                autofocus
+                                v-autofocus
+                                :aria-invalid="Boolean(form.errors.email)"
                                 required
                                 @focus="focused = 'email'"
                                 @blur="focused = null"
@@ -137,6 +136,7 @@ function toggleScene() {
                                 :type="showPassword ? 'text' : 'password'"
                                 name="password"
                                 autocomplete="current-password"
+                                :aria-invalid="Boolean(form.errors.password)"
                                 placeholder="••••••••"
                                 required
                                 @focus="focused = 'password'"

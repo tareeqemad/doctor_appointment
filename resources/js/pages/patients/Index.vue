@@ -30,6 +30,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input
                         id="filterSearch"
+                        v-autofocus
                         v-model="filters.form.search"
                         type="search"
                         class="form-control"
