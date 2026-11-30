@@ -89,6 +89,21 @@ Write the plainest code that does the job today. Add a layer only for a real nee
 
 **General helpers** go in `app/helpers.php` (snake_case functions), and only once two or more places need them. Check Laravel first: `str()`, `Str::`, `Arr::`, `data_get()`, `now()`, `collect()`, `Number::currency()`. Related helpers that belong together go in a static class in `app/Support/`. Current helpers: `badge($enum)`, `enum_options(Enum::class)`, `phone_format($e164)`.
 
+**Front-end helpers** live in `resources/js/helpers.js` (`import { get_data, success_msg } from '@/helpers'`). They are the Vue version of the gfc project's `ajax.js`:
+
+| gfc (jQuery) | Here | Notes |
+|---|---|---|
+| `get_data(url, data, cb, type)` | `await get_data(url, data)` | POST + JSON by default, returns a Promise. Shows the error and re-throws; `error.errors` holds Laravel 422 errors |
+| `get_dataWithOutLoading` | `get_data(url, data, { loading: false })` | |
+| `showLoading` / `HideLoading` | Inertia progress bar (automatic) | |
+| `Unauthorized(status)` | built into `get_data` (401/403/419/422/500) | |
+| `success_msg` / `danger_msg` / `warning_msg` / `info_msg` | same names, `(message, title?)` | Bootstrap toasts |
+| `num_format(n)` | `num_format(n, decimals = 2)` | plus `money(cents)` |
+| `ajax_insert_update(form)`, `ajax_delete`, `clearForm` | Inertia `useForm()` (`form.post`, `form.delete`, `form.reset()`) | Pages and forms use Inertia, not `get_data` |
+| `ajax_pager`, `ajax_pager_data` | `<IndexTable>` (Inertia infinite scroll) | |
+
+Use `get_data` for small JSON calls inside a page (a look-up, options for a select, a status check), never for page navigation or full forms.
+
 ## 4. Front-end (Inertia + Vue 3)
 
 - **Pages are Vue, the shell is Blade.** `resources/views/app.blade.php` renders the header, sidebar and footer (the theme's vendor scripts need them in the first HTML), and each page is a Vue component rendered inside it. Controllers return `Inertia::render('patients/Index', [...])`.
