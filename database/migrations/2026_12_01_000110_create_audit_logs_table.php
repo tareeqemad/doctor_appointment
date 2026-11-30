@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\AuditAction;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -34,14 +36,15 @@ return new class extends Migration
                 PRIMARY KEY (id, occurred_at),
                 FOREIGN KEY (organization_id, api_client_id) REFERENCES api_clients (organization_id, id),
                 FOREIGN KEY (organization_id, patient_id) REFERENCES patients (organization_id, id),
-                FOREIGN KEY (organization_id, acting_for_patient_id) REFERENCES patients (organization_id, id),
-                CONSTRAINT audit_logs_action_check CHECK (action IN ('view', 'search', 'create', 'update', 'delete', 'export', 'login'))
+                FOREIGN KEY (organization_id, acting_for_patient_id) REFERENCES patients (organization_id, id)
             ) PARTITION BY RANGE (occurred_at)
         SQL);
 
         DB::statement('CREATE TABLE audit_logs_default PARTITION OF audit_logs DEFAULT');
         DB::statement('CREATE INDEX audit_logs_patient_index ON audit_logs (organization_id, patient_id, occurred_at)');
         DB::statement('CREATE INDEX audit_logs_user_index ON audit_logs (organization_id, user_id, occurred_at)');
+
+        Constraint::enum('audit_logs', 'action', AuditAction::class);
     }
 
     public function down(): void

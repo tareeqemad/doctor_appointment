@@ -1,8 +1,13 @@
 <?php
 
+use App\Enums\Actor;
+use App\Enums\TaskEventType;
+use App\Enums\TaskPriority;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -16,12 +21,14 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('location_id', 'locations')->nullable();
-            $table->foreignId('role_id')->nullable()->constrained()->restrictOnDelete();   // default members
+            $table->foreignId('role_id')->nullable()->index()->constrained()->restrictOnDelete();   // default members
             $table->string('name', 100);                             // Front desk, Triage nurses, Referrals
             $table->integer('default_due_minutes')->nullable();
             $table->integer('escalate_after_minutes')->nullable();
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
+
+            $table->unique(['organization_id', 'name']);
         });
 
         Schema::create('user_work_queue', function (Blueprint $table) {
@@ -65,8 +72,6 @@ return new class extends Migration
             $table->index(['subject_type', 'subject_id']);
         });
 
-        DB::statement('ALTER TABLE tasks ADD CONSTRAINT tasks_owner_check CHECK (work_queue_id IS NOT NULL OR assigned_to_user_id IS NOT NULL)');
-
         Schema::create('task_events', function (Blueprint $table) {
             $table->id();
             $table->tenant();
@@ -79,6 +84,16 @@ return new class extends Migration
             $table->timestampTz('occurred_at');
             $table->timestampsTz();
         });
+
+        Constraint::sameOrganization('work_queues', 'role_id', 'roles');
+        Constraint::enum('tasks', 'task_type', TaskType::class);
+        Constraint::enum('tasks', 'status', TaskStatus::class);
+        Constraint::enum('tasks', 'priority', TaskPriority::class);
+        Constraint::enum('tasks', 'created_via', Actor::class);
+        Constraint::check('tasks', 'has_owner', 'work_queue_id IS NOT NULL OR assigned_to_user_id IS NOT NULL');
+        Constraint::check('tasks', 'claimed_has_who_and_when', "status <> 'claimed' OR (claimed_by_user_id IS NOT NULL AND claimed_at IS NOT NULL)");
+        Constraint::check('tasks', 'done_has_time', "status <> 'done' OR completed_at IS NOT NULL");
+        Constraint::enum('task_events', 'event_type', TaskEventType::class);
     }
 
     public function down(): void

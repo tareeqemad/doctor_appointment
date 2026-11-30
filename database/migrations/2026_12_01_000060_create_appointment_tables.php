@@ -1,5 +1,22 @@
 <?php
 
+use App\Enums\Actor;
+use App\Enums\AppointmentStatus;
+use App\Enums\BookedVia;
+use App\Enums\CancellationParty;
+use App\Enums\Channel;
+use App\Enums\CheckInMethod;
+use App\Enums\ConfirmationMethod;
+use App\Enums\ContinuityMatch;
+use App\Enums\FollowUpSource;
+use App\Enums\FollowUpStatus;
+use App\Enums\OfferResponse;
+use App\Enums\OutreachOutcome;
+use App\Enums\OverriddenRule;
+use App\Enums\Urgency;
+use App\Enums\VisitMode;
+use App\Enums\WaitlistStatus;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +41,6 @@ return new class extends Migration
             $table->tenantForeignId('location_id', 'locations');
             $table->tenantForeignId('appointment_type_id', 'appointment_types');
             $table->tenantForeignId('visit_reason_id', 'visit_reasons')->nullable();
-            $table->unsignedBigInteger('follow_up_request_id')->nullable();          // FK added below (circular)
             $table->tenantForeignId('rescheduled_from_appointment_id', 'appointments')->nullable();
             $table->string('status', 20);
             $table->tenantForeignId('queue_stage_id', 'queue_stages')->nullable();
@@ -54,7 +70,7 @@ return new class extends Migration
             $table->timestampTz('completed_at')->nullable();
             $table->timestampTz('checked_out_at')->nullable();
             $table->timestampTz('cancelled_at')->nullable();
-            $table->string('cancelled_by', 10)->nullable();             // patient | clinic
+            $table->string('cancelled_by_party', 10)->nullable();       // patient | clinic
             $table->foreignId('cancelled_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->string('cancellation_reason', 255)->nullable();
             $table->decimal('no_show_risk_score', 4, 3)->nullable();
@@ -141,6 +157,8 @@ return new class extends Migration
             $table->string('response', 10)->nullable();              // accepted | declined | expired
             $table->tenantForeignId('appointment_id', 'appointments')->nullable();
             $table->timestampsTz();
+
+            $table->unique(['waitlist_entry_id', 'starts_at']);
         });
 
         // "Come back in 3 months" that is not booked yet (recall).
@@ -158,19 +176,13 @@ return new class extends Migration
             $table->date('window_ends_on');
             $table->string('priority', 10)->default('routine');
             $table->string('status', 15);                            // open | contacted | scheduled | completed | declined | expired | cancelled
-            $table->tenantForeignId('appointment_id', 'appointments')->nullable();  // the visit that fulfilled it
+            $table->tenantForeignId('appointment_id', 'appointments')->nullable()->unique(); // the visit that fulfils it: the only link between the two
             $table->string('closed_reason', 100)->nullable();
             $table->boolean('can_patient_self_schedule')->default(true);
             $table->boolean('is_offerable_by_agent')->default(true);
             $table->timestampsTz();
 
             $table->index(['organization_id', 'status', 'due_on']);
-        });
-
-        Schema::table('appointments', function (Blueprint $table) {
-            $table->foreign(['organization_id', 'follow_up_request_id'])
-                ->references(['organization_id', 'id'])->on('follow_up_requests')->restrictOnDelete();
-            $table->index(['organization_id', 'follow_up_request_id']);
         });
 
         Schema::create('follow_up_outreach_attempts', function (Blueprint $table) {
@@ -185,9 +197,27 @@ return new class extends Migration
             $table->unsignedBigInteger('patient_message_id')->nullable();           // FK added by the links migration
             $table->timestampTz('attempted_at');
             $table->timestampsTz();
+
+            $table->index(['organization_id', 'patient_message_id']);
         });
 
-        DB::statement('ALTER TABLE follow_up_requests ADD CONSTRAINT follow_up_requests_window_check CHECK (window_ends_on >= window_starts_on)');
+        Constraint::enum('appointment_rule_overrides', 'rule_code', OverriddenRule::class);
+        Constraint::enum('appointment_status_changes', 'from_status', AppointmentStatus::class);
+        Constraint::enum('appointment_status_changes', 'to_status', AppointmentStatus::class);
+        Constraint::enum('appointment_status_changes', 'changed_via', Actor::class);
+        Constraint::enum('waitlist_entries', 'status', WaitlistStatus::class);
+        Constraint::check('waitlist_entries', 'dates_in_order', 'latest_on IS NULL OR latest_on >= earliest_on');
+        Constraint::check('waitlist_entries', 'times_in_order', 'preferred_end_time IS NULL OR preferred_start_time IS NULL OR preferred_end_time > preferred_start_time');
+        Constraint::enum('waitlist_offers', 'channel', Channel::class);
+        Constraint::enum('waitlist_offers', 'response', OfferResponse::class);
+        Constraint::enum('follow_up_requests', 'source', FollowUpSource::class);
+        Constraint::enum('follow_up_requests', 'priority', Urgency::class);
+        Constraint::enum('follow_up_requests', 'status', FollowUpStatus::class);
+        Constraint::check('follow_up_requests', 'window_in_order', 'window_ends_on >= window_starts_on');
+        Constraint::check('follow_up_requests', 'scheduled_has_appointment', "status NOT IN ('scheduled', 'completed') OR appointment_id IS NOT NULL");
+        Constraint::enum('follow_up_outreach_attempts', 'channel', Channel::class);
+        Constraint::enum('follow_up_outreach_attempts', 'outcome', OutreachOutcome::class);
+        Constraint::enum('follow_up_outreach_attempts', 'attempted_via', Actor::class);
     }
 
     /**
@@ -226,24 +256,23 @@ return new class extends Migration
             ) WHERE (status IN ('requested', 'pending', 'confirmed', 'checked_in') AND NOT is_overbooked AND deleted_at IS NULL)
         SQL);
 
-        DB::statement(<<<'SQL'
-            ALTER TABLE appointments ADD CONSTRAINT appointments_status_check CHECK (status IN (
-                'requested', 'pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show', 'expired'
-            ))
-        SQL);
-        DB::statement('ALTER TABLE appointments ADD CONSTRAINT appointments_range_check CHECK (ends_at > starts_at)');
-        DB::statement("ALTER TABLE appointments ADD CONSTRAINT appointments_hold_check CHECK (status <> 'pending' OR hold_expires_at IS NOT NULL)");
-        DB::statement('ALTER TABLE appointments ADD CONSTRAINT appointments_buffer_check CHECK (buffer_before_minutes >= 0 AND buffer_after_minutes >= 0 AND concurrency_slot >= 1)');
+        Constraint::enum('appointments', 'status', AppointmentStatus::class);
+        Constraint::enum('appointments', 'visit_mode', VisitMode::class);
+        Constraint::enum('appointments', 'booked_via', BookedVia::class);
+        Constraint::enum('appointments', 'cancelled_by_party', CancellationParty::class);
+        Constraint::enum('appointments', 'continuity_match', ContinuityMatch::class);
+        Constraint::enum('appointments', 'checked_in_via', CheckInMethod::class);
+        Constraint::enum('appointments', 'confirmed_via', ConfirmationMethod::class);
+        Constraint::check('appointments', 'times_in_order', 'ends_at > starts_at');
+        Constraint::check('appointments', 'pending_has_hold', "status <> 'pending' OR hold_expires_at IS NOT NULL");
+        Constraint::check('appointments', 'cancelled_has_time', "status <> 'cancelled' OR cancelled_at IS NOT NULL");
+        Constraint::check('appointments', 'checked_in_has_time', "status <> 'checked_in' OR checked_in_at IS NOT NULL");
+        Constraint::check('appointments', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0 AND concurrency_slot >= 1');
     }
 
     public function down(): void
     {
         Schema::dropIfExists('follow_up_outreach_attempts');
-
-        Schema::table('appointments', function (Blueprint $table) {
-            $table->dropForeign(['organization_id', 'follow_up_request_id']);
-        });
-
         Schema::dropIfExists('follow_up_requests');
         Schema::dropIfExists('waitlist_offers');
         Schema::dropIfExists('waitlist_entries');

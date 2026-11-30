@@ -1,5 +1,8 @@
 <?php
 
+use App\Enums\CoveragePriority;
+use App\Enums\SubscriberRelationship;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -15,6 +18,8 @@ return new class extends Migration
             $table->string('payer_code', 30)->nullable();            // clearinghouse payer id
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
+
+            $table->unique(['organization_id', 'name']);
         });
 
         // Which insurance each provider accepts: checked before a slot is offered.
@@ -38,7 +43,7 @@ return new class extends Migration
             $table->tenantForeignId('patient_id', 'patients');
             $table->tenantForeignId('payer_id', 'payers');
             $table->string('priority', 10);                          // primary | secondary | tertiary
-            $table->text('member_id');                               // encrypted
+            $table->text('member_number');                           // the number on the insurance card, encrypted
             $table->string('group_number', 50)->nullable();
             $table->string('plan_name', 150)->nullable();
             $table->string('subscriber_relationship', 20)->default('self');
@@ -51,6 +56,12 @@ return new class extends Migration
             $table->timestampsTz();
             $table->softDeletesTz();
         });
+
+        Constraint::enum('insurance_policies', 'priority', CoveragePriority::class);
+        Constraint::enum('insurance_policies', 'subscriber_relationship', SubscriberRelationship::class);
+        Constraint::uniqueWhere('insurance_policies', 'one_active_per_priority', 'patient_id, priority', 'deleted_at IS NULL AND ends_on IS NULL');
+        Constraint::check('insurance_policies', 'dates_in_order', 'ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on');
+        Constraint::check('payer_provider', 'dates_in_order', 'ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on');
     }
 
     public function down(): void

@@ -19,7 +19,7 @@ class Organization extends Model
         'name',
         'legal_name',
         'npi',
-        'tax_id',
+        'ein',
         'timezone',
         'settings',
         'is_active',
@@ -28,7 +28,7 @@ class Organization extends Model
     protected function casts(): array
     {
         return [
-            'tax_id' => 'encrypted',
+            'ein' => 'encrypted',
             'settings' => 'array',
             'is_active' => 'boolean',
         ];

@@ -1,5 +1,14 @@
 <?php
 
+use App\Enums\Actor;
+use App\Enums\Channel;
+use App\Enums\Direction;
+use App\Enums\FormRequestStatus;
+use App\Enums\MessageAuthor;
+use App\Enums\MessageStatus;
+use App\Enums\ReminderStatus;
+use App\Enums\TokenPurpose;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -92,6 +101,17 @@ return new class extends Migration
             $table->foreign(['organization_id', 'patient_access_token_id'])
                 ->references(['organization_id', 'id'])->on('patient_access_tokens')->restrictOnDelete();
         });
+
+        Constraint::enum('patient_access_tokens', 'purpose', TokenPurpose::class);
+        Constraint::enum('patient_access_tokens', 'created_via', Actor::class);
+        Constraint::check('patient_access_tokens', 'uses_within_limit', 'max_uses IS NULL OR use_count <= max_uses');
+        Constraint::enum('form_requests', 'status', FormRequestStatus::class);
+        Constraint::enum('patient_messages', 'direction', Direction::class);
+        Constraint::enum('patient_messages', 'channel', Channel::class);
+        Constraint::enum('patient_messages', 'author_type', MessageAuthor::class);
+        Constraint::enum('patient_messages', 'status', MessageStatus::class);
+        Constraint::enum('appointment_reminders', 'channel', Channel::class);
+        Constraint::enum('appointment_reminders', 'status', ReminderStatus::class);
     }
 
     public function down(): void

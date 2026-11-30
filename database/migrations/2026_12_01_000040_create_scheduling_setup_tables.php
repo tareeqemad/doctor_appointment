@@ -1,8 +1,14 @@
 <?php
 
+use App\Enums\AppointmentCategory;
+use App\Enums\BlockKind;
+use App\Enums\RulePeriod;
+use App\Enums\SchedulingRuleType;
+use App\Enums\Urgency;
+use App\Enums\VisitMode;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -21,6 +27,8 @@ return new class extends Migration
             $table->jsonb('schema');                                 // questions
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
+
+            $table->unique(['organization_id', 'name', 'version']);
         });
 
         Schema::create('appointment_types', function (Blueprint $table) {
@@ -71,6 +79,8 @@ return new class extends Migration
             $table->boolean('is_bookable_by_agent')->default(true);
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
+
+            $table->unique(['organization_id', 'name']);
         });
 
         Schema::create('schedule_templates', function (Blueprint $table) {
@@ -163,13 +173,29 @@ return new class extends Migration
             $table->boolean('is_terminal')->default(false);
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
+
+            $table->unique(['organization_id', 'location_id', 'name'])->nullsNotDistinct();
         });
 
-        DB::statement('ALTER TABLE schedule_template_blocks ADD CONSTRAINT schedule_template_blocks_day_check CHECK (day_of_week BETWEEN 0 AND 6)');
-        DB::statement('ALTER TABLE schedule_template_blocks ADD CONSTRAINT schedule_template_blocks_time_check CHECK (end_time > start_time)');
-        DB::statement('ALTER TABLE schedule_template_blocks ADD CONSTRAINT schedule_template_blocks_capacity_check CHECK (max_concurrent >= 1 AND max_overbook >= 0)');
-        DB::statement('ALTER TABLE provider_time_off ADD CONSTRAINT provider_time_off_range_check CHECK (ends_at > starts_at)');
-        DB::statement('ALTER TABLE location_closures ADD CONSTRAINT location_closures_range_check CHECK (ends_on >= starts_on)');
+        Constraint::enum('appointment_types', 'category', AppointmentCategory::class);
+        Constraint::enum('appointment_types', 'visit_mode', VisitMode::class);
+        Constraint::check('appointment_types', 'positive_duration', 'default_duration_minutes > 0');
+        Constraint::check('appointment_types', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');
+        Constraint::check('appointment_types', 'valid_window', 'min_notice_minutes >= 0 AND max_days_ahead > 0');
+        Constraint::check('appointment_type_provider', 'positive_duration', 'duration_minutes IS NULL OR duration_minutes > 0');
+        Constraint::enum('visit_reasons', 'urgency', Urgency::class);
+        Constraint::check('schedule_templates', 'dates_in_order', 'ends_on IS NULL OR ends_on >= starts_on');
+        Constraint::check('schedule_templates', 'valid_repeat', 'repeat_every_weeks >= 1');
+        Constraint::enum('schedule_template_blocks', 'block_kind', BlockKind::class);
+        Constraint::check('schedule_template_blocks', 'valid_day', 'day_of_week BETWEEN 0 AND 6');
+        Constraint::check('schedule_template_blocks', 'times_in_order', 'end_time > start_time');
+        Constraint::check('schedule_template_blocks', 'valid_capacity', 'max_concurrent >= 1 AND max_overbook >= 0');
+        Constraint::check('schedule_template_blocks', 'valid_release', 'release_minutes_before IS NULL OR release_minutes_before >= 0');
+        Constraint::enum('scheduling_rules', 'rule_type', SchedulingRuleType::class);
+        Constraint::enum('scheduling_rules', 'per_period', RulePeriod::class);
+        Constraint::check('provider_time_off', 'times_in_order', 'ends_at > starts_at');
+        Constraint::check('location_closures', 'dates_in_order', 'ends_on >= starts_on');
+        Constraint::check('queue_stages', 'valid_sort_order', 'sort_order >= 0');
     }
 
     public function down(): void

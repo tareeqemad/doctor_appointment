@@ -1,5 +1,19 @@
 <?php
 
+use App\Enums\AgentTool;
+use App\Enums\Channel;
+use App\Enums\ConversationOutcome;
+use App\Enums\ConversationStatus;
+use App\Enums\Direction;
+use App\Enums\EscalationAction;
+use App\Enums\EscalationRuleKind;
+use App\Enums\HandoffMode;
+use App\Enums\HandoffReason;
+use App\Enums\MessageRole;
+use App\Enums\TaskPriority;
+use App\Enums\ToolCallStatus;
+use App\Enums\VerificationMethod;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -27,7 +41,7 @@ return new class extends Migration
             $table->timestampTz('identity_verified_at')->nullable();
             $table->text('summary')->nullable();                     // encrypted
             $table->string('model', 100);
-            $table->foreignId('ai_prompt_id')->nullable()->constrained()->restrictOnDelete();
+            $table->foreignId('ai_prompt_id')->nullable()->index()->constrained()->restrictOnDelete();
             $table->text('recording_path')->nullable();              // only with call_recording consent
             $table->boolean('is_contained')->nullable();             // finished without a human
             $table->integer('duration_seconds')->nullable();
@@ -112,6 +126,8 @@ return new class extends Migration
             $table->boolean('is_successful');
             $table->timestampTz('attempted_at');
             $table->timestampsTz();
+
+            $table->index(['organization_id', 'patient_access_token_id']);
         });
 
         Schema::create('agent_conversation_reviews', function (Blueprint $table) {
@@ -133,6 +149,22 @@ return new class extends Migration
                 $table->index(['organization_id', 'agent_conversation_id']);
             });
         }
+
+        Constraint::enum('agent_conversations', 'channel', Channel::class);
+        Constraint::enum('agent_conversations', 'direction', Direction::class);
+        Constraint::enum('agent_conversations', 'status', ConversationStatus::class);
+        Constraint::enum('agent_conversations', 'outcome', ConversationOutcome::class);
+        Constraint::sameOrganization('agent_conversations', 'ai_prompt_id', 'ai_prompts');
+        Constraint::enum('agent_messages', 'role', MessageRole::class);
+        Constraint::enum('agent_tool_calls', 'tool_name', AgentTool::class);
+        Constraint::enum('agent_tool_calls', 'status', ToolCallStatus::class);
+        Constraint::enum('agent_escalation_rules', 'rule_kind', EscalationRuleKind::class);
+        Constraint::enum('agent_escalation_rules', 'action', EscalationAction::class);
+        Constraint::enum('agent_handoffs', 'handoff_mode', HandoffMode::class);
+        Constraint::enum('agent_handoffs', 'reason_code', HandoffReason::class);
+        Constraint::enum('agent_handoffs', 'urgency', TaskPriority::class);
+        Constraint::enum('identity_verifications', 'method', VerificationMethod::class);
+        Constraint::check('agent_conversation_reviews', 'valid_score', 'score BETWEEN 1 AND 5');
     }
 
     public function down(): void

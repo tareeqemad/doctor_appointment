@@ -33,12 +33,39 @@ return new class extends Migration
         DB::statement("GRANT USAGE ON SCHEMA public TO {$role}");
         DB::statement("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$role}");
         DB::statement("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {$role}");
+
+        // Used by Constraint::sameOrganization(): a row may point at a shared row (organization_id NULL)
+        // or at a row of its own organization, never at another organization's row.
+        // SECURITY DEFINER so the check also sees rows that RLS hides from app_runtime.
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION guard_shared_reference() RETURNS trigger
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+            DECLARE
+                referenced_id bigint := (to_jsonb(NEW) ->> TG_ARGV[0])::bigint;
+                referenced_organization_id bigint;
+            BEGIN
+                IF referenced_id IS NULL THEN
+                    RETURN NEW;
+                END IF;
+
+                EXECUTE format('SELECT organization_id FROM %I WHERE id = $1', TG_ARGV[1])
+                    INTO referenced_organization_id USING referenced_id;
+
+                IF referenced_organization_id IS NOT NULL AND referenced_organization_id <> NEW.organization_id THEN
+                    RAISE EXCEPTION '%.% points at % % of another organization', TG_TABLE_NAME, TG_ARGV[0], TG_ARGV[1], referenced_id
+                        USING ERRCODE = '23503';
+                END IF;
+
+                RETURN NEW;
+            END $$
+        SQL);
     }
 
     public function down(): void
     {
         $role = RowLevelSecurity::RUNTIME_ROLE;
 
+        DB::statement('DROP FUNCTION IF EXISTS guard_shared_reference()');
         DB::statement("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM {$role}");
         DB::statement("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE USAGE, SELECT ON SEQUENCES FROM {$role}");
     }

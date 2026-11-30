@@ -22,7 +22,7 @@ class InsurancePolicy extends Model
         return [
             'subscriber_relationship' => SubscriberRelationship::class,
             'priority' => CoveragePriority::class,
-            'member_id' => 'encrypted',
+            'member_number' => 'encrypted',
             'subscriber_name' => 'encrypted',
             'subscriber_date_of_birth' => 'encrypted',
             'starts_on' => 'date',

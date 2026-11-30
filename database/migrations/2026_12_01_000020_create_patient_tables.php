@@ -1,5 +1,15 @@
 <?php
 
+use App\Enums\Channel;
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentSource;
+use App\Enums\ConsentType;
+use App\Enums\DocumentCategory;
+use App\Enums\DocumentSource;
+use App\Enums\IdentifierType;
+use App\Enums\PatientStatus;
+use App\Enums\SexAtBirth;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -141,7 +151,23 @@ return new class extends Migration
             $table->timestampsTz();
 
             $table->index(['organization_id', 'patient_id', 'consent_type']);
+            $table->index(['organization_id', 'evidence_patient_message_id']);
         });
+
+        Constraint::enum('patients', 'sex_at_birth', SexAtBirth::class);
+        Constraint::enum('patients', 'status', PatientStatus::class);
+        Constraint::enum('patients', 'preferred_contact_channel', Channel::class);
+        Constraint::enum('patient_identifiers', 'identifier_type', IdentifierType::class);
+        Constraint::enum('patient_documents', 'category', DocumentCategory::class);
+        Constraint::enum('patient_documents', 'source', DocumentSource::class);
+        Constraint::enum('patient_consents', 'consent_type', ConsentType::class);
+        Constraint::enum('patient_consents', 'purpose', ConsentPurpose::class);
+        Constraint::enum('patient_consents', 'source', ConsentSource::class);
+
+        Constraint::uniqueWhere('patient_phones', 'one_primary', 'patient_id', 'is_primary');
+        Constraint::uniqueWhere('patient_emails', 'one_primary', 'patient_id', 'is_primary');
+        Constraint::uniqueWhere('patient_addresses', 'one_primary', 'patient_id', 'is_primary');
+        Constraint::check('patient_addresses', 'dates_in_order', 'ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on');
     }
 
     public function down(): void

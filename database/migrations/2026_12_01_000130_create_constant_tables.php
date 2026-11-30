@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\Constraint;
 use App\Support\Tenancy\RowLevelSecurity;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -28,7 +29,7 @@ return new class extends Migration
         Schema::create('constant_details', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->foreignId('constant_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('constant_id')->index()->constrained()->cascadeOnDelete();
             $table->string('code', 50);                              // patient_sick
             $table->string('name', 150);                             // Patient is sick
             $table->smallInteger('sort_order')->default(0);
@@ -38,6 +39,8 @@ return new class extends Migration
             $table->unique(['organization_id', 'constant_id', 'code']);
             $table->index(['organization_id', 'constant_id', 'sort_order']);
         });
+
+        Constraint::check('constant_details', 'valid_sort_order', 'sort_order >= 0');
 
         RowLevelSecurity::enable('constant_details');
     }

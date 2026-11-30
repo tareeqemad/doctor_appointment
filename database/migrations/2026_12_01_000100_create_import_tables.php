@@ -1,5 +1,11 @@
 <?php
 
+use App\Enums\ImportEntity;
+use App\Enums\ImportField;
+use App\Enums\ImportRowStatus;
+use App\Enums\ImportStatus;
+use App\Enums\ImportTransform;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -84,6 +90,13 @@ return new class extends Migration
             $table->unique(['organization_id', 'source_system_name', 'record_type', 'external_id']);
             $table->index(['record_type', 'record_id']);
         });
+
+        Constraint::enum('data_imports', 'entity', ImportEntity::class);
+        Constraint::enum('data_imports', 'status', ImportStatus::class);
+        Constraint::enum('data_import_rows', 'status', ImportRowStatus::class);
+        Constraint::enum('import_column_mappings', 'entity', ImportEntity::class);
+        Constraint::enum('import_column_mappings', 'transform', ImportTransform::class);
+        Constraint::enum('import_value_mappings', 'field', ImportField::class);
     }
 
     public function down(): void

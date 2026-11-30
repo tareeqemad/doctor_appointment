@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\NewPatientPolicy;
+use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -8,18 +10,13 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->timestampTz('mfa_enabled_at')->nullable();
-            $table->timestampTz('last_login_at')->nullable();
-        });
-
         Schema::create('organizations', function (Blueprint $table) {
             $table->id();
             $table->ulid('ulid')->unique();
             $table->string('name', 150);
             $table->string('legal_name', 200)->nullable();
             $table->string('npi', 10)->nullable();
-            $table->text('tax_id')->nullable();                     // encrypted
+            $table->text('ein')->nullable();                        // employer id number, encrypted
             $table->string('timezone', 64);
             $table->jsonb('settings')->default('{}');
             $table->boolean('is_active')->default(true);
@@ -40,12 +37,14 @@ return new class extends Migration
             $table->string('timezone', 64);                          // IANA, e.g. America/New_York
             $table->boolean('is_active')->default(true);
             $table->timestampsTz();
+
+            $table->unique(['organization_id', 'name']);
         });
 
         Schema::create('organization_user', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->foreignId('user_id')->constrained()->restrictOnDelete();
+            $table->foreignId('user_id')->index()->constrained()->restrictOnDelete();
             $table->boolean('is_active')->default(true);
             $table->timestampTz('invited_at')->nullable();
             $table->timestampTz('joined_at')->nullable();
@@ -71,7 +70,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('organization_user_id', 'organization_user', 'cascade');
-            $table->foreignId('role_id')->constrained()->restrictOnDelete();
+            $table->foreignId('role_id')->index()->constrained()->restrictOnDelete();
             $table->tenantForeignId('location_id', 'locations')->nullable();   // NULL = every location
             $table->timestampsTz();
 
@@ -82,7 +81,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->ulid('ulid')->unique();
-            $table->foreignId('user_id')->nullable()->constrained()->restrictOnDelete();
+            $table->foreignId('user_id')->nullable()->index()->constrained()->restrictOnDelete();
             $table->string('first_name', 100);
             $table->string('last_name', 100);
             $table->string('credentials', 30)->nullable();           // MD, DO, NP, PA
@@ -106,6 +105,10 @@ return new class extends Migration
 
             $table->unique(['location_id', 'provider_id']);
         });
+
+        Constraint::enum('providers', 'accepts_new_patients_from', NewPatientPolicy::class);
+        Constraint::uniqueWhere('providers', 'one_per_user', 'organization_id, user_id', 'user_id IS NOT NULL');
+        Constraint::sameOrganization('organization_user_role', 'role_id', 'roles');
     }
 
     public function down(): void
@@ -118,8 +121,5 @@ return new class extends Migration
         Schema::dropIfExists('locations');
         Schema::dropIfExists('organizations');
 
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn(['mfa_enabled_at', 'last_login_at']);
-        });
     }
 };
