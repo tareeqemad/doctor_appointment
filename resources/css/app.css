@@ -1740,3 +1740,10 @@ html[data-theme-mode='dark'] .app-toast {
     background: rgba(var(--primary-rgb), 0.1);
     color: rgb(var(--primary-rgb));
 }
+
+/* While a modal is open, toasts move to the bottom so they never cover its header or × button. */
+.app-modal-open .app-toasts {
+    top: auto;
+    bottom: 1.25rem;
+    flex-direction: column-reverse;
+}
