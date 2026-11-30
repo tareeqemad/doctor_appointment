@@ -1521,3 +1521,78 @@ html[data-theme-mode='dark'] .app-toast {
     .app-toast,
     .app-toast.is-leaving { animation-duration: 0.01ms; }
 }
+
+/* ======================================================================
+   Settings → Lookup lists
+   ====================================================================== */
+.constant-lists {
+    display: flex;
+    flex-direction: column;
+    padding: 0.5rem;
+}
+.constant-list {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--app-radius-sm);
+    color: var(--default-text-color);
+    font-weight: 500;
+}
+.constant-list:hover {
+    background: var(--app-surface-muted);
+    color: var(--app-heading);
+}
+.constant-list.active {
+    background: rgba(var(--primary-rgb), 0.1);
+    color: rgb(var(--primary-rgb));
+    font-weight: 700;
+}
+.constant-list-count {
+    min-width: 1.75rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: center;
+}
+.constant-list.active .constant-list-count {
+    background: rgba(var(--primary-rgb), 0.15);
+    color: rgb(var(--primary-rgb));
+}
+
+.constant-add {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+.constant-add .btn { flex: none; }
+
+.constant-order-col { width: 5.5rem; }
+.constant-order {
+    display: flex;
+    gap: 0.25rem;
+}
+.constant-edit {
+    display: flex;
+    gap: 0.35rem;
+    max-width: 22rem;
+}
+.constant-code {
+    padding: 0.15rem 0.45rem;
+    border-radius: 0.35rem;
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+.constant-table tr.is-retired td > span.fw-semibold,
+.constant-table tr.is-retired .constant-code {
+    opacity: 0.55;
+    text-decoration: line-through;
+}
+.constant-table td:nth-child(2) { min-width: 11rem; }
+.constant-table td:nth-child(3),
+.constant-table td:nth-child(4) { white-space: nowrap; }

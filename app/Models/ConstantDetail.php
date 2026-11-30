@@ -29,10 +29,17 @@ class ConstantDetail extends Model
         return $this->belongsTo(Constant::class);
     }
 
-    /** Values of one list, in display order: ConstantDetail::of('cancellation_reasons') */
+    /** A value of the current organization by its list and code, or 404. */
+    public static function findInList(Constant $constant, string $code): self
+    {
+        return self::of($constant->code)->where('code', $code)->firstOrFail();
+    }
+
+    /** Values of one list for the current organization, in display order: ConstantDetail::of('cancellation_reasons') */
     public function scopeOf(Builder $query, string $list): Builder
     {
         return $query
+            ->where('organization_id', tenant_id())
             ->whereRelation('constant', 'code', $list)
             ->orderBy('sort_order')
             ->orderBy('name');

@@ -6,6 +6,7 @@ use App\Actions\Settings\InstallDefaultConstants;
 use App\Models\ConstantDetail;
 use App\Models\Organization;
 use App\Support\Tenancy\RowLevelSecurity;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -66,8 +67,10 @@ class ConstantsTest extends TestCase
         $this->assertSame('Other', constant_name('cancellation_reasons', 'other'));
     }
 
+    /** The current organization, as the app sees it (TenantContext) and as Postgres sees it (RLS). */
     private function actAsAppRole(Organization $organization): void
     {
+        app(TenantContext::class)->organizationId = $organization->id;
         DB::statement('SET LOCAL ROLE '.RowLevelSecurity::RUNTIME_ROLE);
         DB::select('SELECT set_config(?, ?, true)', [RowLevelSecurity::SETTING, (string) $organization->id]);
     }

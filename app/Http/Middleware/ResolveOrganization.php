@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\Organization;
+use App\Support\Tenancy\TenantContext;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Picks the organization for this request.
+ *
+ * TEMPORARY until login exists: the organization in the session, otherwise the only
+ * organization when there is exactly one (local development). Login will replace this
+ * with the signed-in user's chosen organization and also set Postgres RLS per transaction.
+ */
+class ResolveOrganization
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        $organizationId = $request->session()->get('organization_id');
+
+        if ($organizationId === null && Organization::count() === 1) {
+            $organizationId = Organization::value('id');
+        }
+
+        app(TenantContext::class)->organizationId = $organizationId;
+
+        return $next($request);
+    }
+}

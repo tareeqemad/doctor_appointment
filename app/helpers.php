@@ -9,6 +9,7 @@
 
 use App\Contracts\HasBadge;
 use App\Models\ConstantDetail;
+use App\Support\Tenancy\TenantContext;
 
 if (! function_exists('badge')) {
     /**
@@ -50,9 +51,17 @@ if (! function_exists('phone_format')) {
     }
 }
 
+if (! function_exists('tenant_id')) {
+    /** The current organization's id (App\Support\Tenancy\TenantContext), or null outside a request. */
+    function tenant_id(): ?int
+    {
+        return app(TenantContext::class)->organizationId;
+    }
+}
+
 /*
 | Lookup lists (constants / constant_details), gfc's get_list() with names instead of numbers.
-| Rows are limited to the current organization by Row Level Security.
+| Always limited to the current organization (and by Row Level Security in the database).
 */
 
 if (! function_exists('constants')) {

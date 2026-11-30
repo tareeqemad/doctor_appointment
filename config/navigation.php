@@ -43,5 +43,11 @@ return [
     ['category' => 'Administration'],
     ['label' => 'Providers & Staff', 'icon' => 'ti ti-id-badge-2', 'route' => 'staff.index', 'active' => 'staff.*'],
     ['label' => 'Schedules', 'icon' => 'ti ti-clock', 'route' => 'schedules.index', 'active' => 'schedules.*'],
-    ['label' => 'Settings', 'icon' => 'ti ti-settings', 'route' => 'settings.index', 'active' => 'settings.*'],
+    [
+        'label' => 'Settings',
+        'icon' => 'ti ti-settings',
+        'children' => [
+            ['label' => 'Lookup lists', 'route' => 'settings.constants.index', 'active' => 'settings.constants.*'],
+        ],
+    ],
 ];
