@@ -1,0 +1,1378 @@
+// Clinic Desk — full database schema (proposal v3)
+// Paste into https://dbdiagram.io to see the diagram.
+//
+// Conventions (see docs/DATABASE.md):
+// - Every table also has created_at / updated_at (timestamptz), omitted here to keep it readable.
+// - Every tenant-owned table has organization_id, an RLS policy, UNIQUE (organization_id, id),
+//   and its foreign keys to other tenant tables are composite: (organization_id, x_id).
+// - [enc] = encrypted cast. *_hash = blind index used for exact-match search.
+// - Phase tags: P1 = MVP (scheduling + AI agent + patient links), P2 = clinical & care teams, P3 = portal & billing.
+
+Project clinic_desk {
+  database_type: 'PostgreSQL'
+}
+
+// ───────────────────────────── Platform (not tenant-owned)
+
+Table users {
+  id bigint [pk]
+  name varchar(150) [not null]
+  email varchar(255) [not null, unique]
+  email_verified_at timestamptz
+  password varchar(255) [not null]
+  remember_token varchar(100)
+  mfa_enabled_at timestamptz
+  last_login_at timestamptz
+  Note: 'P1. Staff and providers who log in. One user can work for several organizations.'
+}
+
+Table organizations {
+  id bigint [pk]
+  ulid char(26) [not null, unique]
+  name varchar(150) [not null]
+  legal_name varchar(200)
+  npi varchar(10)
+  tax_id text [note: 'enc']
+  timezone varchar(64) [not null, note: 'default for new locations']
+  settings jsonb [not null, default: '{}']
+  is_active boolean [not null, default: true]
+  Note: 'P1. The tenant: one clinic or clinic group.'
+}
+
+// ───────────────────────────── Organization & access
+
+Table locations {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  name varchar(150) [not null]
+  address_line1 varchar(200)
+  address_line2 varchar(200)
+  city varchar(100)
+  state char(2)
+  postal_code varchar(10)
+  phone varchar(30)
+  timezone varchar(64) [not null, note: 'IANA, e.g. America/New_York']
+  is_active boolean [not null, default: true]
+  Note: 'P1. A physical clinic site.'
+}
+
+Table organization_user {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  user_id bigint [not null, ref: > users.id]
+  is_active boolean [not null, default: true]
+  invited_at timestamptz
+  joined_at timestamptz
+  indexes { (organization_id, user_id) [unique] }
+  Note: 'P1. Membership of a user in an organization.'
+}
+
+Table roles {
+  id bigint [pk]
+  organization_id bigint [ref: > organizations.id, note: 'null = built-in role available to every organization']
+  name varchar(100) [not null]
+  slug varchar(100) [not null]
+  permissions jsonb [not null, note: 'list of permission keys, e.g. ["appointments.book","tasks.claim"]']
+  is_system boolean [not null, default: false]
+  indexes { (organization_id, slug) [unique] }
+  Note: 'P1. front_desk, scheduler, medical_assistant, nurse, provider, referral_coordinator, biller, practice_manager, admin.'
+}
+
+Table organization_user_role {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  organization_user_id bigint [not null, ref: > organization_user.id]
+  role_id bigint [not null, ref: > roles.id]
+  location_id bigint [ref: > locations.id, note: 'null = every location']
+  indexes { (organization_user_id, role_id, location_id) [unique] }
+  Note: 'P1. A member can hold several roles, each optionally limited to one location.'
+}
+
+Table providers {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  user_id bigint [ref: > users.id, note: 'null when the provider never logs in']
+  first_name varchar(100) [not null]
+  last_name varchar(100) [not null]
+  credentials varchar(30) [note: 'MD, DO, NP, PA']
+  specialty varchar(100)
+  npi varchar(10)
+  color char(7)
+  default_care_team_id bigint [ref: > care_teams.id]
+  is_bookable boolean [not null, default: true]
+  is_accepting_new_patients boolean [not null, default: true]
+  accepts_new_patients_from varchar(20) [not null, default: 'anyone', note: 'anyone | referral_only | existing_family']
+  target_panel_size integer
+  is_active boolean [not null, default: true]
+  Note: 'P1. A clinician who sees patients (never a vendor).'
+}
+
+Table location_provider {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  location_id bigint [not null, ref: > locations.id]
+  provider_id bigint [not null, ref: > providers.id]
+  indexes { (location_id, provider_id) [unique] }
+  Note: 'P1. Where each provider works.'
+}
+
+Table care_teams {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  location_id bigint [ref: > locations.id]
+  name varchar(100) [not null]
+  is_active boolean [not null, default: true]
+  Note: 'P2. A provider plus the MAs/nurses who work with them.'
+}
+
+Table care_team_members {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  care_team_id bigint [not null, ref: > care_teams.id]
+  provider_id bigint [ref: > providers.id]
+  user_id bigint [ref: > users.id]
+  team_role varchar(30) [not null, note: 'provider | medical_assistant | nurse | care_manager']
+  Note: 'P2. Exactly one of provider_id / user_id is set (CHECK).'
+}
+
+Table provider_coverages {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  covered_provider_id bigint [not null, ref: > providers.id]
+  covering_provider_id bigint [not null, ref: > providers.id]
+  coverage_scope varchar(20) [not null, note: 'inbox | results | scheduling | all']
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  created_by_user_id bigint [ref: > users.id]
+  Note: 'P2. Who covers whom while a provider is away.'
+}
+
+Table provider_supervisions {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  supervisor_provider_id bigint [not null, ref: > providers.id]
+  supervisee_provider_id bigint [not null, ref: > providers.id]
+  appointment_type_id bigint [ref: > appointment_types.id, note: 'null = all types']
+  cosign_percent smallint [not null, default: 100]
+  starts_on date [not null]
+  ends_on date
+  Note: 'P2. Co-signature rules for NPs/PAs, configured per clinic.'
+}
+
+Table break_glass_accesses {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  user_id bigint [not null, ref: > users.id]
+  patient_id bigint [not null, ref: > patients.id]
+  reason text [not null]
+  granted_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  reviewed_by_user_id bigint [ref: > users.id]
+  reviewed_at timestamptz
+  Note: 'P2. Emergency access outside normal scope; every use is reviewed.'
+}
+
+// ───────────────────────────── Patient file
+
+Table patients {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  mrn varchar(20) [not null]
+  first_name varchar(100) [not null]
+  middle_name varchar(100)
+  last_name varchar(100) [not null]
+  preferred_name varchar(100)
+  date_of_birth date [not null]
+  sex_at_birth varchar(20) [not null, default: 'unknown']
+  gender_identity varchar(50)
+  preferred_language varchar(10) [not null, default: 'en']
+  preferred_contact_channel varchar(10) [note: 'sms | voice | email']
+  primary_provider_id bigint [ref: > providers.id, note: 'cached from patient_care_team_members']
+  care_team_id bigint [ref: > care_teams.id]
+  status varchar(20) [not null, default: 'active', note: 'active | inactive | deceased']
+  deleted_at timestamptz
+  indexes {
+    (organization_id, mrn) [unique]
+    (organization_id, last_name, first_name)
+    (organization_id, date_of_birth)
+  }
+  Note: 'P1. The patient file: the centre of the model.'
+}
+
+Table patient_identifiers {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  identifier_type varchar(30) [not null, note: 'legacy_chart_number | external_system_id | drivers_license']
+  source_system varchar(100)
+  value text [not null, note: 'enc']
+  value_hash char(64) [not null]
+  is_active boolean [not null, default: true]
+  indexes { (organization_id, identifier_type, source_system, value_hash) [unique] }
+  Note: 'P1. Old chart numbers from the legacy program stay searchable.'
+}
+
+Table patient_phones {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  phone_type varchar(10) [not null, note: 'mobile | home | work']
+  number text [not null, note: 'enc, E.164']
+  number_hash char(64) [not null]
+  is_primary boolean [not null, default: false]
+  can_receive_sms boolean [not null, default: false]
+  indexes { (organization_id, number_hash) }
+  Note: 'P1. The agent identifies callers by number_hash.'
+}
+
+Table patient_emails {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  email text [not null, note: 'enc']
+  email_hash char(64) [not null]
+  is_primary boolean [not null, default: false]
+  indexes { (organization_id, email_hash) }
+  Note: 'P1.'
+}
+
+Table patient_addresses {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  address_type varchar(10) [not null, note: 'home | mailing']
+  address_line1 text [note: 'enc']
+  address_line2 text [note: 'enc']
+  city varchar(100)
+  state char(2)
+  postal_code varchar(10)
+  is_primary boolean [not null, default: false]
+  starts_on date
+  ends_on date
+  Note: 'P1.'
+}
+
+Table patient_contacts {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  full_name text [not null, note: 'enc']
+  relationship varchar(30) [not null]
+  phone text [note: 'enc']
+  is_emergency_contact boolean [not null, default: false]
+  is_guardian boolean [not null, default: false]
+  is_guarantor boolean [not null, default: false]
+  Note: 'P1. Other people linked to the patient.'
+}
+
+Table patient_consents {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  consent_type varchar(30) [not null, note: 'sms | voice_calls | call_recording | ai_communication | privacy_notice']
+  purpose varchar(20) [note: 'appointment | care | billing | marketing']
+  disclosure_version varchar(20) [not null]
+  source varchar(20) [not null, note: 'staff | agent | link | import']
+  granted_at timestamptz [not null]
+  revoked_at timestamptz
+  revocation_method varchar(30)
+  evidence_patient_message_id bigint [ref: > patient_messages.id]
+  Note: 'P1. Append-only. Checked before every outbound call or text.'
+}
+
+Table patient_documents {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  patient_id bigint [not null, ref: > patients.id]
+  category varchar(30) [not null, note: 'legacy_record | insurance_card | photo_id | consent_form | lab_result | referral_letter']
+  source varchar(20) [not null, note: 'staff | patient_upload | import | generated']
+  file_path text [not null]
+  mime_type varchar(100) [not null]
+  size_bytes bigint [not null]
+  sha256 char(64) [not null]
+  uploaded_by_user_id bigint [ref: > users.id]
+  is_patient_visible boolean [not null, default: false]
+  released_at timestamptz
+  sensitivity_category varchar(30)
+  deleted_at timestamptz
+  Note: 'P1. Scanned legacy files and uploads. Files live in encrypted object storage.'
+}
+
+Table patient_merges {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  surviving_patient_id bigint [not null, ref: > patients.id]
+  merged_patient_id bigint [not null, ref: > patients.id]
+  reason text [not null]
+  merged_by_user_id bigint [not null, ref: > users.id]
+  merged_at timestamptz [not null]
+  Note: 'P2. Duplicates are merged, never deleted.'
+}
+
+Table patient_care_team_members {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  provider_id bigint [ref: > providers.id]
+  user_id bigint [ref: > users.id]
+  care_role varchar(20) [not null, note: 'pcp | specialist | care_manager']
+  is_primary boolean [not null, default: false]
+  starts_on date [not null]
+  ends_on date
+  Note: 'P2. Who looks after this patient, with history.'
+}
+
+// ───────────────────────────── Insurance
+
+Table payers {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  name varchar(150) [not null]
+  payer_code varchar(30) [note: 'clearinghouse payer id']
+  is_active boolean [not null, default: true]
+  Note: 'P1.'
+}
+
+Table insurance_policies {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  payer_id bigint [not null, ref: > payers.id]
+  priority varchar(10) [not null, note: 'primary | secondary | tertiary']
+  member_id text [not null, note: 'enc']
+  group_number varchar(50)
+  plan_name varchar(150)
+  subscriber_relationship varchar(20) [not null, default: 'self']
+  subscriber_name text [note: 'enc']
+  subscriber_date_of_birth text [note: 'enc']
+  starts_on date
+  ends_on date
+  card_front_document_id bigint [ref: > patient_documents.id]
+  card_back_document_id bigint [ref: > patient_documents.id]
+  Note: 'P1.'
+}
+
+Table payer_provider {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  payer_id bigint [not null, ref: > payers.id]
+  provider_id bigint [not null, ref: > providers.id]
+  location_id bigint [ref: > locations.id, note: 'null = every location']
+  is_in_network boolean [not null, default: true]
+  starts_on date
+  ends_on date
+  Note: 'P1. Which insurance each provider accepts. Checked before a slot is offered.'
+}
+
+Table eligibility_checks {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  insurance_policy_id bigint [not null, ref: > insurance_policies.id]
+  appointment_id bigint [ref: > appointments.id]
+  status varchar(20) [not null, note: 'active | inactive | error']
+  copay_cents integer
+  deductible_remaining_cents integer
+  response jsonb [note: 'enc']
+  checked_at timestamptz [not null]
+  Note: 'P2. Real-time 270/271 check through a clearinghouse.'
+}
+
+// ───────────────────────────── Scheduling setup
+
+Table appointment_types {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  name varchar(100) [not null]
+  code varchar(20) [not null]
+  category varchar(20) [not null, note: 'new_patient | follow_up | procedure | annual | same_day | non_patient']
+  default_duration_minutes smallint [not null]
+  buffer_before_minutes smallint [not null, default: 0]
+  buffer_after_minutes smallint [not null, default: 0]
+  visit_mode varchar(15) [not null, default: 'in_person', note: 'in_person | telehealth | either']
+  color char(7)
+  min_notice_minutes integer [not null, default: 0]
+  max_days_ahead smallint [not null, default: 180]
+  recall_interval_days smallint [note: 'creates a follow_up_request after the visit, e.g. 365 for annual']
+  is_new_patient_only boolean [not null, default: false]
+  is_referral_required boolean [not null, default: false]
+  is_prior_auth_required boolean [not null, default: false]
+  is_staff_approval_required boolean [not null, default: false, note: 'agent bookings start as requested']
+  is_bookable_by_agent boolean [not null, default: true]
+  is_active boolean [not null, default: true]
+  indexes { (organization_id, code) [unique] }
+  Note: 'P1. What is booked.'
+}
+
+Table appointment_type_provider {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  appointment_type_id bigint [not null, ref: > appointment_types.id]
+  provider_id bigint [not null, ref: > providers.id]
+  duration_minutes smallint [note: 'null = type default; how long THIS provider needs']
+  indexes { (appointment_type_id, provider_id) [unique] }
+  Note: 'P1. Which provider offers which type.'
+}
+
+Table visit_reasons {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  name varchar(150) [not null, note: 'patient words: "Back pain", "Annual physical"']
+  appointment_type_id bigint [not null, ref: > appointment_types.id]
+  urgency varchar(10) [not null, default: 'routine', note: 'routine | soon | same_day']
+  intake_form_template_id bigint [ref: > form_templates.id]
+  is_staff_review_required boolean [not null, default: false]
+  is_bookable_by_agent boolean [not null, default: true]
+  is_active boolean [not null, default: true]
+  Note: 'P1. The agent maps what the patient says to a reason; the reason picks the type.'
+}
+
+Table schedule_templates {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  provider_id bigint [not null, ref: > providers.id]
+  location_id bigint [not null, ref: > locations.id]
+  name varchar(100) [not null]
+  starts_on date [not null]
+  ends_on date
+  repeat_every_weeks smallint [not null, default: 1]
+  is_date_override boolean [not null, default: false, note: 'true = replaces the normal template on starts_on..ends_on']
+  Note: 'P1. A provider week at a location.'
+}
+
+Table schedule_template_blocks {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  schedule_template_id bigint [not null, ref: > schedule_templates.id]
+  day_of_week smallint [not null, note: '0 = Sunday … 6 = Saturday']
+  start_time time [not null, note: 'local to the location']
+  end_time time [not null]
+  block_kind varchar(20) [not null, note: 'open | reserved | same_day_hold | non_bookable']
+  appointment_categories varchar[] [note: 'allowed categories when reserved']
+  max_concurrent smallint [not null, default: 1, note: 'wave scheduling']
+  max_overbook smallint [not null, default: 0, note: 'staff only']
+  release_minutes_before integer [note: 'same_day_hold / reserved becomes open this long before']
+  can_agent_book boolean [not null, default: true]
+  can_patient_book boolean [not null, default: false]
+  label varchar(50) [note: 'Lunch, Admin time']
+  Note: 'P1. Time blocks inside a template.'
+}
+
+Table appointment_type_schedule_template_block {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  appointment_type_id bigint [not null, ref: > appointment_types.id]
+  schedule_template_block_id bigint [not null, ref: > schedule_template_blocks.id]
+  Note: 'P1. Optional: restrict a block to specific types instead of categories.'
+}
+
+Table scheduling_rules {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  provider_id bigint [ref: > providers.id, note: 'null = whole organization']
+  appointment_type_id bigint [ref: > appointment_types.id]
+  rule_type varchar(40) [not null, note: 'max_per_period | only_between | not_after | min_gap']
+  max_count smallint
+  per_period varchar(10) [note: 'session | day | week']
+  params jsonb [not null, default: '{}']
+  version integer [not null, default: 1]
+  is_active boolean [not null, default: true]
+  Note: 'P1. Rules across blocks, e.g. max 3 new patients a day.'
+}
+
+Table provider_time_off {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  provider_id bigint [not null, ref: > providers.id]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  is_all_day boolean [not null, default: false]
+  reason varchar(150)
+  external_calendar_connection_id bigint [ref: > external_calendar_connections.id]
+  external_event_id varchar(255) [note: 'set when synced from Google/Outlook']
+  created_by_user_id bigint [ref: > users.id]
+  Note: 'P1. Vacation, conferences, surgery days.'
+}
+
+Table external_calendar_connections {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  provider_id bigint [not null, ref: > providers.id]
+  calendar_vendor varchar(20) [not null, note: 'google | microsoft']
+  external_calendar_id varchar(255) [not null]
+  access_token text [not null, note: 'enc']
+  refresh_token text [note: 'enc']
+  last_synced_at timestamptz
+  is_active boolean [not null, default: true]
+  Note: 'P2. Provider busy time outside the clinic blocks booking. Event titles are never read.'
+}
+
+Table location_closures {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  location_id bigint [ref: > locations.id, note: 'null = every location']
+  name varchar(100) [not null]
+  starts_on date [not null]
+  ends_on date [not null]
+  Note: 'P1. Holidays.'
+}
+
+Table bookable_resources {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  location_id bigint [not null, ref: > locations.id]
+  resource_type varchar(20) [not null, note: 'room | equipment']
+  name varchar(100) [not null]
+  is_active boolean [not null, default: true]
+  Note: 'P2. Optional: only clinics that book rooms/devices use it.'
+}
+
+Table queue_stages {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  location_id bigint [ref: > locations.id, note: 'null = every location']
+  name varchar(50) [not null, note: 'Arrived, In exam room, With provider, Checkout']
+  sort_order smallint [not null]
+  color char(7)
+  is_waiting boolean [not null, default: false, note: 'counts towards wait time']
+  is_terminal boolean [not null, default: false]
+  is_active boolean [not null, default: true]
+  Note: 'P1. The clinic\'s own front-desk flow, editable in Settings.'
+}
+
+// ───────────────────────────── Appointments
+
+Table appointments {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  patient_id bigint [not null, ref: > patients.id]
+  provider_id bigint [not null, ref: > providers.id]
+  location_id bigint [not null, ref: > locations.id]
+  appointment_type_id bigint [not null, ref: > appointment_types.id]
+  visit_reason_id bigint [ref: > visit_reasons.id]
+  appointment_series_id bigint [ref: > appointment_series.id]
+  follow_up_request_id bigint [ref: > follow_up_requests.id]
+  rescheduled_from_appointment_id bigint [ref: > appointments.id]
+  status varchar(20) [not null, note: 'requested | pending | confirmed | checked_in | completed | cancelled | no_show | expired']
+  queue_stage_id bigint [ref: > queue_stages.id]
+  visit_mode varchar(15) [not null, default: 'in_person']
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  buffer_before_minutes smallint [not null, default: 0, note: 'copied from type at booking']
+  buffer_after_minutes smallint [not null, default: 0]
+  blocked_range tstzrange [not null, note: 'GENERATED from starts_at/ends_at + buffers']
+  concurrency_slot smallint [not null, default: 1, note: '1..max_concurrent of the block']
+  is_overbooked boolean [not null, default: false]
+  is_new_patient boolean [not null, default: false]
+  continuity_match varchar(15) [note: 'own_pcp | care_team | other']
+  patient_note text [note: 'enc, patient words']
+  booked_via varchar(15) [not null, note: 'staff | agent_voice | agent_sms | agent_web | patient_link | import']
+  booked_by_user_id bigint [ref: > users.id]
+  agent_conversation_id bigint [ref: > agent_conversations.id]
+  idempotency_key varchar(100)
+  scheduling_rules_version integer
+  hold_expires_at timestamptz [note: 'pending only']
+  approved_at timestamptz
+  approved_by_user_id bigint [ref: > users.id]
+  confirmed_at timestamptz
+  confirmed_via varchar(15)
+  checked_in_at timestamptz
+  checked_in_via varchar(15) [note: 'front_desk | sms_keyword | link | kiosk']
+  roomed_at timestamptz
+  completed_at timestamptz
+  checked_out_at timestamptz
+  cancelled_at timestamptz
+  cancelled_by varchar(10) [note: 'patient | clinic']
+  cancelled_by_user_id bigint [ref: > users.id]
+  cancellation_reason varchar(255)
+  no_show_risk_score numeric(4,3)
+  has_rule_override boolean [not null, default: false, note: 'details in appointment_rule_overrides']
+  lock_version integer [not null, default: 0]
+  deleted_at timestamptz
+  indexes {
+    (organization_id, idempotency_key) [unique]
+    (organization_id, provider_id, starts_at)
+    (organization_id, patient_id, starts_at)
+    (organization_id, location_id, starts_at)
+  }
+  Note: 'P1. Overlap blocked by EXCLUDE constraint, see DATABASE.md §6.'
+}
+
+Table appointment_rule_overrides {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  appointment_id bigint [not null, ref: > appointments.id]
+  rule_code varchar(40) [not null, note: 'block_kind | max_per_period | min_notice | overbook | payer_not_accepted']
+  scheduling_rule_id bigint [ref: > scheduling_rules.id]
+  override_reason varchar(255) [not null]
+  overridden_by_user_id bigint [not null, ref: > users.id]
+  overridden_at timestamptz [not null]
+  Note: 'P1. Staff may break a rule, but it is always recorded. The agent never can.'
+}
+
+Table appointment_resources {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  appointment_id bigint [not null, ref: > appointments.id]
+  bookable_resource_id bigint [not null, ref: > bookable_resources.id]
+  blocked_range tstzrange [not null]
+  is_active boolean [not null, default: true, note: 'false once the appointment stops blocking']
+  Note: 'P2. Same EXCLUDE constraint per resource.'
+}
+
+Table appointment_series {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  provider_id bigint [not null, ref: > providers.id]
+  appointment_type_id bigint [not null, ref: > appointment_types.id]
+  repeat_every_weeks smallint [not null]
+  occurrence_count smallint
+  starts_on date [not null]
+  ends_on date
+  created_by_user_id bigint [ref: > users.id]
+  Note: 'P2. Recurring visits, e.g. physical therapy twice a week.'
+}
+
+Table appointment_status_changes {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  appointment_id bigint [not null, ref: > appointments.id]
+  from_status varchar(20)
+  to_status varchar(20) [not null]
+  changed_via varchar(15) [not null, note: 'staff | agent | patient_link | system']
+  changed_by_user_id bigint [ref: > users.id]
+  reason varchar(255)
+  changed_at timestamptz [not null]
+  Note: 'P1. Append-only history of status.'
+}
+
+Table appointment_stage_changes {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  appointment_id bigint [not null, ref: > appointments.id]
+  from_queue_stage_id bigint [ref: > queue_stages.id]
+  to_queue_stage_id bigint [not null, ref: > queue_stages.id]
+  changed_by_user_id bigint [ref: > users.id]
+  changed_at timestamptz [not null]
+  Note: 'P1. Feeds the patient-flow board and wait-time reports.'
+}
+
+Table appointment_reminders {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  appointment_id bigint [not null, ref: > appointments.id]
+  channel varchar(10) [not null, note: 'sms | voice | email']
+  scheduled_at timestamptz [not null]
+  sent_at timestamptz
+  status varchar(15) [not null, note: 'scheduled | sent | failed | skipped']
+  patient_message_id bigint [ref: > patient_messages.id]
+  Note: 'P1.'
+}
+
+Table waitlist_entries {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  appointment_type_id bigint [not null, ref: > appointment_types.id]
+  provider_id bigint [ref: > providers.id, note: 'null = any provider']
+  location_id bigint [ref: > locations.id]
+  earliest_on date [not null]
+  latest_on date
+  preferred_days smallint[]
+  preferred_start_time time
+  preferred_end_time time
+  current_appointment_id bigint [ref: > appointments.id, note: 'the later slot they want to move up from']
+  priority smallint [not null, default: 0]
+  status varchar(15) [not null, note: 'waiting | offered | booked | removed']
+  Note: 'P1.'
+}
+
+Table waitlist_offers {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  waitlist_entry_id bigint [not null, ref: > waitlist_entries.id]
+  provider_id bigint [not null, ref: > providers.id]
+  starts_at timestamptz [not null]
+  channel varchar(10) [not null]
+  sent_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  responded_at timestamptz
+  response varchar(10) [note: 'accepted | declined | expired']
+  appointment_id bigint [ref: > appointments.id]
+  Note: 'P1. One cancelled slot offered to waiting patients.'
+}
+
+Table follow_up_requests {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  ordering_provider_id bigint [ref: > providers.id]
+  provider_id bigint [ref: > providers.id, note: 'null = anyone on the care team']
+  appointment_type_id bigint [not null, ref: > appointment_types.id]
+  visit_reason_id bigint [ref: > visit_reasons.id]
+  encounter_id bigint [ref: > encounters.id]
+  source varchar(20) [not null, note: 'checkout | protocol | manual | no_show | clinic_cancellation']
+  due_on date [not null]
+  window_starts_on date [not null]
+  window_ends_on date [not null]
+  priority varchar(10) [not null, default: 'routine']
+  status varchar(15) [not null, note: 'open | contacted | scheduled | completed | declined | expired | cancelled']
+  appointment_id bigint [ref: > appointments.id, note: 'the visit that fulfilled it']
+  closed_reason varchar(100)
+  can_patient_self_schedule boolean [not null, default: true]
+  is_offerable_by_agent boolean [not null, default: true]
+  Note: 'P1. "Come back in 3 months" that is not booked yet (recall).'
+}
+
+Table follow_up_outreach_attempts {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  follow_up_request_id bigint [not null, ref: > follow_up_requests.id]
+  channel varchar(10) [not null]
+  outcome varchar(20) [not null, note: 'reached | no_answer | left_message | declined | booked']
+  attempted_via varchar(10) [not null, note: 'staff | agent | system']
+  attempted_by_user_id bigint [ref: > users.id]
+  agent_conversation_id bigint [ref: > agent_conversations.id]
+  patient_message_id bigint [ref: > patient_messages.id]
+  attempted_at timestamptz [not null]
+  Note: 'P1.'
+}
+
+// ───────────────────────────── Staff work
+
+Table work_queues {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  location_id bigint [ref: > locations.id]
+  role_id bigint [ref: > roles.id, note: 'default members']
+  name varchar(100) [not null, note: 'Front desk, Triage nurses, Referrals']
+  default_due_minutes integer
+  escalate_after_minutes integer
+  is_active boolean [not null, default: true]
+  Note: 'P1. A shared pool of tasks.'
+}
+
+Table user_work_queue {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  user_id bigint [not null, ref: > users.id]
+  work_queue_id bigint [not null, ref: > work_queues.id]
+  can_claim boolean [not null, default: true]
+  is_following boolean [not null, default: false]
+  indexes { (user_id, work_queue_id) [unique] }
+  Note: 'P1.'
+}
+
+Table tasks {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  task_type varchar(30) [not null, note: 'agent_handoff | booking_approval | callback | waitlist_offer | follow_up_outreach | result_review | refill | prior_auth | patient_message | import_review']
+  work_queue_id bigint [ref: > work_queues.id]
+  assigned_to_user_id bigint [ref: > users.id]
+  patient_id bigint [ref: > patients.id]
+  appointment_id bigint [ref: > appointments.id]
+  subject_type varchar(50)
+  subject_id bigint
+  title varchar(200) [not null]
+  status varchar(15) [not null, note: 'open | claimed | waiting | done | cancelled']
+  priority varchar(10) [not null, default: 'normal', note: 'stat | high | normal | low']
+  due_at timestamptz
+  claimed_by_user_id bigint [ref: > users.id]
+  claimed_at timestamptz
+  completed_by_user_id bigint [ref: > users.id]
+  completed_at timestamptz
+  resolution varchar(255)
+  created_via varchar(10) [not null, note: 'staff | agent | system']
+  created_by_user_id bigint [ref: > users.id]
+  indexes {
+    (organization_id, work_queue_id, status, due_at)
+    (organization_id, assigned_to_user_id, status)
+  }
+  Note: 'P1. One table for every piece of human work. CHECK: work_queue_id or assigned_to_user_id is set.'
+}
+
+Table task_events {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  task_id bigint [not null, ref: > tasks.id]
+  event_type varchar(20) [not null, note: 'created | assigned | claimed | reassigned | commented | status_changed | escalated']
+  from_value varchar(100)
+  to_value varchar(100)
+  comment text [note: 'enc']
+  acted_by_user_id bigint [ref: > users.id]
+  occurred_at timestamptz [not null]
+  Note: 'P1. Append-only.'
+}
+
+// ───────────────────────────── AI agent (built in-house)
+
+Table agent_conversations {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  patient_id bigint [ref: > patients.id, note: 'null until identified']
+  location_id bigint [ref: > locations.id]
+  channel varchar(10) [not null, note: 'voice | sms | web']
+  direction varchar(10) [not null, note: 'inbound | outbound']
+  caller_phone_hash char(64)
+  external_call_id varchar(100) [note: 'telephony vendor id']
+  status varchar(15) [not null, note: 'active | ended | handed_off']
+  outcome varchar(15) [note: 'booked | rescheduled | cancelled | answered | handed_off | abandoned']
+  identity_verified_at timestamptz
+  summary text [note: 'enc']
+  model varchar(100) [not null]
+  ai_prompt_id bigint [ref: > ai_prompts.id]
+  recording_path text [note: 'only with call_recording consent']
+  is_contained boolean [note: 'finished without a human']
+  duration_seconds integer
+  cost_cents integer [note: 'speech + model + telephony']
+  started_at timestamptz [not null]
+  ended_at timestamptz
+  Note: 'P1.'
+}
+
+Table agent_messages {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  agent_conversation_id bigint [not null, ref: > agent_conversations.id]
+  role varchar(10) [not null, note: 'patient | agent | staff | system']
+  content text [not null, note: 'enc']
+  sent_at timestamptz [not null]
+  Note: 'P1. Transcript.'
+}
+
+Table agent_tool_calls {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  agent_conversation_id bigint [not null, ref: > agent_conversations.id]
+  api_client_id bigint [not null, ref: > api_clients.id]
+  tool_name varchar(50) [not null, note: 'find_slots | hold_slot | book | cancel | reschedule | find_patient | verify_identity | handoff']
+  arguments jsonb [not null, note: 'enc']
+  result jsonb [note: 'enc']
+  status varchar(10) [not null, note: 'ok | error | denied']
+  idempotency_key varchar(100)
+  appointment_id bigint [ref: > appointments.id]
+  scheduling_rules_version integer
+  duration_ms integer
+  called_at timestamptz [not null]
+  Note: 'P1. Why did the agent do this? Answered here.'
+}
+
+Table agent_handoffs {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  agent_conversation_id bigint [not null, ref: > agent_conversations.id]
+  task_id bigint [not null, unique, ref: - tasks.id]
+  agent_escalation_rule_id bigint [ref: > agent_escalation_rules.id]
+  handoff_mode varchar(20) [not null, note: 'warm_transfer | on_call_transfer | callback | next_business_day']
+  reason_code varchar(20) [not null, note: 'red_flag | never_automate | patient_request | identity_failed | needs_approval | tool_error']
+  urgency varchar(10) [not null]
+  insurance_status varchar(20)
+  sentiment varchar(10)
+  accepted_by_user_id bigint [ref: > users.id]
+  accepted_at timestamptz
+  Note: 'P1. Every handoff is also a task (1:1).'
+}
+
+Table agent_escalation_rules {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  rule_kind varchar(20) [not null, note: 'red_flag | never_automate | needs_approval']
+  match_definition jsonb [not null]
+  appointment_type_id bigint [ref: > appointment_types.id]
+  action varchar(20) [not null, note: 'stop_and_911 | warm_transfer | callback | request_approval']
+  script_text text
+  version integer [not null, default: 1]
+  approved_by_user_id bigint [ref: > users.id, note: 'a clinician']
+  approved_at timestamptz
+  is_active boolean [not null, default: true]
+  Note: 'P1. Red-flag symptoms and never-automate topics, approved by a clinician.'
+}
+
+Table identity_verifications {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [ref: > patients.id]
+  agent_conversation_id bigint [ref: > agent_conversations.id]
+  patient_access_token_id bigint [ref: > patient_access_tokens.id]
+  method varchar(15) [not null, note: 'name_and_dob | sms_code | staff']
+  is_successful boolean [not null]
+  attempted_at timestamptz [not null]
+  Note: 'P1.'
+}
+
+Table agent_conversation_reviews {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  agent_conversation_id bigint [not null, ref: > agent_conversations.id]
+  reviewed_by_user_id bigint [not null, ref: > users.id]
+  score smallint [not null, note: '1..5']
+  issue_type varchar(30)
+  notes text
+  reviewed_at timestamptz [not null]
+  Note: 'P1. Quality review of samples.'
+}
+
+// ───────────────────────────── Patient links & messages (no account in P1)
+
+Table patient_access_tokens {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  token_hash char(64) [not null, unique]
+  purpose varchar(25) [not null, note: 'appointment_action | intake | check_in | follow_up_booking | account_activation | proxy_invite']
+  patient_id bigint [not null, ref: > patients.id]
+  appointment_id bigint [ref: > appointments.id]
+  follow_up_request_id bigint [ref: > follow_up_requests.id]
+  patient_account_id bigint [ref: > patient_accounts.id, note: 'P3']
+  scopes varchar[] [not null]
+  is_step_up_required boolean [not null, default: false]
+  stepped_up_at timestamptz
+  max_uses smallint
+  use_count smallint [not null, default: 0]
+  created_via varchar(10) [not null, note: 'staff | agent | system']
+  expires_at timestamptz [not null]
+  last_used_at timestamptz
+  Note: 'P1. Signed link per appointment/form. Never shows clinical data.'
+}
+
+Table form_templates {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  name varchar(100) [not null]
+  version integer [not null, default: 1]
+  schema jsonb [not null, note: 'questions']
+  is_active boolean [not null, default: true]
+  Note: 'P1. Intake, consent and questionnaire forms.'
+}
+
+Table form_requests {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  appointment_id bigint [ref: > appointments.id]
+  form_template_id bigint [not null, ref: > form_templates.id]
+  patient_access_token_id bigint [ref: > patient_access_tokens.id]
+  status varchar(15) [not null, note: 'sent | started | completed | expired']
+  answers jsonb [note: 'enc']
+  sent_at timestamptz [not null]
+  completed_at timestamptz
+  Note: 'P1.'
+}
+
+Table patient_messages {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [ref: > patients.id]
+  patient_message_thread_id bigint [ref: > patient_message_threads.id, note: 'P3']
+  direction varchar(10) [not null, note: 'inbound | outbound']
+  channel varchar(10) [not null, note: 'sms | email | voice | portal']
+  author_type varchar(15) [not null, note: 'patient | staff | agent | system']
+  author_user_id bigint [ref: > users.id]
+  body text [not null, note: 'enc. SMS carries no health information, only a link']
+  status varchar(15) [not null, note: 'queued | sent | delivered | failed | received']
+  external_message_id varchar(100)
+  sent_at timestamptz
+  Note: 'P1. Every SMS/email in or out. Never edited.'
+}
+
+// ───────────────────────────── Clinical (P2)
+
+Table encounters {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  appointment_id bigint [unique, ref: - appointments.id, note: 'null for walk-ins']
+  patient_id bigint [not null, ref: > patients.id]
+  provider_id bigint [not null, ref: > providers.id]
+  location_id bigint [not null, ref: > locations.id]
+  status varchar(15) [not null, note: 'open | completed | signed']
+  started_at timestamptz
+  ended_at timestamptz
+  deleted_at timestamptz
+  Note: 'P2. The clinical visit.'
+}
+
+Table clinical_notes {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  encounter_id bigint [not null, ref: > encounters.id]
+  note_type varchar(20) [not null, note: 'soap | progress | procedure']
+  body text [not null, note: 'enc']
+  status varchar(10) [not null, note: 'draft | signed']
+  author_user_id bigint [not null, ref: > users.id]
+  signed_at timestamptz
+  signed_by_user_id bigint [ref: > users.id]
+  signature_hash char(64)
+  is_cosign_required boolean [not null, default: false]
+  cosign_status varchar(10) [note: 'pending | approved | returned']
+  cosigned_by_user_id bigint [ref: > users.id]
+  cosigned_at timestamptz
+  ai_output_id bigint [ref: > ai_outputs.id]
+  is_patient_visible boolean [not null, default: true]
+  released_at timestamptz
+  release_hold_reason varchar(20)
+  sensitivity_category varchar(30)
+  deleted_at timestamptz
+  Note: 'P2. Trigger blocks updates once signed.'
+}
+
+Table clinical_note_addenda {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  clinical_note_id bigint [not null, ref: > clinical_notes.id]
+  body text [not null, note: 'enc']
+  author_user_id bigint [not null, ref: > users.id]
+  signed_at timestamptz [not null]
+  Note: 'P2.'
+}
+
+Table encounter_diagnoses {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  encounter_id bigint [not null, ref: > encounters.id]
+  icd10_code varchar(10) [not null]
+  description varchar(255) [not null]
+  rank smallint [not null]
+  Note: 'P2.'
+}
+
+Table encounter_procedures {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  encounter_id bigint [not null, ref: > encounters.id]
+  cpt_code varchar(10) [not null]
+  modifiers varchar[]
+  units smallint [not null, default: 1]
+  diagnosis_ranks smallint[] [note: 'pointers to encounter_diagnoses.rank']
+  charge_cents integer
+  Note: 'P2.'
+}
+
+Table orders {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  encounter_id bigint [ref: > encounters.id]
+  patient_id bigint [not null, ref: > patients.id]
+  order_type varchar(15) [not null, note: 'lab | imaging | procedure']
+  description varchar(255) [not null]
+  ordering_provider_id bigint [not null, ref: > providers.id]
+  responsible_provider_id bigint [not null, ref: > providers.id]
+  status varchar(15) [not null, note: 'ordered | collected | resulted | reviewed | closed | cancelled']
+  ordered_at timestamptz [not null]
+  due_on date
+  reviewed_by_user_id bigint [ref: > users.id]
+  reviewed_at timestamptz
+  patient_notified_at timestamptz
+  Note: 'P2. Closing the loop on every test.'
+}
+
+Table order_results {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  order_id bigint [not null, ref: > orders.id]
+  abnormal_flag varchar(10) [not null, note: 'critical | abnormal | normal | unknown']
+  resulted_at timestamptz [not null]
+  patient_document_id bigint [ref: > patient_documents.id]
+  provider_comment text [note: 'enc']
+  is_patient_visible boolean [not null, default: true]
+  released_at timestamptz
+  release_hold_reason varchar(20)
+  sensitivity_category varchar(30)
+  Note: 'P2.'
+}
+
+Table referrals {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  direction varchar(10) [not null, note: 'incoming | outgoing']
+  referring_provider_id bigint [ref: > providers.id]
+  external_clinician_name varchar(150)
+  reason varchar(255)
+  status varchar(20) [not null, note: 'received | sent | scheduled | seen | report_received | closed']
+  due_on date
+  appointment_id bigint [ref: > appointments.id]
+  Note: 'P2.'
+}
+
+// ───────────────────────────── AI governance
+
+Table ai_prompts {
+  id bigint [pk]
+  organization_id bigint [ref: > organizations.id, note: 'null = product default']
+  prompt_key varchar(50) [not null, note: 'booking_agent, note_draft']
+  version integer [not null]
+  body text [not null]
+  is_active boolean [not null, default: false]
+  indexes { (organization_id, prompt_key, version) [unique] }
+  Note: 'P1.'
+}
+
+Table ai_outputs {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  feature varchar(30) [not null, note: 'note_draft | message_draft | visit_summary | intake_summary']
+  model varchar(100) [not null]
+  ai_prompt_id bigint [ref: > ai_prompts.id]
+  subject_type varchar(50) [not null]
+  subject_id bigint [not null]
+  output text [not null, note: 'enc']
+  review_status varchar(10) [not null, default: 'pending', note: 'pending | accepted | edited | rejected']
+  reviewed_by_user_id bigint [ref: > users.id]
+  reviewed_at timestamptz
+  Note: 'P2. Anything AI wrote that a human must review.'
+}
+
+// ───────────────────────────── Legacy import
+
+Table data_imports {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  source_system_name varchar(100) [not null]
+  entity varchar(30) [not null, note: 'patients | appointments | insurance_policies | providers']
+  file_path text [not null]
+  status varchar(15) [not null, note: 'uploaded | mapping | validating | importing | done | failed']
+  total_rows integer
+  imported_rows integer [not null, default: 0]
+  failed_rows integer [not null, default: 0]
+  created_by_user_id bigint [not null, ref: > users.id]
+  started_at timestamptz
+  finished_at timestamptz
+  Note: 'P1.'
+}
+
+Table data_import_rows {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  data_import_id bigint [not null, ref: > data_imports.id]
+  row_number integer [not null]
+  raw_data jsonb [not null, note: 'enc']
+  status varchar(15) [not null, note: 'pending | imported | skipped | failed | needs_review']
+  error_message text
+  record_type varchar(50)
+  record_id bigint
+  Note: 'P1.'
+}
+
+Table import_column_mappings {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  source_system_name varchar(100) [not null]
+  entity varchar(30) [not null]
+  source_column varchar(100) [not null]
+  target_field varchar(100) [not null]
+  transform varchar(50) [note: 'date_mdy | phone_e164 | upper | split_name']
+  Note: 'P1. "Pt Name" in the old program → first_name/last_name.'
+}
+
+Table import_value_mappings {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  source_system_name varchar(100) [not null]
+  field varchar(30) [not null, note: 'provider | appointment_type | payer | status | location']
+  source_value varchar(150) [not null]
+  target_value varchar(150) [not null]
+  Note: 'P1. "Dr. Smith" → provider ulid, "FU" → follow_up type.'
+}
+
+Table external_references {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  record_type varchar(50) [not null]
+  record_id bigint [not null]
+  source_system_name varchar(100) [not null]
+  external_id varchar(100) [not null]
+  imported_at timestamptz [not null]
+  indexes { (organization_id, source_system_name, record_type, external_id) [unique] }
+  Note: 'P1. Makes re-imports update instead of duplicate.'
+}
+
+// ───────────────────────────── Security & API
+
+Table audit_logs {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  user_id bigint [ref: > users.id]
+  api_client_id bigint [ref: > api_clients.id]
+  patient_account_id bigint [ref: > patient_accounts.id]
+  action varchar(10) [not null, note: 'view | search | create | update | delete | export | login']
+  subject_type varchar(50)
+  subject_id bigint
+  patient_id bigint [ref: > patients.id]
+  acting_for_patient_id bigint [ref: > patients.id]
+  is_break_glass boolean [not null, default: false]
+  ip_address inet
+  changes jsonb [note: 'enc']
+  occurred_at timestamptz [not null]
+  previous_hash char(64)
+  hash char(64) [not null]
+  Note: 'P1. Insert-only, partitioned by month, hash-chained, kept ≥ 6 years.'
+}
+
+Table api_clients {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  name varchar(100) [not null, note: 'e.g. Booking agent']
+  token_hash char(64) [not null, unique]
+  scopes varchar[] [not null, note: 'availability.read, appointments.book, patients.lookup']
+  last_used_at timestamptz
+  is_active boolean [not null, default: true]
+  Note: 'P1. The AI agent is an API client with no clinical read scope.'
+}
+
+Table api_idempotency_keys {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  api_client_id bigint [not null, ref: > api_clients.id]
+  idempotency_key varchar(100) [not null]
+  request_hash char(64) [not null]
+  response_status smallint
+  response_body jsonb [note: 'enc']
+  expires_at timestamptz [not null]
+  indexes { (api_client_id, idempotency_key) [unique] }
+  Note: 'P1. Same request twice → same answer, one booking.'
+}
+
+Table webhook_subscriptions {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  url text [not null]
+  secret text [not null, note: 'enc, HMAC signing']
+  events varchar[] [not null, note: 'appointment.booked, appointment.cancelled …  (ids only, no PHI)']
+  is_active boolean [not null, default: true]
+  last_delivered_at timestamptz
+  Note: 'P2. Open integration with other systems.'
+}
+
+Table data_exports {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  scope varchar(20) [not null, note: 'full | patients | appointments']
+  format varchar(10) [not null, note: 'csv | fhir_ndjson']
+  status varchar(15) [not null]
+  file_path text
+  requested_by_user_id bigint [not null, ref: > users.id]
+  requested_at timestamptz [not null]
+  completed_at timestamptz
+  expires_at timestamptz
+  Note: 'P2. The clinic can take all its data out, free. A promise we sell on.'
+}
+
+// ───────────────────────────── Patient portal accounts (P3, deferred)
+
+Table patient_accounts {
+  id bigint [pk]
+  ulid char(26) [not null, unique]
+  email text [note: 'enc']
+  email_hash char(64) [unique]
+  phone text [note: 'enc']
+  phone_hash char(64)
+  password_hash varchar(255)
+  preferred_language varchar(10) [not null, default: 'en']
+  identity_assurance varchar(5) [not null, default: 'none', note: 'none | ial1 | ial2']
+  identity_verified_at timestamptz
+  identity_verified_via varchar(20)
+  mfa_enabled_at timestamptz
+  locked_at timestamptz
+  last_login_at timestamptz
+  Note: 'P3. NOT tenant-owned: one person can be a patient at several clinics.'
+}
+
+Table patient_access_grants {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_account_id bigint [not null, ref: > patient_accounts.id]
+  patient_id bigint [not null, ref: > patients.id]
+  access_type varchar(10) [not null, note: 'self | proxy']
+  proxy_relationship varchar(30) [note: 'parent | guardian | healthcare_poa | caregiver | personal_representative']
+  access_scope varchar(25) [not null, note: 'full | limited_adolescent | scheduling_billing | custom']
+  scope_flags jsonb
+  basis_patient_document_id bigint [ref: > patient_documents.id]
+  granted_by_user_id bigint [ref: > users.id]
+  starts_at timestamptz [not null]
+  ends_at timestamptz
+  revoked_at timestamptz
+  revoked_by_user_id bigint [ref: > users.id]
+  revocation_reason varchar(255)
+  Note: 'P3. The only door from an account into a clinic\'s data.'
+}
+
+Table patient_message_threads {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  category varchar(20) [not null, note: 'clinical | scheduling | billing | refill | admin']
+  status varchar(20) [not null, note: 'open | awaiting_patient | closed']
+  work_queue_id bigint [ref: > work_queues.id]
+  task_id bigint [ref: > tasks.id]
+  created_by_patient_account_id bigint [ref: > patient_accounts.id]
+  sensitivity_category varchar(30)
+  is_billable_evisit boolean [not null, default: false]
+  Note: 'P3.'
+}
+
+Table notification_preferences {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  patient_account_id bigint [ref: > patient_accounts.id]
+  event_type varchar(30) [not null]
+  channel varchar(10) [not null]
+  quiet_start_time time
+  quiet_end_time time
+  is_enabled boolean [not null, default: true]
+  Note: 'P3.'
+}
+
+// ───────────────────────────── Billing (P3, outline only)
+
+Table claims {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  encounter_id bigint [not null, ref: > encounters.id]
+  insurance_policy_id bigint [not null, ref: > insurance_policies.id]
+  status varchar(20) [not null]
+  total_charge_cents integer [not null]
+  submitted_at timestamptz
+  Note: 'P3.'
+}
+
+Table claim_lines {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  claim_id bigint [not null, ref: > claims.id]
+  encounter_procedure_id bigint [not null, ref: > encounter_procedures.id]
+  charge_cents integer [not null]
+  allowed_cents integer
+  paid_cents integer
+  Note: 'P3.'
+}
+
+Table payments {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [ref: > patients.id]
+  payer_id bigint [ref: > payers.id]
+  method varchar(15) [not null, note: 'card | cash | check | eft']
+  amount_cents integer [not null]
+  received_at timestamptz [not null]
+  Note: 'P3.'
+}
+
+Table patient_ledger_entries {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  entry_type varchar(20) [not null, note: 'charge | payment | adjustment | refund']
+  amount_cents integer [not null, note: 'signed']
+  claim_id bigint [ref: > claims.id]
+  payment_id bigint [ref: > payments.id]
+  posted_at timestamptz [not null]
+  Note: 'P3. Append-only.'
+}

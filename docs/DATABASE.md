@@ -1,174 +1,330 @@
 # Database Design
 
-Status: **proposal v2**, under discussion. Not migrated yet except `patients` (pre-tenancy version).
-Background research: `reports/` and `research_notes/`.
+Status: **proposal v3**, the complete schema. Not migrated yet, except a pre-tenancy `patients` table.
 
-## 1. Naming rules
+- **Full schema with every column, type and foreign key:** [`database.dbml`](database.dbml) (93 tables). Paste it into [dbdiagram.io](https://dbdiagram.io) to see the whole diagram.
+- **This file:** the rules, how the domains relate, the constraints that protect the data, and what is built in which phase.
+- **Background research:** `reports/` and `research_notes/`.
 
-These extend [CONVENTIONS.md](CONVENTIONS.md). A name should say what the column holds without reading the code.
+## 1. Principles
+
+1. **The patient file is the centre.** Every legacy program has one, so imports, the agent and staff screens all start from `patients`.
+2. **One calendar, one engine.** The AI agent, staff and patient links all book through the same `AvailabilityService` and the same tables. There is nothing to sync, so the agent and the front desk can never disagree.
+3. **The database protects the rules, not just the code.** That covers tenant isolation (RLS and composite FKs), double booking (`EXCLUDE`), signed notes (a trigger) and the audit trail (insert-only).
+4. **Every piece of human work is a task.** Handoffs, approvals, callbacks and results all land in `tasks`, each with an owner and a deadline.
+5. **Every automated action can be explained.** Agent tool calls, rule versions and AI outputs are all stored.
+
+## 2. Naming rules
+
+These extend [CONVENTIONS.md](CONVENTIONS.md).
 
 | Kind | Rule | Example |
 |---|---|---|
 | Child table | Prefixed with its parent | `patient_phones`, `appointment_reminders` |
-| Pivot | Both singular models, alphabetical | `appointment_type_provider`, `location_provider` |
-| Foreign key | `{singular}_id`; a second FK to the same table gets a role prefix | `rescheduled_from_appointment_id` |
-| Who did it | `{verb}_by_user_id` | `cancelled_by_user_id`, `signed_by_user_id` |
+| Pivot | Both singular models, alphabetical | `appointment_type_provider`, `payer_provider` |
+| Foreign key | `{singular}_id`; a second FK to the same table gets a role prefix | `rescheduled_from_appointment_id`, `covering_provider_id` |
+| Who did it | `{verb}_by_user_id` | `cancelled_by_user_id`, `approved_by_user_id` |
 | Point in time | `{event}_at` (timestamptz, UTC) | `checked_in_at`, `hold_expires_at` |
-| Calendar date | `{event}_on` or a domain word | `starts_on`, `ends_on`, `date_of_birth` |
+| Calendar date | `{event}_on` | `starts_on`, `due_on` |
 | Time of day | `start_time`, `end_time` (local to the location) | |
-| Length of time | `_minutes` | `duration_minutes`, `buffer_after_minutes` |
+| Length of time | `_minutes`, `_seconds` | `duration_minutes` |
 | Money | `_cents` (integer) | `copay_cents` |
-| Boolean | `is_` / `has_` / `can_` | `is_primary`, `can_receive_sms` |
-| Limits | `max_` / `min_` | `max_days_ahead`, `min_notice_minutes` |
-| Encrypted & searchable | Value is encrypted, `{column}_hash` is the blind index | `number`, `number_hash` |
-| Vendor ids | `external_{thing}_id`. **Never** the word "provider" for a vendor: Provider means a clinician | `external_message_id` |
-| Enum columns | Named for what they classify, never just `type` when ambiguous | `visit_mode`, `booked_via` |
+| Boolean | `is_` / `has_` / `can_` | `is_primary`, `can_agent_book` |
+| Limits | `max_` / `min_` | `max_concurrent`, `min_notice_minutes` |
+| Encrypted + searchable | Value encrypted, `{column}_hash` is the blind index | `number`, `number_hash` |
+| Vendor ids | `external_{thing}_id`. **Never** the word "provider" for a vendor | `external_call_id` |
+| Enum column | Named for what it classifies | `booked_via`, `block_kind` |
 
-Every tenant-owned table has `organization_id` + RLS, and every FK to another tenant-owned table
-includes `organization_id` (composite FK), so a row can never point at another clinic's data.
-Shared columns not repeated below: `id`, `ulid` (on anything that appears in a URL), `organization_id`,
-`created_at`, `updated_at`, `deleted_at` (clinical records only).
+## 3. Tenancy: how every relationship is protected
 
-## 2. Organization & staff
-
-| Table | Columns |
-|---|---|
-| `organizations` | name, legal_name, npi, tax_id 🔒, timezone, settings (jsonb) |
-| `locations` | name, address_line1, address_line2, city, state, postal_code, phone, timezone, is_active |
-| `organization_user` | user_id, role (`admin` / `front_desk` / `provider` / `biller`), is_active |
-| `providers` | user_id (nullable: some providers never log in), first_name, last_name, credentials (MD, NP…), specialty, npi, color, is_bookable, is_active |
-| `location_provider` | where each provider works |
-
-## 3. The patient file
-
-Every legacy system has a patient file, so the patient is the centre of the model and of the import.
-
-| Table | Columns | Why |
-|---|---|---|
-| `patients` | mrn, first_name, middle_name, last_name, preferred_name, date_of_birth, sex_at_birth, gender_identity, preferred_language, preferred_contact_channel, primary_provider_id, status | `mrn` unique **per organization** |
-| `patient_identifiers` | identifier_type (`legacy_chart_number`, `external_system_id`, `drivers_license`…), value 🔒, value_hash, source_system | Old chart numbers from the legacy program stay searchable |
-| `patient_phones` | phone_type (`mobile` / `home` / `work`), number 🔒, number_hash, is_primary, can_receive_sms | Agent identifies callers by `number_hash` |
-| `patient_emails` | email 🔒, email_hash, is_primary | |
-| `patient_addresses` | address_type, address_line1, address_line2, city, state, postal_code, is_primary, starts_on, ends_on | |
-| `patient_contacts` | full_name, relationship, phone 🔒, is_emergency_contact, is_guardian, is_guarantor | Other **people** linked to the patient |
-| `patient_consents` | consent_type (`sms`, `voice_calls`, `call_recording`, `ai_communication`, `privacy_notice`), granted_at, revoked_at, source, disclosure_version | Append-only; required before the agent calls or texts |
-| `patient_documents` | category (`legacy_record`, `insurance_card`, `photo_id`, `lab_result`…), file_path, mime_type, size_bytes, sha256, uploaded_by_user_id | Scanned legacy files land here |
-| `patient_merges` | surviving_patient_id, merged_patient_id, reason, merged_by_user_id, merged_at | Duplicates are merged, never deleted |
-
-Removed from the current `patients` table: `phone`, `email` (moved to child tables, encrypted).
-
-## 4. Insurance
-
-| Table | Columns |
-|---|---|
-| `payers` | name, payer_code (clearinghouse id), is_active |
-| `insurance_policies` | patient_id, payer_id, priority (`primary` / `secondary`), member_id 🔒, group_number, plan_name, subscriber_relationship, subscriber_name 🔒, subscriber_date_of_birth 🔒, starts_on, ends_on, card_front_document_id, card_back_document_id |
-| `eligibility_checks` | insurance_policy_id, appointment_id, status, copay_cents, deductible_remaining_cents, response (jsonb 🔒), checked_at |
-
-## 5. Scheduling setup
-
-How long a visit takes depends on the patient's problem and on the provider, so the duration is
-resolved in this order: provider override → appointment type default.
-
-| Table | Columns | Notes |
-|---|---|---|
-| `appointment_types` | name, code, default_duration_minutes, buffer_before_minutes, buffer_after_minutes, visit_mode (`in_person` / `telehealth` / `either`), color, is_new_patient_only, min_notice_minutes, max_days_ahead, required_resource_type (nullable), is_bookable_by_agent, is_active | What is booked |
-| `appointment_type_provider` | provider_id, appointment_type_id, duration_minutes (nullable override) | Which provider offers which type, and how long **they** take |
-| `visit_reasons` | name ("Back pain", "Annual physical"), appointment_type_id, needs_staff_review, intake_questions (jsonb), is_bookable_by_agent | What the **patient** says. The agent maps the patient's words to a reason, the reason picks the type |
-| `provider_working_hours` | provider_id, location_id, day_of_week, start_time, end_time, starts_on, ends_on, repeat_every_weeks, reserved_for_appointment_type_id, max_concurrent | Weekly template. A one-off extra day is a row with `starts_on = ends_on` |
-| `provider_time_off` | provider_id, starts_at, ends_at, is_all_day, reason | Vacation, meetings |
-| `location_closures` | location_id (nullable = every location), name, starts_on, ends_on | Holidays |
-| `bookable_resources` | location_id, resource_type (`room` / `equipment`), name, is_active | Optional: only clinics that need rooms or devices use it |
-
-Availability is **computed** from these tables on request; slots are never stored.
-
-## 6. Appointments
-
-| Table | Columns |
-|---|---|
-| `appointments` | patient_id, provider_id, location_id, appointment_type_id, visit_reason_id, appointment_series_id, rescheduled_from_appointment_id, status, queue_stage_id, visit_mode, starts_at, ends_at, blocked_range (generated, includes buffers), patient_note 🔒, booked_via (`staff` / `agent_voice` / `agent_sms` / `agent_web` / `import`), booked_by_user_id, agent_conversation_id, idempotency_key, hold_expires_at, confirmed_at, checked_in_at, completed_at, cancelled_at, cancelled_by (`patient` / `clinic`), cancelled_by_user_id, cancellation_reason, is_overbooked, lock_version |
-| `appointment_resources` | appointment_id, bookable_resource_id, blocked_range |
-| `appointment_series` | patient_id, provider_id, appointment_type_id, repeat_every_weeks, occurrence_count, starts_on, ends_on |
-| `appointment_status_changes` | appointment_id, from_status, to_status, changed_by_user_id, changed_via, reason, changed_at |
-| `appointment_reminders` | appointment_id, channel, scheduled_at, sent_at, status, patient_message_id |
-| `queue_stages` | name ("In exam room", "Ready for checkout"), sort_order, color, is_active |
-| `waitlist_entries` | patient_id, appointment_type_id, provider_id (nullable = any), earliest_on, latest_on, preferred_days, preferred_start_time, preferred_end_time, priority, status |
-| `waitlist_offers` | waitlist_entry_id, provider_id, starts_at, channel, sent_at, expires_at, responded_at, response |
-
-Two separate ideas, two columns:
-
-- `status` is a fixed enum the code relies on (`pending`, `confirmed`, `checked_in`, `completed`, `cancelled`, `no_show`, `expired`).
-- `queue_stage_id` is the clinic's own front-desk flow, editable in Settings.
-
-Double booking is blocked by the database:
+Every tenant-owned table follows the same four rules:
 
 ```sql
-ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
-  EXCLUDE USING gist (organization_id WITH =, provider_id WITH =, blocked_range WITH &&)
-  WHERE (status IN ('pending', 'confirmed', 'checked_in') AND NOT is_overbooked);
+organization_id bigint NOT NULL REFERENCES organizations(id),
+UNIQUE (organization_id, id),                                    -- lets children use composite FKs
+FOREIGN KEY (organization_id, patient_id)
+    REFERENCES patients (organization_id, id),                   -- a row can't point at another clinic's patient
+-- RLS
+ALTER TABLE x ENABLE ROW LEVEL SECURITY;
+ALTER TABLE x FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON x
+    USING (organization_id = current_setting('app.organization_id')::bigint);
 ```
 
-The same constraint on `appointment_resources` protects rooms and equipment.
-`UNIQUE (organization_id, idempotency_key)` makes agent retries safe.
+- The app connects as `app_runtime`, which owns no tables and cannot bypass RLS. Migrations run as `app_migrator`.
+- The tenant is set per transaction with `set_config('app.organization_id', ?, true)`. Never set it per session, because PgBouncer would leak it to the next request.
+- Unique constraints always include `organization_id`, e.g. `(organization_id, mrn)`.
+- **Not tenant-owned:** `users`, `organizations`, and (P3) `patient_accounts`. A person can be staff or a patient at several clinics. Access into a clinic always goes through a tenant-owned link: `organization_user` or `patient_access_grants`.
+- **Polymorphic links** (`tasks.subject_*`, `ai_outputs.subject_*`, `external_references.record_*`) can't have composite FKs. The Action that writes them checks the organization, and a test covers it.
 
-## 7. Clinical
+## 4. Domain map
 
-| Table | Columns |
+```mermaid
+flowchart LR
+  ORG[Organization & staff<br/>organizations · locations · users · roles · providers] --> SETUP
+  ORG --> PAT
+  PAT[Patient file<br/>patients · phones · identifiers · consents · documents · insurance] --> APPT
+  SETUP[Scheduling setup<br/>appointment_types · visit_reasons · schedule_templates · rules] --> APPT
+  APPT[Appointments<br/>appointments · waitlist · follow_up_requests · reminders] --> CLIN
+  APPT --> WORK
+  AGENT[AI agent<br/>conversations · tool_calls · handoffs · escalation_rules] --> APPT
+  AGENT --> WORK
+  WORK[Staff work<br/>work_queues · tasks · task_events]
+  LINKS[Patient links<br/>access_tokens · form_requests · patient_messages] --> APPT
+  CLIN[Clinical P2<br/>encounters · notes · orders · referrals]
+  IMPORT[Legacy import<br/>data_imports · mappings · external_references] --> PAT
+  IMPORT --> APPT
+  SEC[Security<br/>audit_logs · api_clients]
+```
+
+## 5. Relationships by domain
+
+The diagrams show keys and relationships only. Columns are in `database.dbml`.
+
+### 5.1 Organization, staff and providers
+
+```mermaid
+erDiagram
+  organizations ||--o{ locations : has
+  organizations ||--o{ organization_user : employs
+  users ||--o{ organization_user : "works at"
+  organization_user ||--o{ organization_user_role : holds
+  roles ||--o{ organization_user_role : "granted as"
+  locations |o--o{ organization_user_role : "limited to"
+  organizations ||--o{ providers : has
+  users |o--o| providers : "logs in as"
+  providers ||--o{ location_provider : "works at"
+  locations ||--o{ location_provider : hosts
+  care_teams ||--o{ care_team_members : has
+  providers |o--o{ care_team_members : "is in"
+  providers ||--o{ provider_coverages : "covered / covering"
+  providers ||--o{ provider_supervisions : "supervises / supervised"
+```
+
+- A user can be a member of many organizations and hold several roles in each, optionally per location.
+- A provider may or may not be a user. Some providers never log in; the front desk books for them.
+
+### 5.2 The patient file
+
+```mermaid
+erDiagram
+  patients ||--o{ patient_identifiers : "old chart numbers"
+  patients ||--o{ patient_phones : has
+  patients ||--o{ patient_emails : has
+  patients ||--o{ patient_addresses : has
+  patients ||--o{ patient_contacts : "emergency / guardian"
+  patients ||--o{ patient_consents : gives
+  patients ||--o{ patient_documents : has
+  patients ||--o{ insurance_policies : has
+  payers ||--o{ insurance_policies : covers
+  payers ||--o{ payer_provider : "accepted by"
+  providers ||--o{ payer_provider : accepts
+  patients ||--o{ patient_care_team_members : "cared for by"
+  providers |o--o{ patients : "primary provider"
+  patients ||--o{ patient_merges : "merged into"
+```
+
+- **Phone and email** live in child tables, encrypted, and are searched by `*_hash`. A caller is found by `patient_phones.number_hash`.
+- **`patient_consents` is append-only.** The latest row per `consent_type` decides whether the agent may call or text.
+- **`payer_provider`** lets the agent check insurance before offering a slot. Offering a slot and then saying "we don't take your insurance" is a top complaint about competitors.
+
+### 5.3 Scheduling setup: how a provider's week is built
+
+```mermaid
+erDiagram
+  providers ||--o{ schedule_templates : has
+  locations ||--o{ schedule_templates : "at"
+  schedule_templates ||--o{ schedule_template_blocks : "split into"
+  schedule_template_blocks ||--o{ appointment_type_schedule_template_block : "limited to"
+  appointment_types ||--o{ appointment_type_schedule_template_block : allowed
+  appointment_types ||--o{ appointment_type_provider : "offered by"
+  providers ||--o{ appointment_type_provider : offers
+  appointment_types ||--o{ visit_reasons : "chosen by"
+  providers |o--o{ scheduling_rules : "limited by"
+  providers ||--o{ provider_time_off : takes
+  locations |o--o{ location_closures : closes
+```
+
+How availability is computed for "patient X, reason R, around date D":
+
+1. `visit_reasons` → `appointment_types` → duration (`appointment_type_provider.duration_minutes` if the provider overrides it, otherwise the type default).
+2. Candidate providers: `appointment_type_provider`, filtered by `payer_provider` and `providers.is_accepting_new_patients` when the patient is new.
+3. Order them for continuity: the patient's own provider, then their care team, then anyone at the location (`continuity_match`).
+4. Open time = template blocks of the right `block_kind` / category, where `can_agent_book` or `can_patient_book` matches the channel, minus `provider_time_off`, `location_closures`, external calendar busy time, and appointments already blocking.
+5. Apply `scheduling_rules` (e.g. max 3 new patients a day) and `min_notice_minutes` / `max_days_ahead`.
+
+Nothing is stored. The result is computed on request and the rules version is saved with the booking.
+
+### 5.4 Appointments and follow-up
+
+```mermaid
+erDiagram
+  patients ||--o{ appointments : books
+  providers ||--o{ appointments : sees
+  locations ||--o{ appointments : at
+  appointment_types ||--o{ appointments : "is a"
+  visit_reasons |o--o{ appointments : "because of"
+  appointments |o--o| appointments : "rescheduled from"
+  appointment_series |o--o{ appointments : "part of"
+  appointments ||--o{ appointment_status_changes : history
+  appointments ||--o{ appointment_stage_changes : "flow board"
+  queue_stages |o--o{ appointments : "current stage"
+  appointments ||--o{ appointment_reminders : sends
+  appointments ||--o{ appointment_rule_overrides : "broke rule"
+  appointments ||--o{ appointment_resources : uses
+  patients ||--o{ waitlist_entries : waits
+  waitlist_entries ||--o{ waitlist_offers : "offered"
+  waitlist_offers |o--o| appointments : "became"
+  patients ||--o{ follow_up_requests : "due back"
+  follow_up_requests |o--o| appointments : "fulfilled by"
+  follow_up_requests ||--o{ follow_up_outreach_attempts : "contacted"
+  agent_conversations |o--o{ appointments : "booked in"
+```
+
+### 5.5 Staff work and the AI agent
+
+```mermaid
+erDiagram
+  work_queues ||--o{ tasks : holds
+  users |o--o{ tasks : "assigned / claimed"
+  users ||--o{ user_work_queue : "member of"
+  work_queues ||--o{ user_work_queue : has
+  tasks ||--o{ task_events : history
+  patients |o--o{ tasks : about
+  appointments |o--o{ tasks : about
+  agent_conversations ||--o{ agent_messages : transcript
+  agent_conversations ||--o{ agent_tool_calls : did
+  api_clients ||--o{ agent_tool_calls : "as"
+  agent_conversations ||--o{ agent_handoffs : escalated
+  agent_handoffs ||--|| tasks : "is a"
+  agent_escalation_rules |o--o{ agent_handoffs : triggered
+  agent_conversations ||--o{ identity_verifications : verified
+  agent_conversations ||--o{ agent_conversation_reviews : "QA"
+  ai_prompts |o--o{ agent_conversations : "ran with"
+```
+
+### 5.6 Patient links (P1, no account)
+
+```mermaid
+erDiagram
+  patients ||--o{ patient_access_tokens : "gets link"
+  appointments |o--o{ patient_access_tokens : "for"
+  follow_up_requests |o--o{ patient_access_tokens : "book follow-up"
+  patient_access_tokens ||--o{ identity_verifications : "step-up"
+  form_templates ||--o{ form_requests : "sent as"
+  patient_access_tokens |o--o{ form_requests : opens
+  patients ||--o{ patient_messages : "sms / email"
+  patient_messages |o--o{ appointment_reminders : delivers
+```
+
+A link opens one appointment or one form. It never shows clinical data. Changing details needs a step-up: date of birth plus an SMS code, recorded in `identity_verifications`. `patient_access_tokens.patient_account_id` is already there for P3, so the full portal can be added without rebuilding the table.
+
+### 5.7 Clinical (P2)
+
+```mermaid
+erDiagram
+  appointments |o--o| encounters : "becomes"
+  encounters ||--o{ clinical_notes : has
+  clinical_notes ||--o{ clinical_note_addenda : "corrected by"
+  encounters ||--o{ encounter_diagnoses : has
+  encounters ||--o{ encounter_procedures : has
+  encounters |o--o{ orders : places
+  orders ||--o{ order_results : returns
+  patients ||--o{ referrals : has
+  encounters |o--o{ follow_up_requests : "return in…"
+  ai_outputs |o--o{ clinical_notes : drafted
+```
+
+## 6. Constraints that protect the data
+
+**No double booking**, per provider and per concurrency slot:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE appointments ADD COLUMN blocked_range tstzrange GENERATED ALWAYS AS (
+  tstzrange(starts_at - make_interval(mins => buffer_before_minutes),
+            ends_at   + make_interval(mins => buffer_after_minutes), '[)')
+) STORED;
+
+ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
+  EXCLUDE USING gist (
+    organization_id WITH =, provider_id WITH =, concurrency_slot WITH =, blocked_range WITH &&
+  ) WHERE (status IN ('requested', 'pending', 'confirmed', 'checked_in') AND NOT is_overbooked);
+```
+
+- Wave scheduling: a block with `max_concurrent = 2` lets two appointments overlap, in `concurrency_slot` 1 and 2. A third one is rejected by the database.
+- An overbooking is staff-only (`is_overbooked = true`), capped by `max_overbook`, and logged in `appointment_rule_overrides`.
+- `requested` (awaiting staff approval) and `pending` (agent hold) both hold the time.
+- The constraint can't use `now()`, so a job flips expired `pending` holds to `expired` every minute. The booking Action also expires stale holds on the same provider inside its transaction.
+- SQLSTATE `23P01` → HTTP 409, and the API returns the next free slots.
+- `appointment_resources` has the same constraint per `bookable_resource_id`.
+
+**Safe retries**: `UNIQUE (organization_id, idempotency_key)` on appointments, plus `api_idempotency_keys`. The agent can retry a timed-out request without booking twice.
+
+**Concurrent edits by staff**: `lock_version` on appointments (optimistic locking).
+
+**Signed notes are immutable**: a `BEFORE UPDATE` trigger on `clinical_notes` rejects changes once `status = 'signed'`. Corrections go in `clinical_note_addenda`.
+
+**Append-only tables** (no UPDATE/DELETE granted to `app_runtime`): `audit_logs`, `appointment_status_changes`, `appointment_stage_changes`, `task_events`, `patient_consents`, `patient_messages`, `agent_messages`, `agent_tool_calls`, `patient_ledger_entries`.
+
+**CHECKs worth naming**:
+
+- `ends_at > starts_at`.
+- `tasks`: `work_queue_id IS NOT NULL OR assigned_to_user_id IS NOT NULL`.
+- `care_team_members` and `patient_care_team_members`: exactly one of `provider_id` / `user_id`.
+- `appointments`: `hold_expires_at IS NOT NULL` when `status = 'pending'`.
+
+## 7. Lifecycles
+
+**Appointment status** (fixed enum, the code depends on it):
+
+```
+            ┌──────────► expired        (hold never confirmed)
+ pending ───┤
+            └──► confirmed ──► checked_in ──► completed
+requested ──┘        │             │
+ (needs approval)    └──► cancelled / no_show
+```
+
+**Queue stage** (configurable per clinic, only while checked in): Arrived → Waiting → In room → With provider → Checkout.
+
+**Task**: `open` → `claimed` → (`waiting`) → `done` | `cancelled`. Overdue tasks escalate after `work_queues.escalate_after_minutes`.
+
+**Follow-up request**: `open` → `contacted` → `scheduled` → `completed`. It reopens if the appointment is cancelled or the patient doesn't show, and it can also end as `declined` / `expired` / `cancelled`.
+
+## 8. Where humans step in (and the tables behind it)
+
+| When | What happens | Tables |
+|---|---|---|
+| Red-flag symptom, even mid-booking | The agent stops, reads the clinician-approved 911/988 script, then warm-transfers | `agent_escalation_rules`, `agent_handoffs`, `tasks` (stat) |
+| Never-automate topic (clinical question, payment dispute, ID failed) | Warm transfer, or a callback task with a deadline | `agent_handoffs`, `tasks` |
+| Type needs approval (`is_staff_approval_required`) | Appointment `requested`, an approval task, then an SMS confirmation | `appointments`, `tasks` |
+| Staff break a scheduling rule | Allowed, but a reason is recorded | `appointment_rule_overrides` |
+| Quality | Sample conversations reviewed | `agent_conversation_reviews` |
+
+## 9. Phases
+
+| Phase | What it delivers | Tables |
+|---|---|---|
+| **P1: MVP** | Multi-tenant clinic, patient file, templates and rules, appointments, waitlist, follow-ups, staff tasks, AI agent, patient links, legacy import, audit | users, organizations, locations, organization_user, roles, organization_user_role, providers, location_provider · patients, patient_identifiers, patient_phones, patient_emails, patient_addresses, patient_contacts, patient_consents, patient_documents · payers, payer_provider, insurance_policies · appointment_types, appointment_type_provider, visit_reasons, schedule_templates, schedule_template_blocks, appointment_type_schedule_template_block, scheduling_rules, provider_time_off, location_closures, queue_stages · appointments, appointment_rule_overrides, appointment_status_changes, appointment_stage_changes, appointment_reminders, waitlist_entries, waitlist_offers, follow_up_requests, follow_up_outreach_attempts · work_queues, user_work_queue, tasks, task_events · agent_conversations, agent_messages, agent_tool_calls, agent_handoffs, agent_escalation_rules, identity_verifications, agent_conversation_reviews, ai_prompts · patient_access_tokens, form_templates, form_requests, patient_messages · data_imports, data_import_rows, import_column_mappings, import_value_mappings, external_references · audit_logs, api_clients, api_idempotency_keys |
+| **P2: Clinical & teams** | Encounters, notes, results loop, care teams, coverage, rooms, calendar sync, eligibility, open API | care_teams, care_team_members, patient_care_team_members, provider_coverages, provider_supervisions, break_glass_accesses, patient_merges · bookable_resources, appointment_resources, appointment_series, external_calendar_connections · eligibility_checks · encounters, clinical_notes, clinical_note_addenda, encounter_diagnoses, encounter_procedures, orders, order_results, referrals · ai_outputs · webhook_subscriptions, data_exports |
+| **P3: Portal & billing** | Full patient account, proxies, secure messaging, billing | patient_accounts, patient_access_grants, patient_message_threads, notification_preferences · claims, claim_lines, payments, patient_ledger_entries |
+
+In P1, the continuity order uses `patients.primary_provider_id`. Care teams take over in P2.
+
+## 10. Changes to the existing `patients` migration
+
+| Now | Becomes |
 |---|---|
-| `encounters` | appointment_id (nullable for walk-ins), patient_id, provider_id, location_id, status, started_at, ended_at |
-| `clinical_notes` | encounter_id, note_type, body 🔒, status (`draft` / `signed`), author_user_id, signed_at, signed_by_user_id, signature_hash, ai_output_id |
-| `clinical_note_addenda` | clinical_note_id, body 🔒, author_user_id, signed_at |
-| `encounter_diagnoses` | encounter_id, icd10_code, description, rank |
-| `encounter_procedures` | encounter_id, cpt_code, modifiers, units, charge_cents |
+| `mrn` unique globally | `UNIQUE (organization_id, mrn)` |
+| no `organization_id` | `organization_id` + RLS + `UNIQUE (organization_id, id)` |
+| `phone`, `email` columns | moved to `patient_phones` / `patient_emails`, encrypted with a hash index |
+| — | add `middle_name`, `gender_identity`, `preferred_language`, `preferred_contact_channel`, `primary_provider_id`, `care_team_id` |
+| `PatientFilter` searches phone with `LIKE` | exact match on `number_hash` (full number) |
 
-A trigger rejects any update to a signed note; corrections go in addenda.
+## 11. Open decisions
 
-## 8. Billing (later phase)
-
-`claims`, `claim_lines`, `remittances`, `payments`, `payment_allocations`, `patient_ledger_entries`
-(append-only, `amount_cents` signed). Detailed when billing starts.
-
-## 9. Patient communication & the AI agent
-
-The agent is built in-house (English, Python) and only acts through the API.
-
-| Table | Columns |
-|---|---|
-| `patient_messages` | patient_id, direction (`inbound` / `outbound`), channel (`sms` / `email` / `voice`), body 🔒, status, external_message_id, sent_at |
-| `agent_conversations` | patient_id (nullable until identified), channel, caller_phone_hash, status, outcome (`booked` / `rescheduled` / `cancelled` / `answered` / `handed_off` / `abandoned`), identity_verified_at, summary 🔒, model, prompt_version, started_at, ended_at |
-| `agent_messages` | agent_conversation_id, role (`patient` / `agent` / `staff` / `system`), content 🔒, sent_at |
-| `agent_tool_calls` | agent_conversation_id, tool_name, arguments (jsonb 🔒), result (jsonb 🔒), status, idempotency_key, appointment_id, duration_ms, called_at |
-| `agent_handoffs` | agent_conversation_id, reason, assigned_to_user_id, status, resolved_at |
-| `identity_verifications` | patient_id, agent_conversation_id, method (`name_and_dob` / `sms_code`), is_successful, verified_at |
-| `agent_conversation_reviews` | agent_conversation_id, reviewed_by_user_id, score, notes |
-
-## 10. AI governance
-
-| Table | Columns |
-|---|---|
-| `ai_prompts` | prompt_key, version, body, is_active |
-| `ai_outputs` | feature (`booking_agent`, `note_draft`, `message_draft`…), model, ai_prompt_id, subject_type, subject_id, output 🔒, review_status (`pending` / `accepted` / `edited` / `rejected`), reviewed_by_user_id, reviewed_at |
-
-## 11. Importing from the legacy program
-
-Every clinic's old program is different, so the import is driven by saved mappings, not code per vendor.
-
-| Table | Columns |
-|---|---|
-| `data_imports` | source_system_name, entity (`patients` / `appointments` / `insurance_policies`…), file_path, status, total_rows, imported_rows, failed_rows, started_at, finished_at, created_by_user_id |
-| `data_import_rows` | data_import_id, row_number, raw_data (jsonb 🔒), status, error_message, record_type, record_id |
-| `import_column_mappings` | source_system_name, entity, source_column, target_field, transform |
-| `import_value_mappings` | source_system_name, field (`provider`, `appointment_type`, `payer`, `status`), source_value, target_value |
-| `external_references` | record_type, record_id, source_system_name, external_id |
-
-Re-running an import updates by `external_references` and never overwrites a row edited after it was imported.
-
-## 12. Security & API
-
-| Table | Columns |
-|---|---|
-| `audit_logs` | user_id, api_client_id, action (`view` / `search` / `create` / `update` / `delete` / `export`), subject_type, subject_id, patient_id, ip_address, changes (jsonb), occurred_at, previous_hash, hash. Partitioned by month, insert-only, kept ≥ 6 years |
-| `api_clients` | name, token_hash, scopes, last_used_at, is_active |
-| `api_idempotency_keys` | api_client_id, idempotency_key, request_hash, response_status, response_body, expires_at |
-
-🔒 = `encrypted` cast.
+1. **Local database**: RLS and `EXCLUDE` are Postgres-only. Recommended: Postgres in development as well (Docker), and drop SQLite.
+2. **Roles**: our own `roles.permissions` (jsonb) as drafted, or `spatie/laravel-permission` with teams. Recommended: our own, because roles are scoped per location.
+3. **Enums as `varchar` + PHP enum** (as drafted) rather than Postgres enum types, so adding a value needs no migration lock.
