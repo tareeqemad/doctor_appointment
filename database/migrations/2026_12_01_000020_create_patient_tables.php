@@ -1,0 +1,158 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * The patient file. Contact details live in child tables, encrypted,
+ * and are searched by their *_hash blind index (App\Support\BlindIndex).
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('patients', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->ulid('ulid')->unique();                          // public identifier used in URLs
+            $table->string('mrn', 20);
+            $table->string('first_name', 100);
+            $table->string('middle_name', 100)->nullable();
+            $table->string('last_name', 100);
+            $table->string('preferred_name', 100)->nullable();
+            $table->date('date_of_birth');
+            $table->string('sex_at_birth', 20)->default('unknown');
+            $table->string('gender_identity', 50)->nullable();
+            $table->string('preferred_language', 10)->default('en');
+            $table->string('preferred_contact_channel', 10)->nullable();   // sms | voice | email
+            $table->tenantForeignId('primary_provider_id', 'providers')->nullable();
+            $table->string('status', 20)->default('active');
+            $table->timestampsTz();
+            $table->softDeletesTz();                                 // clinical records are never hard-deleted
+
+            $table->unique(['organization_id', 'mrn']);
+            $table->index(['organization_id', 'last_name', 'first_name']);
+            $table->index(['organization_id', 'date_of_birth']);
+            $table->index(['organization_id', 'status']);
+        });
+
+        Schema::create('patient_identifiers', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->string('identifier_type', 30);                   // legacy_chart_number | external_system_id | drivers_license
+            $table->string('source_system', 100)->nullable();
+            $table->text('value');                                   // encrypted
+            $table->char('value_hash', 64);
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+
+            $table->unique(['organization_id', 'identifier_type', 'source_system', 'value_hash'])->nullsNotDistinct();
+        });
+
+        Schema::create('patient_phones', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->string('phone_type', 10);                        // mobile | home | work
+            $table->text('number');                                  // encrypted, E.164
+            $table->char('number_hash', 64);
+            $table->boolean('is_primary')->default(false);
+            $table->boolean('can_receive_sms')->default(false);
+            $table->timestampsTz();
+
+            $table->index(['organization_id', 'number_hash']);
+        });
+
+        Schema::create('patient_emails', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->text('email');                                   // encrypted
+            $table->char('email_hash', 64);
+            $table->boolean('is_primary')->default(false);
+            $table->timestampsTz();
+
+            $table->index(['organization_id', 'email_hash']);
+        });
+
+        Schema::create('patient_addresses', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->string('address_type', 10);                      // home | mailing
+            $table->text('address_line1')->nullable();               // encrypted
+            $table->text('address_line2')->nullable();               // encrypted
+            $table->string('city', 100)->nullable();
+            $table->char('state', 2)->nullable();
+            $table->string('postal_code', 10)->nullable();
+            $table->boolean('is_primary')->default(false);
+            $table->date('starts_on')->nullable();
+            $table->date('ends_on')->nullable();
+            $table->timestampsTz();
+        });
+
+        Schema::create('patient_contacts', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->text('full_name');                               // encrypted
+            $table->string('relationship', 30);
+            $table->text('phone')->nullable();                       // encrypted
+            $table->boolean('is_emergency_contact')->default(false);
+            $table->boolean('is_guardian')->default(false);
+            $table->boolean('is_guarantor')->default(false);
+            $table->timestampsTz();
+        });
+
+        Schema::create('patient_documents', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->ulid('ulid')->unique();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->string('category', 30);                          // legacy_record | insurance_card | photo_id | consent_form | lab_result | referral_letter
+            $table->string('source', 20);                            // staff | patient_upload | import | generated
+            $table->text('file_path');
+            $table->string('mime_type', 100);
+            $table->bigInteger('size_bytes');
+            $table->char('sha256', 64);
+            $table->foreignId('uploaded_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
+            $table->boolean('is_patient_visible')->default(false);
+            $table->timestampTz('released_at')->nullable();
+            $table->string('sensitivity_category', 30)->nullable();
+            $table->timestampsTz();
+            $table->softDeletesTz();
+        });
+
+        // Append-only: the latest row per consent_type is the patient's current choice.
+        Schema::create('patient_consents', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->string('consent_type', 30);                      // sms | voice_calls | call_recording | ai_communication | privacy_notice
+            $table->string('purpose', 20)->nullable();               // appointment | care | billing | marketing
+            $table->string('disclosure_version', 20);
+            $table->string('source', 20);                            // staff | agent | link | import
+            $table->timestampTz('granted_at');
+            $table->timestampTz('revoked_at')->nullable();
+            $table->string('revocation_method', 30)->nullable();
+            $table->unsignedBigInteger('evidence_patient_message_id')->nullable();   // FK added once patient_messages exists
+            $table->timestampsTz();
+
+            $table->index(['organization_id', 'patient_id', 'consent_type']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('patient_consents');
+        Schema::dropIfExists('patient_documents');
+        Schema::dropIfExists('patient_contacts');
+        Schema::dropIfExists('patient_addresses');
+        Schema::dropIfExists('patient_emails');
+        Schema::dropIfExists('patient_phones');
+        Schema::dropIfExists('patient_identifiers');
+        Schema::dropIfExists('patients');
+    }
+};

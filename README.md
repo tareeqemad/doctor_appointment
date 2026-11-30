@@ -9,18 +9,26 @@ Multi-tenant SaaS for US medical clinics: appointment scheduling, patient record
 
 | Layer | Choice |
 |---|---|
-| Backend | Laravel 13, PHP 8.5 |
-| Database | PostgreSQL (Row Level Security for tenant isolation). SQLite works for local development |
+| Backend | Laravel 13, PHP 8.4+ |
+| Database | PostgreSQL 15+ only (Row Level Security, exclusion constraints). Design: [docs/DATABASE.md](docs/DATABASE.md) |
 | Front-end | Blade components, Bootstrap 5 (Nowa admin theme), Vite |
 | UI libraries | Plus Jakarta Sans (self-hosted), Tabler icons, flatpickr |
 | AI agent | Python service calling this app's API (planned) |
 
 ## Getting started
 
+Create the databases once (PostgreSQL 15+, `btree_gist` ships with Postgres):
+
+```sql
+CREATE ROLE app_migrator LOGIN PASSWORD 'secret' CREATEROLE;
+CREATE DATABASE clinic_desk OWNER app_migrator;
+CREATE DATABASE clinic_desk_testing OWNER app_migrator;   -- used by php artisan test
+```
+
 ```bash
 composer install
 npm install
-cp .env.example .env
+cp .env.example .env           # set DB_PASSWORD
 php artisan key:generate
 php artisan migrate --seed     # synthetic patients only, never real PHI
 npm run build                  # or: npm run dev

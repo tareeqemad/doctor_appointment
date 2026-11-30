@@ -1,0 +1,125 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            $table->timestampTz('mfa_enabled_at')->nullable();
+            $table->timestampTz('last_login_at')->nullable();
+        });
+
+        Schema::create('organizations', function (Blueprint $table) {
+            $table->id();
+            $table->ulid('ulid')->unique();
+            $table->string('name', 150);
+            $table->string('legal_name', 200)->nullable();
+            $table->string('npi', 10)->nullable();
+            $table->text('tax_id')->nullable();                     // encrypted
+            $table->string('timezone', 64);
+            $table->jsonb('settings')->default('{}');
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+        });
+
+        Schema::create('locations', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->ulid('ulid')->unique();
+            $table->string('name', 150);
+            $table->string('address_line1', 200)->nullable();
+            $table->string('address_line2', 200)->nullable();
+            $table->string('city', 100)->nullable();
+            $table->char('state', 2)->nullable();
+            $table->string('postal_code', 10)->nullable();
+            $table->string('phone', 30)->nullable();
+            $table->string('timezone', 64);                          // IANA, e.g. America/New_York
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+        });
+
+        Schema::create('organization_user', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->foreignId('user_id')->constrained()->restrictOnDelete();
+            $table->boolean('is_active')->default(true);
+            $table->timestampTz('invited_at')->nullable();
+            $table->timestampTz('joined_at')->nullable();
+            $table->timestampsTz();
+
+            $table->unique(['organization_id', 'user_id']);
+        });
+
+        // organization_id NULL = built-in role offered to every organization.
+        Schema::create('roles', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('organization_id')->nullable()->constrained()->restrictOnDelete();
+            $table->string('name', 100);
+            $table->string('slug', 100);
+            $table->jsonb('permissions');                            // ["appointments.book", "tasks.claim"]
+            $table->boolean('is_system')->default(false);
+            $table->timestampsTz();
+
+            $table->unique(['organization_id', 'slug'])->nullsNotDistinct();
+        });
+
+        Schema::create('organization_user_role', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('organization_user_id', 'organization_user', 'cascade');
+            $table->foreignId('role_id')->constrained()->restrictOnDelete();
+            $table->tenantForeignId('location_id', 'locations')->nullable();   // NULL = every location
+            $table->timestampsTz();
+
+            $table->unique(['organization_user_id', 'role_id', 'location_id'])->nullsNotDistinct();
+        });
+
+        Schema::create('providers', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->ulid('ulid')->unique();
+            $table->foreignId('user_id')->nullable()->constrained()->restrictOnDelete();
+            $table->string('first_name', 100);
+            $table->string('last_name', 100);
+            $table->string('credentials', 30)->nullable();           // MD, DO, NP, PA
+            $table->string('specialty', 100)->nullable();
+            $table->string('npi', 10)->nullable();
+            $table->char('color', 7)->nullable();
+            $table->boolean('is_bookable')->default(true);
+            $table->boolean('is_accepting_new_patients')->default(true);
+            $table->string('accepts_new_patients_from', 20)->default('anyone');
+            $table->integer('target_panel_size')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+        });
+
+        Schema::create('location_provider', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('location_id', 'locations', 'cascade');
+            $table->tenantForeignId('provider_id', 'providers', 'cascade');
+            $table->timestampsTz();
+
+            $table->unique(['location_id', 'provider_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('location_provider');
+        Schema::dropIfExists('providers');
+        Schema::dropIfExists('organization_user_role');
+        Schema::dropIfExists('roles');
+        Schema::dropIfExists('organization_user');
+        Schema::dropIfExists('locations');
+        Schema::dropIfExists('organizations');
+
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropColumn(['mfa_enabled_at', 'last_login_at']);
+        });
+    }
+};

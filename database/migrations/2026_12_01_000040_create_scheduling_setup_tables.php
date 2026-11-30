@@ -1,0 +1,189 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * How a provider's week is built. Availability is computed from these tables on request;
+ * slots are never stored (docs/DATABASE.md §5.3).
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('form_templates', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->string('name', 100);
+            $table->integer('version')->default(1);
+            $table->jsonb('schema');                                 // questions
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+        });
+
+        Schema::create('appointment_types', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->string('name', 100);
+            $table->string('code', 20);
+            $table->string('category', 20);                          // new_patient | follow_up | procedure | annual | same_day | non_patient
+            $table->smallInteger('default_duration_minutes');
+            $table->smallInteger('buffer_before_minutes')->default(0);
+            $table->smallInteger('buffer_after_minutes')->default(0);
+            $table->string('visit_mode', 15)->default('in_person');  // in_person | telehealth | either
+            $table->char('color', 7)->nullable();
+            $table->integer('min_notice_minutes')->default(0);
+            $table->smallInteger('max_days_ahead')->default(180);
+            $table->smallInteger('recall_interval_days')->nullable();
+            $table->boolean('is_new_patient_only')->default(false);
+            $table->boolean('is_referral_required')->default(false);
+            $table->boolean('is_prior_auth_required')->default(false);
+            $table->boolean('is_staff_approval_required')->default(false);   // agent bookings start as requested
+            $table->boolean('is_bookable_by_agent')->default(true);
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+
+            $table->unique(['organization_id', 'code']);
+        });
+
+        Schema::create('appointment_type_provider', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('appointment_type_id', 'appointment_types', 'cascade');
+            $table->tenantForeignId('provider_id', 'providers', 'cascade');
+            $table->smallInteger('duration_minutes')->nullable();    // NULL = type default
+            $table->timestampsTz();
+
+            $table->unique(['appointment_type_id', 'provider_id']);
+        });
+
+        // What the patient says ("Back pain"); the agent maps it to a reason, the reason picks the type.
+        Schema::create('visit_reasons', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->string('name', 150);
+            $table->tenantForeignId('appointment_type_id', 'appointment_types');
+            $table->string('urgency', 10)->default('routine');       // routine | soon | same_day
+            $table->tenantForeignId('intake_form_template_id', 'form_templates')->nullable();
+            $table->boolean('is_staff_review_required')->default(false);
+            $table->boolean('is_bookable_by_agent')->default(true);
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+        });
+
+        Schema::create('schedule_templates', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('provider_id', 'providers');
+            $table->tenantForeignId('location_id', 'locations');
+            $table->string('name', 100);
+            $table->date('starts_on');
+            $table->date('ends_on')->nullable();
+            $table->smallInteger('repeat_every_weeks')->default(1);
+            $table->boolean('is_date_override')->default(false);     // replaces the normal template on these dates
+            $table->timestampsTz();
+        });
+
+        Schema::create('schedule_template_blocks', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('schedule_template_id', 'schedule_templates', 'cascade');
+            $table->smallInteger('day_of_week');                     // 0 = Sunday … 6 = Saturday
+            $table->time('start_time');                              // local to the location
+            $table->time('end_time');
+            $table->string('block_kind', 20);                        // open | reserved | same_day_hold | non_bookable
+            $table->jsonb('appointment_categories')->nullable();     // allowed categories when reserved
+            $table->smallInteger('max_concurrent')->default(1);      // wave scheduling
+            $table->smallInteger('max_overbook')->default(0);        // staff only
+            $table->integer('release_minutes_before')->nullable();   // hold becomes open this long before
+            $table->boolean('can_agent_book')->default(true);
+            $table->boolean('can_patient_book')->default(false);
+            $table->string('label', 50)->nullable();                 // Lunch, Admin time
+            $table->timestampsTz();
+        });
+
+        Schema::create('appointment_type_schedule_template_block', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('appointment_type_id', 'appointment_types', 'cascade');
+            $table->tenantForeignId('schedule_template_block_id', 'schedule_template_blocks', 'cascade');
+            $table->timestampsTz();
+
+            $table->unique(['appointment_type_id', 'schedule_template_block_id']);
+        });
+
+        Schema::create('scheduling_rules', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('provider_id', 'providers')->nullable();            // NULL = whole organization
+            $table->tenantForeignId('appointment_type_id', 'appointment_types')->nullable();
+            $table->string('rule_type', 40);                         // max_per_period | only_between | not_after | min_gap
+            $table->smallInteger('max_count')->nullable();
+            $table->string('per_period', 10)->nullable();            // session | day | week
+            $table->jsonb('params')->default('{}');
+            $table->integer('version')->default(1);
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+        });
+
+        Schema::create('provider_time_off', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('provider_id', 'providers');
+            $table->timestampTz('starts_at');
+            $table->timestampTz('ends_at');
+            $table->boolean('is_all_day')->default(false);
+            $table->string('reason', 150)->nullable();
+            $table->foreignId('created_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
+            $table->timestampsTz();
+
+            $table->index(['organization_id', 'provider_id', 'starts_at']);
+        });
+
+        Schema::create('location_closures', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('location_id', 'locations')->nullable();   // NULL = every location
+            $table->string('name', 100);
+            $table->date('starts_on');
+            $table->date('ends_on');
+            $table->timestampsTz();
+        });
+
+        Schema::create('queue_stages', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('location_id', 'locations')->nullable();   // NULL = every location
+            $table->string('name', 50);                              // Arrived, In exam room, With provider, Checkout
+            $table->smallInteger('sort_order');
+            $table->char('color', 7)->nullable();
+            $table->boolean('is_waiting')->default(false);           // counts towards wait time
+            $table->boolean('is_terminal')->default(false);
+            $table->boolean('is_active')->default(true);
+            $table->timestampsTz();
+        });
+
+        DB::statement('ALTER TABLE schedule_template_blocks ADD CONSTRAINT schedule_template_blocks_day_check CHECK (day_of_week BETWEEN 0 AND 6)');
+        DB::statement('ALTER TABLE schedule_template_blocks ADD CONSTRAINT schedule_template_blocks_time_check CHECK (end_time > start_time)');
+        DB::statement('ALTER TABLE schedule_template_blocks ADD CONSTRAINT schedule_template_blocks_capacity_check CHECK (max_concurrent >= 1 AND max_overbook >= 0)');
+        DB::statement('ALTER TABLE provider_time_off ADD CONSTRAINT provider_time_off_range_check CHECK (ends_at > starts_at)');
+        DB::statement('ALTER TABLE location_closures ADD CONSTRAINT location_closures_range_check CHECK (ends_on >= starts_on)');
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('queue_stages');
+        Schema::dropIfExists('location_closures');
+        Schema::dropIfExists('provider_time_off');
+        Schema::dropIfExists('scheduling_rules');
+        Schema::dropIfExists('appointment_type_schedule_template_block');
+        Schema::dropIfExists('schedule_template_blocks');
+        Schema::dropIfExists('schedule_templates');
+        Schema::dropIfExists('visit_reasons');
+        Schema::dropIfExists('appointment_type_provider');
+        Schema::dropIfExists('appointment_types');
+        Schema::dropIfExists('form_templates');
+    }
+};

@@ -1,0 +1,97 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Importing from each clinic's legacy program, driven by saved mappings instead of code per vendor.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('data_imports', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->string('source_system_name', 100);
+            $table->string('entity', 30);                            // patients | appointments | insurance_policies | providers
+            $table->text('file_path');
+            $table->string('status', 15);                            // uploaded | mapping | validating | importing | done | failed
+            $table->integer('total_rows')->nullable();
+            $table->integer('imported_rows')->default(0);
+            $table->integer('failed_rows')->default(0);
+            $table->foreignId('created_by_user_id')->constrained('users')->restrictOnDelete();
+            $table->timestampTz('started_at')->nullable();
+            $table->timestampTz('finished_at')->nullable();
+            $table->timestampsTz();
+        });
+
+        Schema::create('data_import_rows', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('data_import_id', 'data_imports', 'cascade');
+            $table->integer('row_number');
+            $table->text('raw_data');                                // encrypted JSON
+            $table->string('status', 15);                            // pending | imported | skipped | failed | needs_review
+            $table->text('error_message')->nullable();
+            $table->string('record_type', 50)->nullable();
+            $table->unsignedBigInteger('record_id')->nullable();
+            $table->timestampsTz();
+
+            $table->unique(['data_import_id', 'row_number']);
+            $table->index(['data_import_id', 'status']);
+        });
+
+        // "Pt Name" in the old program → first_name / last_name.
+        Schema::create('import_column_mappings', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->string('source_system_name', 100);
+            $table->string('entity', 30);
+            $table->string('source_column', 100);
+            $table->string('target_field', 100);
+            $table->string('transform', 50)->nullable();             // date_mdy | phone_e164 | upper | split_name
+            $table->timestampsTz();
+
+            $table->unique(['organization_id', 'source_system_name', 'entity', 'source_column']);
+        });
+
+        // "Dr. Smith" → provider ulid, "FU" → follow_up type.
+        Schema::create('import_value_mappings', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->string('source_system_name', 100);
+            $table->string('field', 30);                             // provider | appointment_type | payer | status | location
+            $table->string('source_value', 150);
+            $table->string('target_value', 150);
+            $table->timestampsTz();
+
+            $table->unique(['organization_id', 'source_system_name', 'field', 'source_value']);
+        });
+
+        // Makes re-imports update instead of duplicate.
+        Schema::create('external_references', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->string('record_type', 50);
+            $table->unsignedBigInteger('record_id');
+            $table->string('source_system_name', 100);
+            $table->string('external_id', 100);
+            $table->timestampTz('imported_at');
+            $table->timestampsTz();
+
+            $table->unique(['organization_id', 'source_system_name', 'record_type', 'external_id']);
+            $table->index(['record_type', 'record_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('external_references');
+        Schema::dropIfExists('import_value_mappings');
+        Schema::dropIfExists('import_column_mappings');
+        Schema::dropIfExists('data_import_rows');
+        Schema::dropIfExists('data_imports');
+    }
+};
