@@ -17,8 +17,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ResolveOrganization
 {
+    /** Routes that run before a clinic is known (signing in and out). */
+    private const WITHOUT_ORGANIZATION = ['login', 'login.store', 'logout'];
+
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->routeIs(self::WITHOUT_ORGANIZATION)) {
+            return $next($request);
+        }
+
         $organizationId = $request->session()->get('organization_id');
 
         if ($organizationId === null && Organization::count() === 1) {

@@ -10,7 +10,7 @@
  | (look-ups, lists for a select, a status check).
  */
 import { progress } from '@inertiajs/vue3';
-import { set_toast_sound, show_msg } from './toast';
+import { set_toast_sound, show_msg, sound_enabled } from './toast';
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
@@ -79,7 +79,7 @@ export const success_msg = (message, title, options) => show_msg('success', mess
 export const danger_msg = (message, title, options) => show_msg('danger', message, title, options);
 export const warning_msg = (message, title, options) => show_msg('warning', message, title, options);
 export const info_msg = (message, title, options) => show_msg('info', message, title, options);
-export { set_toast_sound, show_msg };
+export { set_toast_sound, show_msg, sound_enabled };
 
 /** 1234.5 → "1,234.50" */
 export const num_format = (number, decimals = 2) =>

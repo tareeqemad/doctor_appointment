@@ -81,7 +81,7 @@ export function set_toast_sound(on) {
     }
 }
 
-function sound_enabled() {
+export function sound_enabled() {
     try {
         return localStorage.getItem(SOUND_KEY) !== 'off';
     } catch {
