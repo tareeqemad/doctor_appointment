@@ -376,7 +376,7 @@ Table eligibility_checks {
   status varchar(20) [not null, note: 'active | inactive | error']
   copay_cents integer
   deductible_remaining_cents integer
-  response jsonb [note: 'enc']
+  response text [note: 'enc']
   checked_at timestamptz [not null]
   Note: 'P2. Real-time 270/271 check through a clearinghouse.'
 }
@@ -451,7 +451,7 @@ Table schedule_template_blocks {
   start_time time [not null, note: 'local to the location']
   end_time time [not null]
   block_kind varchar(20) [not null, note: 'open | reserved | same_day_hold | non_bookable']
-  appointment_categories varchar[] [note: 'allowed categories when reserved']
+  appointment_categories jsonb [note: 'allowed categories when reserved']
   max_concurrent smallint [not null, default: 1, note: 'wave scheduling']
   max_overbook smallint [not null, default: 0, note: 'staff only']
   release_minutes_before integer [note: 'same_day_hold / reserved becomes open this long before']
@@ -564,7 +564,7 @@ Table appointments {
   ends_at timestamptz [not null]
   buffer_before_minutes smallint [not null, default: 0, note: 'copied from type at booking']
   buffer_after_minutes smallint [not null, default: 0]
-  blocked_range tstzrange [not null, note: 'GENERATED from starts_at/ends_at + buffers']
+  blocked_range tstzrange [not null, note: 'set by trigger from starts_at/ends_at + buffers']
   concurrency_slot smallint [not null, default: 1, note: '1..max_concurrent of the block']
   is_overbooked boolean [not null, default: false]
   is_new_patient boolean [not null, default: false]
@@ -683,7 +683,7 @@ Table waitlist_entries {
   location_id bigint [ref: > locations.id]
   earliest_on date [not null]
   latest_on date
-  preferred_days smallint[]
+  preferred_days jsonb
   preferred_start_time time
   preferred_end_time time
   current_appointment_id bigint [ref: > appointments.id, note: 'the later slot they want to move up from']
@@ -853,8 +853,8 @@ Table agent_tool_calls {
   agent_conversation_id bigint [not null, ref: > agent_conversations.id]
   api_client_id bigint [not null, ref: > api_clients.id]
   tool_name varchar(50) [not null, note: 'find_slots | hold_slot | book | cancel | reschedule | find_patient | verify_identity | handoff']
-  arguments jsonb [not null, note: 'enc']
-  result jsonb [note: 'enc']
+  arguments text [not null, note: 'enc']
+  result text [note: 'enc']
   status varchar(10) [not null, note: 'ok | error | denied']
   idempotency_key varchar(100)
   appointment_id bigint [ref: > appointments.id]
@@ -930,7 +930,7 @@ Table patient_access_tokens {
   appointment_id bigint [ref: > appointments.id]
   follow_up_request_id bigint [ref: > follow_up_requests.id]
   patient_account_id bigint [ref: > patient_accounts.id, note: 'P3']
-  scopes varchar[] [not null]
+  scopes jsonb [not null]
   is_step_up_required boolean [not null, default: false]
   stepped_up_at timestamptz
   max_uses smallint
@@ -959,7 +959,7 @@ Table form_requests {
   form_template_id bigint [not null, ref: > form_templates.id]
   patient_access_token_id bigint [ref: > patient_access_tokens.id]
   status varchar(15) [not null, note: 'sent | started | completed | expired']
-  answers jsonb [note: 'enc']
+  answers text [note: 'enc']
   sent_at timestamptz [not null]
   completed_at timestamptz
   Note: 'P1.'
@@ -1047,9 +1047,9 @@ Table encounter_procedures {
   organization_id bigint [not null, ref: > organizations.id]
   encounter_id bigint [not null, ref: > encounters.id]
   cpt_code varchar(10) [not null]
-  modifiers varchar[]
+  modifiers jsonb
   units smallint [not null, default: 1]
-  diagnosis_ranks smallint[] [note: 'pointers to encounter_diagnoses.rank']
+  diagnosis_ranks jsonb [note: 'pointers to encounter_diagnoses.rank']
   charge_cents integer
   Note: 'P2.'
 }
@@ -1152,7 +1152,7 @@ Table data_import_rows {
   organization_id bigint [not null, ref: > organizations.id]
   data_import_id bigint [not null, ref: > data_imports.id]
   row_number integer [not null]
-  raw_data jsonb [not null, note: 'enc']
+  raw_data text [not null, note: 'enc']
   status varchar(15) [not null, note: 'pending | imported | skipped | failed | needs_review']
   error_message text
   record_type varchar(50)
@@ -1208,7 +1208,7 @@ Table audit_logs {
   acting_for_patient_id bigint [ref: > patients.id]
   is_break_glass boolean [not null, default: false]
   ip_address inet
-  changes jsonb [note: 'enc']
+  changes text [note: 'enc']
   occurred_at timestamptz [not null]
   previous_hash char(64)
   hash char(64) [not null]
@@ -1220,7 +1220,7 @@ Table api_clients {
   organization_id bigint [not null, ref: > organizations.id]
   name varchar(100) [not null, note: 'e.g. Booking agent']
   token_hash char(64) [not null, unique]
-  scopes varchar[] [not null, note: 'availability.read, appointments.book, patients.lookup']
+  scopes jsonb [not null, note: 'availability.read, appointments.book, patients.lookup']
   last_used_at timestamptz
   is_active boolean [not null, default: true]
   Note: 'P1. The AI agent is an API client with no clinical read scope.'
@@ -1233,7 +1233,7 @@ Table api_idempotency_keys {
   idempotency_key varchar(100) [not null]
   request_hash char(64) [not null]
   response_status smallint
-  response_body jsonb [note: 'enc']
+  response_body text [note: 'enc']
   expires_at timestamptz [not null]
   indexes { (api_client_id, idempotency_key) [unique] }
   Note: 'P1. Same request twice → same answer, one booking.'
@@ -1244,7 +1244,7 @@ Table webhook_subscriptions {
   organization_id bigint [not null, ref: > organizations.id]
   url text [not null]
   secret text [not null, note: 'enc, HMAC signing']
-  events varchar[] [not null, note: 'appointment.booked, appointment.cancelled …  (ids only, no PHI)']
+  events jsonb [not null, note: 'appointment.booked, appointment.cancelled …  (ids only, no PHI)']
   is_active boolean [not null, default: true]
   last_delivered_at timestamptz
   Note: 'P2. Open integration with other systems.'

@@ -1,6 +1,6 @@
 # Database Design
 
-Status: **proposal v3**, the complete schema. Not migrated yet, except a pre-tenancy `patients` table.
+Status: **v3**. Phase 1 (P1) is migrated: `database/migrations/2026_12_01_*`. P2 and P3 are still design only.
 
 - **Full schema with every column, type and foreign key:** [`database.dbml`](database.dbml) (93 tables). Paste it into [dbdiagram.io](https://dbdiagram.io) to see the whole diagram.
 - **This file:** the rules, how the domains relate, the constraints that protect the data, and what is built in which phase.
@@ -51,7 +51,8 @@ CREATE POLICY tenant ON x
     USING (organization_id = current_setting('app.organization_id')::bigint);
 ```
 
-- The app connects as `app_runtime`, which owns no tables and cannot bypass RLS. Migrations run as `app_migrator`.
+- The app connects as a login granted `app_runtime`, which owns no tables and cannot bypass RLS. Migrations run as `app_migrator`, the table owner, which RLS does not apply to (owners are exempt unless `FORCE ROW LEVEL SECURITY`; we rely on the separate role instead).
+- Helpers: `$table->tenant()` and `$table->tenantForeignId('patient_id', 'patients')` (`App\Support\Tenancy\TenantBlueprint`), and `RowLevelSecurity::enable()` (`App\Support\Tenancy\RowLevelSecurity`).
 - The tenant is set per transaction with `set_config('app.organization_id', ?, true)`. Never set it per session, because PgBouncer would leak it to the next request.
 - Unique constraints always include `organization_id`, e.g. `(organization_id, mrn)`.
 - **Not tenant-owned:** `users`, `organizations`, and (P3) `patient_accounts`. A person can be staff or a patient at several clinics. Access into a clinic always goes through a tenant-owned link: `organization_user` or `patient_access_grants`.
@@ -242,15 +243,13 @@ erDiagram
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
-ALTER TABLE appointments ADD COLUMN blocked_range tstzrange GENERATED ALWAYS AS (
-  tstzrange(starts_at - make_interval(mins => buffer_before_minutes),
-            ends_at   + make_interval(mins => buffer_after_minutes), '[)')
-) STORED;
+-- blocked_range = [starts_at - buffer_before, ends_at + buffer_after), kept by a BEFORE INSERT/UPDATE
+-- trigger (a generated column can't use timestamptz arithmetic, which Postgres doesn't treat as immutable).
 
 ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
   EXCLUDE USING gist (
     organization_id WITH =, provider_id WITH =, concurrency_slot WITH =, blocked_range WITH &&
-  ) WHERE (status IN ('requested', 'pending', 'confirmed', 'checked_in') AND NOT is_overbooked);
+  ) WHERE (status IN ('requested', 'pending', 'confirmed', 'checked_in') AND NOT is_overbooked AND deleted_at IS NULL);
 ```
 
 - Wave scheduling: a block with `max_concurrent = 2` lets two appointments overlap, in `concurrency_slot` 1 and 2. A third one is rejected by the database.
@@ -323,8 +322,15 @@ In P1, the continuity order uses `patients.primary_provider_id`. Care teams take
 | — | add `middle_name`, `gender_identity`, `preferred_language`, `preferred_contact_channel`, `primary_provider_id`, `care_team_id` |
 | `PatientFilter` searches phone with `LIKE` | exact match on `number_hash` (full number) |
 
-## 11. Open decisions
+## 11. Decisions taken
 
-1. **Local database**: RLS and `EXCLUDE` are Postgres-only. Recommended: Postgres in development as well (Docker), and drop SQLite.
-2. **Roles**: our own `roles.permissions` (jsonb) as drafted, or `spatie/laravel-permission` with teams. Recommended: our own, because roles are scoped per location.
-3. **Enums as `varchar` + PHP enum** (as drafted) rather than Postgres enum types, so adding a value needs no migration lock.
+1. **PostgreSQL everywhere**, development and tests included. SQLite is no longer supported: RLS and `EXCLUDE` are Postgres-only.
+2. **Roles**: our own `roles.permissions` (jsonb), because roles are scoped per location.
+3. **Enums as `varchar` + PHP enum** rather than Postgres enum types, so adding a value needs no migration lock. `appointments.status` also has a CHECK.
+4. **Lists are `jsonb` arrays** (`scopes`, `appointment_categories`, `preferred_days`), and encrypted JSON is stored as `text`.
+
+## 12. Still to build on top of P1
+
+- `TenantContext` middleware: authenticate, pick the organization, `set_config('app.organization_id', …, true)` per transaction, and connect as the `app_runtime` login.
+- Models, factories and Actions for the P1 tables (only `Organization`, `Patient` and `PatientPhone` exist so far).
+- A scheduled job that expires `pending` holds, and one that creates next month's `audit_logs` partition.
