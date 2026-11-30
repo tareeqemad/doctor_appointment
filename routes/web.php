@@ -16,6 +16,7 @@ Route::post('/patients/filter', [PatientController::class, 'filter'])->name('pat
 
 Route::prefix('settings/constants')->name('settings.constants.')->group(function () {
     Route::get('/', [ConstantController::class, 'index'])->name('index');
+    Route::post('filter', [ConstantController::class, 'filter'])->name('filter');
     Route::post('{constant:code}/values', [ConstantDetailController::class, 'store'])->name('values.store');
     Route::patch('{constant:code}/values/{code}', [ConstantDetailController::class, 'update'])->name('values.update');
     Route::post('{constant:code}/values/{code}/move', MoveConstantDetailController::class)->name('values.move');

@@ -62,7 +62,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 
             <!-- :key restarts the infinite scroll from page 1 whenever the filters change -->
             <IndexTable
-                :key="JSON.stringify(filters)"
+                :key="JSON.stringify($props.filters)"
                 data="patients"
                 :rows="patients.data"
                 :total="total"

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Settings\InstallDefaultConstants;
+use App\Filters\ConstantFilter;
 use App\Models\ConstantDetail;
 use App\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,12 +29,14 @@ class ConstantSettingsTest extends TestCase
     {
         $this->get('/settings/constants')
             ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertInertia(fn (Assert $page) => $page
                 ->component('settings/Constants')
-                ->has('lists', count(InstallDefaultConstants::DEFAULTS))
-                ->where('lists.4.code', 'languages')
-                ->has('lists.4.values', 9)
-                ->where('lists.4.values.0', ['code' => 'en', 'name' => 'English', 'is_active' => true]));
+                ->has('lists.data', count(InstallDefaultConstants::DEFAULTS))
+                ->where('total', count(InstallDefaultConstants::DEFAULTS))
+                ->where('lists.data.4.code', 'languages')
+                ->has('lists.data.4.values', 9)
+                ->where('lists.data.4.values.0', ['code' => 'en', 'name' => 'English', 'is_active' => true]));
     }
 
     public function test_values_of_another_clinic_are_not_shown(): void
@@ -42,7 +45,36 @@ class ConstantSettingsTest extends TestCase
         (new InstallDefaultConstants)->handle($otherClinic);
 
         $this->get('/settings/constants')->assertInertia(fn (Assert $page) => $page
-            ->has('lists.0.values', 3));
+            ->has('lists.data.0.values', 3));
+    }
+
+    public function test_search_finds_a_list_by_the_name_of_one_of_its_values(): void
+    {
+        $this->post('/settings/constants/filter', ['search' => 'spanish'])
+            ->assertRedirect('/settings/constants');
+
+        $this->get('/settings/constants')->assertInertia(fn (Assert $page) => $page
+            ->has('lists.data', 1)
+            ->where('lists.data.0.code', 'languages')
+            ->where('filters.search', 'spanish'));
+    }
+
+    public function test_the_values_filter_shows_lists_with_turned_off_values(): void
+    {
+        ConstantDetail::where('code', 'weather')->update(['is_active' => false]);
+
+        $this->withSession([ConstantFilter::sessionKey() => ['state' => 'turned_off']])
+            ->get('/settings/constants')
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('lists.data', 1)
+                ->where('lists.data.0.code', 'cancellation_reasons'));
+    }
+
+    public function test_an_unknown_values_filter_is_rejected(): void
+    {
+        $this->from('/settings/constants')
+            ->post('/settings/constants/filter', ['state' => 'nope'])
+            ->assertSessionHasErrors('state');
     }
 
     public function test_adding_a_value_makes_its_code_from_the_name_and_puts_it_last(): void

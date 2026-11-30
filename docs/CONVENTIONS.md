@@ -138,7 +138,10 @@ Use `get_data` for small JSON calls inside a page (a look-up, options for a sele
 - Imports use the `@` alias for `resources/js` (`import Card from '@/components/Card.vue'`).
 - Icons: Tabler only (`ti ti-*`). Check the name exists in `public/theme/icon-fonts/tabler-icons/tabler-icons.min.css`.
 - Colours: use Bootstrap contextual classes (`primary`, `success`, …) or `tone-*` so they follow the design tokens.
-- Modals: always `<Modal v-model title subtitle icon size>` (Esc, × and a click outside close it; `data-autofocus` picks the field that gets focus). For a parent → child screen, list the parents in a table and open the children in a modal, editing rows in place (Settings → Lookup lists is the reference).
+- Modals: always `<Modal v-model title subtitle icon size>` (`sm` | `md` | `lg` | `xl`; full screen on phones). Slots: `#toolbar` (search / tabs that stay visible), body, `#footer`, `#actions`. Esc, × and a click outside close it; `data-autofocus` picks the field that gets focus.
+- Modals never show stale data: on `@opened` reload the data it shows (`router.reload({ only: [...] })`), on `@closed` clear anything typed and not saved.
+- Parent → child screens: the parents are an index page (filters, figures, `<IndexTable clickable @row-click>`), the children open in an xl modal and are edited in place. Reference: Settings → Lookup lists.
+- Every list screen has filters (search + the fields that matter), even short ones.
 - Cards: always `<Card>` (Noor np-card pattern: tinted header, icon chip, title, subtitle, actions). Never hand-write `.card` markup.
 - Font: Plus Jakarta Sans, self-hosted via `@fontsource-variable/plus-jakarta-sans` (no external font requests: HIPAA).
 - Dates: `<DateInput v-model="form.date_of_birth" max-date="today" />` (flatpickr). Staff see `MM/DD/YYYY`, the model holds `YYYY-MM-DD`.
@@ -166,6 +169,7 @@ Every list screen is built from the same pieces. Reference implementation: Patie
 Backend rules:
 
 - **Filters**: one `App\Filters\{Model}Filter` per resource extending `QueryFilter`: `rules()` + one camelCase method per field. Model uses the `Filterable` trait: `Model::query()->filter($filters)`.
+- **No browser cache**: every web response is sent with `Cache-Control: no-store, private`, so the back button or a shared computer never shows patient data from memory.
 - **Filters are POSTed and kept in the session** (`{resource}.filter` route → `Filter::remember()` → redirect to index). Never use GET query strings for filters: search terms are often PHI.
 - **Batch size**: `config('ui.index.per_page')` (200 by default, env `UI_INDEX_PER_PAGE`). Use `simplePaginate()` with a stable order ending in `id`.
 - **Infinite scroll**: `Inertia::scroll(fn () => XResource::collection($query->simplePaginate(...)))->matchOn('data.ulid')`. Only that prop is reloaded on scroll; make the other heavy props closures (`'total' => fn () => …`) so they aren't recomputed. Use page numbers, not `cursorPaginate()`: a cursor encodes sort values (e.g. last names) into the URL.

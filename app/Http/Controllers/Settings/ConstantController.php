@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Filters\ConstantFilter;
 use App\Http\Controllers\Controller;
 use App\Models\Constant;
 use App\Models\ConstantDetail;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -13,20 +16,42 @@ class ConstantController extends Controller
 {
     public function index(): Response
     {
-        $lists = Constant::query()
-            ->with(['details' => fn ($query) => $query
+        $filters = ConstantFilter::current();
+
+        $query = Constant::query()
+            ->with(['details' => fn ($details) => $details
                 ->where('organization_id', tenant_id())
                 ->orderBy('sort_order')
                 ->orderBy('name')])
+            ->filter($filters)
             ->orderBy('name')
-            ->get();
+            ->orderBy('id');
 
         return Inertia::render('settings/Constants', [
-            'lists' => $lists->map(fn (Constant $list) => [
-                'code' => $list->code,
-                'name' => $list->name,
-                'values' => $list->details->map(fn (ConstantDetail $value) => $value->only('code', 'name', 'is_active')),
-            ]),
+            'lists' => Inertia::scroll(fn () => tap(
+                (clone $query)->simplePaginate(config('ui.index.per_page')),
+                fn ($page) => $page->through(fn (Constant $list) => [
+                    'code' => $list->code,
+                    'name' => $list->name,
+                    'values' => $list->details->map(fn (ConstantDetail $value) => $value->only('code', 'name', 'is_active')),
+                ]),
+            ))->matchOn('data.code'),
+            'total' => fn () => $query->count(),
+            'filters' => $filters->values(),
+            'states' => collect(ConstantFilter::STATES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'figures' => fn () => [
+                ['label' => 'Lists', 'value' => Constant::count()],
+                ['label' => 'Active values', 'value' => ConstantDetail::where('organization_id', tenant_id())->where('is_active', true)->count(), 'tone' => 'success'],
+                ['label' => 'Turned off', 'value' => ConstantDetail::where('organization_id', tenant_id())->where('is_active', false)->count(), 'tone' => 'warning'],
+            ],
         ]);
+    }
+
+    /** Filter form target: remember the filters, then show the list (Post/Redirect/Get). */
+    public function filter(Request $request): RedirectResponse
+    {
+        ConstantFilter::remember($request);
+
+        return to_route('settings.constants.index');
     }
 }

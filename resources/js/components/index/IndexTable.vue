@@ -8,7 +8,8 @@
         <template #row="{ row }"> <td>{{ row.full_name }}</td> ... </template>
     </IndexTable>
 
-    rows need a "ulid" (row key: a row is never shown twice).
+    row-key → the field that identifies a row, "ulid" by default (a row is never shown twice).
+    clickable → rows look clickable and emit @row-click(row).
 -->
 <script setup>
 import { InfiniteScroll } from '@inertiajs/vue3';
@@ -22,9 +23,11 @@ const props = defineProps({
     filtered: Boolean,
     emptyMessage: { type: String, required: true },
     emptyIcon: { type: String, default: 'ti ti-database-off' },
+    rowKey: { type: String, default: 'ulid' },
+    clickable: Boolean,
 });
 
-defineEmits(['clear']);
+defineEmits(['clear', 'row-click']);
 
 const bodyId = `${props.data}Rows`;
 </script>
@@ -39,7 +42,13 @@ const bodyId = `${props.data}Rows`;
                     </tr>
                 </thead>
                 <tbody :id="bodyId">
-                    <tr v-for="row in rows" :key="row.ulid" :data-row-id="row.ulid">
+                    <tr
+                        v-for="row in rows"
+                        :key="row[rowKey]"
+                        :data-row-id="row[rowKey]"
+                        :class="{ 'is-clickable': clickable }"
+                        @click="clickable && $emit('row-click', row)"
+                    >
                         <slot name="row" :row="row" />
                     </tr>
 

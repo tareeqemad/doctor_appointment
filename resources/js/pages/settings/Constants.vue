@@ -2,32 +2,91 @@
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
+import FilterField from '@/components/index/FilterField.vue';
+import IndexFigures from '@/components/index/IndexFigures.vue';
+import IndexFilters from '@/components/index/IndexFilters.vue';
+import IndexTable from '@/components/index/IndexTable.vue';
+import { useIndexFilters } from '@/composables/useIndexFilters';
 import { router, useForm } from '@inertiajs/vue3';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 const props = defineProps({
-    lists: Array,
+    lists: Object,
+    total: Number,
+    filters: [Object, Array],
+    states: Array,
+    figures: Array,
 });
 
-// Parent: the lists table. Child: the values of one list, in a modal.
+// ── Parent: the lists, with the usual filters ─────────────────────────────
+const filters = useIndexFilters('/settings/constants/filter', props.filters, ['search', 'state']);
+const hasFilters = computed(() => Object.keys(props.filters).length > 0);
+
+const activeCount = (list) => list.values.filter((value) => value.is_active).length;
+
+// ── Child: the values of one list, in a modal ─────────────────────────────
 const openCode = ref(null);
 const isOpen = computed({
     get: () => openCode.value !== null,
     set: (value) => !value && (openCode.value = null),
 });
-const list = computed(() => props.lists.find((item) => item.code === openCode.value));
+const list = computed(() => props.lists.data.find((item) => item.code === openCode.value));
 
-const activeCount = (item) => item.values.filter((value) => value.is_active).length;
-
-// Names being edited in the modal, keyed by value code. Refilled whenever the server sends new values.
+// Modal-only state. Cleared on close, so the next open never shows old edits.
 const names = reactive({});
-watch(list, (current) => current?.values.forEach((value) => (names[value.code] = value.name)), { immediate: true });
-const isChanged = (value) => names[value.code]?.trim() !== value.name && names[value.code]?.trim() !== '';
+const errors = ref({});
+const valueSearch = ref('');
+const valueState = ref('all');
+const addForm = useForm({ name: '' });
+
+function openList(item) {
+    openCode.value = item.code;
+}
+
+/** Fresh values from the server every time the modal opens (no stale data). */
+function onOpened() {
+    fillNames();
+    router.reload({ only: ['lists'], onSuccess: fillNames });
+}
+
+function onClosed() {
+    Object.keys(names).forEach((code) => delete names[code]);
+    errors.value = {};
+    valueSearch.value = '';
+    valueState.value = 'all';
+    addForm.reset();
+    addForm.clearErrors();
+}
+
+function fillNames() {
+    list.value?.values.forEach((value) => (names[value.code] = value.name));
+}
+
+const shownValues = computed(() => {
+    const term = valueSearch.value.trim().toLowerCase();
+
+    return (list.value?.values ?? []).filter(
+        (value) =>
+            (valueState.value === 'all' || value.is_active === (valueState.value === 'active')) &&
+            (!term || value.name.toLowerCase().includes(term) || value.code.includes(term)),
+    );
+});
+const isFiltered = computed(() => valueSearch.value.trim() !== '' || valueState.value !== 'all');
+
+const stateTabs = computed(() => [
+    { value: 'all', label: 'All', count: list.value?.values.length ?? 0 },
+    { value: 'active', label: 'Active', count: list.value ? activeCount(list.value) : 0 },
+    { value: 'off', label: 'Turned off', count: list.value ? list.value.values.length - activeCount(list.value) : 0 },
+]);
+
+const isChanged = (value) => {
+    const name = (names[value.code] ?? value.name).trim();
+    return name !== '' && name !== value.name;
+};
 
 const url = (path = '') => `/settings/constants/${openCode.value}/values${path}`;
-const options = { preserveScroll: true, preserveState: true };
+const options = { preserveScroll: true, preserveState: true, onSuccess: fillNames };
 
-const errors = ref({});
 const rename = (value) =>
     router.patch(
         url(`/${value.code}`),
@@ -35,21 +94,22 @@ const rename = (value) =>
         {
             ...options,
             onError: (bag) => (errors.value = { [value.code]: bag.name }),
-            onSuccess: () => (errors.value = {}),
+            onSuccess: () => {
+                errors.value = {};
+                fillNames();
+            },
         },
     );
 const toggle = (value) => router.patch(url(`/${value.code}`), { is_active: !value.is_active }, options);
 const move = (value, direction) => router.post(url(`/${value.code}/move`), { direction }, options);
-
-const addForm = useForm({ name: '' });
-const add = () => addForm.post(url(), { ...options, onSuccess: () => addForm.reset() });
-
-function openList(item) {
-    addForm.reset();
-    addForm.clearErrors();
-    errors.value = {};
-    openCode.value = item.code;
-}
+const add = () =>
+    addForm.post(url(), {
+        ...options,
+        onSuccess: () => {
+            addForm.reset();
+            fillNames();
+        },
+    });
 </script>
 
 <template>
@@ -58,77 +118,124 @@ function openList(item) {
         subtitle="The choices staff and the AI agent pick from. Each clinic keeps its own values."
         :breadcrumbs="[{ label: 'Settings' }, { label: 'Lookup lists' }]"
     >
-        <Card title="Lists" :subtitle="`${lists.length} lists`" icon="ti ti-list-details" flush>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 constant-lists-table">
-                    <thead>
-                        <tr>
-                            <th class="ps-4">#</th>
-                            <th>List</th>
-                            <th>Values</th>
-                            <th class="d-none d-xl-table-cell">Preview</th>
-                            <th class="text-end pe-4"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="(item, index) in lists" :key="item.code" class="constant-lists-row" @click="openList(item)">
-                            <td class="ps-4 text-muted">{{ index + 1 }}</td>
-                            <td>
-                                <div class="fw-semibold">{{ item.name }}</div>
-                                <code class="constant-code">{{ item.code }}</code>
-                            </td>
-                            <td class="text-nowrap">
-                                <span class="badge badge-status bg-success-transparent text-success">{{ activeCount(item) }} active</span>
-                                <span
-                                    v-if="item.values.length > activeCount(item)"
-                                    class="badge badge-status bg-secondary-transparent text-secondary ms-1"
-                                >
-                                    {{ item.values.length - activeCount(item) }} off
-                                </span>
-                            </td>
-                            <td class="d-none d-xl-table-cell">
-                                <span
-                                    v-for="value in item.values.filter((v) => v.is_active).slice(0, 4)"
-                                    :key="value.code"
-                                    class="constant-chip"
-                                >
-                                    {{ value.name }}
-                                </span>
-                                <span v-if="activeCount(item) > 4" class="text-muted fs-12">+{{ activeCount(item) - 4 }} more</span>
-                            </td>
-                            <td class="text-end pe-4 text-nowrap">
-                                <button type="button" class="btn btn-sm btn-primary-light" @click.stop="openList(item)">
-                                    <i class="ti ti-list-check"></i> Manage values
-                                </button>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+        <Card title="Lookup lists" icon="ti ti-list-details">
+            <IndexFilters :filters="filters">
+                <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
+                    <input
+                        id="filterSearch"
+                        v-model="filters.form.search"
+                        type="search"
+                        class="form-control"
+                        placeholder="List or value name"
+                        autocomplete="off"
+                    />
+                </FilterField>
+
+                <FilterField label="Values" for="filterState" :error="filters.form.errors.state">
+                    <select id="filterState" v-model="filters.form.state" class="form-select">
+                        <option value="">All lists</option>
+                        <option v-for="state in states" :key="state.value" :value="state.value">{{ state.label }}</option>
+                    </select>
+                </FilterField>
+            </IndexFilters>
+
+            <hr class="index-rule" />
+
+            <IndexFigures :items="figures" />
+
+            <IndexTable
+                :key="JSON.stringify($props.filters)"
+                data="lists"
+                :rows="lists.data"
+                row-key="code"
+                :total="total"
+                noun="list"
+                :columns="['List', 'Values', 'Preview', '']"
+                :filtered="hasFilters"
+                empty-icon="ti ti-list-details"
+                empty-message="No lookup lists yet."
+                clickable
+                @clear="filters.clear"
+                @row-click="openList"
+            >
+                <template #row="{ row }">
+                    <td>
+                        <div class="fw-semibold">{{ row.name }}</div>
+                        <code class="constant-code">{{ row.code }}</code>
+                    </td>
+                    <td class="text-nowrap">
+                        <span class="badge badge-status bg-success-transparent text-success">{{ activeCount(row) }} active</span>
+                        <span
+                            v-if="row.values.length > activeCount(row)"
+                            class="badge badge-status bg-warning-transparent text-warning ms-1"
+                        >
+                            {{ row.values.length - activeCount(row) }} off
+                        </span>
+                    </td>
+                    <td>
+                        <span v-for="value in row.values.filter((v) => v.is_active).slice(0, 4)" :key="value.code" class="constant-chip">
+                            {{ value.name }}
+                        </span>
+                        <span v-if="activeCount(row) > 4" class="text-muted fs-12">+{{ activeCount(row) - 4 }} more</span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-sm btn-primary-light" @click.stop="openList(row)">
+                            <i class="ti ti-list-check"></i> Manage values
+                        </button>
+                    </td>
+                </template>
+            </IndexTable>
         </Card>
 
         <Modal
             v-model="isOpen"
             :title="list?.name ?? ''"
-            :subtitle="list ? `${activeCount(list)} active values · ${list.code}` : ''"
+            :subtitle="list ? `${activeCount(list)} active of ${list.values.length} values · ${list.code}` : ''"
             icon="ti ti-adjustments-horizontal"
-            size="lg"
+            size="xl"
+            @opened="onOpened"
+            @closed="onClosed"
         >
+            <template #toolbar>
+                <div class="constant-toolbar-search">
+                    <i class="ti ti-search"></i>
+                    <input
+                        v-model="valueSearch"
+                        type="search"
+                        class="form-control"
+                        placeholder="Search values…"
+                        aria-label="Search values"
+                    />
+                </div>
+                <div class="btn-group constant-state-tabs" role="group" aria-label="Show values">
+                    <button
+                        v-for="tab in stateTabs"
+                        :key="tab.value"
+                        type="button"
+                        class="btn btn-sm"
+                        :class="valueState === tab.value ? 'btn-primary' : 'btn-light'"
+                        @click="valueState = tab.value"
+                    >
+                        {{ tab.label }} <span class="constant-tab-count">{{ tab.count }}</span>
+                    </button>
+                </div>
+            </template>
+
             <table v-if="list" class="table align-middle mb-0 constant-values-table">
                 <thead>
                     <tr>
-                        <th style="width: 2.5rem">#</th>
+                        <th style="width: 3rem">#</th>
                         <th>Name</th>
-                        <th style="width: 11rem">Code</th>
-                        <th style="width: 5rem" class="text-center">Active</th>
-                        <th style="width: 8.5rem"></th>
+                        <th style="width: 14rem">Code</th>
+                        <th style="width: 6rem" class="text-center">Active</th>
+                        <th style="width: 9rem" class="text-end">Order</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="(value, index) in list.values" :key="value.code" :class="{ 'is-retired': !value.is_active }">
-                        <td class="text-muted">{{ index + 1 }}</td>
+                    <tr v-for="value in shownValues" :key="value.code" :class="{ 'is-retired': !value.is_active }">
+                        <td class="text-muted">{{ list.values.indexOf(value) + 1 }}</td>
                         <td>
-                            <form @submit.prevent="isChanged(value) && rename(value)">
+                            <form class="d-flex gap-2" @submit.prevent="isChanged(value) && rename(value)">
                                 <input
                                     v-model="names[value.code]"
                                     type="text"
@@ -137,8 +244,11 @@ function openList(item) {
                                     maxlength="150"
                                     :aria-label="`Name of ${value.code}`"
                                 />
-                                <small v-if="errors[value.code]" class="invalid-feedback d-block">{{ errors[value.code] }}</small>
+                                <button v-if="isChanged(value)" type="submit" class="btn btn-icon btn-sm btn-success" title="Save (Enter)">
+                                    <i class="ti ti-check"></i>
+                                </button>
                             </form>
+                            <small v-if="errors[value.code]" class="invalid-feedback d-block">{{ errors[value.code] }}</small>
                         </td>
                         <td>
                             <code class="constant-code">{{ value.code }}</code>
@@ -158,18 +268,9 @@ function openList(item) {
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
                                 <button
-                                    v-if="isChanged(value)"
-                                    type="button"
-                                    class="btn btn-icon btn-sm btn-success"
-                                    title="Save"
-                                    @click="rename(value)"
-                                >
-                                    <i class="ti ti-check"></i>
-                                </button>
-                                <button
                                     type="button"
                                     class="btn btn-icon btn-sm btn-light"
-                                    :disabled="index === 0"
+                                    :disabled="isFiltered || list.values.indexOf(value) === 0"
                                     title="Move up"
                                     @click="move(value, 'up')"
                                 >
@@ -178,7 +279,7 @@ function openList(item) {
                                 <button
                                     type="button"
                                     class="btn btn-icon btn-sm btn-light"
-                                    :disabled="index === list.values.length - 1"
+                                    :disabled="isFiltered || list.values.indexOf(value) === list.values.length - 1"
                                     title="Move down"
                                     @click="move(value, 'down')"
                                 >
@@ -187,44 +288,35 @@ function openList(item) {
                             </div>
                         </td>
                     </tr>
-                </tbody>
-                <tfoot>
-                    <tr class="constant-new-row">
-                        <td><i class="ti ti-plus text-primary"></i></td>
-                        <td colspan="3">
-                            <form @submit.prevent="add">
-                                <input
-                                    v-model="addForm.name"
-                                    type="text"
-                                    class="form-control form-control-sm"
-                                    :class="{ 'is-invalid': addForm.errors.name }"
-                                    placeholder="New value, e.g. Car broke down"
-                                    maxlength="150"
-                                    aria-label="New value"
-                                    data-autofocus
-                                />
-                                <small v-if="addForm.errors.name" class="invalid-feedback d-block">{{ addForm.errors.name }}</small>
-                            </form>
-                        </td>
-                        <td class="text-end">
-                            <button
-                                type="button"
-                                class="btn btn-sm btn-primary"
-                                :disabled="addForm.processing || !addForm.name.trim()"
-                                @click="add"
-                            >
-                                <i class="ti ti-plus"></i> Add
-                            </button>
+                    <tr v-if="!shownValues.length">
+                        <td colspan="5">
+                            <div class="index-empty py-4">
+                                <span class="index-empty-icon"><i class="ti ti-search-off" aria-hidden="true"></i></span>
+                                <p>No values match.</p>
+                            </div>
                         </td>
                     </tr>
-                </tfoot>
+                </tbody>
             </table>
 
             <template #footer>
-                <span class="text-muted fs-12 me-auto">
-                    <i class="ti ti-info-circle"></i> Values turned off are no longer offered; old records keep their name. Codes never
-                    change.
-                </span>
+                <form class="constant-add" @submit.prevent="add">
+                    <span class="constant-add-icon"><i class="ti ti-plus"></i></span>
+                    <div class="flex-grow-1">
+                        <input
+                            v-model="addForm.name"
+                            type="text"
+                            class="form-control"
+                            :class="{ 'is-invalid': addForm.errors.name }"
+                            placeholder="Add a value, e.g. Car broke down"
+                            maxlength="150"
+                            aria-label="New value"
+                            data-autofocus
+                        />
+                        <small v-if="addForm.errors.name" class="invalid-feedback d-block">{{ addForm.errors.name }}</small>
+                    </div>
+                    <button type="submit" class="btn btn-primary" :disabled="addForm.processing || !addForm.name.trim()">Add value</button>
+                </form>
                 <button type="button" class="btn btn-light" @click="isOpen = false">Close</button>
             </template>
         </Modal>

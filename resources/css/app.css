@@ -1535,96 +1535,139 @@ html[data-theme-mode='dark'] .app-toast {
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 4.5rem 1rem 2rem;
-    overflow-y: auto;
-    background: rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(3px);
+    padding: 3.5rem 1.5rem 1.5rem;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(4px);
 }
 
 .app-modal {
     display: flex;
     flex-direction: column;
     width: 100%;
-    max-height: calc(100vh - 6.5rem);
+    max-height: calc(100vh - 5rem);
+    overflow: hidden;
     background: var(--app-surface);
     border: 1px solid var(--default-border);
-    border-radius: var(--app-radius);
-    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+    border-radius: 1.25rem;
+    box-shadow: 0 32px 80px rgba(15, 23, 42, 0.3), 0 4px 12px rgba(15, 23, 42, 0.08);
     outline: none;
 }
 .app-modal-sm { max-width: 26rem; }
-.app-modal-md { max-width: 34rem; }
-.app-modal-lg { max-width: 52rem; }
-.app-modal-xl { max-width: 72rem; }
+.app-modal-md { max-width: 36rem; }
+.app-modal-lg { max-width: 54rem; }
+.app-modal-xl { max-width: min(78rem, 100%); }
 
 .app-modal-header {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 0.85rem;
-    padding: 1rem 1.25rem;
-    background: var(--app-card-head-bg);
+    gap: 0.9rem;
+    padding: 1.1rem 1.4rem;
+    background:
+        radial-gradient(circle at 0 0, rgba(var(--primary-rgb), 0.12), transparent 55%),
+        var(--app-card-head-bg);
     border-bottom: 1px solid var(--default-border);
-    border-radius: var(--app-radius) var(--app-radius) 0 0;
+}
+.app-modal-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 0.8rem;
+    background: rgb(var(--primary-rgb));
+    color: #fff;
+    font-size: 1.25rem;
+    box-shadow: 0 8px 18px rgba(var(--primary-rgb), 0.3);
 }
 .app-modal-title {
     margin: 0;
-    color: var(--app-card-title, var(--app-heading));
-    font-size: 1.05rem;
+    color: var(--app-heading);
+    font-size: 1.15rem;
     font-weight: 700;
+    line-height: 1.25;
 }
 .app-modal-subtitle {
-    margin: 0.1rem 0 0;
+    margin: 0.15rem 0 0;
     color: var(--text-muted);
-    font-size: 0.8rem;
+    font-size: 0.82rem;
 }
 .app-modal-close {
-    padding: 0.35rem;
-    border: 0;
-    border-radius: 0.5rem;
-    background: transparent;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--default-border);
+    border-radius: 50%;
+    background: var(--app-surface);
     color: var(--text-muted);
-    font-size: 1.15rem;
-    line-height: 1;
+    font-size: 1.05rem;
+    transition: color 0.15s, background 0.15s, transform 0.15s;
 }
 .app-modal-close:hover {
+    background: rgba(var(--danger-rgb), 0.08);
+    color: rgb(var(--danger-rgb));
+    transform: rotate(90deg);
+}
+
+.app-modal-toolbar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 1.4rem;
     background: var(--app-surface-muted);
-    color: var(--app-heading);
+    border-bottom: 1px solid var(--default-border);
 }
 
 .app-modal-body {
-    padding: 1rem 1.25rem;
+    flex: 1;
+    padding: 1.1rem 1.4rem;
     overflow-y: auto;
 }
 
 .app-modal-footer {
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: flex-end;
     gap: 0.75rem;
-    padding: 0.85rem 1.25rem;
+    padding: 0.9rem 1.4rem;
+    background: var(--app-surface-muted);
     border-top: 1px solid var(--default-border);
 }
 
+@media (max-width: 767.98px) {
+    .app-modal-backdrop { padding: 0; }
+    .app-modal {
+        max-width: none;
+        max-height: 100vh;
+        height: 100vh;
+        border-radius: 0;
+    }
+}
+
 .app-modal-enter-active,
-.app-modal-leave-active { transition: opacity 0.2s ease; }
+.app-modal-leave-active { transition: opacity 0.22s ease; }
 .app-modal-enter-active .app-modal,
-.app-modal-leave-active .app-modal { transition: transform 0.2s ease; }
+.app-modal-leave-active .app-modal { transition: transform 0.22s cubic-bezier(0.21, 1.02, 0.73, 1); }
 .app-modal-enter-from,
 .app-modal-leave-to { opacity: 0; }
 .app-modal-enter-from .app-modal,
-.app-modal-leave-to .app-modal { transform: translateY(-0.75rem) scale(0.98); }
+.app-modal-leave-to .app-modal { transform: translateY(1rem) scale(0.97); }
+
+@media (prefers-reduced-motion: reduce) {
+    .app-modal-enter-active,
+    .app-modal-leave-active,
+    .app-modal-enter-active .app-modal,
+    .app-modal-leave-active .app-modal { transition: none; }
+}
 
 /* ======================================================================
    Settings → Lookup lists (parent table + values modal)
    ====================================================================== */
-.constant-lists-row { cursor: pointer; }
-.constant-lists-table th {
-    color: var(--text-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-}
 .constant-code {
     padding: 0.1rem 0.4rem;
     border-radius: 0.35rem;
@@ -1642,10 +1685,36 @@ html[data-theme-mode='dark'] .app-toast {
     font-size: 0.75rem;
 }
 
+.constant-toolbar-search {
+    position: relative;
+    flex: 1;
+    min-width: 14rem;
+    max-width: 26rem;
+}
+.constant-toolbar-search .ti {
+    position: absolute;
+    top: 50%;
+    left: 0.85rem;
+    color: var(--text-muted);
+    transform: translateY(-50%);
+}
+.constant-toolbar-search .form-control { padding-left: 2.3rem; }
+.constant-state-tabs { margin-left: auto; }
+.constant-tab-count {
+    margin-left: 0.3rem;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+    font-size: 0.72rem;
+}
+.btn-primary .constant-tab-count { background: rgba(255, 255, 255, 0.25); }
+
 .constant-values-table th {
     color: var(--text-muted);
     font-size: 0.75rem;
     font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     border-top: 0;
 }
 .constant-values-table tr.is-retired input[type='text'],
@@ -1653,7 +1722,21 @@ html[data-theme-mode='dark'] .app-toast {
     opacity: 0.5;
     text-decoration: line-through;
 }
-.constant-new-row td {
-    padding-top: 0.9rem;
-    border-bottom: 0;
+
+.constant-add {
+    display: flex;
+    flex: 1;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-right: auto;
+}
+.constant-add-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 0.6rem;
+    background: rgba(var(--primary-rgb), 0.1);
+    color: rgb(var(--primary-rgb));
 }

@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             ResolveOrganization::class,
             HandleInertiaRequests::class,
+            // Pages hold patient data: never keep them in the browser or a proxy cache (back button included).
+            'cache.headers:no_store;private',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
