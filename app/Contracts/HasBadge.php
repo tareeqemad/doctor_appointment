@@ -3,7 +3,7 @@
 namespace App\Contracts;
 
 /**
- * An enum that can be shown as a coloured status badge (<x-status-badge :status="..." />).
+ * An enum that can be shown as a coloured status badge: badge($enum) on the server, <StatusBadge> in Vue.
  */
 interface HasBadge
 {

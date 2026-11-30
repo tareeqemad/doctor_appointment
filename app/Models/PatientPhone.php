@@ -42,16 +42,9 @@ class PatientPhone extends Model
         ]);
     }
 
-    /** "+15550101234" → "(555) 010-1234" for US numbers. */
     protected function formatted(): Attribute
     {
-        return Attribute::get(function (): string {
-            $number = (string) $this->number;
-
-            return preg_match('/^\+1(\d{3})(\d{3})(\d{4})$/', $number, $parts)
-                ? "({$parts[1]}) {$parts[2]}-{$parts[3]}"
-                : $number;
-        });
+        return Attribute::get(fn () => phone_format($this->number));
     }
 
     /** @return BelongsTo<Patient, $this> */
