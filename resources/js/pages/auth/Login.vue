@@ -106,7 +106,7 @@ function toggleScene() {
                         <span>Clinic Desk</span>
                     </div>
 
-                    <h1>{{ greeting }} 👋</h1>
+                    <h1>{{ greeting }}</h1>
                     <p class="login-sub">Sign in to your clinic workspace.</p>
 
                     <label class="login-field" :class="{ 'has-error': form.errors.email }">
