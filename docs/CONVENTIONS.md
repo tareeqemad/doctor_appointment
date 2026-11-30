@@ -71,6 +71,22 @@ docs/                      architecture & conventions
 - **Resource**: the exact fields a page or the API needs. Props are sent to the browser as JSON, so never pass a whole model.
 - **Vue page**: displays props and sends forms. No business rules; formatting is done on the server (dates as `m/d/Y`, money, phone).
 
+## 3a. Nothing hardcoded
+
+No list of values, label or clinic setting is written into PHP, Vue or Blade. Each has one home:
+
+| What | Where | Read with | Example |
+|---|---|---|---|
+| A list clinics pick from (reasons, relationships, languages, specialties, phone types …) | `constants` / `constant_details` | `constants('list')`, `constant_codes()`, `constant_name()` | cancellation reasons |
+| A value the **code branches on** | PHP enum (label + colour in the enum) | `enum_options(Enum::class)`, `badge($enum)` | `AppointmentStatus`, `BookedVia`, `BlockKind` |
+| A clinic setting (a number or a switch) | `organizations.settings` (later a settings screen) | the organization model | hold minutes, reminder hours |
+| An app-wide setting | `config/*.php` + `.env` | `config('ui.index.per_page')` | page size |
+| Something the clinic creates | its own table | Eloquent | appointment types, visit reasons, providers |
+
+Why enums are not in `constants`: a clinic could rename or delete "confirmed" and booking would break. Everything the code does not depend on goes in `constants`, so a clinic can change it without a release.
+
+Vue pages never hold option lists: the controller sends them as props (`'reasons' => constants('cancellation_reasons')`).
+
 ## 3b. Keep it simple
 
 Write the plainest code that does the job today. Add a layer only for a real need you have now, not one that might come later.

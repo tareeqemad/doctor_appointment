@@ -257,6 +257,8 @@ Other tables store the **code**, never the id:
 |---|---|
 | `appointments.cancellation_reason` | `cancellation_reasons` |
 | `patient_contacts.relationship` | `contact_relationships` |
+| `patient_phones.phone_type` | `phone_types` |
+| `patient_addresses.address_type` | `address_types` |
 | `patients.preferred_language` | `languages` |
 | `patients.gender_identity` | `gender_identities` |
 | `providers.credentials` | `provider_credentials` |

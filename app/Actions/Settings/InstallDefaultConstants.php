@@ -43,6 +43,22 @@ class InstallDefaultConstants
                 'other' => 'Other',
             ],
         ],
+        'phone_types' => [
+            'name' => 'Phone types',
+            'values' => [
+                'mobile' => 'Mobile',
+                'home' => 'Home',
+                'work' => 'Work',
+            ],
+        ],
+        'address_types' => [
+            'name' => 'Address types',
+            'values' => [
+                'home' => 'Home',
+                'mailing' => 'Mailing',
+                'work' => 'Work',
+            ],
+        ],
         'languages' => [
             'name' => 'Languages',
             'values' => [
