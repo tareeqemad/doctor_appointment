@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Patient extends Model
@@ -18,14 +21,17 @@ class Patient extends Model
     use Filterable, HasFactory, HasUlids, SoftDeletes;
 
     protected $fillable = [
+        'organization_id',
         'mrn',
         'first_name',
+        'middle_name',
         'last_name',
         'preferred_name',
         'date_of_birth',
         'sex_at_birth',
-        'phone',
-        'email',
+        'gender_identity',
+        'preferred_language',
+        'preferred_contact_channel',
         'status',
     ];
 
@@ -47,6 +53,24 @@ class Patient extends Model
     public function getRouteKeyName(): string
     {
         return 'ulid';
+    }
+
+    /** @return BelongsTo<Organization, $this> */
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    /** @return HasMany<PatientPhone, $this> */
+    public function phones(): HasMany
+    {
+        return $this->hasMany(PatientPhone::class);
+    }
+
+    /** @return HasOne<PatientPhone, $this> */
+    public function primaryPhone(): HasOne
+    {
+        return $this->hasOne(PatientPhone::class)->where('is_primary', true);
     }
 
     protected function fullName(): Attribute

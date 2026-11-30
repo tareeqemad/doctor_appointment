@@ -17,6 +17,7 @@ class PatientController extends Controller
         $filters = PatientFilter::current();
 
         $query = Patient::query()
+            ->with('primaryPhone')
             ->filter($filters)
             ->orderBy('last_name')
             ->orderBy('first_name')

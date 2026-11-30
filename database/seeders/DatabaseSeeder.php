@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -18,7 +19,9 @@ class DatabaseSeeder extends Seeder
             'email' => 'test@example.com',
         ]);
 
+        $clinic = Organization::factory()->create(['name' => 'Demo Family Clinic']);
+
         // Synthetic patients for local development (no real PHI)
-        Patient::factory(60)->create();
+        Patient::factory(60)->for($clinic)->create();
     }
 }

@@ -15,7 +15,7 @@
             <span class="text-muted">({{ $patient->age }}y)</span>
         </td>
         <td title="{{ $patient->sex_at_birth->label() }}">{{ $patient->sex_at_birth->short() }}</td>
-        <td>{{ $patient->phone ?? '—' }}</td>
+        <td>{{ $patient->primaryPhone?->formatted ?? '—' }}</td>
         <td><x-status-badge :status="$patient->status" /></td>
         <td class="text-muted">{{ $patient->created_at->format('M j, Y') }}</td>
     </tr>

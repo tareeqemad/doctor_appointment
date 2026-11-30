@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\PatientStatus;
 use App\Filters\PatientFilter;
 use App\Models\Patient;
+use App\Models\PatientPhone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -38,6 +39,23 @@ class PatientIndexTest extends TestCase
             ->get('/patients')
             ->assertSee('Jane Smith')
             ->assertDontSee('Jane Brown');
+    }
+
+    public function test_search_finds_a_patient_by_full_phone_number_in_any_format(): void
+    {
+        $jane = Patient::factory()->create(['first_name' => 'Jane', 'last_name' => 'Phone']);
+        $jane->phones()->update(['is_primary' => false]);
+        PatientPhone::factory()->for($jane)->create([
+            'organization_id' => $jane->organization_id,
+            'number' => '+1 (555) 010-4242',
+        ]);
+        Patient::factory()->create(['first_name' => 'Other', 'last_name' => 'Person']);
+
+        $this->withSession([PatientFilter::sessionKey() => ['search' => '555-010-4242']])
+            ->get('/patients')
+            ->assertSee('Jane Phone')
+            ->assertSee('(555) 010-4242')
+            ->assertDontSee('Other Person');
     }
 
     public function test_it_filters_by_status_and_date_of_birth(): void
