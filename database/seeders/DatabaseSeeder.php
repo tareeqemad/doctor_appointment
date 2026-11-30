@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Settings\InstallDefaultConstants;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\User;
@@ -20,6 +21,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $clinic = Organization::factory()->create(['name' => 'Demo Family Clinic']);
+        (new InstallDefaultConstants)->handle($clinic);
 
         // Synthetic patients for local development (no real PHI)
         Patient::factory(60)->for($clinic)->create();

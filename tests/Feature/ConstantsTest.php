@@ -1,0 +1,81 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\Settings\InstallDefaultConstants;
+use App\Models\ConstantDetail;
+use App\Models\Organization;
+use App\Support\Tenancy\RowLevelSecurity;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class ConstantsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_a_new_organization_gets_the_default_lists(): void
+    {
+        $clinic = Organization::factory()->create();
+
+        (new InstallDefaultConstants)->handle($clinic);
+        $this->actAsAppRole($clinic);
+
+        $this->assertSame(['value' => 'patient_request', 'label' => 'Patient request'], constants('cancellation_reasons')[0]);
+        $this->assertContains('es', constant_codes('languages'));
+        $this->assertSame('Spanish', constant_name('languages', 'es'));
+    }
+
+    public function test_installing_again_keeps_the_clinics_edits(): void
+    {
+        $clinic = Organization::factory()->create();
+        (new InstallDefaultConstants)->handle($clinic);
+        ConstantDetail::where('code', 'weather')->update(['name' => 'Snow storm']);
+
+        (new InstallDefaultConstants)->handle($clinic);
+        $this->actAsAppRole($clinic);
+
+        $this->assertSame('Snow storm', constant_name('cancellation_reasons', 'weather'));
+        $this->assertCount(8, constants('cancellation_reasons'));
+    }
+
+    public function test_retired_values_are_not_offered_but_still_have_a_name(): void
+    {
+        $clinic = Organization::factory()->create();
+        (new InstallDefaultConstants)->handle($clinic);
+        ConstantDetail::where('code', 'weather')->update(['is_active' => false]);
+
+        $this->actAsAppRole($clinic);
+
+        $this->assertNotContains('weather', constant_codes('cancellation_reasons'));
+        $this->assertSame('Weather', constant_name('cancellation_reasons', 'weather'));
+        $this->assertSame('unknown_code', constant_name('cancellation_reasons', 'unknown_code'));
+    }
+
+    public function test_each_organization_only_sees_its_own_values(): void
+    {
+        $clinic = Organization::factory()->create();
+        $otherClinic = Organization::factory()->create();
+        (new InstallDefaultConstants)->handle($clinic);
+        (new InstallDefaultConstants)->handle($otherClinic);
+        ConstantDetail::where('organization_id', $otherClinic->id)->where('code', 'other')->update(['name' => 'Other clinic only']);
+
+        $this->actAsAppRole($clinic);
+
+        $this->assertCount(8, constants('cancellation_reasons'));
+        $this->assertSame('Other', constant_name('cancellation_reasons', 'other'));
+    }
+
+    private function actAsAppRole(Organization $organization): void
+    {
+        DB::statement('SET LOCAL ROLE '.RowLevelSecurity::RUNTIME_ROLE);
+        DB::select('SELECT set_config(?, ?, true)', [RowLevelSecurity::SETTING, (string) $organization->id]);
+    }
+
+    protected function tearDown(): void
+    {
+        DB::statement('RESET ROLE');
+
+        parent::tearDown();
+    }
+}

@@ -87,7 +87,15 @@ Write the plainest code that does the job today. Add a layer only for a real nee
 | Config keys for values that never change | A constant in the code |
 | TypeScript, Pinia, a router, extra Vue libraries | Plain `<script setup>` JS, props, `useForm` |
 
-**General helpers** go in `app/helpers.php` (snake_case functions), and only once two or more places need them. Check Laravel first: `str()`, `Str::`, `Arr::`, `data_get()`, `now()`, `collect()`, `Number::currency()`. Related helpers that belong together go in a static class in `app/Support/`. Current helpers: `badge($enum)`, `enum_options(Enum::class)`, `phone_format($e164)`.
+**General helpers** go in `app/helpers.php` (snake_case functions), and only once two or more places need them. Check Laravel first: `str()`, `Str::`, `Arr::`, `data_get()`, `now()`, `collect()`, `Number::currency()`. Related helpers that belong together go in a static class in `app/Support/`. Current helpers: `badge($enum)`, `enum_options(Enum::class)`, `phone_format($e164)`, and the lookup lists (gfc's `get_list()`):
+
+```php
+'reasons' => constants('cancellation_reasons'),                        // [{value, label}] for a <select>
+'reason' => ['required', Rule::in(constant_codes('cancellation_reasons'))],
+constant_name('languages', $patient->preferred_language);              // "Spanish"
+```
+
+A value is an **enum** when the code branches on it, and a **constant list** when it is only shown and picked (see docs/DATABASE.md §5.8).
 
 **Front-end helpers** live in `resources/js/helpers.js` (`import { get_data, success_msg } from '@/helpers'`). They are the Vue version of the gfc project's `ajax.js`:
 

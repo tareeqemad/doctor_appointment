@@ -1193,6 +1193,28 @@ Table external_references {
   Note: 'P1. Makes re-imports update instead of duplicate.'
 }
 
+// ───────────────────────────── Lookup lists (gfc CONSTANT_TB / CONSTANT_DETAILS_TB)
+
+Table constants {
+  id bigint [pk]
+  code varchar(50) [not null, unique, note: 'cancellation_reasons']
+  name varchar(100) [not null]
+  description varchar(255)
+  Note: 'P1. One row per list. Not tenant-owned.'
+}
+
+Table constant_details {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  constant_id bigint [not null, ref: > constants.id]
+  code varchar(50) [not null, note: 'stored in other tables, e.g. appointments.cancellation_reason']
+  name varchar(150) [not null]
+  sort_order smallint [not null, default: 0]
+  is_active boolean [not null, default: true]
+  indexes { (organization_id, constant_id, code) [unique] }
+  Note: 'P1. The values of a list, editable per clinic.'
+}
+
 // ───────────────────────────── Security & API
 
 Table audit_logs {

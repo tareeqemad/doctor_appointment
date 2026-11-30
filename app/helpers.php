@@ -8,6 +8,7 @@
 */
 
 use App\Contracts\HasBadge;
+use App\Models\ConstantDetail;
 
 if (! function_exists('badge')) {
     /**
@@ -46,5 +47,50 @@ if (! function_exists('phone_format')) {
         }
 
         return $number;
+    }
+}
+
+/*
+| Lookup lists (constants / constant_details), gfc's get_list() with names instead of numbers.
+| Rows are limited to the current organization by Row Level Security.
+*/
+
+if (! function_exists('constants')) {
+    /**
+     * Active values of a list as <select> options: constants('cancellation_reasons')
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    function constants(string $list): array
+    {
+        return ConstantDetail::of($list)
+            ->where('is_active', true)
+            ->get(['code', 'name'])
+            ->map(fn (ConstantDetail $detail) => ['value' => $detail->code, 'label' => $detail->name])
+            ->all();
+    }
+}
+
+if (! function_exists('constant_codes')) {
+    /**
+     * Active codes of a list, for validation: Rule::in(constant_codes('cancellation_reasons'))
+     *
+     * @return list<string>
+     */
+    function constant_codes(string $list): array
+    {
+        return ConstantDetail::of($list)->where('is_active', true)->pluck('code')->all();
+    }
+}
+
+if (! function_exists('constant_name')) {
+    /** The label of a stored code, retired values included: constant_name('languages', 'es') → "Spanish" */
+    function constant_name(string $list, ?string $code): ?string
+    {
+        if ($code === null) {
+            return null;
+        }
+
+        return ConstantDetail::of($list)->where('code', $code)->value('name') ?? $code;
     }
 }

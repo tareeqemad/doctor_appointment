@@ -236,6 +236,36 @@ erDiagram
   ai_outputs |o--o{ clinical_notes : drafted
 ```
 
+### 5.8 Lookup lists (constants)
+
+Same idea as gfc's `CONSTANT_TB` / `CONSTANT_DETAILS_TB`, with names instead of numbers.
+
+```mermaid
+erDiagram
+  constants ||--o{ constant_details : "values"
+  organizations ||--o{ constant_details : "own copy"
+```
+
+| Table | Columns | Notes |
+|---|---|---|
+| `constants` | code (`cancellation_reasons`), name, description | One row per list. Not tenant-owned |
+| `constant_details` | organization_id, constant_id, code (`patient_sick`), name, sort_order, is_active | Each clinic edits its own values. `is_active = false` retires a value without breaking old records |
+
+Other tables store the **code**, never the id:
+
+| Column | List |
+|---|---|
+| `appointments.cancellation_reason` | `cancellation_reasons` |
+| `patient_contacts.relationship` | `contact_relationships` |
+| `patients.preferred_language` | `languages` |
+| `patients.gender_identity` | `gender_identities` |
+| `providers.credentials` | `provider_credentials` |
+| `providers.specialty` | `specialties` |
+
+**Enum or constant?** If the code branches on the value (`appointments.status`, `block_kind`, `booked_via`), it is a PHP enum. If it is only shown, picked and reported on, and clinics may want their own values, it is a constant list.
+
+Defaults live in `App\Actions\Settings\InstallDefaultConstants`. Running it again adds missing values and keeps the clinic's edits.
+
 ## 6. Constraints that protect the data
 
 **No double booking**, per provider and per concurrency slot:
@@ -306,7 +336,7 @@ requested ──┘        │             │
 
 | Phase | What it delivers | Tables |
 |---|---|---|
-| **P1: MVP** | Multi-tenant clinic, patient file, templates and rules, appointments, waitlist, follow-ups, staff tasks, AI agent, patient links, legacy import, audit | users, organizations, locations, organization_user, roles, organization_user_role, providers, location_provider · patients, patient_identifiers, patient_phones, patient_emails, patient_addresses, patient_contacts, patient_consents, patient_documents · payers, payer_provider, insurance_policies · appointment_types, appointment_type_provider, visit_reasons, schedule_templates, schedule_template_blocks, appointment_type_schedule_template_block, scheduling_rules, provider_time_off, location_closures, queue_stages · appointments, appointment_rule_overrides, appointment_status_changes, appointment_stage_changes, appointment_reminders, waitlist_entries, waitlist_offers, follow_up_requests, follow_up_outreach_attempts · work_queues, user_work_queue, tasks, task_events · agent_conversations, agent_messages, agent_tool_calls, agent_handoffs, agent_escalation_rules, identity_verifications, agent_conversation_reviews, ai_prompts · patient_access_tokens, form_templates, form_requests, patient_messages · data_imports, data_import_rows, import_column_mappings, import_value_mappings, external_references · audit_logs, api_clients, api_idempotency_keys |
+| **P1: MVP** | Multi-tenant clinic, lookup lists (constants, constant_details), patient file, templates and rules, appointments, waitlist, follow-ups, staff tasks, AI agent, patient links, legacy import, audit | users, organizations, locations, organization_user, roles, organization_user_role, providers, location_provider · patients, patient_identifiers, patient_phones, patient_emails, patient_addresses, patient_contacts, patient_consents, patient_documents · payers, payer_provider, insurance_policies · appointment_types, appointment_type_provider, visit_reasons, schedule_templates, schedule_template_blocks, appointment_type_schedule_template_block, scheduling_rules, provider_time_off, location_closures, queue_stages · appointments, appointment_rule_overrides, appointment_status_changes, appointment_stage_changes, appointment_reminders, waitlist_entries, waitlist_offers, follow_up_requests, follow_up_outreach_attempts · work_queues, user_work_queue, tasks, task_events · agent_conversations, agent_messages, agent_tool_calls, agent_handoffs, agent_escalation_rules, identity_verifications, agent_conversation_reviews, ai_prompts · patient_access_tokens, form_templates, form_requests, patient_messages · data_imports, data_import_rows, import_column_mappings, import_value_mappings, external_references · audit_logs, api_clients, api_idempotency_keys |
 | **P2: Clinical & teams** | Encounters, notes, results loop, care teams, coverage, rooms, calendar sync, eligibility, open API | care_teams, care_team_members, patient_care_team_members, provider_coverages, provider_supervisions, break_glass_accesses, patient_merges · bookable_resources, appointment_resources, appointment_series, external_calendar_connections · eligibility_checks · encounters, clinical_notes, clinical_note_addenda, encounter_diagnoses, encounter_procedures, orders, order_results, referrals · ai_outputs · webhook_subscriptions, data_exports |
 | **P3: Portal & billing** | Full patient account, proxies, secure messaging, billing | patient_accounts, patient_access_grants, patient_message_threads, notification_preferences · claims, claim_lines, payments, patient_ledger_entries |
 
