@@ -1,5 +1,6 @@
 <!--
-    Every page starts with this: browser title, page title, breadcrumbs, action buttons, flash messages.
+    Every page starts with this: browser title, page title, breadcrumbs, action buttons.
+    Flash messages from the server (redirect()->with('success', '…')) are shown as toasts.
 
     <AppPage title="Patients" :breadcrumbs="[{ label: 'Patients' }]">
         <template #actions> <a class="btn btn-primary">New patient</a> </template>
@@ -9,8 +10,9 @@
     breadcrumbs → [{ label, url? }] (the last one usually has no url)
 -->
 <script setup>
+import { show_msg } from '@/helpers';
 import { Head, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { watch } from 'vue';
 
 defineProps({
     title: { type: String, required: true },
@@ -20,14 +22,14 @@ defineProps({
 
 const page = usePage();
 
-const flashes = computed(() =>
-    [
-        { type: 'success', alert: 'success', icon: 'ti-circle-check' },
-        { type: 'error', alert: 'danger', icon: 'ti-alert-circle' },
-        { type: 'warning', alert: 'warning', icon: 'ti-alert-triangle' },
-    ]
-        .map((flash) => ({ ...flash, message: page.props.flash?.[flash.type] }))
-        .filter((flash) => flash.message),
+watch(
+    () => page.props.flash,
+    (flash) => {
+        if (flash?.success) show_msg('success', flash.success);
+        if (flash?.warning) show_msg('warning', flash.warning);
+        if (flash?.error) show_msg('danger', flash.error);
+    },
+    { immediate: true },
 );
 </script>
 
@@ -56,17 +58,6 @@ const flashes = computed(() =>
         <div v-if="$slots.actions" class="d-flex gap-2 flex-wrap">
             <slot name="actions" />
         </div>
-    </div>
-
-    <div
-        v-for="flash in flashes"
-        :key="flash.type"
-        :class="`alert alert-${flash.alert} alert-dismissible fade show d-flex align-items-center gap-2`"
-        role="alert"
-    >
-        <i :class="`ti ${flash.icon} fs-18`"></i>
-        <span>{{ flash.message }}</span>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 
     <slot />

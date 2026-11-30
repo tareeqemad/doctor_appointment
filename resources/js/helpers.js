@@ -10,6 +10,7 @@
  | (look-ups, lists for a select, a status check).
  */
 import { progress } from '@inertiajs/vue3';
+import { set_toast_sound, show_msg } from './toast';
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content ?? '';
 
@@ -70,40 +71,15 @@ function errorMessage(error) {
     }
 }
 
-/** Toast messages (Bootstrap toasts, top-end corner). */
-export const success_msg = (message, title = 'Done') => show_msg('success', message, title);
-export const danger_msg = (message, title = 'Error') => show_msg('danger', message, title);
-export const warning_msg = (message, title = 'Warning') => show_msg('warning', message, title);
-export const info_msg = (message, title = 'Info') => show_msg('info', message, title);
-
-const ICONS = { success: 'ti-circle-check', danger: 'ti-alert-circle', warning: 'ti-alert-triangle', info: 'ti-info-circle' };
-
-export function show_msg(type, message, title) {
-    let container = document.getElementById('toasts');
-    if (!container) {
-        container = document.createElement('div');
-        container.id = 'toasts';
-        container.className = 'toast-container position-fixed top-0 end-0 p-3';
-        document.body.append(container);
-    }
-
-    const toast = document.createElement('div');
-    toast.className = 'toast';
-    toast.role = type === 'danger' ? 'alert' : 'status';
-    toast.innerHTML = `
-        <div class="toast-header">
-            <i class="ti ${ICONS[type]} text-${type} me-2"></i>
-            <strong class="me-auto"></strong>
-            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
-        </div>
-        <div class="toast-body"></div>`;
-    toast.querySelector('strong').textContent = title; // textContent: never inject server text as HTML
-    toast.querySelector('.toast-body').textContent = message;
-    container.append(toast);
-
-    toast.addEventListener('hidden.bs.toast', () => toast.remove());
-    new window.bootstrap.Toast(toast, { delay: 6000 }).show();
-}
+/**
+ * Toast messages with a short sound: (message, title?, { duration, sound }).
+ * The look and the sound live in toast.js.
+ */
+export const success_msg = (message, title, options) => show_msg('success', message, title, options);
+export const danger_msg = (message, title, options) => show_msg('danger', message, title, options);
+export const warning_msg = (message, title, options) => show_msg('warning', message, title, options);
+export const info_msg = (message, title, options) => show_msg('info', message, title, options);
+export { set_toast_sound, show_msg };
 
 /** 1234.5 → "1,234.50" */
 export const num_format = (number, decimals = 2) =>
