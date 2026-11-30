@@ -601,7 +601,8 @@ html[data-theme-mode='dark'] {
     gap: 0.65rem;
     min-width: 0;
 }
-.card.app-card .card-head-icon {
+.card.app-card .card-head-icon,
+.app-modal-header .card-head-icon {
     display: grid;
     place-items: center;
     flex: 0 0 2.125rem;
@@ -1523,76 +1524,136 @@ html[data-theme-mode='dark'] .app-toast {
 }
 
 /* ======================================================================
-   Settings → Lookup lists
+   Modal (resources/js/components/Modal.vue)
    ====================================================================== */
-.constant-lists {
+.app-modal-open { overflow: hidden; }
+
+.app-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 4.5rem 1rem 2rem;
+    overflow-y: auto;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px);
+}
+
+.app-modal {
     display: flex;
     flex-direction: column;
-    padding: 0.5rem;
+    width: 100%;
+    max-height: calc(100vh - 6.5rem);
+    background: var(--app-surface);
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius);
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+    outline: none;
 }
-.constant-list {
+.app-modal-sm { max-width: 26rem; }
+.app-modal-md { max-width: 34rem; }
+.app-modal-lg { max-width: 52rem; }
+.app-modal-xl { max-width: 72rem; }
+
+.app-modal-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.7rem 0.9rem;
-    border-radius: var(--app-radius-sm);
-    color: var(--default-text-color);
-    font-weight: 500;
+    gap: 0.85rem;
+    padding: 1rem 1.25rem;
+    background: var(--app-card-head-bg);
+    border-bottom: 1px solid var(--default-border);
+    border-radius: var(--app-radius) var(--app-radius) 0 0;
 }
-.constant-list:hover {
+.app-modal-title {
+    margin: 0;
+    color: var(--app-card-title, var(--app-heading));
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+.app-modal-subtitle {
+    margin: 0.1rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+.app-modal-close {
+    padding: 0.35rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 1.15rem;
+    line-height: 1;
+}
+.app-modal-close:hover {
     background: var(--app-surface-muted);
     color: var(--app-heading);
 }
-.constant-list.active {
-    background: rgba(var(--primary-rgb), 0.1);
-    color: rgb(var(--primary-rgb));
-    font-weight: 700;
+
+.app-modal-body {
+    padding: 1rem 1.25rem;
+    overflow-y: auto;
 }
-.constant-list-count {
-    min-width: 1.75rem;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    background: var(--app-surface-muted);
+
+.app-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding: 0.85rem 1.25rem;
+    border-top: 1px solid var(--default-border);
+}
+
+.app-modal-enter-active,
+.app-modal-leave-active { transition: opacity 0.2s ease; }
+.app-modal-enter-active .app-modal,
+.app-modal-leave-active .app-modal { transition: transform 0.2s ease; }
+.app-modal-enter-from,
+.app-modal-leave-to { opacity: 0; }
+.app-modal-enter-from .app-modal,
+.app-modal-leave-to .app-modal { transform: translateY(-0.75rem) scale(0.98); }
+
+/* ======================================================================
+   Settings → Lookup lists (parent table + values modal)
+   ====================================================================== */
+.constant-lists-row { cursor: pointer; }
+.constant-lists-table th {
     color: var(--text-muted);
     font-size: 0.75rem;
-    font-weight: 700;
-    text-align: center;
-}
-.constant-list.active .constant-list-count {
-    background: rgba(var(--primary-rgb), 0.15);
-    color: rgb(var(--primary-rgb));
-}
-
-.constant-add {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-}
-.constant-add .btn { flex: none; }
-
-.constant-order-col { width: 5.5rem; }
-.constant-order {
-    display: flex;
-    gap: 0.25rem;
-}
-.constant-edit {
-    display: flex;
-    gap: 0.35rem;
-    max-width: 22rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
 }
 .constant-code {
-    padding: 0.15rem 0.45rem;
+    padding: 0.1rem 0.4rem;
     border-radius: 0.35rem;
     background: var(--app-surface-muted);
     color: var(--text-muted);
-    font-size: 0.78rem;
+    font-size: 0.75rem;
 }
-.constant-table tr.is-retired td > span.fw-semibold,
-.constant-table tr.is-retired .constant-code {
-    opacity: 0.55;
+.constant-chip {
+    display: inline-block;
+    margin: 0.15rem 0.3rem 0.15rem 0;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--default-border);
+    border-radius: 999px;
+    color: var(--default-text-color);
+    font-size: 0.75rem;
+}
+
+.constant-values-table th {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-top: 0;
+}
+.constant-values-table tr.is-retired input[type='text'],
+.constant-values-table tr.is-retired .constant-code {
+    opacity: 0.5;
     text-decoration: line-through;
 }
-.constant-table td:nth-child(2) { min-width: 11rem; }
-.constant-table td:nth-child(3),
-.constant-table td:nth-child(4) { white-space: nowrap; }
+.constant-new-row td {
+    padding-top: 0.9rem;
+    border-bottom: 0;
+}

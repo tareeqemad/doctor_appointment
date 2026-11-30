@@ -138,6 +138,7 @@ Use `get_data` for small JSON calls inside a page (a look-up, options for a sele
 - Imports use the `@` alias for `resources/js` (`import Card from '@/components/Card.vue'`).
 - Icons: Tabler only (`ti ti-*`). Check the name exists in `public/theme/icon-fonts/tabler-icons/tabler-icons.min.css`.
 - Colours: use Bootstrap contextual classes (`primary`, `success`, …) or `tone-*` so they follow the design tokens.
+- Modals: always `<Modal v-model title subtitle icon size>` (Esc, × and a click outside close it; `data-autofocus` picks the field that gets focus). For a parent → child screen, list the parents in a table and open the children in a modal, editing rows in place (Settings → Lookup lists is the reference).
 - Cards: always `<Card>` (Noor np-card pattern: tinted header, icon chip, title, subtitle, actions). Never hand-write `.card` markup.
 - Font: Plus Jakarta Sans, self-hosted via `@fontsource-variable/plus-jakarta-sans` (no external font requests: HIPAA).
 - Dates: `<DateInput v-model="form.date_of_birth" max-date="today" />` (flatpickr). Staff see `MM/DD/YYYY`, the model holds `YYYY-MM-DD`.

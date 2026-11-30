@@ -24,21 +24,25 @@ class ConstantSettingsTest extends TestCase
         $this->withSession(['organization_id' => $this->clinic->id]);
     }
 
-    public function test_it_shows_the_lists_and_the_values_of_the_chosen_list(): void
+    public function test_it_shows_every_list_with_this_clinics_values_in_order(): void
     {
-        $this->get('/settings/constants?list=languages')
+        $this->get('/settings/constants')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('settings/Constants')
                 ->has('lists', count(InstallDefaultConstants::DEFAULTS))
-                ->where('selected.code', 'languages')
-                ->where('values.0', ['code' => 'en', 'name' => 'English', 'is_active' => true]));
+                ->where('lists.4.code', 'languages')
+                ->has('lists.4.values', 9)
+                ->where('lists.4.values.0', ['code' => 'en', 'name' => 'English', 'is_active' => true]));
     }
 
-    public function test_it_opens_the_first_list_when_none_is_chosen(): void
+    public function test_values_of_another_clinic_are_not_shown(): void
     {
+        $otherClinic = Organization::factory()->create();
+        (new InstallDefaultConstants)->handle($otherClinic);
+
         $this->get('/settings/constants')->assertInertia(fn (Assert $page) => $page
-            ->where('selected.code', 'address_types'));
+            ->has('lists.0.values', 3));
     }
 
     public function test_adding_a_value_makes_its_code_from_the_name_and_puts_it_last(): void
