@@ -24,8 +24,10 @@ The rules every module in this project follows. When in doubt, copy how an exist
 | Listener / Job | Imperative | `SendAppointmentReminder` |
 | Route names | `{plural}.{action}` | `patients.index`, `appointments.check-in` |
 | URLs | kebab-case plurals | `/patients/{patient}/insurance-policies` |
-| Views | `{module}/{action}.blade.php` | `patients/index.blade.php`, `patients/show.blade.php` |
-| Blade components | kebab-case, by purpose | `<x-card>`, `<x-status-badge>`, `<x-index.filters>` |
+| Inertia pages | `resources/js/pages/{module}/{Action}.vue` | `pages/patients/Index.vue`, `Inertia::render('patients/Index')` |
+| Vue components | PascalCase, by purpose | `Card.vue`, `StatusBadge.vue`, `index/IndexTable.vue` |
+| Composables | `use{Thing}.js` | `useIndexFilters.js` |
+| Helpers | snake_case global functions | `badge()`, `enum_options()`, `phone_format()` |
 | Config keys | snake_case | `config('clinic.booking.min_notice_minutes')` |
 
 Use the **US medical terms** the product is sold with: *Provider* (not Doctor in code), *Encounter* (a clinical visit), *MRN*, *Copay*, *Claim*, *Payer*.
@@ -45,52 +47,80 @@ app/
   Models/                  relationships, casts, scopes only
   Policies/
   Services/                integrations / reusable logic (AvailabilityService, Twilio, Clearinghouse)
-  Support/Tenancy/         TenantContext, BelongsToOrganization trait
+  Support/                 grouped reusable logic as static classes (BlindIndex, Tenancy/…)
+  helpers.php              general helper functions (autoloaded by Composer)
 config/navigation.php      sidebar menu (single source of truth)
 resources/views/
-  components/              reusable UI (card, stat-card, badges)
-  components/layouts/app/  layout partials (header, sidebar, footer…)
-  {module}/                pages: index, show, create, edit
+  app.blade.php            Inertia root: the Blade shell (header, sidebar, footer) + @inertia
+  components/layouts/app/  shell partials (head, header, sidebar, footer…)
+resources/js/
+  app.js                   creates the Inertia + Vue app
+  pages/{module}/          one Vue component per screen: Index.vue, Show.vue, Create.vue
+  components/              reusable Vue UI (AppPage, Card, StatusBadge, index/…)
+  composables/             reusable Vue logic (useIndexFilters)
 public/theme/              vendor admin theme — never edit, override in resources/css/app.css
 docs/                      architecture & conventions
 ```
 
 ## 3. Where code goes
 
-- **Controller**: no business logic. Max ~10 lines per method.
-- **Action**: one use case, one class, `handle()` method, wrapped in a DB transaction when it writes.
+- **Controller**: validate → query or call an Action → `Inertia::render()` / redirect. Simple CRUD (`Model::create($request->validated())`) stays here.
+- **Action**: only when a use case has several steps in a transaction, or the AI agent and staff share it (`BookAppointment`, `CancelAppointment`). One `handle()` method.
 - **Model**: relationships, `casts()`, query scopes. No HTTP, no side effects.
-- **Enum**: labels, colours and allowed transitions of a status live in the enum, not in views.
-- **View**: no queries, no `@php` logic beyond trivial formatting.
+- **Enum**: labels, colours and allowed transitions of a status live in the enum, not in Vue.
+- **Resource**: the exact fields a page or the API needs. Props are sent to the browser as JSON, so never pass a whole model.
+- **Vue page**: displays props and sends forms. No business rules; formatting is done on the server (dates as `m/d/Y`, money, phone).
 
-## 4. Front-end
+## 3b. Keep it simple
 
+Write the plainest code that does the job today. Add a layer only for a real need you have now, not one that might come later.
+
+| Don't | Do |
+|---|---|
+| `json_encode($x, JSON_PRETTY_PRINT \| …)` or a wrapper around it | `json_encode($x)`, `response()->json($x)` |
+| Repository + interface + service per model | `Patient::query()->…` |
+| A DTO per request | `$request->validated()` |
+| An interface with one implementation | A class. Add the interface when a second one exists |
+| `try/catch` around everything | Catch only what you handle (e.g. `23P01` double booking → 409) |
+| Checks for cases the database already forbids | Trust the constraints |
+| Comments that repeat the code | Comment only a non-obvious *why* |
+| Config keys for values that never change | A constant in the code |
+| TypeScript, Pinia, a router, extra Vue libraries | Plain `<script setup>` JS, props, `useForm` |
+
+**General helpers** go in `app/helpers.php` (snake_case functions), and only once two or more places need them. Check Laravel first: `str()`, `Str::`, `Arr::`, `data_get()`, `now()`, `collect()`, `Number::currency()`. Related helpers that belong together go in a static class in `app/Support/`. Current helpers: `badge($enum)`, `enum_options(Enum::class)`, `phone_format($e164)`.
+
+## 4. Front-end (Inertia + Vue 3)
+
+- **Pages are Vue, the shell is Blade.** `resources/views/app.blade.php` renders the header, sidebar and footer (the theme's vendor scripts need them in the first HTML), and each page is a Vue component rendered inside it. Controllers return `Inertia::render('patients/Index', [...])`.
+- Sidebar links are normal links (full page load, so the active item is always right). Inside a module, use Inertia `<Link>` and `useForm`.
+- Every page starts with `<AppPage title breadcrumbs>`: browser title, page header, flash messages.
+- Shared props (every page): `errors`, `flash`. Keep the list short; it ships with every response.
 - Theme files in `public/theme` are untouched; all overrides go in `resources/css/app.css` via CSS variables.
-- Our JavaScript lives in `resources/js` (bundled by Vite). One file per concern (`theme.js`, later `calendar.js`, …).
+- Imports use the `@` alias for `resources/js` (`import Card from '@/components/Card.vue'`).
 - Icons: Tabler only (`ti ti-*`). Check the name exists in `public/theme/icon-fonts/tabler-icons/tabler-icons.min.css`.
 - Colours: use Bootstrap contextual classes (`primary`, `success`, …) or `tone-*` so they follow the design tokens.
-- Cards: always `<x-card>` (Noor np-card pattern: tinted header, icon chip, title, subtitle, actions). Never hand-write `.card` markup.
+- Cards: always `<Card>` (Noor np-card pattern: tinted header, icon chip, title, subtitle, actions). Never hand-write `.card` markup.
 - Font: Plus Jakarta Sans, self-hosted via `@fontsource-variable/plus-jakarta-sans` (no external font requests: HIPAA).
-- Dates: `<input type="text" data-datepicker>` (flatpickr). Staff see `MM/DD/YYYY`, the server receives `YYYY-MM-DD`. Limits: `data-min-date` / `data-max-date`.
-- Avatars: `<x-avatar :user="$user" />` (photo, or the default illustration). Status pills: `<x-status-badge :status="$enum" />` for any enum implementing `App\Contracts\HasBadge`.
+- Dates: `<DateInput v-model="form.date_of_birth" max-date="today" />` (flatpickr). Staff see `MM/DD/YYYY`, the model holds `YYYY-MM-DD`.
+- Status pills: the server sends `badge($enum)` for any enum implementing `App\Contracts\HasBadge`, the page renders `<StatusBadge :status="row.status" />`.
+- Avatars (shell): `<x-avatar :user="$user" />`.
 - Branding: `<x-brand-logo />` and `public/favicon.svg`. The product name comes from `APP_NAME`.
 
 ## 4b. Index pages (same pattern as Noor's list pages)
 
 Every list screen is built from the same pieces. Reference implementation: Patients
-(`PatientController@index`, `App\Filters\PatientFilter`, `resources/views/patients/index.blade.php`).
+(`PatientController@index`, `App\Filters\PatientFilter`, `PatientResource`, `resources/js/pages/patients/Index.vue`).
 
 ```
-<x-card title icon>                      one card, main action in the header
-  <x-index.filters>                      fields grid + Search / Clear filters
-    <x-index.filter-field> …             one labelled field each
-  <hr class="index-rule">
-  <x-index.figures :items>               optional strip of key numbers
-  <x-index.table body-id="xRows">        tinted head, striped rows
-    @include('x.partials.rows')          the SAME partial serves page 1 and scroll batches
-    <x-index.empty-row>                  "no results" (filters on) vs first-step message
-  <x-index.load-more :paginator target>  infinite scroll sentinel
-  <x-index.footer :loaded :total>        "Showing 200 of 1,234 …"
+<AppPage title breadcrumbs>
+  <Card title icon>                      one card, main action in #actions
+    <IndexFilters :filters>              fields grid + Search / Clear filters (useIndexFilters)
+      <FilterField label for :error> …   one labelled field each
+    <hr class="index-rule">
+    <IndexFigures :items>                optional strip of key numbers
+    <IndexTable data="patients" :rows :total noun :columns :filtered @clear>
+      <template #row="{ row }"> <td>…</td> </template>
+                                         infinite scroll, empty state, "Showing 200 of 1,234 …"
 ```
 
 Backend rules:
@@ -98,8 +128,8 @@ Backend rules:
 - **Filters**: one `App\Filters\{Model}Filter` per resource extending `QueryFilter`: `rules()` + one camelCase method per field. Model uses the `Filterable` trait: `Model::query()->filter($filters)`.
 - **Filters are POSTed and kept in the session** (`{resource}.filter` route → `Filter::remember()` → redirect to index). Never use GET query strings for filters: search terms are often PHI.
 - **Batch size**: `config('ui.index.per_page')` (200 by default, env `UI_INDEX_PER_PAGE`). Use `simplePaginate()` with a stable order ending in `id`.
-- **Infinite scroll**: when `$request->expectsJson()`, return `new IndexRowsResponse($rows, '{module}.partials.rows')`. Use page numbers, not `cursorPaginate()`: a cursor encodes sort values (e.g. last names) into the URL.
-- Every row has `data-row-id="{{ $model->ulid }}"` so the scroll never shows a row twice.
+- **Infinite scroll**: `Inertia::scroll(fn () => XResource::collection($query->simplePaginate(...)))->matchOn('data.ulid')`. Only that prop is reloaded on scroll; make the other heavy props closures (`'total' => fn () => …`) so they aren't recomputed. Use page numbers, not `cursorPaginate()`: a cursor encodes sort values (e.g. last names) into the URL.
+- Every row has a `ulid`, the row key, so the scroll never shows a row twice.
 
 ## 5. Data & security (HIPAA)
 

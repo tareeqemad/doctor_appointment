@@ -11,7 +11,7 @@ Multi-tenant SaaS for US medical clinics: appointment scheduling, patient record
 |---|---|
 | Backend | Laravel 13, PHP 8.4+ |
 | Database | PostgreSQL 15+ only (Row Level Security, exclusion constraints). Design: [docs/DATABASE.md](docs/DATABASE.md) |
-| Front-end | Blade components, Bootstrap 5 (Nowa admin theme), Vite |
+| Front-end | Inertia.js + Vue 3 pages inside a Blade shell, Bootstrap 5 (Nowa admin theme), Vite |
 | UI libraries | Plus Jakarta Sans (self-hosted), Tabler icons, flatpickr |
 | AI agent | Python service calling this app's API (planned) |
 
