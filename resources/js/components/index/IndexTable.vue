@@ -1,0 +1,81 @@
+<!--
+    Index table with infinite scroll. The controller sends the rows with Inertia::scroll(),
+    and more rows are appended as the user scrolls (only that prop is reloaded).
+
+    <IndexTable data="patients" :rows="patients.data" :total="total" noun="patient"
+                :columns="['Patient', 'Phone']" :filtered="hasFilters" @clear="filters.clear"
+                empty-message="No patients yet.">
+        <template #row="{ row }"> <td>{{ row.full_name }}</td> ... </template>
+    </IndexTable>
+
+    rows need a "ulid" (row key: a row is never shown twice).
+-->
+<script setup>
+import { InfiniteScroll } from '@inertiajs/vue3';
+
+const props = defineProps({
+    data: { type: String, required: true },
+    rows: { type: Array, required: true },
+    total: { type: Number, required: true },
+    noun: { type: String, required: true },
+    columns: { type: Array, required: true },
+    filtered: Boolean,
+    emptyMessage: { type: String, required: true },
+    emptyIcon: { type: String, default: 'ti ti-database-off' },
+});
+
+defineEmits(['clear']);
+
+const bodyId = `${props.data}Rows`;
+</script>
+
+<template>
+    <InfiniteScroll :data="data" :items-element="`#${bodyId}`" :buffer="400" preserve-url>
+        <div class="index-table-wrap">
+            <table class="index-table">
+                <thead>
+                    <tr>
+                        <th v-for="column in columns" :key="column">{{ column }}</th>
+                    </tr>
+                </thead>
+                <tbody :id="bodyId">
+                    <tr v-for="row in rows" :key="row.ulid" :data-row-id="row.ulid">
+                        <slot name="row" :row="row" />
+                    </tr>
+
+                    <tr v-if="!rows.length" class="index-empty-row">
+                        <td :colspan="columns.length">
+                            <div v-if="filtered" class="index-empty">
+                                <span class="index-empty-icon"><i class="ti ti-search-off" aria-hidden="true"></i></span>
+                                <p>No results match your filters.</p>
+                                <button type="button" class="btn btn-light" @click="$emit('clear')">
+                                    <i class="ti ti-eraser" aria-hidden="true"></i> Clear filters
+                                </button>
+                            </div>
+                            <div v-else class="index-empty">
+                                <span class="index-empty-icon"><i :class="emptyIcon" aria-hidden="true"></i></span>
+                                <p>{{ emptyMessage }}</p>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <template #loading>
+            <div class="index-more" aria-busy="true">
+                <div class="index-loading" aria-hidden="true">
+                    <span class="index-loading-label"><span class="index-spinner"></span> Loading more…</span>
+                    <div v-for="i in 3" :key="i" class="index-skeleton"><i></i><b></b><b></b><b></b></div>
+                </div>
+            </div>
+        </template>
+    </InfiniteScroll>
+
+    <div v-if="total > 0" class="index-footer">
+        <span>
+            Showing <b>{{ rows.length.toLocaleString('en-US') }}</b> of <b>{{ total.toLocaleString('en-US') }}</b>
+            {{ total === 1 ? noun : `${noun}s` }}
+        </span>
+    </div>
+</template>

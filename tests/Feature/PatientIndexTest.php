@@ -7,6 +7,7 @@ use App\Filters\PatientFilter;
 use App\Models\Patient;
 use App\Models\PatientPhone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class PatientIndexTest extends TestCase
@@ -19,8 +20,11 @@ class PatientIndexTest extends TestCase
 
         $this->get('/patients')
             ->assertOk()
-            ->assertSee('Jane Doe')
-            ->assertSee('Showing');
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('patients/Index')
+                ->has('patients.data', 1)
+                ->where('patients.data.0.full_name', 'Jane Doe')
+                ->where('total', 1));
     }
 
     public function test_search_redirects_without_putting_phi_in_the_url(): void
@@ -37,8 +41,10 @@ class PatientIndexTest extends TestCase
 
         $this->withSession([PatientFilter::sessionKey() => ['search' => 'jane smi']])
             ->get('/patients')
-            ->assertSee('Jane Smith')
-            ->assertDontSee('Jane Brown');
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('patients.data', 1)
+                ->where('patients.data.0.full_name', 'Jane Smith')
+                ->where('filters.search', 'jane smi'));
     }
 
     public function test_search_finds_a_patient_by_full_phone_number_in_any_format(): void
@@ -53,9 +59,10 @@ class PatientIndexTest extends TestCase
 
         $this->withSession([PatientFilter::sessionKey() => ['search' => '555-010-4242']])
             ->get('/patients')
-            ->assertSee('Jane Phone')
-            ->assertSee('(555) 010-4242')
-            ->assertDontSee('Other Person');
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('patients.data', 1)
+                ->where('patients.data.0.full_name', 'Jane Phone')
+                ->where('patients.data.0.phone', '(555) 010-4242'));
     }
 
     public function test_it_filters_by_status_and_date_of_birth(): void
@@ -66,9 +73,9 @@ class PatientIndexTest extends TestCase
 
         $this->withSession([PatientFilter::sessionKey() => ['status' => 'active', 'date_of_birth' => '1980-05-01']])
             ->get('/patients')
-            ->assertSee('Ann Active')
-            ->assertDontSee('Ian Inactive')
-            ->assertDontSee('Bob Other');
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('patients.data', 1)
+                ->where('patients.data.0.full_name', 'Ann Active'));
     }
 
     public function test_submitting_empty_fields_clears_the_filters(): void
@@ -78,7 +85,9 @@ class PatientIndexTest extends TestCase
         $this->withSession([PatientFilter::sessionKey() => ['search' => 'nobody']])
             ->post('/patients/filter', ['search' => '', 'status' => '', 'date_of_birth' => '']);
 
-        $this->get('/patients')->assertSee('Jane Doe');
+        $this->get('/patients')->assertInertia(fn (Assert $page) => $page
+            ->where('filters', [])
+            ->has('patients.data', 1));
     }
 
     public function test_invalid_filter_values_are_rejected(): void
@@ -89,20 +98,15 @@ class PatientIndexTest extends TestCase
             ->assertSessionHasErrors('status');
     }
 
-    public function test_empty_state_offers_to_clear_filters_when_nothing_matches(): void
+    public function test_no_rows_with_active_filters_is_reported_as_filtered(): void
     {
         Patient::factory()->create();
 
         $this->withSession([PatientFilter::sessionKey() => ['search' => 'zzzz-no-match']])
             ->get('/patients')
-            ->assertSee('No results match your filters.');
-    }
-
-    public function test_empty_state_explains_first_step_when_there_are_no_patients(): void
-    {
-        $this->get('/patients')
-            ->assertSee('No patients yet.')
-            ->assertDontSee('No results match your filters.');
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('patients.data', 0)
+                ->where('filters.search', 'zzzz-no-match'));
     }
 
     public function test_index_pages_load_200_rows_by_default(): void
@@ -110,32 +114,32 @@ class PatientIndexTest extends TestCase
         $this->assertSame(200, config('ui.index.per_page'));
     }
 
-    public function test_first_page_shows_one_batch_and_a_scroll_sentinel(): void
+    public function test_first_page_shows_one_batch_and_points_to_the_next(): void
     {
         config(['ui.index.per_page' => 2]);
         Patient::factory(5)->create();
 
-        $this->get('/patients')
+        $response = $this->get('/patients')
             ->assertOk()
-            ->assertSee('data-load-more', false)
-            ->assertSee('/patients?page=2', false)
-            ->assertSeeInOrder(['Showing', '2', 'of', '5', 'patients']);
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('patients.data', 2)
+                ->where('total', 5));
+
+        $this->assertSame(2, $response->viewData('page')['scrollProps']['patients']['nextPage']);
     }
 
-    public function test_infinite_scroll_gets_the_next_rows_as_json(): void
+    public function test_infinite_scroll_loads_only_the_next_rows(): void
     {
         config(['ui.index.per_page' => 2]);
         Patient::factory()->create(['first_name' => 'Amy', 'last_name' => 'Adams']);
         Patient::factory()->create(['first_name' => 'Ben', 'last_name' => 'Baker']);
         Patient::factory()->create(['first_name' => 'Cal', 'last_name' => 'Clark']);
 
-        $this->getJson('/patients?page=2')
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertJsonPath('next', null)
-            ->assertJson(fn ($json) => $json
-                ->where('html', fn ($html) => str_contains($html, 'Cal Clark') && ! str_contains($html, 'Amy Adams'))
-                ->etc());
+        $this->get('/patients?page=2')->assertInertia(fn (Assert $page) => $page
+            ->reloadOnly('patients', fn (Assert $reload) => $reload
+                ->has('patients.data', 1)
+                ->where('patients.data.0.full_name', 'Cal Clark')
+                ->missing('total')));
     }
 
     public function test_infinite_scroll_respects_the_remembered_filters(): void
@@ -145,18 +149,31 @@ class PatientIndexTest extends TestCase
         Patient::factory()->create(['first_name' => 'Jane', 'last_name' => 'Baker']);
         Patient::factory()->create(['first_name' => 'Zed', 'last_name' => 'Zulu']);
 
-        $this->withSession([PatientFilter::sessionKey() => ['search' => 'jane']])
-            ->getJson('/patients?page=2')
-            ->assertJsonPath('next', null)
-            ->assertJson(fn ($json) => $json
-                ->where('html', fn ($html) => str_contains($html, 'Jane Baker') && ! str_contains($html, 'Zed Zulu'))
-                ->etc());
+        $response = $this->withSession([PatientFilter::sessionKey() => ['search' => 'jane']])
+            ->get('/patients?page=2')
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('patients.data', 1)
+                ->where('patients.data.0.full_name', 'Jane Baker'));
+
+        $this->assertNull($response->viewData('page')['scrollProps']['patients']['nextPage']);
+    }
+
+    public function test_rows_carry_only_the_fields_the_table_shows(): void
+    {
+        Patient::factory()->create();
+
+        $this->get('/patients')->assertInertia(fn (Assert $page) => $page
+            ->has('patients.data.0', fn (Assert $row) => $row
+                ->hasAll(['ulid', 'full_name', 'initials', 'mrn', 'date_of_birth', 'age', 'sex', 'sex_label', 'phone', 'status', 'registered_on'])
+                ->missing('id')
+                ->missing('organization_id')));
     }
 
     public function test_status_enum_drives_the_badge(): void
     {
         Patient::factory()->create(['status' => PatientStatus::Deceased]);
 
-        $this->get('/patients')->assertSee('Deceased');
+        $this->get('/patients')->assertInertia(fn (Assert $page) => $page
+            ->where('patients.data.0.status', ['value' => 'deceased', 'label' => 'Deceased', 'color' => 'secondary']));
     }
 }

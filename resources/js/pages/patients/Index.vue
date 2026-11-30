@@ -1,0 +1,87 @@
+<script setup>
+import AppPage from '@/components/AppPage.vue';
+import Card from '@/components/Card.vue';
+import DateInput from '@/components/DateInput.vue';
+import PatientCell from '@/components/PatientCell.vue';
+import StatusBadge from '@/components/StatusBadge.vue';
+import FilterField from '@/components/index/FilterField.vue';
+import IndexFigures from '@/components/index/IndexFigures.vue';
+import IndexFilters from '@/components/index/IndexFilters.vue';
+import IndexTable from '@/components/index/IndexTable.vue';
+import { useIndexFilters } from '@/composables/useIndexFilters';
+import { computed } from 'vue';
+
+const props = defineProps({
+    patients: Object,
+    total: Number,
+    filters: [Object, Array],
+    statuses: Array,
+    figures: Array,
+});
+
+const filters = useIndexFilters('/patients/filter', props.filters, ['search', 'date_of_birth', 'status']);
+const hasFilters = computed(() => Object.keys(props.filters).length > 0);
+</script>
+
+<template>
+    <AppPage title="Patients" :breadcrumbs="[{ label: 'Patients' }]">
+        <Card title="Patient records" icon="ti ti-users">
+            <IndexFilters :filters="filters">
+                <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
+                    <input
+                        id="filterSearch"
+                        v-model="filters.form.search"
+                        type="search"
+                        class="form-control"
+                        :class="{ 'is-invalid': filters.form.errors.search }"
+                        placeholder="Name, MRN or phone"
+                        autocomplete="off"
+                    />
+                </FilterField>
+
+                <FilterField label="Date of birth" for="filterDob" :error="filters.form.errors.date_of_birth">
+                    <DateInput id="filterDob" v-model="filters.form.date_of_birth" max-date="today" />
+                </FilterField>
+
+                <FilterField label="Status" for="filterStatus" :error="filters.form.errors.status">
+                    <select
+                        id="filterStatus"
+                        v-model="filters.form.status"
+                        class="form-select"
+                        :class="{ 'is-invalid': filters.form.errors.status }"
+                    >
+                        <option value="">All statuses</option>
+                        <option v-for="status in statuses" :key="status.value" :value="status.value">{{ status.label }}</option>
+                    </select>
+                </FilterField>
+            </IndexFilters>
+
+            <hr class="index-rule" />
+
+            <IndexFigures :items="figures" />
+
+            <IndexTable
+                data="patients"
+                :rows="patients.data"
+                :total="total"
+                noun="patient"
+                :columns="['Patient', 'Date of birth', 'Sex', 'Phone', 'Status', 'Registered']"
+                :filtered="hasFilters"
+                empty-icon="ti ti-users"
+                empty-message="No patients yet. Registered patients will appear here."
+                @clear="filters.clear"
+            >
+                <template #row="{ row }">
+                    <td><PatientCell :name="row.full_name" :mrn="row.mrn" :initials="row.initials" /></td>
+                    <td>
+                        {{ row.date_of_birth }} <span class="text-muted">({{ row.age }}y)</span>
+                    </td>
+                    <td :title="row.sex_label">{{ row.sex }}</td>
+                    <td>{{ row.phone ?? '—' }}</td>
+                    <td><StatusBadge :status="row.status" /></td>
+                    <td class="text-muted">{{ row.registered_on }}</td>
+                </template>
+            </IndexTable>
+        </Card>
+    </AppPage>
+</template>

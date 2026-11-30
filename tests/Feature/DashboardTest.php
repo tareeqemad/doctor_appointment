@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -15,8 +16,10 @@ class DashboardTest extends TestCase
     {
         $this->get('/dashboard')
             ->assertOk()
-            ->assertSee("Today's schedule")
-            ->assertSee('Appointments')
-            ->assertSee('Checked in');
+            ->assertSee('Appointments')                    // sidebar (Blade shell)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard')
+                ->has('stats', 4)
+                ->where('appointments.1.status.label', 'Checked in'));
     }
 }

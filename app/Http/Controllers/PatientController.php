@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Enums\PatientStatus;
 use App\Filters\PatientFilter;
-use App\Http\Responses\IndexRowsResponse;
+use App\Http\Resources\PatientResource;
 use App\Models\Patient;
-use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class PatientController extends Controller
 {
-    public function index(Request $request): View|IndexRowsResponse
+    public function index(): Response
     {
         $filters = PatientFilter::current();
 
@@ -23,18 +24,15 @@ class PatientController extends Controller
             ->orderBy('first_name')
             ->orderBy('id'); // stable order between scroll loads
 
-        $patients = (clone $query)->simplePaginate(config('ui.index.per_page'));
-
-        // Infinite scroll asks for the next batch of rows only.
-        if ($request->expectsJson()) {
-            return new IndexRowsResponse($patients, 'patients.partials.rows');
-        }
-
-        return view('patients.index', [
-            'patients' => $patients,
-            'total' => $query->count(),
-            'filters' => $filters,
-            'figures' => [
+        return Inertia::render('patients/Index', [
+            // Infinite scroll asks for ?page=N and only this prop is reloaded and appended.
+            'patients' => Inertia::scroll(fn () => PatientResource::collection(
+                (clone $query)->simplePaginate(config('ui.index.per_page'))
+            ))->matchOn('data.ulid'),
+            'total' => fn () => $query->count(),
+            'filters' => $filters->values(),
+            'statuses' => enum_options(PatientStatus::class),
+            'figures' => fn () => [
                 ['label' => 'Total patients', 'value' => Patient::count()],
                 ['label' => 'Active', 'value' => Patient::where('status', PatientStatus::Active)->count(), 'tone' => 'success'],
                 ['label' => 'New this month', 'value' => Patient::where('created_at', '>=', now()->startOfMonth())->count(), 'tone' => 'primary'],

@@ -63,6 +63,12 @@ abstract class QueryFilter
         return $query;
     }
 
+    /** @return array<string, mixed> */
+    public function values(): array
+    {
+        return $this->values;
+    }
+
     public function value(string $field): mixed
     {
         return $this->values[$field] ?? null;

@@ -2,6 +2,16 @@
 import '@fontsource-variable/plus-jakarta-sans';
 
 import './theme';
-import './datepicker';
-import './index-filters';
-import './infinite-scroll';
+import { createApp, h } from 'vue';
+import { createInertiaApp } from '@inertiajs/vue3';
+
+const appName = import.meta.env.VITE_APP_NAME || 'Clinic Desk';
+
+createInertiaApp({
+    title: (title) => (title ? `${title} · ${appName}` : appName),
+    resolve: (name) => import.meta.glob('./pages/**/*.vue', { eager: true })[`./pages/${name}.vue`],
+    setup({ el, App, props, plugin }) {
+        createApp({ render: () => h(App, props) }).use(plugin).mount(el);
+    },
+    progress: { color: '#4F46E5' },
+});
