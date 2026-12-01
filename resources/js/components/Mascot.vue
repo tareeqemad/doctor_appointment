@@ -58,13 +58,13 @@ watch(
         <!-- the head turns a little towards what Pulse looks at -->
         <g class="mascot-head" :style="{ transform: `rotate(${gaze.x * 6}deg)` }">
             <!-- headset band (behind the head) -->
-            <path d="M27 58Q27 14 70 14Q113 14 113 58" stroke="#1f9e93" stroke-width="5" fill="none" stroke-linecap="round" />
+            <path d="M27 58Q27 14 70 14Q113 14 113 58" stroke="#2f7fc1" stroke-width="5" fill="none" stroke-linecap="round" />
 
             <rect x="26" y="30" width="88" height="66" rx="28" fill="#f4f6ff" />
             <rect x="26" y="30" width="88" height="66" rx="28" fill="url(#mascot-shade)" />
 
             <!-- scrubs cap with a cross -->
-            <path d="M44 38Q46 18 70 18Q94 18 96 38Q70 30 44 38z" fill="#2ec4b6" />
+            <path d="M44 38Q46 18 70 18Q94 18 96 38Q70 30 44 38z" fill="#5aa9e6" />
             <rect x="67" y="21" width="6" height="14" rx="1.5" fill="#fff" />
             <rect x="63" y="25" width="14" height="6" rx="1.5" fill="#fff" />
 
@@ -72,8 +72,8 @@ watch(
             <rect x="37" y="44" width="66" height="40" rx="17" fill="#12185a" />
             <g class="mascot-gaze" :style="{ transform: `translate(${gaze.x * 5}px, ${gaze.y * 4}px)` }">
                 <g class="mascot-eyes">
-                    <rect x="51" y="53" width="11" height="14" rx="5.5" fill="#7fe3ff" />
-                    <rect x="78" y="53" width="11" height="14" rx="5.5" fill="#7fe3ff" />
+                    <rect x="51" y="53" width="11" height="14" rx="5.5" fill="#9fd3ff" />
+                    <rect x="78" y="53" width="11" height="14" rx="5.5" fill="#9fd3ff" />
                     <circle cx="59" cy="56.5" r="1.8" fill="#fff" />
                     <circle cx="86" cy="56.5" r="1.8" fill="#fff" />
                 </g>
@@ -82,13 +82,13 @@ watch(
             <circle cx="94" cy="72" r="3" fill="#ff6b81" opacity=".5" />
 
             <!-- mouth: a heartbeat line, a smile when happy, a frown when sad -->
-            <path v-if="mood === 'happy'" d="M59 72Q70 82 81 72" stroke="#7fe3ff" stroke-width="2.6" fill="none" stroke-linecap="round" />
-            <path v-else-if="mood === 'sad'" d="M60 77Q70 70 80 77" stroke="#7fe3ff" stroke-width="2.6" fill="none" stroke-linecap="round" />
+            <path v-if="mood === 'happy'" d="M59 72Q70 82 81 72" stroke="#9fd3ff" stroke-width="2.6" fill="none" stroke-linecap="round" />
+            <path v-else-if="mood === 'sad'" d="M60 77Q70 70 80 77" stroke="#9fd3ff" stroke-width="2.6" fill="none" stroke-linecap="round" />
             <path
                 v-else
                 class="mascot-beat"
                 d="M55 74H63L66 69L69.5 79L73 74H85"
-                stroke="#7fe3ff"
+                stroke="#9fd3ff"
                 stroke-width="2.4"
                 fill="none"
                 stroke-linecap="round"
@@ -96,16 +96,16 @@ watch(
             />
 
             <!-- headset ear cups and microphone -->
-            <rect x="18" y="50" width="14" height="24" rx="7" fill="#2ec4b6" />
-            <rect x="108" y="50" width="14" height="24" rx="7" fill="#2ec4b6" />
-            <path d="M24 72Q24 92 44 92" stroke="#1f9e93" stroke-width="3" fill="none" stroke-linecap="round" />
+            <rect x="18" y="50" width="14" height="24" rx="7" fill="#5aa9e6" />
+            <rect x="108" y="50" width="14" height="24" rx="7" fill="#5aa9e6" />
+            <path d="M24 72Q24 92 44 92" stroke="#2f7fc1" stroke-width="3" fill="none" stroke-linecap="round" />
             <circle class="mascot-mic" cx="46" cy="92" r="4" fill="#ff6b81" />
         </g>
 
         <!-- body in scrubs, with a heart badge -->
         <rect x="61" y="94" width="18" height="6" rx="2" fill="#c5ccf2" />
         <rect x="42" y="98" width="56" height="34" rx="15" fill="#f4f6ff" />
-        <path d="M54 99L70 114L86 99z" fill="#2ec4b6" />
+        <path d="M54 99L70 114L86 99z" fill="#5aa9e6" />
         <path class="mascot-heart" d="M86 120c-1.5-3-6-2-5.5 1.2.4 2.4 5.5 4.8 5.5 4.8s5.1-2.4 5.5-4.8c.5-3.2-4-4.2-5.5-1.2z" fill="#ff6b81" />
 
         <!-- hands: by its sides, over its eyes while a password is typed (one lowered to peek) -->
@@ -113,7 +113,7 @@ watch(
         <rect class="mascot-hand right" x="98" y="102" width="14" height="20" rx="7" fill="#e3e8fb" />
 
         <!-- hover glow (it floats, no legs) -->
-        <ellipse class="mascot-glow" cx="70" cy="143" rx="22" ry="4" fill="#7fe3ff" />
+        <ellipse class="mascot-glow" cx="70" cy="143" rx="22" ry="4" fill="#9fd3ff" />
 
         <defs>
             <linearGradient id="mascot-shade" x1="0" y1="0" x2="1" y2="1">

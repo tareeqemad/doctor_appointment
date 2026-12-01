@@ -20,7 +20,7 @@
     --default-font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
     /* accent and states, as "r, g, b" so rules can add alpha: rgba(var(--primary-rgb), 0.1) */
-    --primary-rgb: 37, 99, 235;
+    --primary-rgb: 29, 78, 216;
     --success-rgb: 21, 128, 61;
     --warning-rgb: 180, 83, 9;
     --danger-rgb: 200, 30, 30;
@@ -2435,8 +2435,8 @@ html[data-theme-mode='dark'] .app-toast {
     --field-bg: rgba(255, 255, 255, 0.05);
     --field-border: rgba(255, 255, 255, 0.14);
     --field-fill: rgba(255, 255, 255, 0.06);
-    --accent: #7fe3ff;
-    --teal: #2ec4b6;
+    --accent: #9fd3ff;
+    --brand-accent: #5aa9e6;
     --rose: #ff6b81;
 
     position: relative;
@@ -2459,7 +2459,7 @@ html[data-theme-mode='light'] .login-page {
     --field-bg: #fff;
     --field-border: #d5dcf3;
     --field-fill: #f2f5fb;
-    --accent: #2f86c4;
+    --accent: #1d4ed8;
 }
 
 /* Sky: a crescent moon and a few quiet stars at night; a sun and two slow clouds by day */
@@ -2694,7 +2694,7 @@ html[data-theme-mode='light'] .login-cloud {
 }
 @keyframes logo-write { from { stroke-dashoffset: 1; opacity: 0; } 4% { opacity: 1; } to { stroke-dashoffset: 0; } }
 @keyframes logo-dot { from { opacity: 0; transform: scale(0.2); } 60% { opacity: 1; transform: scale(1.5); } to { transform: scale(1); } }
-@keyframes logo-glow { 50% { filter: drop-shadow(0 0 4px #2ec4b6); } }
+@keyframes logo-glow { 50% { filter: drop-shadow(0 0 4px #5aa9e6); } }
 @keyframes logo-blink { 0%, 6%, 100% { transform: scaleY(1); } 3% { transform: scaleY(0.1); } }
 @keyframes logo-mark-in { from { opacity: 0; transform: scale(0.4) rotate(-12deg); } }
 .login-intro p {
@@ -2720,7 +2720,7 @@ html[data-theme-mode='light'] .login-cloud {
 }
 /* the heartbeat cable from the booked visit to the sign-in card, with a pulse of light running along it */
 .flow-links .flow-cable {
-    stroke: var(--teal);
+    stroke: var(--brand-accent);
     stroke-width: 3.5;
     stroke-dasharray: none;
     stroke-linecap: round;
@@ -2738,7 +2738,7 @@ html[data-theme-mode='light'] .login-cloud {
     animation: cable-pulse 1.4s linear forwards;
 }
 .flow-links g.is-active path {
-    stroke: var(--teal);
+    stroke: var(--brand-accent);
     stroke-width: 3;
     stroke-dasharray: none;
     opacity: 1;
@@ -2752,7 +2752,7 @@ html[data-theme-mode='light'] .login-cloud {
     transition: opacity 0.3s, stroke 0.3s;
 }
 .flow-links circle {
-    fill: var(--teal);
+    fill: var(--brand-accent);
 }
 .flow-card {
     position: absolute;
@@ -2767,8 +2767,8 @@ html[data-theme-mode='light'] .login-cloud {
 /* the card the story is on right now: it lifts and glows (nothing else in the scene moves on its own) */
 .flow-card.is-active {
     transform: translateY(-0.4cqw);
-    border-color: var(--teal);
-    box-shadow: 0 0 0 0.35cqw color-mix(in srgb, var(--teal) 30%, transparent), 0 1cqw 3cqw rgba(4, 8, 30, 0.18);
+    border-color: var(--brand-accent);
+    box-shadow: 0 0 0 0.35cqw color-mix(in srgb, var(--brand-accent) 30%, transparent), 0 1cqw 3cqw rgba(4, 8, 30, 0.18);
 }
 .flow-channel:not(.is-active) .flow-wave i {
     animation-play-state: paused;
@@ -2797,8 +2797,8 @@ html[data-theme-mode='light'] .login-cloud {
     width: 4.4cqw;
     height: 4.4cqw;
     border-radius: 1.2cqw;
-    background: color-mix(in srgb, var(--teal) 22%, transparent);
-    color: var(--teal);
+    background: color-mix(in srgb, var(--brand-accent) 22%, transparent);
+    color: var(--brand-accent);
     font-size: 2.4cqw;
 }
 .flow-wave {
@@ -2844,7 +2844,7 @@ html[data-theme-mode='light'] .login-cloud {
     background: var(--field-border);
 }
 .flow-pills i.is-picked {
-    background: var(--teal);
+    background: var(--brand-accent);
     transition: background 0.3s;
 }
 
@@ -2867,7 +2867,7 @@ html[data-theme-mode='light'] .login-cloud {
     width: 150%;
     aspect-ratio: 1;
     border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--teal) 18%, transparent), transparent 62%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--brand-accent) 18%, transparent), transparent 62%);
     transform: translateX(-50%);
 }
 /* Pulse with its bubble (components/auth/PulseBuddy.vue); inside the scene the sizes follow the scene */
@@ -2955,7 +2955,7 @@ html[data-theme-mode='light'] .login-cloud {
     font-size: 1.9cqw;
 }
 .flow-schedule header i {
-    color: var(--teal);
+    color: var(--brand-accent);
     font-size: 2.2cqw;
 }
 .flow-schedule header span {
@@ -2970,7 +2970,7 @@ html[data-theme-mode='light'] .login-cloud {
     gap: 0.4cqw 1.2cqw;
     margin-top: 0.8cqw;
     padding: 1cqw 1.2cqw;
-    border-left: 0.4cqw solid var(--teal);
+    border-left: 0.4cqw solid var(--brand-accent);
     border-radius: 0.8cqw;
     background: var(--field-bg);
 }
@@ -2985,12 +2985,12 @@ html[data-theme-mode='light'] .login-cloud {
     color: var(--muted);
 }
 .flow-slot.is-pulse {
-    border-left-color: var(--teal);
+    border-left-color: var(--brand-accent);
 }
 .flow-slot.is-new {
-    border: 1px solid color-mix(in srgb, var(--teal) 55%, transparent);
-    border-left: 0.5cqw solid var(--teal);
-    background: color-mix(in srgb, var(--teal) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--brand-accent) 55%, transparent);
+    border-left: 0.5cqw solid var(--brand-accent);
+    background: color-mix(in srgb, var(--brand-accent) 16%, transparent);
     font-weight: 700;
     animation: slot-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -3005,8 +3005,8 @@ html[data-theme-mode='light'] .login-cloud {
     margin-left: 5.2cqw;
     padding: 0.25cqw 0.8cqw;
     border-radius: 2cqw;
-    background: var(--teal);
-    color: #062a26;
+    background: var(--brand-accent);
+    color: #0b2545;
     font-size: 1.3cqw;
     font-style: normal;
     font-weight: 700;
@@ -3236,29 +3236,29 @@ html[data-theme-mode='dark'] .login-card {
     padding: 0 3.5rem;
     border: 0;
     border-radius: 0.9rem;
-    background: #2563eb;
+    background: #1d4ed8;
     color: #fff;
     font: inherit;
     font-size: 1rem;
     font-weight: 700;
     letter-spacing: 0.01em;
     text-decoration: none;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 10px 22px -10px rgba(37, 99, 235, 0.75);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 10px 22px -10px rgba(29, 78, 216, 0.75);
     cursor: pointer;
     transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
 }
 .login-submit:hover:not(:disabled) {
-    background: #1d4ed8;
+    background: #1e40af;
     color: #fff;
     text-decoration: none;
     transform: translateY(-1px);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 14px 28px -10px rgba(37, 99, 235, 0.85);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 14px 28px -10px rgba(29, 78, 216, 0.85);
 }
 .login-submit:active:not(:disabled) {
     transform: translateY(0) scale(0.99);
 }
 .login-submit:focus-visible {
-    outline: 3px solid rgba(37, 99, 235, 0.4);
+    outline: 3px solid rgba(29, 78, 216, 0.4);
     outline-offset: 2px;
 }
 .login-submit:disabled {
@@ -3334,11 +3334,11 @@ html[data-theme-mode='dark'] .login-card {
     left: 0;
     height: 9px;
     border-radius: 0 0 1.25rem 1.25rem;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='9'%3E%3Cpath d='M3 4h2.5V1.5h2V4H10v2H7.5v2.5h-2V6H3z' fill='%23ff6b81'/%3E%3Cpath d='M14 5h9l2.5-4 3.5 7.5 2.5-3.5h7' stroke='%232ec4b6' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") repeat-x center / auto 100%;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='9'%3E%3Cpath d='M3 4h2.5V1.5h2V4H10v2H7.5v2.5h-2V6H3z' fill='%23ff6b81'/%3E%3Cpath d='M14 5h9l2.5-4 3.5 7.5 2.5-3.5h7' stroke='%235aa9e6' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") repeat-x center / auto 100%;
     opacity: 0.85;
 }
 .login-foot i {
-    color: var(--teal);
+    color: var(--brand-accent);
 }
 .login-text-button:disabled {
     color: var(--muted);
@@ -3356,8 +3356,8 @@ html[data-theme-mode='dark'] .login-card {
     height: 3.5rem;
     margin: 0 auto 1rem;
     border-radius: 1rem;
-    background: color-mix(in srgb, var(--teal) 18%, transparent);
-    color: var(--teal);
+    background: color-mix(in srgb, var(--brand-accent) 18%, transparent);
+    color: var(--brand-accent);
     font-size: 1.8rem;
     animation: sent-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -3384,7 +3384,7 @@ html[data-theme-mode='dark'] .login-card {
     color: var(--text);
 }
 .login-rules li.is-met i {
-    color: var(--teal);
+    color: var(--brand-accent);
 }
 .login-copy {
     margin: 1rem 0 0;
