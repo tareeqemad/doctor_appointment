@@ -8,7 +8,7 @@ use App\Enums\VerificationMethod;
 use App\Models\AgentConversation;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\Organization;
+use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Services\Pulse\ToolDenied;
 use Illuminate\Support\Str;
@@ -37,7 +37,7 @@ trait KnowsTheCaller
         }
 
         $risky = $checks->firstWhere('method', VerificationMethod::NameAndDob)?->risk_signals?->isNotEmpty() ?? true;
-        if (IdentityCheck::from(Organization::current()->setting('identity_check'))->needsCode($risky)) {
+        if (ClinicSettings::current()->identity_check->needsCode($risky)) {
             throw new ToolDenied('code_required', 'Before their visits can be read or changed, text a code to the phone on their chart (send_code) and check it (check_code).');
         }
 

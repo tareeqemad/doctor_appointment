@@ -12,8 +12,8 @@ use App\Filters\InboxFilter;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\ClinicSettings;
 use App\Models\Location;
-use App\Models\Organization;
 use App\Models\Provider;
 use App\Models\Task;
 use Carbon\CarbonInterface;
@@ -152,7 +152,7 @@ class InboxController extends Controller
     /** The name the caller gave, when the clinic shows unverified names (Settings → Clinic). */
     private function statedName(Task $task): ?string
     {
-        $this->showCallerNames ??= (bool) Organization::current()->setting('show_caller_name');
+        $this->showCallerNames ??= ClinicSettings::current()->show_caller_name;
 
         return $this->showCallerNames ? $task->callerName() : null;
     }

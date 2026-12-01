@@ -6,6 +6,7 @@ use App\Enums\AllowedVisitMode;
 use App\Models\AgentConversation;
 use App\Models\AgentEscalationRule;
 use App\Models\AppointmentType;
+use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
 
@@ -20,6 +21,7 @@ class ClinicInfo extends Tool
     public function handle(AgentConversation $conversation, array $input): array
     {
         $clinic = Organization::current();
+        $settings = ClinicSettings::current();
 
         return [
             'clinic' => $clinic->name,
@@ -39,7 +41,7 @@ class ClinicInfo extends Tool
                 'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? ['in_person', 'telehealth'] : [$type->allowed_visit_mode->value],
                 'needs_staff_approval' => $type->is_staff_approval_required,
             ])->all(),
-            'late_cancellation' => $clinic->setting('late_cancel_hours') > 0 ? ['hours' => $clinic->setting('late_cancel_hours'), 'policy' => $clinic->setting('late_cancel_policy')] : null,
+            'late_cancellation' => $settings->late_cancel_hours > 0 ? ['hours' => $settings->late_cancel_hours, 'policy' => $settings->late_cancel_policy] : null,
             // Pulse takes no live calls until a clinician approved every crisis rule (Settings → Pulse safety).
             'safety_ready' => AgentEscalationRule::crisisRulesApproved(),
             'safety_rules' => AgentEscalationRule::where('is_active', true)->whereNotNull('approved_at')->orderBy('id')->get()->map(fn (AgentEscalationRule $rule) => [

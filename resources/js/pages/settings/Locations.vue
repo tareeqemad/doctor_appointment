@@ -1,7 +1,7 @@
 <script setup>
+import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
-import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
 import SearchSelect from '@/components/SearchSelect.vue';
@@ -72,7 +72,7 @@ const save = () => {
 </script>
 
 <template>
-    <AppPage title="Locations" :breadcrumbs="[{ label: 'Settings' }]" trail>
+    <SettingsLayout title="Locations" bare>
         <Card class="index-card" title="Locations" flush>
             <template #actions>
                 <ActionButton action="add" @click="open()">New location</ActionButton>
@@ -199,5 +199,5 @@ const save = () => {
                 }}</ActionButton>
             </template>
         </Modal>
-    </AppPage>
+    </SettingsLayout>
 </template>

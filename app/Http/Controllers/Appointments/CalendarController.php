@@ -9,6 +9,7 @@ use App\Enums\VisitMode;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Provider;
@@ -112,7 +113,7 @@ class CalendarController extends Controller
             'cancellationReasons' => fn () => constants('cancellation_reasons'),
             'cancelledBy' => enum_options(CancellationParty::class),
             'canBook' => $request->user()->can('appointments.book'),
-            'lateCancel' => ['hours' => $clinic->setting('late_cancel_hours'), 'policy' => $clinic->setting('late_cancel_policy')],
+            'lateCancel' => ['hours' => ClinicSettings::current()->late_cancel_hours, 'policy' => ClinicSettings::current()->late_cancel_policy],
         ]);
     }
 }

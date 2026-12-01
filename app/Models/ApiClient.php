@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** A system calling our API, e.g. the AI agent. Has no clinical read scope. */
 class ApiClient extends Model
 {
-    use BelongsToOrganization, RecordsAuthors;
+    use BelongsToOrganization, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 

@@ -1,6 +1,6 @@
 <script setup>
+import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import ActionButton from '@/components/ActionButton.vue';
-import AppPage from '@/components/AppPage.vue';
 import { focus_first_error } from '@/autofocus';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
@@ -69,8 +69,7 @@ const shownValues = computed(() => {
 
     return (list.value?.values ?? []).filter(
         (value) =>
-            (valueState.value === 'all' || value.is_active === (valueState.value === 'active')) &&
-            (!term || value.name.toLowerCase().includes(term) || value.code.includes(term)),
+            (valueState.value === 'all' || value.is_active === (valueState.value === 'active')) && (!term || value.name.toLowerCase().includes(term) || value.code.includes(term)),
     );
 });
 const isFiltered = computed(() => valueSearch.value.trim() !== '' || valueState.value !== 'all');
@@ -116,7 +115,7 @@ const add = () =>
 </script>
 
 <template>
-    <AppPage title="Lookup lists" :breadcrumbs="[{ label: 'Settings' }]" trail>
+    <SettingsLayout title="Lookup lists" bare>
         <Card class="index-card" title="Lookup lists" flush>
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
@@ -160,7 +159,9 @@ const add = () =>
                 <template #row="{ row }">
                     <td>
                         <span class="cell-main">{{ row.name }}</span>
-                        <span class="cell-sub"><code class="constant-code">{{ row.code }}</code></span>
+                        <span class="cell-sub"
+                            ><code class="constant-code">{{ row.code }}</code></span
+                        >
                     </td>
                     <td class="text-nowrap">
                         <span class="status tone-success">{{ activeCount(row) }} active</span>
@@ -179,23 +180,11 @@ const add = () =>
             </IndexTable>
         </Card>
 
-        <Modal
-            v-model="isOpen"
-            :title="list?.name ?? ''"
-            size="xl"
-            @opened="onOpened"
-            @closed="onClosed"
-        >
+        <Modal v-model="isOpen" :title="list?.name ?? ''" size="xl" @opened="onOpened" @closed="onClosed">
             <template #toolbar>
                 <div class="toolbar-search">
                     <i class="ti ti-search" aria-hidden="true"></i>
-                    <input
-                        v-model="valueSearch"
-                        type="search"
-                        class="form-control"
-                        placeholder="Search values…"
-                        aria-label="Search values"
-                    />
+                    <input v-model="valueSearch" type="search" class="form-control" placeholder="Search values…" aria-label="Search values" />
                 </div>
                 <div class="segmented ms-auto" role="group" aria-label="Show values">
                     <button
@@ -212,77 +201,71 @@ const add = () =>
             </template>
 
             <div v-if="list" class="table-box">
-            <table class="data-table constant-values-table">
-                <thead>
-                    <tr>
-                        <th class="num">#</th>
-                        <th>Name</th>
-                        <th>Code</th>
-                        <th class="text-center">Active</th>
-                        <th class="text-end">Order</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="value in shownValues" :key="value.code" :class="{ 'is-retired': !value.is_active }">
-                        <td class="num text-muted">{{ list.values.indexOf(value) + 1 }}</td>
-                        <td>
-                            <form class="d-flex gap-2" @submit.prevent="isChanged(value) && rename(value)">
-                                <input
-                                    v-model="names[value.code]"
-                                    type="text"
-                                    class="form-control form-control-sm"
-                                    :class="{ 'is-invalid': errors[value.code] }"
-                                    maxlength="150"
-                                    :aria-label="`Name of ${value.code}`"
-                                />
-                                <ActionButton v-if="isChanged(value)" action="save" type="submit" size="sm" icon-only label="Save (Enter)" />
-                            </form>
-                            <small v-if="errors[value.code]" class="invalid-feedback d-block">{{ errors[value.code] }}</small>
-                        </td>
-                        <td>
-                            <code class="constant-code">{{ value.code }}</code>
-                        </td>
-                        <td class="text-center">
-                            <div class="form-check form-switch d-inline-block m-0">
-                                <input
-                                    class="form-check-input"
-                                    type="checkbox"
-                                    role="switch"
-                                    :checked="value.is_active"
-                                    :aria-label="value.is_active ? 'Turn off' : 'Turn on'"
-                                    @change="toggle(value)"
-                                />
-                            </div>
-                        </td>
-                        <td class="text-end">
-                            <div class="d-inline-flex gap-1">
-                                <ActionButton
-                                    action="move-up"
-                                    size="sm"
-                                    icon-only
-                                    :disabled="isFiltered || list.values.indexOf(value) === 0"
-                                    @click="move(value, 'up')"
-                                />
-                                <ActionButton
-                                    action="move-down"
-                                    size="sm"
-                                    icon-only
-                                    :disabled="isFiltered || list.values.indexOf(value) === list.values.length - 1"
-                                    @click="move(value, 'down')"
-                                />
-                            </div>
-                        </td>
-                    </tr>
-                    <tr v-if="!shownValues.length">
-                        <td colspan="5">
-                            <div class="index-empty py-4">
-                                <span class="index-empty-icon"><i class="ti ti-search-off" aria-hidden="true"></i></span>
-                                <p>No values match.</p>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+                <table class="data-table constant-values-table">
+                    <thead>
+                        <tr>
+                            <th class="num">#</th>
+                            <th>Name</th>
+                            <th>Code</th>
+                            <th class="text-center">Active</th>
+                            <th class="text-end">Order</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="value in shownValues" :key="value.code" :class="{ 'is-retired': !value.is_active }">
+                            <td class="num text-muted">{{ list.values.indexOf(value) + 1 }}</td>
+                            <td>
+                                <form class="d-flex gap-2" @submit.prevent="isChanged(value) && rename(value)">
+                                    <input
+                                        v-model="names[value.code]"
+                                        type="text"
+                                        class="form-control form-control-sm"
+                                        :class="{ 'is-invalid': errors[value.code] }"
+                                        maxlength="150"
+                                        :aria-label="`Name of ${value.code}`"
+                                    />
+                                    <ActionButton v-if="isChanged(value)" action="save" type="submit" size="sm" icon-only label="Save (Enter)" />
+                                </form>
+                                <small v-if="errors[value.code]" class="invalid-feedback d-block">{{ errors[value.code] }}</small>
+                            </td>
+                            <td>
+                                <code class="constant-code">{{ value.code }}</code>
+                            </td>
+                            <td class="text-center">
+                                <div class="form-check form-switch d-inline-block m-0">
+                                    <input
+                                        class="form-check-input"
+                                        type="checkbox"
+                                        role="switch"
+                                        :checked="value.is_active"
+                                        :aria-label="value.is_active ? 'Turn off' : 'Turn on'"
+                                        @change="toggle(value)"
+                                    />
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1">
+                                    <ActionButton action="move-up" size="sm" icon-only :disabled="isFiltered || list.values.indexOf(value) === 0" @click="move(value, 'up')" />
+                                    <ActionButton
+                                        action="move-down"
+                                        size="sm"
+                                        icon-only
+                                        :disabled="isFiltered || list.values.indexOf(value) === list.values.length - 1"
+                                        @click="move(value, 'down')"
+                                    />
+                                </div>
+                            </td>
+                        </tr>
+                        <tr v-if="!shownValues.length">
+                            <td colspan="5">
+                                <div class="index-empty py-4">
+                                    <span class="index-empty-icon"><i class="ti ti-search-off" aria-hidden="true"></i></span>
+                                    <p>No values match.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
 
             <template #footer>
@@ -305,5 +288,5 @@ const add = () =>
                 <ActionButton action="close" @click="isOpen = false" />
             </template>
         </Modal>
-    </AppPage>
+    </SettingsLayout>
 </template>

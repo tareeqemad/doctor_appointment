@@ -28,12 +28,18 @@ use App\Http\Controllers\Platform;
 use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\ScheduleTemplateController;
 use App\Http\Controllers\Settings\AppointmentTypeController;
-use App\Http\Controllers\Settings\ClinicSettingsController;
+use App\Http\Controllers\Settings\BookingSettingsController;
+use App\Http\Controllers\Settings\CallerIdentityController;
+use App\Http\Controllers\Settings\ClinicProfileController;
 use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
+use App\Http\Controllers\Settings\CrisisAlertsController;
 use App\Http\Controllers\Settings\EscalationRuleController;
 use App\Http\Controllers\Settings\LocationController;
 use App\Http\Controllers\Settings\MoveConstantDetailController;
+use App\Http\Controllers\Settings\PatientTextsController;
+use App\Http\Controllers\Settings\PulseOverviewController;
+use App\Http\Controllers\Settings\SettingsHomeController;
 use Illuminate\Support\Facades\Route;
 
 /** The person's own sign-in security: in the clinic app (account.*) and the platform console (platform.account.*). */
@@ -142,8 +148,22 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::put('{scheduleTemplate:ulid}', [ScheduleTemplateController::class, 'update'])->name('update');
         });
 
-        Route::get('/settings/clinic', [ClinicSettingsController::class, 'edit'])->middleware('can:settings.manage')->name('settings.clinic.edit');
-        Route::put('/settings/clinic', [ClinicSettingsController::class, 'update'])->middleware('can:settings.manage')->name('settings.clinic.update');
+        // Settings: a home, then one page per subject, each saving only its own fields (App\Support\Settings\SettingsMap).
+        Route::prefix('settings')->name('settings.')->middleware('can:settings.manage')->group(function () {
+            Route::get('/', SettingsHomeController::class)->name('home');
+            Route::get('profile', [ClinicProfileController::class, 'show'])->name('profile');
+            Route::patch('profile', [ClinicProfileController::class, 'update'])->name('profile.update');
+            Route::get('booking', [BookingSettingsController::class, 'show'])->name('booking');
+            Route::patch('booking', [BookingSettingsController::class, 'update'])->name('booking.update');
+            Route::get('texts', [PatientTextsController::class, 'show'])->name('texts');
+            Route::patch('texts', [PatientTextsController::class, 'update'])->name('texts.update');
+            Route::get('pulse', [PulseOverviewController::class, 'show'])->name('pulse');
+            Route::get('caller-identity', [CallerIdentityController::class, 'show'])->name('caller-identity');
+            Route::patch('caller-identity', [CallerIdentityController::class, 'update'])->name('caller-identity.update');
+            Route::get('crisis-alerts', [CrisisAlertsController::class, 'show'])->name('crisis-alerts');
+            Route::post('crisis-alerts/test', [CrisisAlertsController::class, 'test'])->middleware('throttle:10,1')->name('crisis-alerts.test');
+            Route::patch('crisis-alerts', [CrisisAlertsController::class, 'update'])->name('crisis-alerts.update');
+        });
 
         Route::prefix('settings/pulse-safety')->name('settings.pulse-safety.')->middleware('can:settings.manage')->group(function () {
             Route::get('/', [EscalationRuleController::class, 'index'])->name('index');

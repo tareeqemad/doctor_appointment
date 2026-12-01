@@ -73,6 +73,7 @@ class AppServiceProvider extends ServiceProvider
             'appointment_type' => Models\AppointmentType::class,
             'appointment_type_provider' => Models\AppointmentTypeProvider::class,
             'audit_log' => Models\AuditLog::class,
+            'clinic_settings' => Models\ClinicSettings::class,
             'clinic_phone_number' => Models\ClinicPhoneNumber::class,
             'constant' => Models\Constant::class,
             'constant_detail' => Models\ConstantDetail::class,

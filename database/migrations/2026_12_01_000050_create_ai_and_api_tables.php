@@ -28,6 +28,7 @@ return new class extends Migration
         // The AI agent is an API client with no clinical read scope.
         Schema::create('api_clients', function (Blueprint $table) {
             $table->id();
+            $table->ulid('ulid')->unique();
             $table->tenant();
             $table->string('name', 100);
             $table->char('token_hash', 64)->unique();

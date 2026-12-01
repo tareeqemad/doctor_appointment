@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\AgentTool;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -170,7 +169,7 @@ return new class extends Migration
         Constraint::check('agent_conversations', 'ended_has_time', "status <> 'ended' OR ended_at IS NOT NULL");
         Constraint::check('clinic_phone_numbers', 'valid_number', "number ~ '^\\+[1-9][0-9]{7,14}$'");
         Constraint::in('agent_messages', 'speaker', ['patient', 'agent', 'staff', 'system']);
-        Constraint::in('agent_tool_calls', 'tool_name', array_column(AgentTool::cases(), 'value'));
+        Constraint::in('agent_tool_calls', 'tool_name', ['clinic_info', 'find_patient', 'verify_identity', 'send_code', 'check_code', 'list_visits', 'find_slots', 'hold_slot', 'confirm_hold', 'book', 'cancel', 'reschedule', 'handoff']);
         Constraint::in('agent_tool_calls', 'status', ['ok', 'error', 'denied']);
         Constraint::in('agent_escalation_rules', 'rule_type', ['red_flag', 'never_automate', 'needs_approval']);
         Constraint::in('agent_escalation_rules', 'action', ['stop_and_911', 'warm_transfer', 'callback', 'request_approval']);

@@ -9,9 +9,9 @@ use App\Enums\BlockType;
 use App\Enums\NewPatientPolicy;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\LocationClosure;
-use App\Models\Organization;
 use App\Models\Provider;
 use App\Models\ProviderAbsence;
 use App\Models\ScheduleTemplate;
@@ -87,7 +87,7 @@ class AvailabilityService
             ->where('ends_on', '>=', $from->subDay()->toDateString())
             ->get();
 
-        $step = (int) (Organization::find($type->organization_id)?->setting('slot_step_minutes') ?? Organization::SETTINGS['slot_step_minutes']);
+        $step = ClinicSettings::for($type->organization_id)->slot_step_minutes;   // the database allows only 5–60, so the loops below always advance
         $slots = collect();
 
         foreach ($offering as $provider) {

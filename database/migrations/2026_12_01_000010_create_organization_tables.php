@@ -17,8 +17,23 @@ return new class extends Migration
             $table->string('npi', 10)->nullable();
             $table->text('ein')->nullable();                        // employer id number, encrypted
             $table->string('timezone', 64);                          // default for new locations; each location has its own
-            $table->jsonb('settings')->default('{}');
             $table->boolean('is_active')->default(true);
+            $table->auditColumns();
+        });
+
+        // How the clinic works (Settings): one row per clinic, a typed column per setting, its default
+        // and its rules here. A setting that differs per visit type or location becomes a nullable
+        // column on that table ("as the clinic") the day a clinic needs it, never a generic override.
+        Schema::create('clinic_settings', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('organization_id')->unique()->constrained()->cascadeOnDelete();
+            $table->smallInteger('slot_step_minutes')->default(15);           // booking times start every n minutes
+            $table->smallInteger('late_cancel_hours')->default(0);            // closer than this is a late cancellation (0 = no policy)
+            $table->string('late_cancel_policy', 200)->nullable();            // what applies then, in the clinic's words
+            $table->smallInteger('reminder_hours')->default(24);              // a text this long before each visit (0 = none)
+            $table->string('urgent_alert_phone', 16)->nullable();             // E.164: a clinician texted at once in a crisis (confirmed by a test text)
+            $table->string('identity_check', 20)->default('code_when_risky'); // IdentityCheck
+            $table->boolean('show_caller_name')->default(true);               // unverified callers' names in the inbox
             $table->auditColumns();
         });
 
@@ -122,6 +137,11 @@ return new class extends Migration
         Constraint::check('providers', 'valid_npi', "npi IS NULL OR npi ~ '^[0-9]{10}$'");
         Constraint::check('providers', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
         Constraint::check('organizations', 'valid_npi', "npi IS NULL OR npi ~ '^[0-9]{10}$'");
+        Constraint::check('clinic_settings', 'valid_slot_step', 'slot_step_minutes IN (5, 10, 15, 20, 30, 60)');
+        Constraint::check('clinic_settings', 'hours_in_range', 'late_cancel_hours BETWEEN 0 AND 168 AND reminder_hours BETWEEN 0 AND 168');
+        Constraint::check('clinic_settings', 'late_cancel_has_policy', 'late_cancel_hours = 0 OR late_cancel_policy IS NOT NULL');
+        Constraint::check('clinic_settings', 'valid_alert_phone', "urgent_alert_phone IS NULL OR urgent_alert_phone ~ '^\\+1[0-9]{10}$'");
+        Constraint::in('clinic_settings', 'identity_check', ['name_and_dob', 'code_when_risky', 'code_always']);
         Constraint::check('provider_licenses', 'valid_state', "state ~ '^[A-Z]{2}$'");
         Constraint::check('providers', 'valid_telehealth_url', "telehealth_url IS NULL OR telehealth_url ~ '^https://'");
         Constraint::check('locations', 'valid_state', "state IS NULL OR state ~ '^[A-Z]{2}$'");
@@ -131,6 +151,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        Schema::dropIfExists('clinic_settings');
         Schema::dropIfExists('location_provider');
         Schema::dropIfExists('provider_licenses');
         Schema::dropIfExists('providers');

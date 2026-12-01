@@ -263,7 +263,7 @@ class InboxTest extends TestCase
 
     public function test_a_clinic_can_keep_unverified_names_out_of_the_inbox(): void
     {
-        $this->clinic->update(['settings' => ['show_caller_name' => false]]);
+        $this->setClinicSettings($this->clinic, ['show_caller_name' => false]);
         $task = $this->unknownCaller('Jordan Lee');
         $jordan = $this->patientOn('+18015550142', 'Jordan', 'Lee');
 

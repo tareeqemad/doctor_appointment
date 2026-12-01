@@ -11,7 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AgentConversation;
 use App\Models\AgentMessage;
 use App\Models\Appointment;
-use App\Models\Organization;
+use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Models\SlotOffer;
 use App\Models\Task;
@@ -34,7 +34,7 @@ class InboxItemController extends Controller
 
         // Who it might be, while nobody is linked: each chart shown is a chart seen (audited). A clinic
         // that doesn't show unverified names sees only how many charts carry the number.
-        $showNames = (bool) Organization::current()->setting('show_caller_name');
+        $showNames = ClinicSettings::current()->show_caller_name;
         $candidates = $task->patient === null && $task->status !== TaskStatus::Done ? $callerMatcher->candidates($task) : collect();
         if ($showNames) {
             $candidates->each(fn (array $candidate) => $recordAuditEvent->handle(AuditAction::View, $candidate['patient']));

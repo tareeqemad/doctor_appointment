@@ -1,7 +1,7 @@
 <script setup>
+import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
-import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
 import FilterField from '@/components/index/FilterField.vue';
@@ -62,7 +62,7 @@ const save = () =>
 </script>
 
 <template>
-    <AppPage title="Pulse safety" :breadcrumbs="[{ label: 'Settings' }]" trail>
+    <SettingsLayout title="Safety rules" description="What Pulse does in a crisis and what it never handles. A clinician of the clinic approves each rule before Pulse follows it.">
         <div class="settings-page safety-page">
             <p class="safety-status" :class="isReady ? 'is-ready' : 'is-blocked'">
                 <i class="ti" :class="isReady ? 'ti-shield-check' : 'ti-shield-off'" aria-hidden="true"></i>
@@ -127,5 +127,5 @@ const save = () =>
                 <ActionButton action="save" type="submit" form="ruleForm" :disabled="form.processing">Save wording</ActionButton>
             </template>
         </Modal>
-    </AppPage>
+    </SettingsLayout>
 </template>

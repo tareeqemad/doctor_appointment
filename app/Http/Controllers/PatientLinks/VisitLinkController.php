@@ -7,7 +7,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\CancellationParty;
 use App\Enums\ConfirmationMethod;
 use App\Http\Controllers\Controller;
-use App\Models\Appointment;
+use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\PatientAccessToken;
 use Illuminate\Http\RedirectResponse;
@@ -38,7 +38,7 @@ class VisitLinkController extends Controller
                 'video_url' => $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,
                 'status' => $visit->status->value,
                 'is_confirmed_by_patient' => $visit->confirmation_method === ConfirmationMethod::Link,
-                'late_cancel' => $this->isLateCancel($visit, $clinic) ? $clinic->setting('late_cancel_policy') : null,
+                'late_cancel' => ClinicSettings::current()->isLateCancellation($visit->starts_at) ? ClinicSettings::current()->late_cancel_policy : null,
             ],
         ]);
     }
@@ -74,10 +74,5 @@ class VisitLinkController extends Controller
         $link->forceFill(['use_count' => $link->use_count + 1, 'last_used_at' => now()])->save();
 
         return $link;
-    }
-
-    private function isLateCancel(Appointment $visit, Organization $clinic): bool
-    {
-        return $clinic->setting('late_cancel_hours') > 0 && $visit->starts_at->lt(now()->addHours($clinic->setting('late_cancel_hours')));
     }
 }

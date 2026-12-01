@@ -2,9 +2,8 @@
 
 namespace App\Services\Pulse\Tools;
 
-use App\Enums\IdentityCheck;
 use App\Models\AgentConversation;
-use App\Models\Organization;
+use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Services\CallerRisk;
 use App\Services\Pulse\Schema\Param;
@@ -69,7 +68,7 @@ class VerifyIdentity extends Tool
         }
 
         $conversation->update(['patient_id' => $patient->id]);
-        $codeRequired = IdentityCheck::from(Organization::current()->setting('identity_check'))->needsCode($signals !== []);
+        $codeRequired = ClinicSettings::current()->identity_check->needsCode($signals !== []);
 
         return [
             'verified' => true,

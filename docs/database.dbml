@@ -36,9 +36,25 @@ Table organizations {
   npi varchar(10)
   ein text [note: 'enc, employer id number']
   timezone varchar(64) [not null, note: 'default for new locations']
-  settings jsonb [not null, default: '{}']
   is_active boolean [not null, default: true]
   Note: 'P1. The tenant: one clinic or clinic group.'
+}
+
+Table clinic_settings {
+  Note: 'How the clinic works (Settings): one row per clinic, a typed column per setting with its default and rules. A setting that differs per visit type or location becomes a nullable column there, never a generic override.'
+  id bigint [pk]
+  organization_id bigint [not null, unique, ref: - organizations.id, note: 'cascade']
+  slot_step_minutes smallint [not null, default: 15, note: '5 | 10 | 15 | 20 | 30 | 60']
+  late_cancel_hours smallint [not null, default: 0, note: '0-168; 0 = no policy']
+  late_cancel_policy varchar(200) [note: 'required when late_cancel_hours > 0']
+  reminder_hours smallint [not null, default: 24, note: '0-168; 0 = none']
+  urgent_alert_phone varchar(16) [note: 'E.164; saved only after a test text reached it']
+  identity_check varchar(20) [not null, default: 'code_when_risky', note: 'name_and_dob | code_when_risky | code_always']
+  show_caller_name boolean [not null, default: true]
+  created_at timestamptz
+  updated_at timestamptz
+  created_by_user_id bigint [ref: > users.id]
+  updated_by_user_id bigint [ref: > users.id]
 }
 
 Table platform_staff {
@@ -1313,6 +1329,7 @@ Table audit_logs {
 
 Table api_clients {
   id bigint [pk]
+  ulid char(26) [not null, unique]
   organization_id bigint [not null, ref: > organizations.id]
   name varchar(100) [not null, note: 'e.g. Booking agent']
   token_hash char(64) [not null, unique]

@@ -15,7 +15,6 @@ class OrganizationFactory extends Factory
         return [
             'name' => fake()->company().' Clinic',
             'timezone' => 'America/New_York',
-            'settings' => [],
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Actions\Access\InstallSystemRoles;
+use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\OrganizationUser;
 use App\Models\Role;
@@ -45,5 +46,11 @@ abstract class TestCase extends BaseTestCase
         $this->actingAs($user);
 
         return $user;
+    }
+
+    /** How a clinic works, set directly (tests of other features); Settings pages have their own tests. */
+    protected function setClinicSettings(Organization $clinic, array $values): void
+    {
+        ClinicSettings::withoutGlobalScopes()->updateOrCreate(['organization_id' => $clinic->id], $values);
     }
 }

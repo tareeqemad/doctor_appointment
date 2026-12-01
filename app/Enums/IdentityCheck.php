@@ -22,6 +22,26 @@ enum IdentityCheck: string
         };
     }
 
+    /** How much it asks of callers: lowering it lowers protection (Settings asks to confirm). */
+    public function strength(): int
+    {
+        return match ($this) {
+            self::NameAndBirthDate => 1,
+            self::CodeWhenRisky => 2,
+            self::CodeAlways => 3,
+        };
+    }
+
+    /** What callers go through, for the settings page. */
+    public function description(): string
+    {
+        return match ($this) {
+            self::NameAndBirthDate => 'Callers who give the right name and date of birth can hear and change their visits. Quickest, but anyone with leaked details can too.',
+            self::CodeWhenRisky => 'Most callers just give their name and date of birth. If the call looks off (another number, unconfirmed caller ID, the number used for someone else) they also read back a code texted to the phone on their chart.',
+            self::CodeAlways => 'Every caller also reads back a code texted to the phone on their chart. Safest, one more step for everyone.',
+        };
+    }
+
     /** Whether a caller with these risk signals must also enter a code before seeing or changing visits. */
     public function needsCode(bool $risky): bool
     {

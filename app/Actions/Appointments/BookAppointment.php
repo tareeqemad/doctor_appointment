@@ -12,8 +12,8 @@ use App\Models\AgentConversation;
 use App\Models\Appointment;
 use App\Models\AppointmentSeries;
 use App\Models\AppointmentType;
+use App\Models\ClinicSettings;
 use App\Models\Location;
-use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Services\AvailabilityService;
@@ -115,7 +115,7 @@ class BookAppointment
     /** A text the clinic's reminder_hours before the visit, unless that moment has already passed. */
     public function scheduleReminder(Appointment $appointment): void
     {
-        $hours = Organization::findOrFail($appointment->organization_id)->setting('reminder_hours');
+        $hours = ClinicSettings::for($appointment->organization_id)->reminder_hours;
         $at = $appointment->starts_at->copy()->subHours($hours);
 
         if ($hours > 0 && $at->isFuture()) {

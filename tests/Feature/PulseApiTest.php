@@ -251,19 +251,19 @@ class PulseApiTest extends TestCase
     public function test_the_clinic_decides_how_sure_to_be(): void
     {
         $this->patientOnFile();
-        $this->clinic->update(['settings' => ['identity_check' => 'name_and_dob']]);
+        $this->setClinicSettings($this->clinic, ['identity_check' => 'name_and_dob']);
         $this->verifyJordan()->assertJsonPath('data.code_required', false);
         $this->tool('list_visits')->assertOk();
 
         $this->patientOnFile('+18015550142', withVisit: false)->update(['first_name' => 'Avery']);
-        $this->clinic->update(['settings' => ['identity_check' => 'code_always']]);
+        $this->setClinicSettings($this->clinic, ['identity_check' => 'code_always']);
         $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142', 'caller_attestation' => 'A']);
         $this->tool('verify_identity', ['first_name' => 'Avery', 'last_name' => 'Lee', 'date_of_birth' => '1990-04-12'])->assertJsonPath('data.code_required', true);   // even a clean call
     }
 
     public function test_one_number_answering_as_several_patients_is_asked_for_a_code(): void
     {
-        $this->clinic->update(['settings' => ['identity_check' => 'code_when_risky']]);
+        $this->setClinicSettings($this->clinic, ['identity_check' => 'code_when_risky']);
         $this->patientOnFile('+18015550142');
         $sibling = $this->patientOnFile('+18015550142', withVisit: false);
         $sibling->update(['first_name' => 'Casey']);

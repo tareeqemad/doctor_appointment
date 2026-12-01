@@ -48,18 +48,8 @@ return [
         ['label' => 'Providers', 'icon' => 'ti ti-nurse', 'route' => 'providers.index', 'active' => 'providers.*', 'can' => 'staff.manage'],
         ['label' => 'Staff', 'icon' => 'ti ti-id-badge-2', 'route' => 'staff.index', 'active' => 'staff.*', 'can' => 'staff.manage'],
         ['label' => 'Schedules', 'icon' => 'ti ti-clock', 'route' => 'schedules.index', 'active' => 'schedules.*', 'can' => 'schedules.manage'],
-        [
-            'label' => 'Settings',
-            'icon' => 'ti ti-settings',
-            'can' => 'settings.manage',
-            'children' => [
-                ['label' => 'Clinic', 'route' => 'settings.clinic.edit', 'active' => 'settings.clinic.*'],
-                ['label' => 'Locations', 'route' => 'settings.locations.index', 'active' => 'settings.locations.*'],
-                ['label' => 'Visit types', 'route' => 'settings.visit-types.index', 'active' => 'settings.visit-types.*'],
-                ['label' => 'Pulse safety', 'route' => 'settings.pulse-safety.index', 'active' => 'settings.pulse-safety.*'],
-                ['label' => 'Lookup lists', 'route' => 'settings.constants.index', 'active' => 'settings.constants.*'],
-            ],
-        ],
+        // one entry: Settings has its own menu, search and home (App\Support\Settings\SettingsMap)
+        ['label' => 'Settings', 'icon' => 'ti ti-settings', 'route' => 'settings.home', 'active' => 'settings.*', 'can' => 'settings.manage'],
     ],
 
     'platform' => [

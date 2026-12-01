@@ -6,7 +6,7 @@ use App\Actions\Appointments\ChangeAppointmentStatus;
 use App\Enums\AppointmentStatus;
 use App\Enums\CancellationParty;
 use App\Models\AgentConversation;
-use App\Models\Organization;
+use App\Models\ClinicSettings;
 use App\Services\Pulse\Schema\Param;
 
 /** Cancel one of the verified caller's own visits; says when the clinic's late-cancellation policy applies. */
@@ -36,9 +36,8 @@ class Cancel extends Tool
         $visit = $this->ownVisit($conversation, $input['appointment']);
         $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);
 
-        $clinic = Organization::current();
-        $isLate = $clinic->setting('late_cancel_hours') > 0 && $visit->starts_at->lt(now()->addHours($clinic->setting('late_cancel_hours')));
+        $settings = ClinicSettings::current();
 
-        return ['cancelled' => true, 'late_cancellation_policy' => $isLate ? $clinic->setting('late_cancel_policy') : null];
+        return ['cancelled' => true, 'late_cancellation_policy' => $settings->isLateCancellation($visit->starts_at) ? $settings->late_cancel_policy : null];
     }
 }

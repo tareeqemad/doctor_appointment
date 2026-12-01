@@ -3,6 +3,7 @@
 namespace App\Actions\Agent;
 
 use App\Models\AgentEscalationRule;
+use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Services\SmsService;
 use Throwable;
@@ -19,7 +20,7 @@ class AlertClinician
     /** @return bool whether a text went out (no number set, or the send failed: false) */
     public function handle(Organization $clinic, ?AgentEscalationRule $rule, ?string $callbackPhone, string $timezone): bool
     {
-        $to = $clinic->setting('urgent_alert_phone');
+        $to = ClinicSettings::for($clinic->id)->urgent_alert_phone;
         if (! $to) {
             return false;
         }

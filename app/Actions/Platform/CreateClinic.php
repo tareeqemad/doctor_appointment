@@ -6,6 +6,7 @@ use App\Actions\Access\InstallSystemRoles;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Actions\Settings\InstallDefaultEscalationRules;
 use App\Enums\SubscriptionStatus;
+use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\OrganizationUser;
@@ -45,6 +46,7 @@ class CreateClinic
             ]);
 
             WorkQueue::create(['organization_id' => $organization->id, 'name' => WorkQueue::FRONT_DESK]);
+            ClinicSettings::create(['organization_id' => $organization->id]);   // every setting at its default
 
             $this->installSystemRoles->handle();
             $this->installDefaultConstants->handle($organization);
