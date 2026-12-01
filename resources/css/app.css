@@ -2404,23 +2404,24 @@ html[data-theme-mode='dark'] .app-toast {
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Sign-in page (resources/js/pages/auth/Login.vue). Follows the app's light/dark
-   mode (html[data-theme-mode]); guest.blade.php starts it dark.
+   mode (html[data-theme-mode]); guest.blade.php starts it dark. One calm sky, solid cards,
+   no glows: the scene and the form carry the page.
    ───────────────────────────────────────────────────────────────────────────── */
 .guest-body {
     margin: 0;
     font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
-    background: #0b1240;
+    background: #0a1020;
 }
 
 .login-page {
-    --sky-top: #070b2e;
-    --sky-bottom: #1b2370;
-    --card-bg: rgba(16, 22, 74, 0.72);
-    --card-border: rgba(127, 227, 255, 0.18);
-    --text: #eef1ff;
-    --muted: #a5addf;
-    --field-bg: rgba(255, 255, 255, 0.06);
-    --field-border: rgba(165, 173, 223, 0.25);
+    --sky-top: #080d1a;
+    --sky-bottom: #121c33;
+    --card-bg: #151f36;
+    --card-border: rgba(255, 255, 255, 0.09);
+    --text: #f1f4fa;
+    --muted: #9aa6bf;
+    --field-bg: rgba(255, 255, 255, 0.05);
+    --field-border: rgba(255, 255, 255, 0.14);
     --accent: #7fe3ff;
     --teal: #2ec4b6;
     --rose: #ff6b81;
@@ -2431,16 +2432,15 @@ html[data-theme-mode='dark'] .app-toast {
     min-height: 100vh;
     overflow: hidden;
     color: var(--text);
-    background: radial-gradient(1200px 600px at 20% 110%, rgba(127, 92, 255, 0.35), transparent 60%),
-        linear-gradient(180deg, var(--sky-top), var(--sky-bottom));
+    background: linear-gradient(180deg, var(--sky-top), var(--sky-bottom));
     transition: background 0.6s ease;
 }
 
 html[data-theme-mode='light'] .login-page {
-    --sky-top: #8fd3ff;
-    --sky-bottom: #e8f4ff;
-    --card-bg: rgba(255, 255, 255, 0.85);
-    --card-border: rgba(58, 166, 232, 0.25);
+    --sky-top: #dbeafe;
+    --sky-bottom: #f5f8ff;
+    --card-bg: #ffffff;
+    --card-border: #dfe6f3;
     --text: #17204f;
     --muted: #5a6493;
     --field-bg: #fff;
@@ -2448,7 +2448,7 @@ html[data-theme-mode='light'] .login-page {
     --accent: #2f86c4;
 }
 
-/* Sky: stars and a moon (a sun in light mode) */
+/* Sky: a few quiet stars at night, none by day */
 .login-sky {
     position: absolute;
     inset: 0;
@@ -2462,26 +2462,12 @@ html[data-theme-mode='light'] .login-page {
     aspect-ratio: 1;
     border-radius: 50%;
     background: #fff;
-    animation: fade-pulse calc(2s + mod(var(--i), 5) * 0.7s) ease-in-out infinite;
+    opacity: 0.55;
+    animation: fade-pulse calc(3s + mod(var(--i), 5) * 0.9s) ease-in-out infinite;
     animation-delay: calc(var(--i) * -0.3s);
-}
-.login-moon {
-    position: absolute;
-    top: 9%;
-    left: 8%;
-    width: 56px;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: #fff6d8;
-    box-shadow: inset -12px -5px 0 #e9dca8, 0 0 60px 18px rgba(255, 246, 216, 0.22);
-    transition: all 0.6s ease;
 }
 html[data-theme-mode='light'] .login-star {
     display: none;
-}
-html[data-theme-mode='light'] .login-moon {
-    background: #ffd56b;
-    box-shadow: 0 0 80px 30px rgba(255, 213, 107, 0.55);
 }
 
 .login-tools {
@@ -2502,12 +2488,10 @@ html[data-theme-mode='light'] .login-moon {
     background: var(--card-bg);
     color: var(--text);
     font-size: 1.15rem;
-    backdrop-filter: blur(8px);
     cursor: pointer;
-    transition: transform 0.2s;
 }
 .login-tool:hover {
-    transform: translateY(-2px);
+    border-color: var(--field-border);
 }
 
 .login-layout {
@@ -2515,8 +2499,8 @@ html[data-theme-mode='light'] .login-moon {
     z-index: 2;
     display: grid;
     flex: 1;
-    grid-template-columns: minmax(0, 1.3fr) minmax(360px, 430px);
-    gap: 3rem;
+    grid-template-columns: minmax(0, 1.55fr) minmax(360px, 420px);
+    gap: 3.5rem;
     align-items: center;
     width: 100%;
     max-width: 1320px;
@@ -2527,13 +2511,23 @@ html[data-theme-mode='light'] .login-moon {
 .login-art {
     min-width: 0;
 }
+.login-intro {
+    max-width: 34rem;
+    margin-bottom: 1.25rem;
+}
 .login-tagline {
-    margin: 1.5rem 0 0;
+    margin: 0 0 0.6rem;
     color: var(--text);
-    font-size: clamp(1.4rem, 2.4vw, 2rem);
+    font-size: clamp(1.8rem, 3vw, 2.6rem);
     font-weight: 800;
-    letter-spacing: -0.02em;
-    text-align: center;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+}
+.login-intro p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 1.05rem;
+    line-height: 1.55;
 }
 
 /* Booking flow illustration (components/auth/BookingFlow.vue): a 16:10 box that scales like a picture */
@@ -2551,13 +2545,12 @@ html[data-theme-mode='light'] .login-moon {
 .flow-links path {
     fill: none;
     stroke: var(--accent);
-    stroke-width: 2;
-    stroke-dasharray: 6 8;
-    opacity: 0.45;
+    stroke-width: 2.5;
+    stroke-dasharray: 6 7;
+    opacity: 0.75;
 }
 .flow-links circle {
-    fill: var(--rose);
-    filter: drop-shadow(0 0 6px var(--rose));
+    fill: var(--teal);
 }
 .flow-card {
     position: absolute;
@@ -2565,9 +2558,8 @@ html[data-theme-mode='light'] .login-moon {
     border: 1px solid var(--card-border);
     border-radius: 1.6cqw;
     background: var(--card-bg);
-    box-shadow: 0 2cqw 4cqw rgba(4, 8, 40, 0.35);
-    backdrop-filter: blur(10px);
-    font-size: 1.55cqw;
+    box-shadow: 0 1cqw 3cqw rgba(4, 8, 30, 0.18);
+    font-size: 1.75cqw;
     animation: mascot-bob 6s ease-in-out infinite;
 }
 .flow-channel {
@@ -2583,7 +2575,7 @@ html[data-theme-mode='light'] .login-moon {
 .flow-channel strong {
     display: block;
     margin-bottom: 0.5cqw;
-    font-size: 1.6cqw;
+    font-size: 1.85cqw;
 }
 .flow-icon {
     display: grid;
@@ -2652,7 +2644,7 @@ html[data-theme-mode='light'] .login-moon {
     width: 150%;
     aspect-ratio: 1;
     border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--teal) 35%, transparent), transparent 65%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--teal) 18%, transparent), transparent 62%);
     transform: translateX(-50%);
 }
 .flow-hub .mascot {
@@ -2696,7 +2688,7 @@ html[data-theme-mode='light'] .login-moon {
     align-items: center;
     gap: 0.8cqw;
     margin-bottom: 1.2cqw;
-    font-size: 1.7cqw;
+    font-size: 1.9cqw;
 }
 .flow-schedule header i {
     color: var(--teal);
@@ -2729,15 +2721,26 @@ html[data-theme-mode='light'] .login-moon {
     color: var(--muted);
 }
 .flow-slot.is-new {
-    border-left-color: var(--rose);
-    background: color-mix(in srgb, var(--rose) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--teal) 55%, transparent);
+    border-left: 0.5cqw solid var(--teal);
+    background: color-mix(in srgb, var(--teal) 16%, transparent);
+    font-weight: 700;
     animation: flow-booked 6s ease-in-out infinite;
 }
+.flow-slot.is-new time {
+    color: var(--text);
+}
 .flow-slot em {
-    width: 100%;
-    padding-left: 5.2cqw;
-    color: var(--rose);
-    font-size: 1.25cqw;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4cqw;
+    width: auto;
+    margin-left: 5.2cqw;
+    padding: 0.25cqw 0.8cqw;
+    border-radius: 2cqw;
+    background: var(--teal);
+    color: #062a26;
+    font-size: 1.3cqw;
     font-style: normal;
     font-weight: 700;
 }
@@ -2792,22 +2795,9 @@ html[data-theme-mode='light'] .login-moon {
     position: relative;
     padding: 2.2rem 2rem 1.5rem;
     border: 1px solid var(--card-border);
-    border-radius: 1.5rem;
+    border-radius: 1.25rem;
     background: var(--card-bg);
-    box-shadow: 0 30px 60px rgba(4, 8, 40, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(18px);
-}
-.login-card::before {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(140deg, rgba(127, 227, 255, 0.6), transparent 40%, rgba(255, 107, 129, 0.5));
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
+    box-shadow: 0 20px 50px rgba(4, 8, 30, 0.22);
 }
 .login-brand {
     margin-bottom: 1.25rem;
@@ -2960,30 +2950,24 @@ html[data-theme-mode='light'] .login-moon {
     width: 100%;
     height: 3.1rem;
     border: 0;
-    border-radius: 0.85rem;
-    background: #fff;
-    color: #17204f;
+    border-radius: 0.75rem;
+    background: #2563eb;
+    color: #fff;
     font: inherit;
     font-size: 1rem;
-    font-weight: 800;
-    box-shadow: 0 10px 30px rgba(127, 227, 255, 0.25);
+    font-weight: 700;
     cursor: pointer;
-    transition: transform 0.15s, box-shadow 0.2s;
+    transition: background 0.15s;
 }
 .login-submit i {
-    color: var(--rose);
-    font-size: 1.3rem;
-}
-html[data-theme-mode='light'] .login-submit {
-    background: linear-gradient(135deg, #2ec4b6, #3b82f6);
-    color: #fff;
-}
-html[data-theme-mode='light'] .login-submit i {
-    color: #fff;
+    font-size: 1.1rem;
 }
 .login-submit:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 14px 34px rgba(127, 227, 255, 0.4);
+    background: #1d4ed8;
+}
+.login-submit:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.4);
+    outline-offset: 2px;
 }
 .login-submit:disabled {
     opacity: 0.75;
@@ -3019,17 +3003,8 @@ html[data-theme-mode='light'] .login-submit i {
     text-align: center;
 }
 
-/* Bottom strip: medical crosses and heartbeats */
-.login-strip {
-    position: relative;
-    z-index: 2;
-    height: 14px;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='14'%3E%3Cpath d='M3 5h3V2h2v3h3v2H8v3H6V7H3z' fill='%23ff6b81'/%3E%3Cpath d='M14 7h10l3-5 4 10 3-5h8' stroke='%237fe3ff' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") repeat-x center / auto 100%;
-    opacity: 0.8;
-}
-
 @keyframes flow-wave { 50% { transform: scaleY(0.3); } }
-@keyframes flow-booked { 0%, 12% { opacity: 0; transform: scale(0.9); } 20%, 100% { opacity: 1; transform: scale(1); } }
+@keyframes flow-booked { 0%, 10% { transform: scale(1); } 15% { transform: scale(1.04); } 20%, 100% { transform: scale(1); } }
 @keyframes login-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 @keyframes login-spin { to { transform: rotate(360deg); } }
 
@@ -3062,7 +3037,7 @@ html[data-theme-mode='light'] .login-submit i {
     }
     .flow-links,
     .flow-card,
-    .login-tagline {
+    .login-intro {
         display: none;
     }
     .flow-hub {
@@ -3081,12 +3056,6 @@ html[data-theme-mode='light'] .login-submit i {
     }
     .flow-bubble::after {
         border-width: 7px;
-    }
-    .login-moon {
-        top: 1.4rem;
-        right: 1.25rem;
-        left: auto;
-        width: 40px;
     }
     .login-card {
         padding: 2rem 1.25rem 1.25rem;

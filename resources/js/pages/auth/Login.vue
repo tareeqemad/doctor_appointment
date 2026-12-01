@@ -39,8 +39,11 @@ function submit() {
 <template>
     <GuestShell title="Sign in">
         <template #art>
+            <div class="login-intro">
+                <h2 class="login-tagline">Your clinic, always open.</h2>
+                <p>Pulse answers calls, texts and online requests day and night, and books each visit into your schedule.</p>
+            </div>
             <BookingFlow :mood="mood" :message="bubbles[mood]" />
-            <h2 class="login-tagline">Your clinic, always open.</h2>
         </template>
 
         <form novalidate @submit.prevent="submit">
@@ -100,8 +103,8 @@ function submit() {
 
             <button type="submit" class="login-submit" :disabled="form.processing">
                 <span v-if="form.processing" class="login-spinner" />
-                <i v-else class="ti ti-heart-rate-monitor" />
                 {{ form.processing ? 'Signing in…' : 'Sign in' }}
+                <i v-if="!form.processing" class="ti ti-arrow-right" />
             </button>
 
             <div class="login-foot">

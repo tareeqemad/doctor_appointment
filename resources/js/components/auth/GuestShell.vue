@@ -1,6 +1,6 @@
 <!--
   Frame of every page before the app (sign in, forgot / reset password, choose a clinic):
-  night sky, sound and light/dark buttons, the card with the product name, and the footer.
+  a calm night (or day) sky, the light/dark button, the card with the logo, and the footer.
 
   <GuestShell title="Sign in">
       <template #art> picture on the left (optional; without it the card is centred) </template>
@@ -10,7 +10,7 @@
 <script setup>
 import BrandLogo from '@/components/BrandLogo.vue';
 import { useFlashToasts } from '@/composables/useFlashToasts';
-import { app_name, set_toast_sound, sound_enabled } from '@/helpers';
+import { app_name } from '@/helpers';
 import { setThemeMode } from '@/shell';
 import { Head } from '@inertiajs/vue3';
 import { ref } from 'vue';
@@ -21,13 +21,7 @@ defineProps({
 
 useFlashToasts();
 
-const soundOn = ref(sound_enabled());
 const isDark = ref(document.documentElement.getAttribute('data-theme-mode') === 'dark');
-
-function toggleSound() {
-    soundOn.value = !soundOn.value;
-    set_toast_sound(soundOn.value);
-}
 
 /** Same light/dark preference as the rest of the app. */
 function toggleTheme() {
@@ -41,15 +35,11 @@ function toggleTheme() {
 
     <main class="login-page">
         <div class="login-sky" aria-hidden="true">
-            <span v-for="n in 60" :key="n" class="login-star" :style="{ '--i': n }" />
-            <span class="login-moon" />
+            <span v-for="n in 26" :key="n" class="login-star" :style="{ '--i': n }" />
         </div>
 
         <div class="login-tools">
-            <button type="button" class="login-tool" :title="soundOn ? 'Mute sounds' : 'Turn sounds on'" @click="toggleSound">
-                <i class="ti" :class="soundOn ? 'ti-volume' : 'ti-volume-off'" />
-            </button>
-            <button type="button" class="login-tool" :title="isDark ? 'Light mode' : 'Dark mode'" @click="toggleTheme">
+            <button type="button" class="login-tool" :title="isDark ? 'Light mode' : 'Dark mode'" :aria-label="isDark ? 'Light mode' : 'Dark mode'" @click="toggleTheme">
                 <i class="ti" :class="isDark ? 'ti-sun' : 'ti-moon'" />
             </button>
         </div>
@@ -69,6 +59,5 @@ function toggleTheme() {
             </section>
         </div>
 
-        <div class="login-strip" aria-hidden="true" />
     </main>
 </template>

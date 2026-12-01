@@ -80,7 +80,7 @@ const schedule = [
             <div v-for="slot in schedule" :key="slot.time" class="flow-slot" :class="`is-${slot.tone}`">
                 <time>{{ slot.time }}</time>
                 <span>{{ slot.label }}</span>
-                <em v-if="slot.tone === 'new'"><i class="ti ti-sparkles" /> Booked by Pulse</em>
+                <em v-if="slot.tone === 'new'"><i class="ti ti-circle-check" /> Booked by Pulse</em>
             </div>
         </div>
     </div>
