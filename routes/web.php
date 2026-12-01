@@ -20,6 +20,7 @@ use App\Http\Controllers\Inbox\InboxItemController;
 use App\Http\Controllers\Inbox\TaskController;
 use App\Http\Controllers\Inbox\VisitRequestController;
 use App\Http\Controllers\PatientController;
+use App\Http\Controllers\PatientLinks\TimesLinkController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Platform;
 use App\Http\Controllers\ProviderController;
@@ -53,10 +54,15 @@ Route::prefix('book/{clinic}')->name('booking.')->middleware('booking')->group(f
 });
 
 // The private link in a visit text: confirm or cancel (ResolvePatientLink finds the clinic from it).
-Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link', 'throttle:30,1'])->group(function () {
+Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link:appointment_action', 'throttle:30,1'])->group(function () {
     Route::get('/', [VisitLinkController::class, 'show'])->name('show');
     Route::post('confirm', [VisitLinkController::class, 'confirm'])->name('confirm');
     Route::post('cancel', [VisitLinkController::class, 'cancel'])->name('cancel');
+});
+
+Route::prefix('t/{token}')->name('times-link.')->middleware(['patient-link:slot_offer', 'throttle:30,1'])->group(function () {
+    Route::get('/', [TimesLinkController::class, 'show'])->name('show');
+    Route::post('pick', [TimesLinkController::class, 'pick'])->name('pick');
 });
 
 Route::middleware('guest')->group(function () {
@@ -91,6 +97,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/inbox/tasks/{task:ulid}/outcome', [TaskController::class, 'outcome'])->name('inbox.tasks.outcome');
             Route::post('/inbox/tasks/done', [TaskController::class, 'complete'])->name('inbox.tasks.complete');
             Route::post('/inbox/next', [TaskController::class, 'next'])->name('inbox.next');
+            Route::post('/inbox/tasks/{task:ulid}/text-times', [TaskController::class, 'textTimes'])->name('inbox.tasks.text-times');
         });
         Route::middleware('can:appointments.book')->group(function () {
             Route::post('/inbox/requests/{appointment:ulid}', [InboxItemController::class, 'request'])->whereUlid('appointment')->name('inbox.requests.show');

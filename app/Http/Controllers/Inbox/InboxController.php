@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers\Inbox;
 
+use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentStatus;
 use App\Enums\HandoffReason;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Enums\VisitMode;
 use App\Filters\InboxFilter;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\AppointmentType;
 use App\Models\Location;
+use App\Models\Provider;
 use App\Models\Task;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,6 +65,13 @@ class InboxController extends Controller
             'crisis' => fn () => $oldestCrisis ? ['count' => $this->tasks('urgent')->count(), 'oldest' => $oldestCrisis->diffForHumans(syntax: true)] : null,
             'filters' => $filters->values(),
             'reasons' => enum_options(HandoffReason::class),
+            // what "Text times" can offer: the visits the clinic runs and who sees them
+            'offerTypes' => fn () => AppointmentType::where('is_active', true)->orderBy('name')->get()->map(fn (AppointmentType $type) => [
+                'value' => $type->code,
+                'label' => $type->name,
+                'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? enum_options(VisitMode::class) : [['value' => $type->allowed_visit_mode->value, 'label' => $type->allowed_visit_mode->label()]],
+            ]),
+            'offerProviders' => fn () => Provider::where('is_active', true)->orderBy('last_name')->get()->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => "{$provider->first_name} {$provider->last_name}"]),
             'assignedOptions' => collect(InboxFilter::ASSIGNED)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
         ]);
     }
@@ -123,13 +135,21 @@ class InboxController extends Controller
             'is_mine' => $task->claimed_by_user_id === auth()->id(),
             'is_done' => $task->status === TaskStatus::Done,
             'is_waiting' => $task->status === TaskStatus::Waiting && $task->due_at?->isFuture(),
-            'retry_at' => $task->status === TaskStatus::Waiting ? $task->due_at?->setTimezone($this->timezone())->format('g:i A') : null,
+            'retry_at' => $task->status === TaskStatus::Waiting ? $this->clock($task->due_at) : null,
             'contacts' => $task->handoffs_count,
             'tries' => $task->attempts_count,
         ];
     }
 
     /** The clinic's first location's time zone, for times shown in the list. */
+    /** A time in the clinic's zone: "4:30 PM" today, "Tue 4:30 PM" another day. */
+    private function clock(?CarbonInterface $at): ?string
+    {
+        $local = $at?->setTimezone($this->timezone());
+
+        return $local?->format($local->isSameDay(now($this->timezone())) ? 'g:i A' : 'D g:i A');
+    }
+
     private function timezone(): string
     {
         return $this->timezone ??= Location::where('is_active', true)->orderBy('id')->value('timezone') ?? 'America/New_York';

@@ -965,7 +965,7 @@ Table patient_access_tokens {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
   token_hash char(64) [not null, unique]
-  purpose varchar(25) [not null, note: 'appointment_action | intake | check_in | follow_up_booking | account_activation | proxy_invite']
+  purpose varchar(25) [not null, note: 'appointment_action | slot_offer | intake | check_in | follow_up_booking | account_activation | proxy_invite']
   patient_id bigint [not null, ref: > patients.id]
   appointment_id bigint [ref: > appointments.id]
   follow_up_request_id bigint [ref: > follow_up_requests.id]
@@ -990,6 +990,25 @@ Table form_templates {
   schema jsonb [not null, note: 'questions']
   is_active boolean [not null, default: true]
   Note: 'P1. Intake, consent and questionnaire forms.'
+}
+
+Table slot_offers {
+  Note: 'Times texted to a patient instead of a callback (/t/{token}); one row per time. The one picked gets its visit.'
+  id bigint [pk]
+  ulid char(26) [not null, unique]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_access_token_id bigint [not null, ref: > patient_access_tokens.id, note: 'cascade']
+  task_id bigint [ref: > tasks.id]
+  appointment_type_id bigint [not null, ref: > appointment_types.id]
+  provider_id bigint [not null, ref: > providers.id]
+  location_id bigint [not null, ref: > locations.id]
+  visit_mode varchar(15) [not null, note: 'in_person | telehealth']
+  starts_at timestamptz [not null]
+  appointment_id bigint [unique, ref: - appointments.id, note: 'the visit it became']
+  created_at timestamptz
+  updated_at timestamptz
+  created_by_user_id bigint [ref: > users.id]
+  updated_by_user_id bigint [ref: > users.id]
 }
 
 Table form_requests {

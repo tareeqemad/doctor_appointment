@@ -18,7 +18,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->char('token_hash', 64)->unique();
-            $table->string('purpose', 25);                           // appointment_action | intake | check_in | follow_up_booking
+            $table->string('purpose', 25);                           // appointment_action | slot_offer | intake | check_in | follow_up_booking
             $table->tenantForeignId('patient_id', 'patients');
             $table->tenantForeignId('appointment_id', 'appointments')->nullable();
             $table->tenantForeignId('follow_up_request_id', 'follow_up_requests')->nullable();
@@ -32,6 +32,23 @@ return new class extends Migration
             $table->timestampTz('expires_at');
             $table->timestampTz('revoked_at')->nullable();
             $table->timestampTz('last_used_at')->nullable();
+            $table->auditColumns();
+        });
+
+        // Times texted to a patient instead of a callback (/t/{token}): one row per time; the one they
+        // pick gets the visit it became. Re-checked when picked, so a taken time is never double-booked.
+        Schema::create('slot_offers', function (Blueprint $table) {
+            $table->id();
+            $table->ulid('ulid')->unique();
+            $table->tenant();
+            $table->tenantForeignId('patient_access_token_id', 'patient_access_tokens', 'cascade');
+            $table->tenantForeignId('task_id', 'tasks')->nullable();
+            $table->tenantForeignId('appointment_type_id', 'appointment_types');
+            $table->tenantForeignId('provider_id', 'providers');
+            $table->tenantForeignId('location_id', 'locations');
+            $table->string('visit_mode', 15);                        // in_person | telehealth
+            $table->timestampTz('starts_at');
+            $table->tenantForeignId('appointment_id', 'appointments')->nullable()->unique();
             $table->auditColumns();
         });
 
@@ -107,7 +124,8 @@ return new class extends Migration
             });
         }
 
-        Constraint::in('patient_access_tokens', 'purpose', ['appointment_action', 'intake', 'check_in', 'follow_up_booking']);
+        Constraint::in('patient_access_tokens', 'purpose', ['appointment_action', 'slot_offer', 'intake', 'check_in', 'follow_up_booking']);
+        Constraint::in('slot_offers', 'visit_mode', ['in_person', 'telehealth']);
         Constraint::in('patient_access_tokens', 'created_by_type', ['staff', 'agent', 'patient_link', 'system']);
         Constraint::check('patient_access_tokens', 'uses_within_limit', 'max_uses IS NULL OR use_count <= max_uses');
         Constraint::in('form_requests', 'status', ['sent', 'started', 'completed', 'expired']);
@@ -133,6 +151,7 @@ return new class extends Migration
         });
 
         Schema::dropIfExists('appointment_reminders');
+        Schema::dropIfExists('slot_offers');
         Schema::dropIfExists('patient_messages');
         Schema::dropIfExists('form_requests');
         Schema::dropIfExists('patient_access_tokens');

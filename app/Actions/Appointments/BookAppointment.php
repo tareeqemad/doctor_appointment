@@ -28,7 +28,8 @@ use Illuminate\Validation\ValidationException;
  * constraint settles a race between two people taking the same slot.
  *
  * Staff bookings are confirmed at once; Pulse's and online ones wait for staff approval when the type
- * asks for it.
+ * asks for it. A time the clinic itself offered (texted times) is booked by the patient but under the
+ * clinic's rules: `$offeredBy` = Staff, so no approval and no online-only limits.
  * A telehealth visit needs the provider licensed in the state the patient lives in (when both are
  * on file): across state lines it would be practising without a license.
  */
@@ -40,10 +41,11 @@ class BookAppointment
     public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout) {}
 
     /** @throws ValidationException when the time is no longer free */
-    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null): Appointment
+    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null, ?Actor $offeredBy = null): Appointment
     {
+        $rulesOf = $offeredBy ?? $bookedBy;   // whose booking rules apply
         $slot = $this->availability
-            ->slots($type, $startsAt, $startsAt->addDay(), $bookedBy, collect([$provider]), $location)
+            ->slots($type, $startsAt, $startsAt->addDay(), $rulesOf, collect([$provider]), $location)
             ->first(fn (array $slot) => $slot['starts_at']->equalTo($startsAt));
 
         if ($slot === null) {
@@ -54,7 +56,7 @@ class BookAppointment
             $this->ensureLicensedFor($provider, $patient);
         }
 
-        $needsApproval = in_array($bookedBy, [Actor::Agent, Actor::PatientLink], true) && $type->is_staff_approval_required;
+        $needsApproval = in_array($rulesOf, [Actor::Agent, Actor::PatientLink], true) && $type->is_staff_approval_required;
         $status = match (true) {
             $hold => AppointmentStatus::Pending,          // Pulse keeps the time while the caller decides
             $needsApproval => AppointmentStatus::Requested,

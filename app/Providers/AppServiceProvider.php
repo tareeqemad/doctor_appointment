@@ -107,6 +107,7 @@ class AppServiceProvider extends ServiceProvider
             'subscription' => Models\Subscription::class,
             'task' => Models\Task::class,
             'task_attempt' => Models\TaskAttempt::class,
+            'slot_offer' => Models\SlotOffer::class,
             'task_comment' => Models\TaskComment::class,
             'usage_record' => Models\UsageRecord::class,
             'user' => User::class,

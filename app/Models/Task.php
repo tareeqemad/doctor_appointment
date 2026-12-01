@@ -115,6 +115,12 @@ class Task extends Model
         return $this->hasMany(TaskAttempt::class)->orderBy('id');
     }
 
+    /** @return HasMany<SlotOffer, $this> times texted instead of calling, soonest first */
+    public function slotOffers(): HasMany
+    {
+        return $this->hasMany(SlotOffer::class)->orderBy('starts_at');
+    }
+
     /** Tasks someone still has to finish. */
     public function scopeOpen(Builder $query): Builder
     {

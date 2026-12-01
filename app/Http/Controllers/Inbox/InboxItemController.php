@@ -12,6 +12,7 @@ use App\Models\AgentConversation;
 use App\Models\AgentMessage;
 use App\Models\Appointment;
 use App\Models\Patient;
+use App\Models\SlotOffer;
 use App\Models\Task;
 use App\Models\TaskAttempt;
 use Illuminate\Http\JsonResponse;
@@ -24,7 +25,7 @@ class InboxItemController extends Controller
 {
     public function task(Task $task, RecordAuditEvent $recordAuditEvent): JsonResponse
     {
-        $task->load('patient.primaryPhone', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy');
+        $task->load('patient.primaryPhone', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link');
         $recordAuditEvent->handle(AuditAction::View, $task->patient ?? $task);
 
         return response()->json([
@@ -46,6 +47,8 @@ class InboxItemController extends Controller
             'retry_at' => $task->status === TaskStatus::Waiting ? $task->due_at?->diffForHumans() : null,
             'outcomes' => enum_options(TaskOutcome::class),
             'max_tries' => RecordCallbackOutcome::MAX_TRIES,
+            'can_text_times' => $task->status !== TaskStatus::Done && $task->patient?->textablePhone() !== null,
+            'texted_times' => $this->textedTimes($task),
             'priority' => $task->priority->value,
             'priority_label' => $task->priority->label(),
             'created' => $task->created_by_type->label().' · '.$task->created_at->diffForHumans(),
@@ -77,6 +80,21 @@ class InboxItemController extends Controller
             'patient' => $this->patient($appointment->patient),
             'conversations' => array_values(array_filter([$this->conversation($appointment->conversation)])),
         ]);
+    }
+
+    /** @return array{sent: string, is_expired: bool, times: list<array{when: string, is_picked: bool}>}|null the last times texted instead of calling */
+    private function textedTimes(Task $task): ?array
+    {
+        $latest = $task->slotOffers->groupBy('patient_access_token_id')->sortKeys()->last();
+
+        return $latest ? [
+            'sent' => $latest->first()->created_at->diffForHumans(),
+            'is_expired' => $latest->first()->link->expires_at->isPast(),
+            'times' => $latest->map(fn (SlotOffer $offer) => [
+                'when' => $offer->starts_at->setTimezone($offer->location->timezone)->format('D, M j g:i A'),
+                'is_picked' => $offer->appointment_id !== null,
+            ])->values()->all(),
+        ] : null;
     }
 
     private function patient(?Patient $patient): ?array

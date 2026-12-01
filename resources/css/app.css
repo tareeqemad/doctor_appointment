@@ -4677,6 +4677,10 @@ html[data-theme-mode='dark'] .login-card {
 .booking-day:hover {
     border-color: var(--field-border);
 }
+.booking-choice.is-taken {
+    opacity: 0.5;
+    cursor: default;
+}
 .booking-choice.is-picked,
 .booking-time.is-picked,
 .booking-day.is-picked {
@@ -5254,6 +5258,41 @@ html[data-theme-mode='dark'] .login-card {
     flex-wrap: wrap;
     gap: 0.4rem;
     justify-content: flex-end;
+}
+/* "Text times" (TextOpenTimes): a short form under the outcomes, and what was sent above them */
+.inbox-offer-open {
+    justify-self: start;
+    font-size: 0.85rem;
+}
+.inbox-offer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+.inbox-offer .form-select {
+    flex: 1 1 9rem;
+    width: auto;
+}
+.inbox-offer-error {
+    flex-basis: 100%;
+    margin: 0;
+    color: rgb(var(--danger-rgb));
+    font-size: 0.8rem;
+}
+.inbox-texted {
+    padding: 0.7rem 0.9rem;
+    border-radius: 0.5rem;
+    background: rgba(var(--info-rgb), 0.07);
+    font-size: 0.85rem;
+}
+.inbox-texted ul {
+    margin: 0;
+    padding-left: 1.1rem;
+}
+.inbox-texted .is-picked {
+    color: rgb(var(--success-rgb));
+    font-weight: 600;
 }
 /* "How did it go?": one tap records the call; the chips are the whole action, and they stay
    in view at the bottom of the screen however long the conversation above them is */

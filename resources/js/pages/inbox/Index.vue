@@ -18,6 +18,8 @@ const props = defineProps({
     ready: Number,
     filters: [Object, Array],
     reasons: Array,
+    offerTypes: Array,
+    offerProviders: Array,
     assignedOptions: Array,
 });
 
@@ -94,6 +96,22 @@ const recordOutcome = (outcome) =>
                 afterAction();
             },
         });
+/** Instead of calling: text a few open times; the patient picks one and it's booked. */
+const offering = ref(false);
+const offerForm = useForm({ appointment_type: '', provider: '', visit_mode: '' });
+const offerModes = computed(() => props.offerTypes.find((t) => t.value === offerForm.appointment_type)?.modes ?? []);
+watch(offerModes, (modes) => (offerForm.visit_mode = modes[0]?.value ?? ''));
+const textTimes = () =>
+    offerForm.post(`/inbox/tasks/${selected.value}/text-times`, {
+        preserveScroll: true,
+        onSuccess: () => {
+            offering.value = false;
+            afterAction();
+        },
+        onError: () => focus_first_error(),
+    });
+watch(selected, () => ((offering.value = false), offerForm.clearErrors()));
+
 const OUTCOME_ICONS = { booked: 'ti-calendar-event', resolved: 'ti-circle-check', no_answer: 'ti-phone-x', left_voicemail: 'ti-message-2' };
 
 const claim = () => router.post(`/inbox/tasks/${selected.value}/claim`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value, kind: 'task' })) });
@@ -306,6 +324,18 @@ watch(
                                 <li v-if="detail.retry_at" class="is-next">Next try {{ detail.retry_at }} ({{ detail.tries.length }} of {{ detail.max_tries }})</li>
                             </ol>
 
+                            <div v-if="detail.texted_times" class="inbox-texted">
+                                <p class="form-note mb-1">
+                                    <i class="ti ti-message-dots" aria-hidden="true"></i> Times texted {{ detail.texted_times.sent
+                                    }}<template v-if="detail.texted_times.is_expired"> · the link has expired</template>
+                                </p>
+                                <ul>
+                                    <li v-for="(t, index) in detail.texted_times.times" :key="index" :class="{ 'is-picked': t.is_picked }">
+                                        {{ t.when }}<b v-if="t.is_picked"> · picked</b>
+                                    </li>
+                                </ul>
+                            </div>
+
                             <div v-for="(conversation, index) in detail.conversations" :key="index" class="inbox-conversation">
                                 <p class="form-note mb-2">
                                     {{ conversation.channel === 'voice' ? 'Call' : 'Text' }} with Pulse · {{ conversation.started }}
@@ -348,6 +378,31 @@ watch(
                                     placeholder="Note (optional), e.g. booked Thursday at 10"
                                     aria-label="Note"
                                 />
+
+                                <button v-if="detail.can_text_times && !offering" type="button" class="plain-link inbox-offer-open" @click="offering = true">
+                                    <i class="ti ti-message-dots" aria-hidden="true"></i> Text them times to pick from instead
+                                </button>
+                                <form v-if="offering" class="inbox-offer" novalidate @submit.prevent="textTimes">
+                                    <select
+                                        v-model="offerForm.appointment_type"
+                                        class="form-select form-select-sm"
+                                        :class="{ 'is-invalid': offerForm.errors.appointment_type }"
+                                        aria-label="Visit"
+                                    >
+                                        <option value="" disabled>Visit…</option>
+                                        <option v-for="t in offerTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
+                                    </select>
+                                    <select v-model="offerForm.provider" class="form-select form-select-sm" aria-label="With">
+                                        <option value="">Anyone</option>
+                                        <option v-for="p in offerProviders" :key="p.value" :value="p.value">{{ p.label }}</option>
+                                    </select>
+                                    <select v-if="offerModes.length > 1" v-model="offerForm.visit_mode" class="form-select form-select-sm" aria-label="How">
+                                        <option v-for="m in offerModes" :key="m.value" :value="m.value">{{ m.label }}</option>
+                                    </select>
+                                    <ActionButton action="text-times" size="sm" type="submit" :disabled="offerForm.processing" />
+                                    <ActionButton action="cancel" size="sm" @click="offering = false" />
+                                    <p v-if="offerForm.errors.appointment_type" class="inbox-offer-error">{{ offerForm.errors.appointment_type }}</p>
+                                </form>
                                 <ActionButton v-if="!detail.claimed_by || detail.is_mine" action="edit" size="sm" @click="claim">{{
                                     detail.is_mine ? 'Give back' : 'Claim'
                                 }}</ActionButton>

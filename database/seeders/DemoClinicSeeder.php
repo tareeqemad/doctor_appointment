@@ -183,9 +183,14 @@ class DemoClinicSeeder extends Seeder
             ]], 20, 0],
         ];
 
+        // the caller asking about session times is a patient who allows texts, so "Text times" can be tried
+        $knownCaller = $patients->first();
+        $knownCaller->phones()->update(['can_receive_sms' => true]);
+
         foreach ($callers as [$priority, $reason, $ruleName, $phone, $summary, $calls, $minutesAgo, $missedTries]) {
             $task = Task::create([
                 'task_type' => TaskType::AgentHandoff, 'work_queue_id' => $desk->id, 'title' => $summary,
+                'patient_id' => $phone === '+19195550123' ? $knownCaller->id : null,
                 'callback_phone' => $phone, 'callback_phone_hash' => BlindIndex::phone($phone),
                 'status' => $missedTries ? TaskStatus::Waiting : TaskStatus::Open, 'priority' => $priority,
                 'due_at' => match (true) {
