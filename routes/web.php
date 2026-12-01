@@ -40,6 +40,7 @@ use App\Http\Controllers\Settings\MoveConstantDetailController;
 use App\Http\Controllers\Settings\PatientTextsController;
 use App\Http\Controllers\Settings\PulseOverviewController;
 use App\Http\Controllers\Settings\SettingsHomeController;
+use App\Http\Controllers\TimeOffController;
 use Illuminate\Support\Facades\Route;
 
 /** The person's own sign-in security: in the clinic app (account.*) and the platform console (platform.account.*). */
@@ -146,6 +147,19 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('filter', [ScheduleTemplateController::class, 'filter'])->name('filter');
             Route::post('/', [ScheduleTemplateController::class, 'store'])->name('store');
             Route::put('{scheduleTemplate:ulid}', [ScheduleTemplateController::class, 'update'])->name('update');
+        });
+
+        // Time off: the clinic's closures and each provider's time off, and the visits booked on them.
+        Route::prefix('time-off')->name('time-off.')->middleware('can:schedules.manage')->group(function () {
+            Route::get('/', [TimeOffController::class, 'index'])->name('index');
+            Route::post('closures', [TimeOffController::class, 'storeClosure'])->name('closures.store');
+            Route::put('closures/{closure:ulid}', [TimeOffController::class, 'updateClosure'])->name('closures.update');
+            Route::delete('closures/{closure:ulid}', [TimeOffController::class, 'destroyClosure'])->name('closures.destroy');
+            Route::post('holidays', [TimeOffController::class, 'addHolidays'])->name('holidays.store');
+            Route::post('absences', [TimeOffController::class, 'storeAbsence'])->name('absences.store');
+            Route::put('absences/{absence:ulid}', [TimeOffController::class, 'updateAbsence'])->name('absences.update');
+            Route::delete('absences/{absence:ulid}', [TimeOffController::class, 'destroyAbsence'])->name('absences.destroy');
+            Route::post('move-visits', [TimeOffController::class, 'moveVisits'])->name('move-visits');
         });
 
         // Settings: a home, then one page per subject, each saving only its own fields (App\Support\Settings\SettingsMap).

@@ -109,7 +109,7 @@ class BookAppointment
 
         // a request waits in the inbox; an approval by the clinic's rules is recorded there as done
         match (true) {
-            $status === AppointmentStatus::Requested => $this->requestTask->open($appointment, $bookedBy, $this->decideApproval->deadline($appointment->starts_at, $appointment->organization_id)),
+            $status === AppointmentStatus::Requested => $this->requestTask->open($appointment, $bookedBy, $this->decideApproval->deadline($appointment)),
             $approval['because'] !== null => $this->requestTask->approvedByRules($appointment, $bookedBy),
             default => null,
         };

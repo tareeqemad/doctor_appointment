@@ -41,6 +41,10 @@ const isOpen = computed({
 });
 const isNew = computed(() => !editing.value?.ulid);
 
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** A new location's week: Monday to Friday, 9 to 5 (what the server gives a location with no hours set). */
+const defaultWeek = () => DAYS.map((_, day) => ({ day, open: day >= 1 && day <= 5, opens: '09:00', closes: '17:00' }));
+
 const toForm = (location = {}) => ({
     name: location.name ?? '',
     phone: location.phone_display ?? '',
@@ -51,7 +55,10 @@ const toForm = (location = {}) => ({
     postal_code: location.postal_code ?? '',
     timezone: location.timezone ?? Object.keys(props.timezones)[0],
     is_active: location.is_active ?? true,
+    hours: location.hours ? location.hours.map((day) => ({ ...day })) : defaultWeek(),
 });
+/** Same hours on every open day: one change sets them all. */
+const copyToOpenDays = (from) => form.hours.forEach((day) => day.open && ((day.opens = from.opens), (day.closes = from.closes)));
 const form = useForm(toForm());
 
 function open(location = {}) {
@@ -109,7 +116,7 @@ const save = () => {
                 :rows="locations.data"
                 :total="total"
                 noun="location"
-                :columns="['Location', 'Phone', 'Time zone', { label: 'Providers', numeric: true }, 'Status']"
+                :columns="['Location', 'Phone', 'Office hours', { label: 'Providers', numeric: true }, 'Status']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-map-pin"
                 empty-message="No locations yet. Add the first one with New location."
@@ -123,7 +130,10 @@ const save = () => {
                         <span class="cell-sub">{{ row.address || 'No address yet' }}</span>
                     </td>
                     <td class="text-nowrap">{{ row.phone_display ?? '—' }}</td>
-                    <td>{{ row.timezone_label }}</td>
+                    <td>
+                        <span class="cell-main">{{ row.hours_label }}</span>
+                        <span class="cell-sub">{{ row.timezone_label }}</span>
+                    </td>
                     <td class="num">{{ row.providers_count }}</td>
                     <td>
                         <span class="status" :class="row.is_active ? 'tone-success' : 'tone-secondary'">{{ row.is_active ? 'Open' : 'Closed' }}</span>
@@ -180,6 +190,32 @@ const save = () => {
                         </option>
                     </select>
                 </FilterField>
+
+                <h3 class="form-section-title">Office hours</h3>
+                <p class="form-note is-wide">When the front desk is open. Visit requests wait for an answer in these hours (Booking → Visit requests), and closures on the Time off page are skipped.</p>
+                <div class="office-hours is-wide" role="group" aria-label="Office hours">
+                    <div v-for="(day, index) in form.hours" :key="day.day" class="office-hours-day" :class="{ 'is-closed': !day.open }">
+                        <label class="form-check form-switch">
+                            <input v-model="day.open" class="form-check-input" type="checkbox" role="switch" />
+                            <span class="form-check-label">{{ DAYS[day.day] }}</span>
+                        </label>
+                        <template v-if="day.open">
+                            <input v-model="day.opens" type="time" step="900" class="form-control form-control-sm" :aria-label="`${DAYS[day.day]} opens`" />
+                            <span aria-hidden="true">to</span>
+                            <input
+                                v-model="day.closes"
+                                type="time"
+                                step="900"
+                                class="form-control form-control-sm"
+                                :class="{ 'is-invalid': form.errors[`hours.${index}.closes`] }"
+                                :aria-label="`${DAYS[day.day]} closes`"
+                            />
+                            <button type="button" class="plain-link office-hours-copy" title="Use these hours on every open day" @click="copyToOpenDays(day)">Copy to all</button>
+                        </template>
+                        <span v-else class="text-muted">Closed</span>
+                        <span v-if="form.errors[`hours.${index}.closes`]" class="invalid-feedback d-block">{{ form.errors[`hours.${index}.closes`] }}</span>
+                    </div>
+                </div>
 
                 <template v-if="!isNew">
                     <label class="form-check form-switch is-wide">

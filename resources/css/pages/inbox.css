@@ -612,34 +612,8 @@
     }
 }
 
-/* Approvals: waiting / approved by the clinic's rules */
-.inbox-views {
-    display: flex;
-    gap: 0.25rem;
+/* Approvals: waiting / approved by the clinic's rules, above the list */
+.inbox-list > .segmented {
     padding: 0.5rem 0.75rem;
     border-bottom: 1px solid var(--default-border);
-}
-.inbox-views button {
-    display: inline-flex;
-    gap: 0.35rem;
-    align-items: center;
-    padding: 0.25rem 0.65rem;
-    border: 1px solid transparent;
-    border-radius: 99px;
-    background: none;
-    color: var(--text-muted);
-    font-size: 0.8rem;
-}
-.inbox-views button:hover {
-    background: var(--app-hover);
-}
-.inbox-views button.is-current {
-    border-color: var(--default-border);
-    background: var(--app-selected);
-    color: var(--app-heading);
-    font-weight: 600;
-}
-.inbox-views span {
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
 }

@@ -48,6 +48,7 @@ return [
         ['label' => 'Providers', 'icon' => 'ti ti-nurse', 'route' => 'providers.index', 'active' => 'providers.*', 'can' => 'staff.manage'],
         ['label' => 'Staff', 'icon' => 'ti ti-id-badge-2', 'route' => 'staff.index', 'active' => 'staff.*', 'can' => 'staff.manage'],
         ['label' => 'Schedules', 'icon' => 'ti ti-clock', 'route' => 'schedules.index', 'active' => 'schedules.*', 'can' => 'schedules.manage'],
+        ['label' => 'Time off', 'icon' => 'ti ti-beach', 'route' => 'time-off.index', 'active' => 'time-off.*', 'can' => 'schedules.manage'],
         // one entry: Settings has its own menu, search and home (App\Support\Settings\SettingsMap)
         ['label' => 'Settings', 'icon' => 'ti ti-settings', 'route' => 'settings.home', 'active' => 'settings.*', 'can' => 'settings.manage'],
     ],

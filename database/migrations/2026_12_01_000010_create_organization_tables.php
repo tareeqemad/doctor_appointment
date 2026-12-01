@@ -36,7 +36,7 @@ return new class extends Migration
             $table->string('urgent_alert_phone', 16)->nullable();             // E.164: a clinician texted at once in a crisis (confirmed by a test text)
             $table->string('identity_check', 20)->default('code_when_risky'); // IdentityCheck
             $table->boolean('show_caller_name')->default(true);               // unverified callers' names in the inbox
-            $table->smallInteger('approval_window_hours')->default(24);       // how long a visit request waits for an answer (or until it starts)
+            $table->smallInteger('approval_window_hours')->default(8);        // how long a visit request waits for an answer: working hours (BusinessClock), or until it starts
             $table->string('unanswered_request', 10)->default('decline');     // UnansweredRequest: what happens to a request no one answered by then
             $table->auditColumns();
         });
@@ -147,7 +147,7 @@ return new class extends Migration
         Constraint::check('clinic_settings', 'valid_alert_phone', "urgent_alert_phone IS NULL OR urgent_alert_phone ~ '^\\+1[0-9]{10}$'");
         Constraint::in('clinic_settings', 'identity_check', ['name_and_dob', 'code_when_risky', 'code_always']);
         Constraint::check('clinic_settings', 'texting_hours_in_order', 'texts_from < texts_until');
-        Constraint::check('clinic_settings', 'valid_approval_window', 'approval_window_hours IN (2, 4, 12, 24, 48, 72)');
+        Constraint::check('clinic_settings', 'valid_approval_window', 'approval_window_hours IN (2, 4, 8, 16, 24, 40)');
         Constraint::in('clinic_settings', 'unanswered_request', ['decline', 'approve']);
         Constraint::check('provider_licenses', 'valid_state', "state ~ '^[A-Z]{2}$'");
         Constraint::check('providers', 'valid_telehealth_url', "telehealth_url IS NULL OR telehealth_url ~ '^https://'");

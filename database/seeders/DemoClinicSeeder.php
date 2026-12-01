@@ -29,11 +29,13 @@ use App\Models\AgentHandoff;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Location;
+use App\Models\LocationClosure;
 use App\Models\Organization;
 use App\Models\OrganizationUser;
 use App\Models\Patient;
 use App\Models\Plan;
 use App\Models\Provider;
+use App\Models\ProviderAbsence;
 use App\Models\Role;
 use App\Models\ScheduleTemplate;
 use App\Models\Subscription;
@@ -43,6 +45,7 @@ use App\Models\User;
 use App\Models\WorkQueue;
 use App\Support\BlindIndex;
 use App\Support\Npi;
+use App\Support\Scheduling\UsHolidays;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -144,11 +147,33 @@ class DemoClinicSeeder extends Seeder
         $this->appointments($clinic, $providers, $types, $patients, $frontDesk);
 
         $this->inbox($patients);
+        $this->timeOff($providers);
 
         $this->subscribe($clinic, 'growth', SubscriptionStatus::Active, seats: 4);
         $this->usageHistory($clinic);
 
         app(TenantContext::class)->organizationId = null;
+    }
+
+    /**
+     * The year's usual holidays (the ones still ahead), and one provider off from next Wednesday, over visits
+     * already booked: the Time off page shows them to be moved.
+     *
+     * @param  Collection<int, Provider>  $providers
+     */
+    private function timeOff(Collection $providers): void
+    {
+        $today = now()->toDateString();
+        collect(UsHolidays::for((int) now()->format('Y')))
+            ->whereIn('key', ['thanksgiving', 'after_thanksgiving', 'christmas', 'new_years_eve'])
+            ->filter(fn (array $day) => $day['date'] >= $today)
+            ->each(fn (array $day) => LocationClosure::create(['name' => $day['name'], 'starts_on' => $day['date'], 'ends_on' => $day['date']]));
+
+        $nextWeek = CarbonImmutable::now(Organization::current()->timezone)->next(CarbonImmutable::WEDNESDAY);   // whole days in the clinic's time
+        ProviderAbsence::create([
+            'provider_id' => $providers->first()->id, 'reason' => 'Conference',
+            'starts_at' => $nextWeek->startOfDay(), 'ends_at' => $nextWeek->addDays(2)->startOfDay(),
+        ]);
     }
 
     /**

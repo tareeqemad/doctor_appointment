@@ -128,6 +128,7 @@ return new class extends Migration
         Schema::create('provider_absences', function (Blueprint $table) {
             $table->id();
             $table->tenant();
+            $table->ulid('ulid')->unique();
             $table->tenantForeignId('provider_id', 'providers', index: false);
             $table->timestampTz('starts_at');
             $table->timestampTz('ends_at');
@@ -140,11 +141,29 @@ return new class extends Migration
         Schema::create('location_closures', function (Blueprint $table) {
             $table->id();
             $table->tenant();
+            $table->ulid('ulid')->unique();
             $table->tenantForeignId('location_id', 'locations')->nullable();   // NULL = every location
             $table->string('name', 100);
             $table->date('starts_on');
             $table->date('ends_on');
             $table->auditColumns();
+
+            $table->index(['organization_id', 'ends_on']);   // the closures still to come (Time off, BusinessClock)
+        });
+
+        // When each location's front desk is open, a span per weekday (none = closed that day). Working
+        // time is counted in these hours, closures skipped (BusinessClock): how long a visit request
+        // waits for an answer. Provider schedules are separate: when patients can be seen.
+        Schema::create('location_hours', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('location_id', 'locations', 'cascade', index: false);   // covered by the unique below
+            $table->smallInteger('day_of_week');                     // 0 = Sunday … 6 = Saturday
+            $table->time('opens_at');
+            $table->time('closes_at');
+            $table->auditColumns();
+
+            $table->unique(['location_id', 'day_of_week']);
         });
 
         // The clinic's own patient-flow steps for a visit: Arrived, In exam room, With provider, Checkout.
@@ -190,6 +209,8 @@ return new class extends Migration
         Constraint::in('scheduling_rules', 'per_period', ['session', 'day', 'week']);
         Constraint::check('provider_absences', 'times_in_order', 'ends_at > starts_at');
         Constraint::check('location_closures', 'dates_in_order', 'ends_on >= starts_on');
+        Constraint::check('location_hours', 'valid_day', 'day_of_week BETWEEN 0 AND 6');
+        Constraint::check('location_hours', 'times_in_order', 'opens_at < closes_at');
         Constraint::check('visit_stages', 'valid_sort_order', 'sort_order >= 0');
         Constraint::check('visit_stages', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
     }
@@ -197,6 +218,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('visit_stages');
+        Schema::dropIfExists('location_hours');
         Schema::dropIfExists('location_closures');
         Schema::dropIfExists('provider_absences');
         Schema::dropIfExists('scheduling_rules');

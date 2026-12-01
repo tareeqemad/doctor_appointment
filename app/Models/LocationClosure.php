@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Holiday. location_id NULL = every location. */
 class LocationClosure extends Model
 {
-    use BelongsToOrganization, RecordsAuthors;
+    use BelongsToOrganization, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 

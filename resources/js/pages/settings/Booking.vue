@@ -27,6 +27,8 @@ const copyLink = async () => {
     await navigator.clipboard.writeText(props.bookingUrl);
     success_msg('Booking link copied.');
 };
+/** 8 → "8 working hours (1 day)" */
+const workingTime = (hours) => `${hours} working hours${hours % 8 === 0 ? ` (${hours / 8} ${hours === 8 ? 'day' : 'days'})` : ''}`;
 const show = (field, value) =>
     field === 'late_cancel_policy'
         ? (value ?? 'none')
@@ -76,12 +78,12 @@ const show = (field, value) =>
         <SettingsSection
             title="Visit requests"
             description="Visit types can ask for approval before a booking by Pulse or online is confirmed (Visit types → Who waits for approval). The patient is told it's a request, and gets a text with the answer."
-            effect="Applies to requests made from now on. A request whose visit starts sooner waits only until then."
+            effect="Working hours: each location's office hours (Locations), closures skipped (Time off). A request made Friday evening waits from Monday morning. One whose visit starts sooner waits only until then."
         >
             <div class="form-grid">
                 <FilterField label="A request waits up to" for="bookingWindow" :error="form.errors.approval_window_hours">
                     <select id="bookingWindow" v-model.number="form.approval_window_hours" class="form-select">
-                        <option v-for="hours in approvalWindows" :key="hours" :value="hours">{{ hours }} hours</option>
+                        <option v-for="hours in approvalWindows" :key="hours" :value="hours">{{ workingTime(hours) }}</option>
                     </select>
                 </FilterField>
                 <FilterField label="If no one answers by then" for="bookingUnanswered" :error="form.errors.unanswered_request">

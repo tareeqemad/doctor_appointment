@@ -37,8 +37,8 @@ class ClinicSettings extends Model
     /** Booking times can start on these steps (minutes); the database allows the same. */
     public const SLOT_STEPS = [5, 10, 15, 20, 30, 60];
 
-    /** How long a visit request may wait for an answer (hours); the database allows the same. */
-    public const APPROVAL_WINDOWS = [2, 4, 12, 24, 48, 72];
+    /** How long a visit request may wait for an answer, in working hours (BusinessClock); the database allows the same. */
+    public const APPROVAL_WINDOWS = [2, 4, 8, 16, 24, 40];
 
     protected $guarded = ['id'];
 

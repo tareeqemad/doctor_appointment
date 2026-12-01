@@ -90,6 +90,7 @@ class AppServiceProvider extends ServiceProvider
             'insurance_policy' => Models\InsurancePolicy::class,
             'location' => Models\Location::class,
             'location_closure' => Models\LocationClosure::class,
+            'location_hour' => Models\LocationHour::class,
             'location_provider' => Models\LocationProvider::class,
             'organization' => Models\Organization::class,
             'organization_user' => Models\OrganizationUser::class,

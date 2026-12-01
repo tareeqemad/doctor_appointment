@@ -520,3 +520,38 @@ a.settings-group-page:hover {
         gap: 0.8rem;
     }
 }
+
+/* Locations → Office hours: one line per weekday, a switch and the span */
+.office-hours {
+    display: grid;
+    gap: 0.35rem;
+}
+.office-hours-day {
+    display: grid;
+    grid-template-columns: 9rem 8rem max-content 8rem max-content 1fr;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 0.86rem;
+}
+.office-hours-day .form-check {
+    margin: 0;
+}
+.office-hours-day.is-closed .form-check-label {
+    color: var(--text-muted);
+}
+.office-hours-day > .invalid-feedback {
+    grid-column: 2 / -1;
+    margin: 0;
+}
+.office-hours-copy {
+    font-size: 0.78rem;
+}
+@media (max-width: 575.98px) {
+    .office-hours-day {
+        grid-template-columns: 1fr 1fr;
+    }
+    .office-hours-day > span[aria-hidden],
+    .office-hours-copy {
+        display: none;
+    }
+}

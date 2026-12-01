@@ -12,6 +12,7 @@ use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Models\Provider;
+use App\Services\BusinessClock;
 use Carbon\CarbonInterface;
 
 /**
@@ -33,6 +34,8 @@ use Carbon\CarbonInterface;
  */
 class DecideApproval
 {
+    public function __construct(private BusinessClock $clock) {}
+
     /** @return array{status: AppointmentStatus, because: ?AutoApprovalReason} Confirmed (because = null: no approval was needed), or Requested */
     public function handle(AppointmentType $type, Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Appointment $replaces = null, ?Provider $provider = null): array
     {
@@ -48,10 +51,15 @@ class DecideApproval
         };
     }
 
-    /** By when a request needs an answer: the clinic's approval window, or the visit's start if that comes first. */
-    public function deadline(CarbonInterface $startsAt, int $organizationId): CarbonInterface
+    /**
+     * By when a request needs an answer: the clinic's approval window in working hours at the visit's
+     * location (BusinessClock: office hours, closures skipped), or the visit's start if that comes first.
+     */
+    public function deadline(Appointment $visit): CarbonInterface
     {
-        return now()->addHours(ClinicSettings::for($organizationId)->approval_window_hours)->min($startsAt);
+        $window = ClinicSettings::for($visit->organization_id)->approval_window_hours;
+
+        return $this->clock->addWorkingHours(now(), $window, $visit->location)->min($visit->starts_at);
     }
 
     private function isKnownAndConfirmed(Patient $patient, Actor $rulesOf, ?AgentConversation $conversation): bool

@@ -1,0 +1,34 @@
+/*
+ | A row of mutually exclusive views (Inbox → Approvals: waiting / approved by rules; Time off →
+ | holiday year): pill buttons, the current one raised. <div class="segmented" role="group">
+ | <button :class="{ 'is-current': … }" :aria-pressed="…">Label <span>count</span></button>
+ */
+.segmented {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+.segmented button {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid transparent;
+    border-radius: 99px;
+    background: none;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+.segmented button:hover {
+    background: var(--app-hover);
+}
+.segmented button.is-current {
+    border-color: var(--default-border);
+    background: var(--app-selected);
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.segmented span {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}

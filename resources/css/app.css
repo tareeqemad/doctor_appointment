@@ -40,9 +40,11 @@
 @import './pages/calendar.css';
 @import './components/links.css';
 @import './components/otp.css';
+@import './components/segmented.css';
 @import './pages/account.css';
 @import './pages/auth.css';
 @import './pages/booking.css';
 @import './pages/pulse-safety.css';
 @import './pages/inbox.css';
 @import './pages/settings.css';
+@import './pages/time-off.css';

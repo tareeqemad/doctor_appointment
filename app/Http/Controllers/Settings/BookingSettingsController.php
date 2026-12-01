@@ -18,7 +18,7 @@ class BookingSettingsController extends Controller
 {
     use RendersSettingsPage;
 
-    private const LABELS = ['slot_step_minutes' => 'Booking times start every (min)', 'approval_window_hours' => 'Requests wait up to (hours)', 'unanswered_request' => 'If no one answers', 'late_cancel_hours' => 'Late within (hours)', 'late_cancel_policy' => 'What applies'];
+    private const LABELS = ['slot_step_minutes' => 'Booking times start every (min)', 'approval_window_hours' => 'Requests wait up to (working hours)', 'unanswered_request' => 'If no one answers', 'late_cancel_hours' => 'Late within (hours)', 'late_cancel_policy' => 'What applies'];
 
     public function show(): Response
     {

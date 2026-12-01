@@ -1,0 +1,118 @@
+/* ======================================================================
+   Time off (pages/time-off/Index.vue): the visits booked on time off,
+   then the clinic's closures beside the providers' time off.
+   ====================================================================== */
+.timeoff-page {
+    display: grid;
+    gap: 1rem;
+}
+.timeoff-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+    gap: 1rem;
+    align-items: start;
+}
+.timeoff-list {
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+.timeoff-list > li {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--default-border);
+}
+.timeoff-list.is-clickable > li {
+    padding: 0;
+}
+.timeoff-list button {
+    display: flex;
+    flex: 1;
+    gap: 0.75rem;
+    align-items: center;
+    min-width: 0;
+    padding: 0.6rem 0.5rem;
+    border: 0;
+    border-radius: 0.45rem;
+    background: none;
+    color: inherit;
+    text-align: left;
+}
+.timeoff-list button:hover {
+    background: var(--app-hover);
+}
+.timeoff-list .ti-chevron-right {
+    color: var(--text-muted);
+}
+.timeoff-main {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.88rem;
+}
+.timeoff-main b {
+    margin-right: 0.35rem;
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.timeoff-sub {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+.timeoff-empty {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0.75rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.86rem;
+}
+.timeoff-visits .card-body {
+    border-left: 3px solid rgb(var(--warning-rgb));
+}
+.timeoff-list > li.timeoff-group {
+    flex-direction: column;
+    align-items: stretch;
+}
+.timeoff-group > button .ti-chevron-right {
+    transition: transform 0.15s;
+}
+.timeoff-group.is-open > button .ti-chevron-right {
+    transform: rotate(90deg);
+}
+.timeoff-visits-of {
+    margin: 0 0 0.5rem 2rem;
+    padding: 0;
+    list-style: none;
+}
+.timeoff-visits-of > li {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.35rem 0.5rem;
+    border-top: 1px dashed var(--default-border);
+}
+.timeoff-years {
+    margin-bottom: 0.75rem;
+}
+.timeoff-holidays {
+    display: grid;
+    gap: 0.4rem;
+    max-height: 22rem;
+    overflow-y: auto;
+}
+.timeoff-holidays .form-check-label b {
+    margin-right: 0.35rem;
+    font-weight: 600;
+}
+.timeoff-holidays .is-added {
+    opacity: 0.6;
+}
+@media (max-width: 575.98px) {
+    .timeoff-list > li,
+    .timeoff-list button {
+        flex-wrap: wrap;
+    }
+}

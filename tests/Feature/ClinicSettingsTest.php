@@ -77,10 +77,10 @@ class ClinicSettingsTest extends TestCase
     public function test_a_clinic_chooses_how_long_requests_wait_and_what_happens_when_no_one_answers(): void
     {
         $this->save('booking', ['approval_window_hours' => 5])->assertSessionHasErrors('approval_window_hours');   // not one of the offered windows
-        $this->save('booking', ['approval_window_hours' => 48, 'unanswered_request' => 'approve'])->assertSessionHasNoErrors();
+        $this->save('booking', ['approval_window_hours' => 16, 'unanswered_request' => 'approve'])->assertSessionHasNoErrors();
 
         $settings = ClinicSettings::for($this->clinic->id);
-        $this->assertSame(48, $settings->approval_window_hours);
+        $this->assertSame(16, $settings->approval_window_hours);
         $this->assertSame(UnansweredRequest::Approve, $settings->unanswered_request);
     }
 

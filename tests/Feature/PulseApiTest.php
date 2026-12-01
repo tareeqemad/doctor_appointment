@@ -466,12 +466,12 @@ class PulseApiTest extends TestCase
         $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142']);
         $this->tool('book', $this->newCaller(['starts_at' => $this->at('2027-03-02 09:30')]))->assertOk()->assertJsonPath('data.status', 'requested');
 
-        // someone new: waits, until the clinic's window (4 hours) at most
+        // someone new: waits, until the clinic's window at most (4 working hours: from 8 AM, the office opens at 9, so 1 PM)
         $this->conversation = $this->startConversation(['caller_phone' => '801-555-0177']);
         $this->tool('book', $this->newCaller(['starts_at' => $this->at('2027-03-02 09:45'), 'new_patient' => [...$this->newCaller()['new_patient'], 'first_name' => 'Avery', 'phone' => '8015550177']]))
             ->assertOk()
             ->assertJsonPath('data.status', 'requested');
-        $this->assertTrue(Task::where('appointment_id', Appointment::latest('id')->value('id'))->sole()->due_at->equalTo(now()->addHours(4)));
+        $this->assertTrue(Task::where('appointment_id', Appointment::latest('id')->value('id'))->sole()->due_at->equalTo(CarbonImmutable::parse('2027-03-01 13:00', 'America/Denver')));
         $this->assertNull(Appointment::latest('id')->first()->auto_approved_because);
     }
 

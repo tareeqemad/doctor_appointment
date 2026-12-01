@@ -279,7 +279,7 @@ watch(
                     <!-- the list -->
                     <section class="inbox-list" aria-label="Items">
                         <!-- Approvals: what waits for a person, or what the clinic's rules approved (to look over) -->
-                        <div v-if="isRequests" class="inbox-views" role="group" aria-label="Show">
+                        <div v-if="isRequests" class="segmented" role="group" aria-label="Show">
                             <button type="button" :class="{ 'is-current': !showAutoApproved }" :aria-pressed="!showAutoApproved" @click="go('approvals')">
                                 Waiting <span>{{ total }}</span>
                             </button>

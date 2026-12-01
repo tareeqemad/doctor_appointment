@@ -20,6 +20,16 @@ class Location extends Model
 
     protected $guarded = ['id'];
 
+    /** A new location starts with the usual office hours (LocationHour::DEFAULT_WEEK); the clinic sets its own on the location. */
+    protected static function booted(): void
+    {
+        static::created(function (Location $location) {
+            foreach (LocationHour::DEFAULT_WEEK as $day => [$opens, $closes]) {
+                $location->hours()->create(['organization_id' => $location->organization_id, 'day_of_week' => $day, 'opens_at' => $opens, 'closes_at' => $closes]);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -37,6 +47,12 @@ class Location extends Model
     public function scheduleTemplates(): HasMany
     {
         return $this->hasMany(ScheduleTemplate::class);
+    }
+
+    /** @return HasMany<LocationHour, $this> the front desk's hours, one span per open weekday */
+    public function hours(): HasMany
+    {
+        return $this->hasMany(LocationHour::class)->orderBy('day_of_week');
     }
 
     /** @return HasMany<LocationClosure, $this> */
