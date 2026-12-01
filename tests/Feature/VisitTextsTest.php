@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\AppointmentStatus;
+use App\Enums\BlockType;
+use App\Enums\ConfirmationMethod;
+use App\Enums\ReminderStatus;
+use App\Models\Appointment;
+use App\Models\AppointmentReminder;
+use App\Models\AppointmentType;
+use App\Models\Location;
+use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\PatientMessage;
+use App\Models\Provider;
+use App\Models\ScheduleTemplate;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+/** Texts about a visit (booked, reminder) and the private link in them to confirm or cancel. */
+class VisitTextsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Organization $clinic;
+
+    private Location $location;
+
+    private Provider $provider;
+
+    private Patient $patient;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo(CarbonImmutable::parse('2027-03-01 06:00', 'UTC'));
+
+        $this->clinic = Organization::factory()->create(['name' => 'Calm Mind']);
+        $this->signInToClinic($this->clinic);
+        $this->location = Location::factory()->for($this->clinic)->create(['timezone' => 'America/Denver', 'name' => 'Salt Lake office']);
+        $this->provider = Provider::factory()->for($this->clinic)->create(['first_name' => 'Dana', 'last_name' => 'Hart']);
+        $this->provider->locations()->attach($this->location->id, ['organization_id' => $this->clinic->id]);
+        $type = AppointmentType::factory()->for($this->clinic)->create(['code' => 'THERAPY', 'default_duration_minutes' => 50]);
+        $type->providers()->attach($this->provider->id, ['organization_id' => $this->clinic->id]);
+        $week = ScheduleTemplate::factory()->create(['organization_id' => $this->clinic->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id, 'starts_on' => '2027-02-28']);
+        foreach (range(1, 5) as $day) {
+            $week->blocks()->create(['organization_id' => $this->clinic->id, 'day_of_week' => $day, 'start_time' => '09:00', 'end_time' => '17:00', 'block_type' => BlockType::Open]);
+        }
+
+        $this->patient = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jordan']);
+        $this->patient->phones()->update(['can_receive_sms' => true]); // the factory's primary phone
+    }
+
+    private function book(string $local = '2027-03-03 10:00'): Appointment
+    {
+        $this->post('/appointments', [
+            'patient' => $this->patient->ulid, 'type' => 'THERAPY', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
+            'starts_at' => CarbonImmutable::parse($local, 'America/Denver')->toIso8601String(), 'visit_mode' => 'in_person',
+        ])->assertSessionHasNoErrors();
+
+        return Appointment::latest('id')->first();
+    }
+
+    private function linkIn(PatientMessage $message): string
+    {
+        preg_match('#/v/([A-Za-z0-9]{40})#', $message->body, $match);
+
+        return "/v/{$match[1]}";
+    }
+
+    public function test_booking_texts_the_patient_and_schedules_a_reminder(): void
+    {
+        $visit = $this->book();
+
+        $text = PatientMessage::sole();
+        $this->assertStringStartsWith("Calm Mind: you're booked for Wed, Mar 3 at 10:00 AM with Dana Hart. Confirm or cancel: http", $text->body);
+        $this->assertSame('sent', $text->status->value);
+
+        $reminder = AppointmentReminder::sole();
+        $this->assertSame($visit->id, $reminder->appointment_id);
+        $this->assertTrue($reminder->scheduled_at->equalTo($visit->starts_at->subDay()));
+    }
+
+    public function test_a_patient_who_did_not_allow_texts_gets_none(): void
+    {
+        $this->patient->phones()->update(['can_receive_sms' => false]);
+        $this->book();
+        $this->assertSame(0, PatientMessage::count());
+
+        $this->travelTo(CarbonImmutable::parse('2027-03-02 17:30', 'UTC'));
+        $this->artisan('appointments:send-reminders')->assertSuccessful();
+        $this->assertSame(ReminderStatus::Skipped, AppointmentReminder::sole()->status);
+    }
+
+    public function test_due_reminders_go_out_and_a_cancelled_visit_is_skipped(): void
+    {
+        $kept = $this->book('2027-03-03 10:00');
+        $cancelled = $this->book('2027-03-03 14:00');
+        $cancelled->update(['status' => AppointmentStatus::Cancelled, 'cancelled_at' => now(), 'cancelled_by_party' => 'patient', 'cancellation_reason' => 'other']);
+
+        $this->travelTo(CarbonImmutable::parse('2027-03-02 22:00', 'UTC')); // both reminders due
+        $this->artisan('appointments:send-reminders')->expectsOutput('Reminders handled: 2')->assertSuccessful();
+
+        $this->assertSame(ReminderStatus::Sent, $kept->reminders()->sole()->status);
+        $this->assertStringContainsString('reminder of your visit Wed, Mar 3 at 10:00 AM', $kept->reminders()->sole()->message->body);
+        $this->assertSame(ReminderStatus::Skipped, $cancelled->reminders()->sole()->status);
+    }
+
+    public function test_the_link_shows_the_visit_and_confirms_it(): void
+    {
+        $visit = $this->book();
+        $link = $this->linkIn(PatientMessage::sole());
+        auth()->logout();
+
+        $this->get($link)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('visit/Show')
+            ->where('clinic', 'Calm Mind')
+            ->where('visit.first_name', 'Jordan')
+            ->where('visit.when', 'Wednesday, March 3 at 10:00 AM')
+            ->where('visit.where', 'Salt Lake office'));
+
+        $this->post("{$link}/confirm")->assertSessionHas('success');
+        $this->assertSame(ConfirmationMethod::Link, $visit->fresh()->confirmation_method);
+    }
+
+    public function test_the_link_cancels_and_then_expires_with_the_visit(): void
+    {
+        $visit = $this->book();
+        $link = $this->linkIn(PatientMessage::sole());
+        auth()->logout();
+
+        $this->post("{$link}/cancel")->assertSessionHas('success');
+        $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);
+
+        $this->travelTo(CarbonImmutable::parse('2027-03-04 00:00', 'UTC'));
+        $this->get($link)->assertNotFound();
+        $this->get('/v/'.str_repeat('x', 40))->assertNotFound();
+    }
+}

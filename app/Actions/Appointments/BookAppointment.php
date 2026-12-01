@@ -4,12 +4,15 @@ namespace App\Actions\Appointments;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\Channel;
 use App\Enums\ConfirmationMethod;
+use App\Enums\ReminderStatus;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\AppointmentSeries;
 use App\Models\AppointmentType;
 use App\Models\Location;
+use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Services\AvailabilityService;
@@ -30,7 +33,7 @@ use Illuminate\Validation\ValidationException;
  */
 class BookAppointment
 {
-    public function __construct(private AvailabilityService $availability) {}
+    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout) {}
 
     /** @throws ValidationException when the time is no longer free */
     public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null): Appointment
@@ -51,7 +54,7 @@ class BookAppointment
         $status = $needsApproval ? AppointmentStatus::Requested : AppointmentStatus::Confirmed;
 
         try {
-            return DB::transaction(fn () => Appointment::create([
+            $appointment = DB::transaction(fn () => Appointment::create([
                 'patient_id' => $patient->id,
                 'provider_id' => $provider->id,
                 'location_id' => $location->id,
@@ -77,6 +80,26 @@ class BookAppointment
             }
 
             throw $exception;
+        }
+
+        $this->scheduleReminder($appointment);
+
+        // A series texts once, for its first visit (BookAppointmentSeries); texts leave after the commit.
+        if ($series === null) {
+            DB::afterCommit(fn () => $this->textAbout->handle($appointment, TextAboutAppointment::BOOKED));
+        }
+
+        return $appointment;
+    }
+
+    /** A text the clinic's reminder_hours before the visit, unless that moment has already passed. */
+    private function scheduleReminder(Appointment $appointment): void
+    {
+        $hours = Organization::findOrFail($appointment->organization_id)->setting('reminder_hours');
+        $at = $appointment->starts_at->copy()->subHours($hours);
+
+        if ($hours > 0 && $at->isFuture()) {
+            $appointment->reminders()->create(['channel' => Channel::Sms, 'scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);
         }
     }
 

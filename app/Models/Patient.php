@@ -43,6 +43,12 @@ class Patient extends Model
         return $this->hasMany(PatientPhone::class);
     }
 
+    /** The number to text: one the patient allowed texts on, the primary one first. */
+    public function textablePhone(): ?PatientPhone
+    {
+        return $this->phones()->where('can_receive_sms', true)->orderByDesc('is_primary')->first();
+    }
+
     /** @return HasOne<PatientPhone, $this> */
     public function primaryPhone(): HasOne
     {

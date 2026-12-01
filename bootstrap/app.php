@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsurePlatformStaff;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveBookingClinic;
 use App\Http\Middleware\ResolveOrganization;
+use App\Http\Middleware\ResolvePatientLink;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'tenant' => ResolveOrganization::class,
             'booking' => ResolveBookingClinic::class,
+            'patient-link' => ResolvePatientLink::class,
             'platform' => EnsurePlatformStaff::class,
         ]);
 

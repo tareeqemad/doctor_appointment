@@ -48,6 +48,23 @@ const save = () => form.put('/settings/clinic', { preserveScroll: true, onError:
                 </div>
             </Card>
 
+            <Card title="Reminders">
+                <div class="form-grid">
+                    <FilterField label="Text a reminder before each visit (hours)" for="settingReminder" :error="form.errors.reminder_hours">
+                        <input
+                            id="settingReminder"
+                            v-model.number="form.reminder_hours"
+                            type="number"
+                            min="0"
+                            max="168"
+                            class="form-control"
+                            :class="{ 'is-invalid': form.errors.reminder_hours }"
+                        />
+                    </FilterField>
+                    <p class="form-note align-self-end">Patients also get a text when they are booked. Both have a link to confirm or cancel. 0 turns reminders off.</p>
+                </div>
+            </Card>
+
             <Card title="Late cancellations">
                 <div class="form-grid">
                     <FilterField label="A cancellation is late within (hours)" for="settingLateHours" :error="form.errors.late_cancel_hours">

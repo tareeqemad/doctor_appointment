@@ -16,6 +16,7 @@ use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Booking\BookingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PatientController;
+use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Platform;
 use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\ScheduleTemplateController;
@@ -44,6 +45,13 @@ Route::prefix('book/{clinic}')->name('booking.')->middleware('booking')->group(f
     Route::post('slots', [BookingController::class, 'slots'])->middleware('throttle:30,1')->name('slots');
     Route::post('/', [BookingController::class, 'store'])->middleware('throttle:5,1')->name('store');
     Route::get('booked', [BookingController::class, 'booked'])->name('booked');
+});
+
+// The private link in a visit text: confirm or cancel (ResolvePatientLink finds the clinic from it).
+Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link', 'throttle:30,1'])->group(function () {
+    Route::get('/', [VisitLinkController::class, 'show'])->name('show');
+    Route::post('confirm', [VisitLinkController::class, 'confirm'])->name('confirm');
+    Route::post('cancel', [VisitLinkController::class, 'cancel'])->name('cancel');
 });
 
 Route::middleware('guest')->group(function () {

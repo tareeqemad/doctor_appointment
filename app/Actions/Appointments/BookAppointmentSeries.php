@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  */
 class BookAppointmentSeries
 {
-    public function __construct(private BookAppointment $bookAppointment) {}
+    public function __construct(private BookAppointment $bookAppointment, private TextAboutAppointment $textAbout) {}
 
     /**
      * @return array{series: AppointmentSeries, booked: Collection<int, Appointment>, skipped: list<CarbonImmutable>} skipped = local start times not booked
@@ -54,6 +54,8 @@ class BookAppointmentSeries
                     $skipped[] = $local;
                 }
             }
+
+            DB::afterCommit(fn () => $this->textAbout->handle($booked->first(), TextAboutAppointment::BOOKED));
 
             return ['series' => $series, 'booked' => $booked, 'skipped' => $skipped];
         });

@@ -23,6 +23,7 @@ class UpdateClinicSettingsRequest extends FormRequest
         return [
             'slot_step_minutes' => ['required', 'integer', Rule::in(self::SLOT_STEPS)],
             'late_cancel_hours' => ['required', 'integer', 'between:0,168'],
+            'reminder_hours' => ['required', 'integer', 'between:0,168'],
             'late_cancel_policy' => ['nullable', 'required_unless:late_cancel_hours,0', 'string', 'max:200'],
         ];
     }

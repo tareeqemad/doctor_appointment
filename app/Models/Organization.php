@@ -34,6 +34,7 @@ class Organization extends Model
         'slot_step_minutes' => 15,      // booking times start every n minutes
         'late_cancel_hours' => 0,       // a patient cancelling closer than this is a late cancellation (0 = no policy)
         'late_cancel_policy' => null,   // what applies then, as the clinic words it ("$75 fee")
+        'reminder_hours' => 24,         // a text this long before each visit (0 = none)
     ];
 
     public function setting(string $key): mixed

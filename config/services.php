@@ -33,6 +33,15 @@ return [
     | and the platform owner moves them to paid by hand (Platform → Clinics). Turn on once the
     | Stripe account, prices and webhooks are ready.
     */
+    /*
+    | Text messages to patients. 'log' (the default) sends nothing: it records that a text would have
+    | gone out, without its words or the full number (no PHI in logs). Switch to the provider once
+    | its account and BAA are in place.
+    */
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'),
+    ],
+
     'stripe' => [
         'enabled' => (bool) env('STRIPE_ENABLED', false),
         'key' => env('STRIPE_KEY'),
