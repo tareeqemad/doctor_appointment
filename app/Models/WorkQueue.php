@@ -14,7 +14,16 @@ class WorkQueue extends Model
 {
     use BelongsToOrganization, RecordsAuthors;
 
+    /** Every clinic has this queue: what Pulse hands over and what needs a person lands here first. */
+    public const FRONT_DESK = 'Front desk';
+
     protected $guarded = ['id'];
+
+    /** The clinic's front-desk queue, made the first time it's needed. */
+    public static function frontDesk(): self
+    {
+        return self::firstOrCreate(['name' => self::FRONT_DESK]);
+    }
 
     protected function casts(): array
     {

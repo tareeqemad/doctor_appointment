@@ -8,6 +8,7 @@ use App\Enums\Channel;
 use App\Enums\ConfirmationMethod;
 use App\Enums\ReminderStatus;
 use App\Enums\VisitMode;
+use App\Models\AgentConversation;
 use App\Models\Appointment;
 use App\Models\AppointmentSeries;
 use App\Models\AppointmentType;
@@ -33,10 +34,13 @@ use Illuminate\Validation\ValidationException;
  */
 class BookAppointment
 {
+    /** How long Pulse may keep a time while the caller makes up their mind. */
+    public const HOLD_MINUTES = 5;
+
     public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout) {}
 
     /** @throws ValidationException when the time is no longer free */
-    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null): Appointment
+    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null): Appointment
     {
         $slot = $this->availability
             ->slots($type, $startsAt, $startsAt->addDay(), $bookedBy, collect([$provider]), $location)
@@ -51,7 +55,11 @@ class BookAppointment
         }
 
         $needsApproval = in_array($bookedBy, [Actor::Agent, Actor::PatientLink], true) && $type->is_staff_approval_required;
-        $status = $needsApproval ? AppointmentStatus::Requested : AppointmentStatus::Confirmed;
+        $status = match (true) {
+            $hold => AppointmentStatus::Pending,          // Pulse keeps the time while the caller decides
+            $needsApproval => AppointmentStatus::Requested,
+            default => AppointmentStatus::Confirmed,
+        };
 
         try {
             $appointment = DB::transaction(fn () => Appointment::create([
@@ -60,6 +68,8 @@ class BookAppointment
                 'location_id' => $location->id,
                 'appointment_type_id' => $type->id,
                 'appointment_series_id' => $series?->id,
+                'agent_conversation_id' => $conversation?->id,
+                'rescheduled_from_appointment_id' => $replaces?->id,
                 'status' => $status,
                 'visit_mode' => $visitMode,
                 'starts_at' => $slot['starts_at'],
@@ -71,7 +81,11 @@ class BookAppointment
                 'patient_note' => $patientNote,
                 'booked_by_type' => $bookedBy,
                 'confirmed_at' => $status === AppointmentStatus::Confirmed ? now() : null,
-                'hold_expires_at' => $status === AppointmentStatus::Requested ? now()->addDay()->min($slot['starts_at']) : null,
+                'hold_expires_at' => match ($status) {
+                    AppointmentStatus::Pending => now()->addMinutes(self::HOLD_MINUTES),
+                    AppointmentStatus::Requested => now()->addDay()->min($slot['starts_at']),
+                    default => null,
+                },
                 'confirmation_method' => $status === AppointmentStatus::Confirmed && $bookedBy === Actor::Staff ? ConfirmationMethod::Staff : null,
             ]));
         } catch (QueryException $exception) {
@@ -80,6 +94,10 @@ class BookAppointment
             }
 
             throw $exception;
+        }
+
+        if ($hold) {
+            return $appointment; // texts and the reminder come when the hold is confirmed (ConfirmHold)
         }
 
         $this->scheduleReminder($appointment);
@@ -93,7 +111,7 @@ class BookAppointment
     }
 
     /** A text the clinic's reminder_hours before the visit, unless that moment has already passed. */
-    private function scheduleReminder(Appointment $appointment): void
+    public function scheduleReminder(Appointment $appointment): void
     {
         $hours = Organization::findOrFail($appointment->organization_id)->setting('reminder_hours');
         $at = $appointment->starts_at->copy()->subHours($hours);

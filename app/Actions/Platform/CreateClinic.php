@@ -12,6 +12,7 @@ use App\Models\Plan;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Models\WorkQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -40,6 +41,8 @@ class CreateClinic
                 'name' => $data['location_name'],
                 'timezone' => $data['timezone'],
             ]);
+
+            WorkQueue::create(['organization_id' => $organization->id, 'name' => WorkQueue::FRONT_DESK]);
 
             $this->installSystemRoles->handle();
             $this->installDefaultConstants->handle($organization);

@@ -1,11 +1,15 @@
 <?php
 
 use App\Actions\Appointments\SendDueReminders;
+use App\Enums\AppointmentStatus;
+use App\Models\ApiClient;
+use App\Models\Appointment;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -28,3 +32,40 @@ Artisan::command('appointments:send-reminders', function (SendDueReminders $send
 })->purpose('Text patients the reminders that are due');
 
 Schedule::command('appointments:send-reminders')->everyFiveMinutes()->withoutOverlapping();
+
+/*
+ | Times Pulse held for a caller who never said yes: free them once the hold runs out, so they show
+ | as open again (a held visit blocks its time, like any booked one).
+ */
+Artisan::command('appointments:expire-holds', function (TenantContext $tenant) {
+    $clinics = DB::connection(config('database.platform') ?: null)->table('organizations')->where('is_active', true)->pluck('id');
+
+    $expired = $clinics->sum(function (int $clinicId) use ($tenant) {
+        $tenant->enter($clinicId);
+
+        return Appointment::where('status', AppointmentStatus::Pending)->where('hold_expires_at', '<', now())->update(['status' => AppointmentStatus::Expired]);
+    });
+
+    $this->info("Holds expired: {$expired}");
+})->purpose('Free the times Pulse held that were never confirmed');
+
+Schedule::command('appointments:expire-holds')->everyMinute()->withoutOverlapping();
+
+/*
+ | A token for Pulse to call the API as one clinic. Shown once; only its hash is kept.
+ */
+Artisan::command('pulse:token {clinic : the clinic ulid} {--name=Pulse}', function (TenantContext $tenant) {
+    $clinicId = DB::connection(config('database.platform') ?: null)->table('organizations')->where('ulid', $this->argument('clinic'))->value('id');
+    if ($clinicId === null) {
+        $this->error('No clinic with that ulid.');
+
+        return 1;
+    }
+
+    $tenant->enter($clinicId);
+    $token = 'vst_'.Str::random(48);
+    ApiClient::create(['name' => $this->option('name'), 'token_hash' => hash('sha256', $token), 'scopes' => ['agent']]);
+
+    $this->info('Pulse API token (shown once, keep it in the Pulse service\'s secrets):');
+    $this->line($token);
+})->purpose('Issue an API token for Pulse for one clinic');
