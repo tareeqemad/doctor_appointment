@@ -51,6 +51,7 @@ return [
             'icon' => 'ti ti-settings',
             'can' => 'settings.manage',
             'children' => [
+                ['label' => 'Locations', 'route' => 'settings.locations.index', 'active' => 'settings.locations.*'],
                 ['label' => 'Lookup lists', 'route' => 'settings.constants.index', 'active' => 'settings.constants.*'],
             ],
         ],

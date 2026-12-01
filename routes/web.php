@@ -13,6 +13,7 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\Platform;
 use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
+use App\Http\Controllers\Settings\LocationController;
 use App\Http\Controllers\Settings\MoveConstantDetailController;
 use Illuminate\Support\Facades\Route;
 
@@ -54,6 +55,13 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         Route::middleware('can:patients.view')->group(function () {
             Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
             Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
+        });
+
+        Route::prefix('settings/locations')->name('settings.locations.')->middleware('can:settings.manage')->group(function () {
+            Route::get('/', [LocationController::class, 'index'])->name('index');
+            Route::post('filter', [LocationController::class, 'filter'])->name('filter');
+            Route::post('/', [LocationController::class, 'store'])->name('store');
+            Route::put('{location:ulid}', [LocationController::class, 'update'])->name('update');
         });
 
         Route::prefix('settings/constants')->name('settings.constants.')->middleware('can:settings.manage')->group(function () {
