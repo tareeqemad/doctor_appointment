@@ -3,8 +3,7 @@
   a calm night (or day) sky, the light/dark button, the card with the logo, and the footer.
 
   <GuestShell title="Sign in">
-      <template #art> picture on the left (optional; without it the card is centred) </template>
-      <template #buddy> Pulse above the centred card (pages without #art) </template>
+      <template #art> the left side: <SignInStage> </template>
       ...card content...
   </GuestShell>
 -->
@@ -132,13 +131,12 @@ function toggleTheme() {
             </button>
         </div>
 
-        <div class="login-layout" :class="{ 'is-single': !$slots.art }">
-            <section v-if="$slots.art" class="login-art">
+        <div class="login-layout">
+            <section class="login-art">
                 <slot name="art" />
             </section>
 
             <section class="login-panel">
-                <div v-if="$slots.buddy" class="login-buddy"><slot name="buddy" /></div>
                 <div class="login-card">
                     <div class="login-brand"><BrandLogo :name="app_name" /></div>
                     <slot />

@@ -1,26 +1,43 @@
 <script setup>
 import GuestShell from '@/components/auth/GuestShell.vue';
-import PulseBuddy from '@/components/auth/PulseBuddy.vue';
+import SignInStage from '@/components/auth/SignInStage.vue';
 import { usePulse } from '@/composables/usePulse';
 import { router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 
 defineProps({
     clinics: { type: Array, required: true },
 });
 
+const pulse = usePulse();
+
+/** A card under the pointer (on this page Pulse doesn't narrate the story; it helps with the choice). */
+const scene = ref(null);
+const hovering = computed(() => scene.value?.source === 'hover');
+
+const mood = computed(() => (pulse.poked.value ? 'happy' : hovering.value ? 'looking' : 'idle'));
+const message = computed(() => {
+    if (pulse.poked.value) return 'Ready when you are!';
+    return hovering.value ? scene.value.message : 'Where are we working today?';
+});
+
+/** "Sunrise Family Clinic" → "SF", like the clinic switcher in the app. */
+const initials = (name) =>
+    name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((word) => word[0].toUpperCase())
+        .join('');
+
 const choose = (clinic) => router.post(`/clinics/${clinic.ulid}`);
 const signOut = () => router.post('/logout');
-const pulse = usePulse();
 </script>
 
 <template>
     <GuestShell title="Choose a clinic">
-        <template #buddy>
-            <PulseBuddy
-                :mood="pulse.poked.value ? 'happy' : 'idle'"
-                :message="pulse.poked.value ? 'Ready when you are!' : 'Where are we working today?'"
-                @poke="pulse.poke"
-            />
+        <template #art>
+            <SignInStage :mood="mood" :message="message" :look-at="hovering ? scene.lookAt : null" @poke="pulse.poke" @attention="scene = $event" />
         </template>
 
         <h1>Choose a clinic</h1>
@@ -35,7 +52,7 @@ const pulse = usePulse();
                 class="clinic-choice"
                 @click="choose(clinic)"
             >
-                <span class="flow-icon"><i class="ti ti-building-hospital" /></span>
+                <span class="clinic-choice-mark">{{ initials(clinic.name) }}</span>
                 <strong>{{ clinic.name }}</strong>
                 <i class="ti ti-chevron-right" />
             </button>

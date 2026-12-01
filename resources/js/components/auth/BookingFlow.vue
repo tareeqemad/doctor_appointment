@@ -44,9 +44,8 @@ const EXPLAINS = {
     schedule: 'This is where I put every visit.',
 };
 
-const wideScreen = window.matchMedia('(min-width: 961px)').matches;
 const stillMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const story = useBookingStory({ live: () => wideScreen && !stillMotion });
+const story = useBookingStory({ live: () => !stillMotion });
 
 const cards = { call: ref(null), text: ref(null), web: ref(null), schedule: ref(null) };
 const hovered = ref(null);
@@ -57,11 +56,18 @@ const activeLink = computed(() => {
     return story.state.phase === 'thinking' ? 'schedule' : null;
 });
 
-/** Screen point at the middle of a card, for Pulse's eyes. */
+/** Screen point at the middle of a card, for Pulse's eyes (none for a card hidden on phones). */
 function middleOf(name) {
     const box = cards[name].value?.getBoundingClientRect();
-    return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null;
+    return box?.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null;
 }
+
+/** Phones: the one slot this round is about, shown small next to Pulse (open, then booked). */
+const mini = computed(() => {
+    const time = story.scenario.value?.slot;
+    const slot = story.state.slots.find((s) => (time ? s.time === time : s.by === 'pulse'));
+    return slot ? { time: slot.time, booked: slot.by === 'pulse', who: slot.label.split(' · ')[0] } : null;
+});
 
 const attention = computed(() => {
     if (hovered.value) {
@@ -116,6 +122,15 @@ const leave = () => (hovered.value = null);
                 <strong>Online booking</strong>
                 <span class="flow-pills"><i v-for="n in 4" :key="n" :class="{ 'is-picked': story.state.picked === n - 1 }" /></span>
             </div>
+        </div>
+
+        <div v-if="mini" class="flow-mini" :class="{ 'is-booked': mini.booked }" aria-hidden="true">
+            <i class="ti ti-calendar-event" />
+            <div>
+                <b>{{ mini.time }}</b>
+                <small>{{ mini.booked ? mini.who : 'Open' }}</small>
+            </div>
+            <em v-if="mini.booked"><i class="ti ti-check" /></em>
         </div>
 
         <PulseBuddy class="flow-hub" :mood="mood" :message="message" :look-at="lookAt" :beat="beat" @poke="$emit('poke')" />
