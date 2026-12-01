@@ -2,8 +2,9 @@
 
 Multi-tenant SaaS for US medical clinics: appointment scheduling, patient records and an AI booking agent.
 
-> Status: early development. Implemented so far: admin layout (Nowa theme), dashboard, Patients index
-> (filters, infinite scroll). Next: authentication, multi-tenancy, appointments, encounters.
+> Status: early development. Implemented so far: sign-in with roles and multi-clinic choice, the clinic
+> dashboard, Patients and Lookup lists, the platform console (clinics, plans, subscriptions) and a demo clinic.
+> Next: appointments, the AI agent, encounters.
 
 ## Stack
 
@@ -11,8 +12,8 @@ Multi-tenant SaaS for US medical clinics: appointment scheduling, patient record
 |---|---|
 | Backend | Laravel 13, PHP 8.4+ |
 | Database | PostgreSQL 15+ only (Row Level Security, exclusion constraints). Design: [docs/DATABASE.md](docs/DATABASE.md) |
-| Front-end | Inertia.js + Vue 3 pages inside a Blade shell, Bootstrap 5 (Nowa admin theme), Vite |
-| UI libraries | Plus Jakarta Sans (self-hosted), Tabler icons, flatpickr |
+| Front-end | Inertia.js + Vue 3 pages inside a Blade shell, Bootstrap 5 + our own design system (`resources/css/app.css`), Vite |
+| UI libraries | Plus Jakarta Sans (self-hosted), Tabler icons, flatpickr, Choices.js |
 | AI agent | Python service calling this app's API (planned) |
 
 ## Getting started

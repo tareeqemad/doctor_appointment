@@ -1,4 +1,4 @@
-<footer class="footer app-footer mt-auto">
+<footer class="app-footer">
     <div class="footer-inner">
         <div class="footer-brand">
             <span class="footer-mark" aria-hidden="true"><i class="ti ti-plus"></i></span>

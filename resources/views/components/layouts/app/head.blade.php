@@ -6,15 +6,10 @@
 
 <x-theme-mode />
 
-{{-- Theme (static, from public/theme) --}}
+{{-- Libraries (static, from public/theme/libs): Bootstrap for grid, utilities, dropdowns and form
+     controls; Tabler icons; Choices.js for <SearchSelect>. Everything else is resources/css/app.css. --}}
 <link href="{{ asset('theme/libs/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
-<link href="{{ asset('theme/css/styles.min.css') }}" rel="stylesheet">
 <link href="{{ asset('theme/icon-fonts/tabler-icons/tabler-icons.min.css') }}" rel="stylesheet">
-<link href="{{ asset('theme/icon-fonts/feather/feather.css') }}" rel="stylesheet">
-<link href="{{ asset('theme/icon-fonts/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
-<link href="{{ asset('theme/libs/node-waves/waves.min.css') }}" rel="stylesheet">
-<link href="{{ asset('theme/libs/simplebar/simplebar.min.css') }}" rel="stylesheet">
 <link href="{{ asset('theme/libs/choices.js/choices.min.css') }}" rel="stylesheet">
 
-{{-- Our code (Vite): the Vue app --}}
 @vite(['resources/css/app.css', 'resources/js/app.js'])

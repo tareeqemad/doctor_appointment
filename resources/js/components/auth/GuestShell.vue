@@ -10,7 +10,7 @@
 <script setup>
 import { useFlashToasts } from '@/composables/useFlashToasts';
 import { app_name, set_toast_sound, sound_enabled } from '@/helpers';
-import { setThemeMode } from '@/theme';
+import { setThemeMode } from '@/shell';
 import { Head } from '@inertiajs/vue3';
 import { ref } from 'vue';
 

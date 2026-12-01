@@ -52,13 +52,14 @@ app/
 config/navigation.php      sidebar menu (single source of truth)
 resources/views/
   app.blade.php            Inertia root: the Blade shell (header, sidebar, footer) + @inertia
-  components/layouts/app/  shell partials (head, header, sidebar, footer…)
+  components/layouts/app/  shell partials (head, header, sidebar, footer…); ShellComposer feeds header + sidebar
 resources/js/
   app.js                   creates the Inertia + Vue app
+  shell.js                 shell behaviour: light/dark, sidebar collapse / phone menu, back to top, "/" search
   pages/{module}/          one Vue component per screen: Index.vue, Show.vue, Create.vue
   components/              reusable Vue UI (AppPage, Card, StatusBadge, index/…)
   composables/             reusable Vue logic (useIndexFilters)
-public/theme/              vendor admin theme — never edit, override in resources/css/app.css
+public/theme/              vendor files — never edit. Only libs/bootstrap, icon-fonts/tabler-icons and libs/choices.js are loaded
 docs/                      architecture & conventions
 ```
 
@@ -137,11 +138,11 @@ Use `get_data` for small JSON calls inside a page (a look-up, options for a sele
 
 ## 4. Front-end (Inertia + Vue 3)
 
-- **Pages are Vue, the shell is Blade.** `resources/views/app.blade.php` renders the header, sidebar and footer (the theme's vendor scripts need them in the first HTML), and each page is a Vue component rendered inside it. Controllers return `Inertia::render('patients/Index', [...])`.
+- **Pages are Vue, the shell is Blade.** `resources/views/app.blade.php` renders the sidebar, header and footer (server-rendered, so the menu and the user are right on first paint), and each page is a Vue component rendered inside it. Controllers return `Inertia::render('patients/Index', [...])`.
 - Sidebar links are normal links (full page load, so the active item is always right). Inside a module, use Inertia `<Link>` and `useForm`.
 - Every page starts with `<AppPage title breadcrumbs>`: browser title, page header, flash messages.
 - Shared props (every page): `errors`, `flash`. Keep the list short; it ships with every response.
-- Theme files in `public/theme` are untouched; all overrides go in `resources/css/app.css` via CSS variables.
+- Styles: Bootstrap (grid, utilities, dropdowns, form controls) plus our own `resources/css/app.css`, which is the whole look: tokens first, then shell, components and pages. No admin-theme stylesheet. Theme Bootstrap components through their CSS variables (`--bs-btn-*`), not `!important`; `!important` is only for third-party widgets (flatpickr) and Bootstrap utilities that use it themselves.
 - Imports use the `@` alias for `resources/js` (`import Card from '@/components/Card.vue'`).
 - Icons: Tabler (`ti ti-*`) in pages; check the name exists in `public/theme/icon-fonts/tabler-icons/tabler-icons.min.css`. The shell (header) uses the line icons of `<x-icon name="…">` (one stroke weight, crisp at any size); add a new one there.
 - Colours: use Bootstrap contextual classes (`primary`, `success`, …) or `tone-*` so they follow the design tokens.

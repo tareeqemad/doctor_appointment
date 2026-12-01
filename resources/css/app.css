@@ -1,6 +1,7 @@
 /*
  |--------------------------------------------------------------------------
- | Vistora design system (on top of the Nowa theme, which stays untouched)
+ | Vistora design system: the whole look of the app, on top of Bootstrap (grid, utilities,
+ | dropdowns, form controls) and Tabler icons. No theme stylesheet: every rule here is ours.
  |--------------------------------------------------------------------------
  | Calm, dense, data-first, in the spirit of Linear and Stripe:
  |  - neutral greys carry the interface; one accent (blue) marks actions, focus and selection
@@ -18,7 +19,7 @@
 :root {
     --default-font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-    /* accent and states (Bootstrap/Nowa read these as "r, g, b") */
+    /* accent and states, as "r, g, b" so rules can add alpha: rgba(var(--primary-rgb), 0.1) */
     --primary-rgb: 37, 99, 235;
     --success-rgb: 21, 128, 61;
     --warning-rgb: 180, 83, 9;
@@ -32,7 +33,6 @@
     --default-text-color: #3f3f46;
     --text-muted: #71717a;
     --default-border: #e6e6e9;
-    --bootstrap-card-border: #e6e6e9;
     --app-heading: #18181b;
     --app-surface: #ffffff;
     --app-surface-muted: #f6f6f7;
@@ -64,13 +64,6 @@
     /* the shell (sidebar + header): one soft blue-grey that frames the white cards */
     --app-chrome: #f3f6fc;
     --app-chrome-hover: rgba(var(--primary-rgb), 0.07);
-
-    /* Nowa layout colours */
-    --menu-bg: var(--app-chrome);
-    --menu-prime-color: var(--default-text-color);
-    --menu-border-color: var(--default-border);
-    --header-bg: var(--app-chrome);
-    --header-border-color: var(--default-border);
 }
 
 html[data-theme-mode='dark'] {
@@ -82,12 +75,9 @@ html[data-theme-mode='dark'] {
     --secondary-rgb: 161, 161, 170;
 
     --body-bg-rgb: 14, 14, 16;
-    --body-bg-rgb2: 24, 24, 27;
-    --custom-white: #18181b;
     --default-text-color: #d4d4d8;
     --text-muted: #8b8b94;
     --default-border: rgba(255, 255, 255, 0.08);
-    --bootstrap-card-border: rgba(255, 255, 255, 0.08);
     --app-heading: #fafafa;
     --app-surface: #18181b;
     --app-surface-muted: #1f1f23;
@@ -106,8 +96,6 @@ html[data-theme-mode='dark'] {
 
     --app-chrome: #141417;
     --app-chrome-hover: rgba(255, 255, 255, 0.05);
-    --menu-bg: var(--app-chrome);
-    --header-bg: var(--app-chrome);
 }
 
 /* ======================================================================
@@ -144,13 +132,13 @@ a:hover {
     text-underline-offset: 2px;
 }
 .text-muted {
-    color: var(--text-muted) !important;
+    color: var(--text-muted) !important; /* Bootstrap's own .text-muted is !important */
 }
-.fs-12 { font-size: 0.75rem !important; }
-.fs-13 { font-size: 0.8125rem !important; }
+.fs-12 { font-size: 0.75rem; }
+.fs-13 { font-size: 0.8125rem; }
 .min-w-0 { min-width: 0; }
 .visually-hidden-label {
-    position: absolute !important;
+    position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
@@ -163,30 +151,83 @@ a:hover {
 }
 
 /* ======================================================================
-   3. Header: menu toggle and patient search on the left; light/dark and the user on the right
+   3. Shell layout (resources/views/app.blade.php)
+   sidebar | header / page / footer. Desktop: the sidebar can collapse to icons (html.sidebar-collapsed).
+   Phones: it slides in over the page (html.sidebar-open). Both are toggled by resources/js/shell.js.
    ====================================================================== */
-.app-header {
-    height: 3.5rem;
-    background: var(--header-bg) !important;
-    border-block-end: 1px solid var(--default-border);
-    box-shadow: none !important;
+.app-body {
+    margin: 0;
 }
-.app-header .main-header-container {
-    height: 3.5rem;
-    padding-inline: 0.75rem 1rem;
-}
-.app-header .header-content-left {
-    flex: 1;
-    gap: 0.25rem;
-}
-.app-header .header-content-right {
-    gap: 0.5rem;
-}
-.app-header .header-element {
+.shell {
     display: flex;
-    align-items: center; /* the theme stretches header elements to the full bar height */
-    height: 100%;
+    min-height: 100vh;
 }
+.shell-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+.shell-content {
+    flex: 1;
+}
+.shell-container {
+    max-width: 1440px;
+    padding: 1.5rem 2rem 2.5rem;
+}
+.shell-overlay {
+    display: none;
+}
+
+/* product mark + name (components/brand-logo.blade.php) */
+.brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--app-heading);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+.brand-mark {
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+/* ======================================================================
+   4. Header: menu toggle and patient search on the left; light/dark and the user on the right
+   ====================================================================== */
+.shell-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: 3.5rem;
+    padding: 0 1rem 0 0.75rem;
+    border-bottom: 1px solid var(--default-border);
+    background: var(--app-chrome);
+}
+.header-left,
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+.header-left {
+    flex: 1;
+}
+.header-brand {
+    display: none; /* phones only: the sidebar (and its logo) is hidden there */
+}
+.header-brand:hover {
+    text-decoration: none;
+}
+
 /* shell line icons (components/icon.blade.php) */
 .ui-icon {
     display: block;
@@ -196,6 +237,7 @@ a:hover {
 }
 .header-icon-button {
     display: grid;
+    flex: none;
     place-items: center;
     width: 2.25rem;
     height: 2.25rem;
@@ -213,26 +255,16 @@ a:hover {
     background: var(--app-chrome-hover);
     color: var(--app-heading);
 }
-.app-avatar {
-    display: block;
-    flex-shrink: 0;
-    border-radius: 50%;
-    object-fit: cover;
-    background: var(--app-surface-muted);
-}
-.app-avatar-sm { width: 2rem; height: 2rem; }
-.app-avatar-md { width: 2.75rem; height: 2.75rem; }
-.app-avatar-lg { width: 4rem; height: 4rem; }
 
-/* global patient search (Enter submits; "/" focuses it, see theme.js) */
+/* global patient search (Enter submits; "/" focuses it, see shell.js) */
 .header-search {
-    position: relative;
-    align-items: center;
+    display: flex;
     flex: 0 1 26rem;
-    height: 2.25rem;
-    margin-inline-start: 0.5rem;
-    padding: 0 0.5rem 0 0.75rem;
+    align-items: center;
     gap: 0.5rem;
+    height: 2.25rem;
+    margin-inline-start: 0.25rem;
+    padding: 0 0.5rem 0 0.75rem;
     border: 1px solid var(--default-border);
     border-radius: var(--app-radius-sm);
     background: var(--app-surface);
@@ -305,17 +337,18 @@ html[data-theme-mode='dark'] .theme-switch [data-theme-set='dark'] {
     align-items: center;
     gap: 0.55rem;
     padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+    border: 0;
     border-radius: 999px;
+    background: none;
     color: var(--app-heading);
+    text-align: start;
 }
-.header-user::after {
-    display: none; /* Bootstrap's caret; we draw our own chevron */
-}
-.header-user:hover {
+.header-user:hover,
+.header-user[aria-expanded='true'] {
     background: var(--app-chrome-hover);
-    text-decoration: none;
 }
 .header-user-text {
+    display: grid;
     line-height: 1.2;
 }
 .header-user-text b {
@@ -335,9 +368,19 @@ html[data-theme-mode='dark'] .theme-switch [data-theme-set='dark'] {
     height: 0.95rem;
     color: var(--text-muted);
 }
+.app-avatar {
+    display: block;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--app-surface-muted);
+}
+.app-avatar-sm { width: 2rem; height: 2rem; }
+.app-avatar-md { width: 2.75rem; height: 2.75rem; }
+.app-avatar-lg { width: 4rem; height: 4rem; }
 
-/* dropdowns (user menu) */
-.main-header-dropdown.dropdown-menu {
+/* user menu (Bootstrap dropdown) */
+.user-menu {
     min-width: 14rem;
     padding: 0.35rem;
     border: 1px solid var(--default-border);
@@ -345,83 +388,77 @@ html[data-theme-mode='dark'] .theme-switch [data-theme-set='dark'] {
     background: var(--app-surface);
     box-shadow: var(--app-shadow-pop);
 }
-.dropdown-user {
+.user-menu-who {
     display: grid;
     padding: 0.5rem 0.6rem 0.6rem;
     line-height: 1.3;
 }
-.dropdown-user b {
-    color: var(--app-heading);
+.user-menu-who b {
     font-size: 0.8125rem;
 }
-.dropdown-user small {
+.user-menu-who small {
     color: var(--text-muted);
     font-size: 0.75rem;
 }
-.main-header-dropdown .dropdown-item {
+.user-menu .dropdown-item {
     display: flex;
     align-items: center;
     gap: 0.55rem;
-    border: 0 !important;
-    border-radius: 6px;
     padding: 0.45rem 0.6rem;
+    border-radius: 6px;
     color: var(--default-text-color);
     font-size: 0.8125rem;
 }
-.main-header-dropdown .dropdown-item i {
+.user-menu .dropdown-item i {
     color: var(--text-muted);
     font-size: 1rem;
 }
-.main-header-dropdown .dropdown-item:hover {
+.user-menu .dropdown-item:hover {
     background: var(--app-hover);
     text-decoration: none;
 }
-.main-header-dropdown .dropdown-item.is-danger,
-.main-header-dropdown .dropdown-item.is-danger i {
+.user-menu .dropdown-item.is-danger,
+.user-menu .dropdown-item.is-danger i {
     color: rgb(var(--danger-rgb));
 }
-.main-header-dropdown .dropdown-divider {
+.user-menu .dropdown-divider {
     margin: 0.3rem 0;
     border-color: var(--default-border);
 }
 
 /* ======================================================================
-   4. Sidebar: workspace on top, sections, the signed-in user at the bottom
-   Navigation stays quiet (neutral greys); the page you're on is the one place with colour.
+   5. Sidebar: brand, workspace, menu sections, the signed-in user at the bottom
+   Navigation stays quiet; the page you're on is the one place with colour.
    ====================================================================== */
-.app-sidebar {
+.shell-sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
     display: flex;
+    flex: none;
     flex-direction: column;
     width: 15rem;
-    background: var(--menu-bg) !important;
-    border-inline-end: 1px solid var(--default-border) !important;
-    box-shadow: none !important;
+    height: 100vh;
+    border-right: 1px solid var(--default-border);
+    background: var(--app-chrome);
+    transition: width 0.18s ease;
 }
-.app-sidebar .main-sidebar-header {
-    width: 15rem;
+.sidebar-brand {
+    display: flex;
+    flex: none;
+    align-items: center;
     height: 3.5rem;
-    padding-inline: 1.1rem;
-    background: var(--menu-bg) !important;
-    border-block-end: 0 !important;
-    border-inline-end: 1px solid var(--default-border) !important;
-    justify-content: flex-start;
+    padding: 0 1.1rem;
 }
-.app-sidebar .main-sidebar {
+.sidebar-brand a:hover {
+    text-decoration: none;
+}
+.sidebar-scroll {
     flex: 1;
     min-height: 0;
-    margin-top: 3.5rem;
+    padding-bottom: 1rem;
+    overflow-x: hidden;
     overflow-y: auto;
-}
-/* the light menu shows the dark-ink wordmark; in dark mode the white one */
-html[data-theme-mode='dark'] .app-sidebar .header-logo .desktop-logo {
-    display: none !important;
-}
-html[data-theme-mode='dark'] .app-sidebar .header-logo .desktop-dark {
-    display: block !important;
-}
-.header-logo svg {
-    height: 1.6rem;
-    width: auto;
 }
 
 /* workspace: which clinic (or the platform console); a switcher when there are several */
@@ -482,122 +519,101 @@ a.sidebar-workspace:not([aria-disabled]):hover {
     color: var(--text-muted);
 }
 
-/* sections */
-.app-sidebar .main-menu {
-    padding: 0 0 1rem;
+/* menu */
+.sidebar-nav,
+.nav-sub {
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
-.app-sidebar .slide__category {
-    padding: 1rem 1.35rem 0.35rem !important;
-}
-.app-sidebar .slide__category .category-name {
+.nav-section {
+    padding: 1rem 1.35rem 0.35rem;
     color: var(--text-muted);
     font-size: 0.65rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
-.app-sidebar .main-menu > .slide {
-    margin: 0;
-}
-
-/* items: icon + label; hover is a grey wash; the current page is tinted with an accent bar */
-.app-sidebar .side-menu__item {
+.nav-link {
     display: flex;
     align-items: center;
     gap: 0.65rem;
+    width: calc(100% - 1.5rem);
     height: 2.15rem;
     margin: 1px 0.75rem;
-    padding: 0 0.6rem !important;
-    border: 0 !important;
+    padding: 0 0.6rem;
+    border: 0;
     border-radius: var(--app-radius-sm);
-    color: var(--default-text-color) !important;
+    background: none;
+    color: var(--default-text-color);
     font-size: 0.8125rem;
     font-weight: 500;
+    text-align: start;
+    white-space: nowrap;
     transition: background-color 0.12s ease, color 0.12s ease;
 }
-.app-sidebar .side-menu__item::before,
-.app-sidebar .side-menu__item::after {
-    display: none !important;
+.nav-link:hover {
+    background: var(--app-chrome-hover);
+    color: var(--app-heading);
+    text-decoration: none;
 }
-.app-sidebar .side-menu__item .side-menu__label {
-    color: inherit !important;
+.nav-icon {
+    flex: none;
+    color: var(--text-muted);
+    font-size: 1.1rem;
 }
-.app-sidebar .side-menu__icon {
-    width: auto !important;
-    height: auto !important;
-    margin: 0 !important;
-    background: none !important;
-    color: var(--text-muted) !important;
-    font-size: 1.1rem !important;
+.nav-link:hover .nav-icon {
+    color: var(--app-heading);
 }
-.app-sidebar .side-menu__angle {
+.nav-link.is-active {
+    background: var(--app-selected);
+    box-shadow: inset 3px 0 0 rgb(var(--primary-rgb));
+    color: rgb(var(--primary-rgb));
+    font-weight: 600;
+}
+.nav-link.is-active .nav-icon {
+    color: rgb(var(--primary-rgb));
+}
+.nav-group.has-active > .nav-link,
+.nav-group.has-active > .nav-link .nav-icon {
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.nav-chevron {
     margin-inline-start: auto;
-    color: var(--text-muted) !important;
+    color: var(--text-muted);
     font-size: 0.8rem;
     transition: transform 0.15s ease;
 }
-.app-sidebar .slide.open > .side-menu__item .side-menu__angle {
+.nav-group.is-open > .nav-link .nav-chevron {
     transform: rotate(90deg);
 }
-.app-sidebar .side-menu__item:hover {
-    background: var(--app-chrome-hover) !important;
-    color: var(--app-heading) !important;
-    text-decoration: none;
-}
-.app-sidebar .side-menu__item:hover .side-menu__icon {
-    color: var(--app-heading) !important;
-}
-.app-sidebar .main-menu > .slide > .side-menu__item.active {
-    background: var(--app-selected) !important;
-    box-shadow: inset 3px 0 0 rgb(var(--primary-rgb));
-    color: rgb(var(--primary-rgb)) !important;
-    font-weight: 600;
-}
-.app-sidebar .main-menu > .slide > .side-menu__item.active .side-menu__icon {
-    color: rgb(var(--primary-rgb)) !important;
-}
-/* an open group whose child is the current page: the group stays neutral, the child is marked */
-.app-sidebar .slide.has-sub.active > .side-menu__item {
-    background: none !important;
-    box-shadow: none;
-    color: var(--app-heading) !important;
-    font-weight: 600;
-}
-.app-sidebar .slide.has-sub.active > .side-menu__item .side-menu__icon {
-    color: var(--app-heading) !important;
-}
 
-/* children: indented under a guide line */
-.app-sidebar .slide-menu.child1 {
-    position: relative;
-    margin: 2px 0 6px 1.85rem !important; /* the theme resets this margin, which put the guide line at the edge */
-    padding: 0 !important;
-    border-inline-start: 1px solid var(--default-border);
-    background: none !important;
-}
-.app-sidebar .slide-menu.child1::before {
+/* a group's links: indented under a guide line, shown when the group is open */
+.nav-sub {
     display: none;
+    margin: 2px 0 6px 1.85rem;
+    border-inline-start: 1px solid var(--default-border);
 }
-.app-sidebar .slide-menu.child1 > .slide {
-    margin: 0 !important;
-    padding: 0 !important; /* the theme indents submenu entries again; the guide line is the indent */
+.nav-group.is-open > .nav-sub {
+    display: block;
 }
-.app-sidebar .slide-menu.child1 .side-menu__item {
+.nav-sub .nav-link {
     position: relative;
+    width: calc(100% - 1.25rem);
     height: 1.9rem;
-    margin: 1px 0.75rem 1px 0.5rem !important;
-    color: var(--text-muted) !important;
+    margin: 1px 0.75rem 1px 0.5rem;
+    color: var(--text-muted);
 }
-.app-sidebar .slide-menu.child1 .side-menu__item.active {
-    background: var(--app-selected) !important;
-    color: rgb(var(--primary-rgb)) !important;
+.nav-sub .nav-link.is-active {
+    box-shadow: none;
+    color: rgb(var(--primary-rgb));
     font-weight: 600;
 }
-.app-sidebar .slide-menu.child1 .side-menu__item.active::after {
-    content: '' !important;
-    display: block !important;
+.nav-sub .nav-link.is-active::before {
+    content: '';
     position: absolute;
-    left: calc(-0.5rem - 1.5px); /* on the guide line: the item's own margin + half the line */
+    left: calc(-0.5rem - 1.5px); /* on the guide line: the link's own margin + half the line */
     width: 2px;
     height: 1.1rem;
     border-radius: 2px;
@@ -627,7 +643,6 @@ a.sidebar-workspace:not([aria-disabled]):hover {
     white-space: nowrap;
 }
 .sidebar-user-text b {
-    color: var(--app-heading);
     font-size: 0.8125rem;
     font-weight: 600;
 }
@@ -651,25 +666,103 @@ a.sidebar-workspace:not([aria-disabled]):hover {
     color: rgb(var(--danger-rgb));
 }
 
-/* collapsed sidebar (icons only) */
-[data-toggled='icon-overlay-close']:not([data-icon-overlay='open']) .sidebar-workspace .workspace-text,
-[data-toggled='icon-overlay-close']:not([data-icon-overlay='open']) .sidebar-workspace .workspace-switch,
-[data-toggled='icon-overlay-close']:not([data-icon-overlay='open']) .sidebar-user-text,
-[data-toggled='icon-overlay-close']:not([data-icon-overlay='open']) .sidebar-user form {
-    display: none;
+/* desktop, collapsed: icons only (each link has a title for its name) */
+@media (min-width: 992px) {
+    html.sidebar-collapsed .shell-sidebar {
+        width: 4.25rem;
+    }
+    html.sidebar-collapsed .brand-name,
+    html.sidebar-collapsed .workspace-text,
+    html.sidebar-collapsed .workspace-switch,
+    html.sidebar-collapsed .nav-label,
+    html.sidebar-collapsed .nav-chevron,
+    html.sidebar-collapsed .nav-group .nav-sub, /* outranks .nav-group.is-open > .nav-sub */
+    html.sidebar-collapsed .sidebar-user-text,
+    html.sidebar-collapsed .sidebar-user form {
+        display: none;
+    }
+    html.sidebar-collapsed .nav-section {
+        height: 0;
+        margin: 0.6rem 1.1rem;
+        padding: 0;
+        overflow: hidden;
+        border-top: 1px solid var(--default-border);
+    }
+    html.sidebar-collapsed .sidebar-brand,
+    html.sidebar-collapsed .sidebar-user {
+        justify-content: center;
+        padding-inline: 0;
+    }
+    html.sidebar-collapsed .sidebar-workspace {
+        justify-content: center;
+        padding: 0.4rem 0;
+    }
+    html.sidebar-collapsed .nav-link {
+        justify-content: center;
+        padding: 0;
+    }
+}
+
+/* phones and small tablets: the sidebar slides in over the page */
+@media (max-width: 991.98px) {
+    .shell-sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+    }
+    html.sidebar-open .shell-sidebar {
+        box-shadow: var(--app-shadow-pop);
+        transform: none;
+    }
+    html.sidebar-open .shell-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 35;
+        display: block;
+        background: rgba(15, 23, 42, 0.4);
+    }
+    .header-brand {
+        display: block;
+    }
+    .header-brand .brand-name,
+    .header-search,
+    .header-user-text,
+    .header-user-chevron {
+        display: none;
+    }
+    .shell-container {
+        padding: 1rem;
+    }
+}
+
+/* back to top: appears after scrolling (shell.js) */
+.back-to-top {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 25;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--default-border);
+    border-radius: 50%;
+    background: var(--app-surface);
+    box-shadow: var(--app-shadow-pop);
+    color: var(--default-text-color);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+.back-to-top.is-visible {
+    opacity: 1;
+    pointer-events: auto;
 }
 
 /* ======================================================================
-   5. Page header: title, one line of context, actions
+   5b. Page header: title, one line of context, actions (or the page bar)
    ====================================================================== */
-.main-content.app-content {
-    margin-block-start: 3.5rem; /* the fixed header */
-    padding-block-start: 0;     /* the theme adds 3.75rem more on phones (room for a search bar we don't use) */
-}
-.main-container.container-fluid {
-    max-width: 1440px;
-    padding: 1.5rem 2rem 2.5rem;
-}
 .page-head {
     display: flex;
     flex-wrap: wrap;
@@ -796,8 +889,7 @@ a.crumb:hover {
     padding: 0.75rem 1rem;
     border-bottom: 1px solid rgba(var(--primary-rgb), 0.12);
     border-radius: var(--app-radius) var(--app-radius) 0 0;
-    /* the one tint in a card: it marks where the card starts (!important: the theme forces a white header) */
-    background-color: color-mix(in srgb, rgb(var(--primary-rgb)) 7%, var(--app-surface)) !important;
+    background-color: color-mix(in srgb, rgb(var(--primary-rgb)) 7%, var(--app-surface)); /* the one tint in a card: where it starts */
 }
 .app-card .card-head-main {
     min-width: 0;
@@ -952,7 +1044,8 @@ a.crumb:hover {
     border-radius: var(--app-radius-sm);
     font-size: 0.8125rem;
     font-weight: 550;
-    box-shadow: none !important;
+    --bs-btn-focus-box-shadow: var(--app-ring);
+    --bs-btn-disabled-opacity: 0.55;
 }
 .btn i {
     font-size: 1rem;
@@ -962,57 +1055,50 @@ a.crumb:hover {
     padding: 0 0.6rem;
     font-size: 0.75rem;
 }
-/* Action colours (one per role, see components/ActionButton.vue):
+/* Action colours (one per role, see components/ActionButton.vue), set through Bootstrap's own
+   button variables so hover, active, focus and disabled all follow:
    primary = do / confirm (Search, Save) · add = create (green) · neutral = secondary · danger = remove */
+.btn-primary { --btn-tone: rgb(var(--primary-rgb)); }
+.btn-add { --btn-tone: rgb(var(--success-rgb)); }
+.btn-danger { --btn-tone: rgb(var(--danger-rgb)); }
 .btn-primary,
 .btn-add,
 .btn-danger {
-    color: #fff !important;
+    --btn-tone-hover: color-mix(in srgb, var(--btn-tone) 88%, #000);
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--btn-tone);
+    --bs-btn-border-color: var(--btn-tone);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--btn-tone-hover);
+    --bs-btn-hover-border-color: var(--btn-tone-hover);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--btn-tone-hover);
+    --bs-btn-active-border-color: var(--btn-tone-hover);
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: var(--btn-tone);
+    --bs-btn-disabled-border-color: var(--btn-tone);
 }
-/* :disabled listed too: Bootstrap's disabled style resets the background of variants it doesn't know */
-.btn-primary,
-.btn-primary:disabled {
-    border-color: rgb(var(--primary-rgb));
-    background: rgb(var(--primary-rgb));
-}
-.btn-add,
-.btn-add:disabled {
-    border: 1px solid rgb(var(--success-rgb));
-    background: rgb(var(--success-rgb));
-}
-.btn-danger,
-.btn-danger:disabled {
-    border-color: rgb(var(--danger-rgb));
-    background: rgb(var(--danger-rgb));
-}
-.btn-primary:hover,
-.btn-add:hover,
-.btn-danger:hover {
-    filter: brightness(0.92);
-}
-.btn:disabled {
-    opacity: 0.55;
-}
-.btn-light,
 .btn-neutral {
-    border: 1px solid var(--default-border);
-    background: var(--app-surface);
-    color: var(--app-heading);
-}
-.btn-light:hover,
-.btn-neutral:hover {
-    background: var(--app-hover);
-    border-color: var(--default-border);
-    color: var(--app-heading);
+    --bs-btn-color: var(--app-heading);
+    --bs-btn-bg: var(--app-surface);
+    --bs-btn-border-color: var(--default-border);
+    --bs-btn-hover-color: var(--app-heading);
+    --bs-btn-hover-bg: var(--app-hover);
+    --bs-btn-hover-border-color: var(--default-border);
+    --bs-btn-active-color: var(--app-heading);
+    --bs-btn-active-bg: var(--app-hover);
+    --bs-btn-active-border-color: var(--default-border);
+    --bs-btn-disabled-color: var(--text-muted);
+    --bs-btn-disabled-bg: var(--app-surface);
+    --bs-btn-disabled-border-color: var(--default-border);
 }
 .btn-ghost {
-    border: 0;
-    background: none;
-    color: var(--text-muted);
-}
-.btn-ghost:hover {
-    background: var(--app-hover);
-    color: var(--app-heading);
+    --bs-btn-color: var(--text-muted);
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: transparent;
+    --bs-btn-hover-color: var(--app-heading);
+    --bs-btn-hover-bg: var(--app-hover);
+    --bs-btn-hover-border-color: transparent;
 }
 .btn-icon {
     width: 1.75rem;
@@ -1065,13 +1151,14 @@ a.crumb:hover {
     margin: 0;
     font-size: 0.8125rem;
 }
-.search-select .choices__inner {
+.search-select .choices[data-type] .choices__inner { /* [data-type]: outranks Choices' own select-one rules */
     display: flex;
     align-items: center;
-    height: var(--app-field-height); /* height, not min-height: the theme forces min-height: auto */
-    padding: 0 2rem 0 0.65rem !important;
+    height: var(--app-field-height);
+    min-height: 0; /* Choices.js sets 44px */
+    padding: 0 2rem 0 0.65rem;
     border: 1px solid var(--default-border);
-    border-radius: var(--app-field-radius) !important;
+    border-radius: var(--app-field-radius);
     background: var(--app-surface);
     color: var(--app-heading);
     font-size: 0.8125rem;
@@ -1088,7 +1175,7 @@ a.crumb:hover {
 }
 .search-select .choices__list--dropdown {
     min-width: 100%;
-    width: max-content !important;
+    width: max-content;
     max-width: 24rem;
 }
 .search-select .choices.is-focused .choices__inner,
@@ -1128,7 +1215,7 @@ a.crumb:hover {
 .search-select .choices__list--dropdown .choices__item--selectable.is-highlighted {
     background: var(--app-hover);
 }
-.search-select .choices__item--selectable[aria-selected='true'] {
+.search-select .choices__list--dropdown .choices__item--selectable[aria-selected='true'] {
     color: rgb(var(--primary-rgb));
     font-weight: 600;
 }
@@ -1208,21 +1295,7 @@ a.crumb:hover {
     }
 }
 
-/* back to top: a small round button above the footer, not a block over its links */
-.scrollToTop {
-    right: 1.25rem !important;
-    bottom: 4.25rem !important;
-    width: 2.25rem !important;
-    height: 2.25rem !important;
-    border: 1px solid var(--default-border) !important;
-    border-radius: 50% !important;
-    background: var(--app-surface) !important;
-    box-shadow: var(--app-shadow-pop) !important;
-    color: var(--default-text-color) !important;
-}
-.scrollToTop .arrow i {
-    font-size: 1rem !important;
-}
+
 
 /* ======================================================================
    10. Tones: one colour per state, via --tone-rgb
@@ -1379,8 +1452,8 @@ a.crumb:hover {
 .data-table tbody tr:last-child td {
     border-bottom: 0;
 }
-.index-table tbody tr:hover td,
-.data-table tbody tr:hover td {
+.index-table tbody tr:not(.index-empty-row):hover td,
+.data-table tbody tr:not(.index-empty-row):hover td {
     background: var(--app-hover);
 }
 .index-table tr.is-clickable,
@@ -1402,10 +1475,6 @@ a.crumb:hover {
     display: block;
     color: var(--text-muted);
     font-size: 0.75rem;
-}
-.index-empty-row td,
-.index-empty-row:hover td {
-    background: none !important;
 }
 
 .index-empty {
@@ -1721,11 +1790,6 @@ a.crumb:hover {
     stroke-width: 2;
 }
 
-@media (max-width: 991.98px) {
-    .main-container.container-fluid {
-        padding: 1rem;
-    }
-}
 @media (prefers-reduced-motion: reduce) {
     .index-spinner,
     .index-skeleton i,
@@ -1740,7 +1804,7 @@ a.crumb:hover {
    ====================================================================== */
 .datepicker-input {
     cursor: pointer;
-    padding-inline-end: 2.4rem !important;
+    padding-inline-end: 2.4rem;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%2394A3B8' stroke-width='1.8' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Crect x='4' y='5' width='16' height='16' rx='3'/%3E%3Cpath d='M16 3v4M8 3v4M4 11h16'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.8rem center;
@@ -1757,9 +1821,6 @@ a.crumb:hover {
 .flatpickr-calendar.app-datepicker::before,
 .flatpickr-calendar.app-datepicker::after {
     display: none;
-}
-.flatpickr-calendar.app-datepicker.open {
-    z-index: 1090 !important; /* above modals */
 }
 /* header strip: same tint as card headers */
 .app-datepicker .flatpickr-months {

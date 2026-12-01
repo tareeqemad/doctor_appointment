@@ -1,7 +1,7 @@
 // Self-hosted UI font (bundled by Vite: no external font requests)
 import '@fontsource-variable/plus-jakarta-sans';
 
-import './theme';
+import './shell';
 import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { autofocus } from './autofocus';

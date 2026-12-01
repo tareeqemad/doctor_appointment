@@ -1,14 +1,17 @@
 {{--
-    Applies the saved light/dark mode before first paint (no flash). Used by both root views;
-    resources/js/theme.js (setThemeMode) saves it under the same key.
+    Applies the saved preferences before first paint (no flash): light/dark (both root views) and a
+    collapsed sidebar (the app). resources/js/shell.js saves them under the same keys.
 --}}
 <script>
     try {
+        const html = document.documentElement;
         const mode = localStorage.getItem('clinic-theme-mode');
         if (mode === 'dark' || mode === 'light') {
-            for (const attr of ['data-theme-mode', 'data-header-styles']) {
-                document.documentElement.setAttribute(attr, mode);
-            }
+            html.setAttribute('data-theme-mode', mode);
+            html.setAttribute('data-bs-theme', mode);
+        }
+        if (localStorage.getItem('clinic-sidebar') === 'collapsed') {
+            html.classList.add('sidebar-collapsed');
         }
     } catch {}
 </script>
