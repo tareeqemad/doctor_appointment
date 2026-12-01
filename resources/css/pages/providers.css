@@ -1,0 +1,112 @@
+/* ======================================================================
+   Providers (pages/providers/Index.vue): a colour mark per provider (their
+   calendar colour), colour swatches in the form
+   ====================================================================== */
+.provider-cell {
+    display: flex;
+    gap: 0.65rem;
+    align-items: center;
+}
+.provider-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--provider-color) 16%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--provider-color);
+    color: var(--app-heading);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+/* Visit types: a colour bar for the type, the providers who offer it as overlapping dots */
+.type-swatch {
+    flex: none;
+    width: 0.35rem;
+    height: 2rem;
+    border-radius: 99px;
+    background: var(--provider-color, var(--default-border));
+}
+.provider-stack {
+    display: inline-flex;
+    vertical-align: middle;
+}
+.provider-dot {
+    width: 1.1rem;
+    height: 1.1rem;
+    border: 2px solid var(--app-surface);
+    border-radius: 50%;
+    background: var(--provider-color);
+}
+.provider-dot + .provider-dot {
+    margin-left: -0.35rem;
+}
+/* Two short fields side by side in one form-grid column */
+.form-grid-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.75rem;
+}
+
+/* Provider licenses: one row per state */
+.license-list {
+    display: grid;
+    gap: 0.5rem;
+    justify-items: start;
+}
+.license-row {
+    display: grid;
+    grid-template-columns: 14rem minmax(8rem, 1fr) 11rem auto;
+    gap: 0.5rem;
+    align-items: center;
+    width: 100%;
+}
+.license-row small {
+    grid-column: 1 / -1;
+}
+.license-row .btn-danger {
+    --bs-btn-color: var(--text-muted);
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: transparent;
+    --bs-btn-hover-color: rgb(var(--danger-rgb));
+    --bs-btn-hover-bg: rgba(var(--danger-rgb), 0.1);
+    --bs-btn-hover-border-color: transparent;
+}
+@media (max-width: 767.98px) {
+    .license-row {
+        grid-template-columns: 1fr auto;
+    }
+}
+
+.color-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    min-height: var(--app-field-height);
+    align-items: center;
+}
+.color-swatch {
+    position: relative;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--swatch);
+    cursor: pointer;
+}
+.color-swatch input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.color-swatch:has(input:checked) {
+    box-shadow:
+        0 0 0 2px var(--app-surface),
+        0 0 0 4px var(--swatch);
+}
+.color-swatch:has(input:focus-visible) {
+    outline: 2px solid rgb(var(--primary-rgb));
+    outline-offset: 4px;
+}

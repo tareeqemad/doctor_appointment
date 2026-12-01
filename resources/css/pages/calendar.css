@@ -1,0 +1,318 @@
+/* ======================================================================
+   Calendar (pages/appointments/Calendar.vue): a day at one location, one
+   column per provider. Working time is white over a quiet hatch; each visit
+   is a card with its type's colour on the left edge.
+   ====================================================================== */
+.calendar-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--default-border);
+}
+.calendar-nav {
+    display: flex;
+    gap: 0.35rem;
+}
+.calendar-date {
+    margin: 0 auto 0 0.25rem;
+    color: var(--app-heading);
+    font-size: 1rem;
+    font-weight: 600;
+}
+.calendar-pickers {
+    display: flex;
+    gap: 0.5rem;
+}
+.calendar-pickers > * {
+    width: 11rem;
+}
+.calendar-empty,
+.calendar-foot {
+    margin: 0;
+    padding: 1rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+.calendar-foot {
+    border-top: 1px solid var(--default-border);
+}
+.calendar-scroll {
+    max-height: calc(100vh - 15rem);
+    overflow: auto;
+}
+.calendar-grid {
+    display: grid;
+    grid-template-columns: 4rem repeat(var(--columns), minmax(11rem, 1fr));
+    min-width: min-content;
+}
+.calendar-corner,
+.calendar-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    border-bottom: 1px solid var(--default-border);
+    background: var(--app-surface);
+}
+.calendar-head {
+    display: flex;
+    gap: 0.55rem;
+    align-items: center;
+    padding: 0.6rem 0.75rem;
+    border-left: 1px solid var(--default-border);
+}
+.calendar-head strong {
+    display: block;
+    color: var(--app-heading);
+    font-size: 0.85rem;
+}
+.calendar-head small {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+.calendar-times {
+    position: relative;
+}
+.calendar-times span {
+    position: absolute;
+    right: 0.5rem;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    white-space: nowrap;
+}
+.calendar-times span:first-child {
+    transform: none;
+}
+.calendar-column {
+    position: relative;
+    border-left: 1px solid var(--default-border);
+    /* hour lines over a hatch: the hatch shows where nobody works */
+    background:
+        repeating-linear-gradient(to bottom, var(--default-border) 0 1px, transparent 1px var(--hour)),
+        repeating-linear-gradient(135deg, var(--app-surface-muted) 0 6px, transparent 6px 12px);
+}
+.calendar-column.can-book {
+    cursor: copy;
+}
+.calendar-block {
+    position: absolute;
+    right: 0;
+    left: 0;
+    background: var(--app-surface);
+    box-shadow: inset 0 1px 0 var(--default-border);
+}
+.calendar-block.is-non_bookable {
+    background: var(--app-surface-muted);
+}
+.calendar-block.is-reserved {
+    background: rgba(var(--purple-rgb), 0.05);
+}
+.calendar-block.is-same_day_hold {
+    background: rgba(var(--warning-rgb), 0.06);
+}
+.calendar-block small {
+    position: absolute;
+    top: 0.2rem;
+    left: 0.5rem;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+}
+.calendar-visit {
+    position: absolute;
+    right: 0.3rem;
+    left: 0.3rem;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    min-height: 1rem;
+    padding: 0.2rem 0.45rem;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--type-color, rgb(var(--primary-rgb))) 35%, var(--default-border));
+    border-left: 3px solid var(--type-color, rgb(var(--primary-rgb)));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--type-color, rgb(var(--primary-rgb))) 10%, var(--app-surface));
+    color: var(--app-heading);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        box-shadow 0.15s,
+        transform 0.15s;
+}
+.calendar-visit:hover,
+.calendar-visit:focus-visible {
+    z-index: 2;
+    box-shadow: var(--app-shadow-pop);
+    transform: translateY(-1px);
+}
+.calendar-visit strong {
+    overflow: hidden;
+    font-size: 0.75rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.calendar-visit span {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+/* where a visit stands: dashed while waiting for approval or the patient, a tick once seen */
+.calendar-visit.is-requested,
+.calendar-visit.is-pending {
+    border-style: dashed;
+}
+.calendar-visit.is-checked_in {
+    box-shadow: inset 0 0 0 1px rgb(var(--info-rgb));
+}
+.calendar-visit.is-completed {
+    opacity: 0.6;
+}
+.calendar-visit.is-completed strong::after {
+    content: ' ✓';
+}
+.calendar-now {
+    position: absolute;
+    right: 0;
+    left: 0;
+    z-index: 2;
+    height: 2px;
+    background: rgb(var(--danger-rgb));
+    pointer-events: none;
+}
+.calendar-now::before {
+    content: '';
+    position: absolute;
+    top: -3px;
+    left: -4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgb(var(--danger-rgb));
+}
+
+/* Booking form: the patient lookup, then open times as chips */
+.patient-lookup {
+    position: relative;
+}
+.patient-matches {
+    margin: 0.35rem 0 0;
+    padding: 0.25rem;
+    list-style: none;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface);
+    box-shadow: var(--app-shadow-pop);
+}
+.patient-matches button,
+.picked-patient {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.45rem 0.6rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--default-text-color);
+    font: inherit;
+    text-align: left;
+}
+.patient-matches button {
+    cursor: pointer;
+}
+.patient-matches button:hover,
+.patient-matches button:focus-visible {
+    background: var(--app-hover);
+}
+.picked-patient {
+    border: 1px solid var(--default-border);
+    background: var(--app-surface-muted);
+}
+.patient-matches small,
+.picked-patient small {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.slot-picker {
+    display: grid;
+    gap: 0.6rem;
+    max-height: 14rem;
+    overflow: auto;
+}
+.slot-group > small {
+    display: block;
+    margin-bottom: 0.3rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+.slot-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+.slot-chip {
+    position: relative;
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--default-border);
+    border-radius: 99px;
+    background: var(--app-surface);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.slot-chip input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+.slot-chip:hover {
+    border-color: rgb(var(--primary-rgb));
+}
+.slot-chip.is-picked {
+    border-color: rgb(var(--primary-rgb));
+    background: rgb(var(--primary-rgb));
+    color: #fff;
+}
+.slot-chip:has(input:focus-visible) {
+    outline: 2px solid rgb(var(--primary-rgb));
+    outline-offset: 2px;
+}
+.visit-link {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    margin-left: 0.5rem;
+    font-weight: 600;
+}
+.form-note.is-warning {
+    background: rgba(var(--warning-rgb), 0.1);
+    color: rgb(var(--warning-rgb));
+}
+.visit-facts {
+    display: grid;
+    grid-template-columns: 6rem 1fr;
+    gap: 0.5rem 1rem;
+    margin: 0;
+}
+.visit-facts dt {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+.visit-facts dd {
+    margin: 0;
+}
+@media (max-width: 767.98px) {
+    .calendar-pickers,
+    .calendar-pickers > * {
+        width: 100%;
+    }
+}

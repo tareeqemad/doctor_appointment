@@ -1,0 +1,151 @@
+/* ======================================================================
+   Toasts (resources/js/toast.js): success_msg(), danger_msg(), …
+   ====================================================================== */
+.app-toasts {
+    position: fixed;
+    top: 1.25rem;
+    inset-inline-end: 1.25rem;
+    z-index: 1090;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: min(23rem, calc(100vw - 2rem));
+    pointer-events: none;
+}
+
+.app-toast {
+    --toast-rgb: var(--info-rgb);
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding: 0.95rem 1rem 1.05rem;
+    overflow: hidden;
+    background: var(--app-surface);
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+    box-shadow:
+        0 12px 32px rgba(16, 24, 40, 0.14),
+        0 2px 6px rgba(16, 24, 40, 0.06);
+    pointer-events: auto;
+    animation: app-toast-in 0.35s cubic-bezier(0.21, 1.02, 0.73, 1) both;
+}
+.app-toast::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 4px;
+    background: rgb(var(--toast-rgb));
+}
+.app-toast-success {
+    --toast-rgb: var(--success-rgb);
+}
+.app-toast-warning {
+    --toast-rgb: var(--warning-rgb);
+}
+.app-toast-danger {
+    --toast-rgb: var(--danger-rgb);
+}
+
+.app-toast-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.7rem;
+    background: rgba(var(--toast-rgb), 0.12);
+    color: rgb(var(--toast-rgb));
+    font-size: 1.2rem;
+}
+
+.app-toast-text {
+    flex: 1;
+    min-width: 0;
+    padding-top: 0.1rem;
+}
+.app-toast-title {
+    display: block;
+    color: var(--app-heading);
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+.app-toast-message {
+    margin: 0.2rem 0 0;
+    color: var(--default-text-color);
+    font-size: 0.84rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.app-toast-message:empty {
+    display: none;
+}
+
+.app-toast-close {
+    flex: none;
+    margin: -0.2rem -0.3rem 0 0;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: var(--text-muted);
+    line-height: 1;
+}
+.app-toast-close:hover {
+    background: var(--app-surface-muted);
+    color: var(--app-heading);
+}
+
+/* Time left: closes the toast when it reaches 0. Hover pauses it. */
+.app-toast-timer {
+    position: absolute;
+    inset-inline-start: 0;
+    bottom: 0;
+    height: 3px;
+    width: 100%;
+    background: rgba(var(--toast-rgb), 0.55);
+    transform-origin: left;
+    animation: app-toast-timer var(--toast-duration) linear forwards;
+}
+.app-toast:hover .app-toast-timer {
+    animation-play-state: paused;
+}
+
+.app-toast.is-leaving {
+    animation: app-toast-out 0.25s ease-in forwards;
+}
+
+@keyframes app-toast-in {
+    from {
+        opacity: 0;
+        transform: translateX(1.5rem) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+@keyframes app-toast-out {
+    to {
+        opacity: 0;
+        transform: translateX(1.5rem) scale(0.96);
+    }
+}
+@keyframes app-toast-timer {
+    to {
+        transform: scaleX(0);
+    }
+}
+
+html[data-theme-mode='dark'] .app-toast {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-toast,
+    .app-toast.is-leaving {
+        animation-duration: 0.01ms;
+    }
+}

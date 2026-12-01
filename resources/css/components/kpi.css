@@ -1,0 +1,76 @@
+/* ======================================================================
+   7. KPI row: label, figure, delta vs a named period, sparkline
+   ====================================================================== */
+/* tiles share one bordered surface; the 1px gaps over the border colour are the dividers */
+.kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 1px;
+    margin-bottom: 1rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius);
+    background: var(--default-border);
+    overflow: hidden;
+}
+.kpi-row-2x2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kpi {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: center;
+    align-items: end;
+    gap: 0.25rem 0.75rem;
+    padding: 0.9rem 1rem 1rem;
+    background: var(--app-surface);
+}
+.kpi-label {
+    grid-column: 1 / -1;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+.kpi-value {
+    color: var(--app-heading);
+    font-size: 1.5rem;
+    font-weight: 650;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+}
+.kpi-foot {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.kpi .sparkline {
+    grid-row: 2;
+    grid-column: 2;
+}
+.delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.delta.is-good {
+    color: var(--delta-good);
+}
+.delta.is-bad {
+    color: var(--delta-bad);
+}
+.delta.is-flat {
+    color: var(--text-muted);
+}
+
+.hero-figure {
+    color: var(--app-heading);
+    font-size: 3rem;
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+}

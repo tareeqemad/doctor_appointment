@@ -1,0 +1,55 @@
+/* ======================================================================
+   3. Shell layout (resources/views/app.blade.php)
+   sidebar | header / page / footer. Desktop: the sidebar can collapse to icons (html.sidebar-collapsed).
+   Phones: it slides in over the page (html.sidebar-open). Both are toggled by resources/js/shell.js.
+   ====================================================================== */
+.app-body {
+    margin: 0;
+}
+.shell {
+    display: flex;
+    min-height: 100vh;
+}
+.shell-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+.shell-content {
+    flex: 1;
+}
+.shell-container {
+    max-width: 1440px;
+    padding: 1.5rem 2rem 2.5rem;
+}
+.shell-overlay {
+    display: none;
+}
+
+/* the logo (components/brand-logo.blade.php, BrandLogo.vue): Pulse's head + drawn wordmark.
+   --brand-gear is the outline round Pulse's white head: visible on light, soft on dark. */
+.brand {
+    --brand-gear: #d5dcf3;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--app-heading);
+}
+html[data-theme-mode='dark'] .brand,
+html[data-theme-mode='dark'] .footer-brand,
+html[data-theme-mode='dark'] .drawn-logo {
+    --brand-gear: #f4f6ff;
+}
+.brand-mark {
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+}
+.brand-name {
+    width: auto;
+    height: 1.1rem;
+}
+.brand-gear {
+    color: var(--brand-gear, #d5dcf3);
+}

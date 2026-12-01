@@ -1,0 +1,335 @@
+/* ======================================================================
+   5. Sidebar: brand, workspace, menu sections, the signed-in user at the bottom
+   Navigation stays quiet; the page you're on is the one place with colour.
+   ====================================================================== */
+.shell-sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 15rem;
+    height: 100vh;
+    border-right: 1px solid var(--default-border);
+    background: var(--app-chrome);
+    transition: width 0.18s ease;
+}
+.sidebar-brand {
+    display: flex;
+    flex: none;
+    align-items: center;
+    height: 3.5rem;
+    padding: 0 1.1rem;
+}
+.sidebar-brand a:hover {
+    text-decoration: none;
+}
+.sidebar-scroll {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 1rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+/* workspace: which clinic (or the platform console); a switcher when there are several */
+.sidebar-workspace {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin: 0.25rem 0.75rem 0.75rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius);
+    background: var(--app-surface);
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+    color: var(--app-heading);
+}
+a.sidebar-workspace:not([aria-disabled]):hover {
+    border-color: rgba(var(--primary-rgb), 0.35);
+    text-decoration: none;
+}
+.sidebar-workspace[aria-disabled] {
+    cursor: default;
+}
+.workspace-avatar {
+    display: grid;
+    flex: 0 0 2rem;
+    place-items: center;
+    height: 2rem;
+    border-radius: var(--app-radius-sm);
+    background: rgb(var(--primary-rgb));
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+.workspace-avatar.is-platform {
+    background: var(--app-heading);
+    color: var(--app-surface);
+    font-size: 1rem;
+}
+.workspace-text {
+    display: grid;
+    min-width: 0;
+    line-height: 1.25;
+}
+.workspace-text b {
+    overflow: hidden;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.workspace-text small {
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+}
+.workspace-switch {
+    margin-inline-start: auto;
+    color: var(--text-muted);
+}
+
+/* menu */
+.sidebar-nav,
+.nav-sub {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.nav-section {
+    padding: 1rem 1.35rem 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: calc(100% - 1.5rem);
+    height: 2.15rem;
+    margin: 1px 0.75rem;
+    padding: 0 0.6rem;
+    border: 0;
+    border-radius: var(--app-radius-sm);
+    background: none;
+    color: var(--default-text-color);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-align: start;
+    white-space: nowrap;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
+}
+.nav-link:hover {
+    background: var(--app-chrome-hover);
+    color: var(--app-heading);
+    text-decoration: none;
+}
+.nav-icon {
+    flex: none;
+    color: var(--text-muted);
+    font-size: 1.1rem;
+}
+.nav-link:hover .nav-icon {
+    color: var(--app-heading);
+}
+.nav-link.is-active {
+    background: var(--app-selected);
+    box-shadow: inset 3px 0 0 rgb(var(--primary-rgb));
+    color: rgb(var(--primary-rgb));
+    font-weight: 600;
+}
+.nav-link.is-active .nav-icon {
+    color: rgb(var(--primary-rgb));
+}
+.nav-group.has-active > .nav-link,
+.nav-group.has-active > .nav-link .nav-icon {
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.nav-chevron {
+    margin-inline-start: auto;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    transition: transform 0.15s ease;
+}
+.nav-group.is-open > .nav-link .nav-chevron {
+    transform: rotate(90deg);
+}
+
+/* a group's links: indented under a guide line, shown when the group is open */
+.nav-sub {
+    display: none;
+    margin: 2px 0 6px 1.85rem;
+    border-inline-start: 1px solid var(--default-border);
+}
+.nav-group.is-open > .nav-sub {
+    display: block;
+}
+.nav-sub .nav-link {
+    position: relative;
+    width: calc(100% - 1.25rem);
+    height: 1.9rem;
+    margin: 1px 0.75rem 1px 0.5rem;
+    color: var(--text-muted);
+}
+.nav-sub .nav-link.is-active {
+    box-shadow: none;
+    color: rgb(var(--primary-rgb));
+    font-weight: 600;
+}
+.nav-sub .nav-link.is-active::before {
+    content: '';
+    position: absolute;
+    left: calc(-0.5rem - 1.5px); /* on the guide line: the link's own margin + half the line */
+    width: 2px;
+    height: 1.1rem;
+    border-radius: 2px;
+    background: rgb(var(--primary-rgb));
+}
+
+/* signed-in user, pinned to the bottom */
+.sidebar-user {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 0.75rem 0.75rem;
+    padding: 0.6rem 0.4rem 0;
+    border-top: 1px solid var(--default-border);
+}
+.sidebar-user-text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    line-height: 1.25;
+}
+.sidebar-user-text b,
+.sidebar-user-text small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sidebar-user-text b {
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+.sidebar-user-text small {
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+}
+.sidebar-user-out {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: var(--app-radius-sm);
+    background: none;
+    color: var(--text-muted);
+    font-size: 1.05rem;
+}
+.sidebar-user-out:hover {
+    background: rgba(var(--danger-rgb), 0.08);
+    color: rgb(var(--danger-rgb));
+}
+
+/* desktop, collapsed: icons only (each link has a title for its name) */
+@media (min-width: 992px) {
+    html.sidebar-collapsed .shell-sidebar {
+        width: 4.25rem;
+    }
+    html.sidebar-collapsed .brand-name,
+    html.sidebar-collapsed .workspace-text,
+    html.sidebar-collapsed .workspace-switch,
+    html.sidebar-collapsed .nav-label,
+    html.sidebar-collapsed .nav-chevron,
+    html.sidebar-collapsed .nav-group .nav-sub, /* outranks .nav-group.is-open > .nav-sub */
+    html.sidebar-collapsed .sidebar-user-text,
+    html.sidebar-collapsed .sidebar-user form {
+        display: none;
+    }
+    html.sidebar-collapsed .nav-section {
+        height: 0;
+        margin: 0.6rem 1.1rem;
+        padding: 0;
+        overflow: hidden;
+        border-top: 1px solid var(--default-border);
+    }
+    html.sidebar-collapsed .sidebar-brand,
+    html.sidebar-collapsed .sidebar-user {
+        justify-content: center;
+        padding-inline: 0;
+    }
+    html.sidebar-collapsed .sidebar-workspace {
+        justify-content: center;
+        padding: 0.4rem 0;
+    }
+    html.sidebar-collapsed .nav-link {
+        justify-content: center;
+        padding: 0;
+    }
+}
+
+/* phones and small tablets: the sidebar slides in over the page */
+@media (max-width: 991.98px) {
+    .shell-sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+    }
+    html.sidebar-open .shell-sidebar {
+        box-shadow: var(--app-shadow-pop);
+        transform: none;
+    }
+    html.sidebar-open .shell-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 35;
+        display: block;
+        background: rgba(15, 23, 42, 0.4);
+    }
+    .header-brand {
+        display: block;
+    }
+    .header-brand .brand-name,
+    .header-search,
+    .header-user-text,
+    .header-user-chevron {
+        display: none;
+    }
+    .shell-container {
+        padding: 1rem;
+    }
+}
+
+/* back to top: appears after scrolling (shell.js) */
+.back-to-top {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 25;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--default-border);
+    border-radius: 50%;
+    background: var(--app-surface);
+    box-shadow: var(--app-shadow-pop);
+    color: var(--default-text-color);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+.back-to-top.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}

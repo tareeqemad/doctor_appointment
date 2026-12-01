@@ -1,0 +1,49 @@
+/* ======================================================================
+   6. Cards: a surface with a hairline border; the header is just a title row
+   ====================================================================== */
+.card.app-card {
+    margin-bottom: 1rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius);
+    background: var(--app-surface);
+    box-shadow: none;
+}
+.app-card > .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid rgba(var(--primary-rgb), 0.12);
+    border-radius: var(--app-radius) var(--app-radius) 0 0;
+    background-color: color-mix(in srgb, rgb(var(--primary-rgb)) 7%, var(--app-surface)); /* the one tint in a card: where it starts */
+}
+.app-card .card-head-main {
+    min-width: 0;
+}
+.app-card .card-title::before {
+    display: none;
+}
+.app-card .card-title {
+    margin: 0;
+    padding: 0;
+    text-transform: none;
+    color: var(--app-heading);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.app-card .card-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+.app-card > .card-body {
+    padding: 1rem;
+}
+.app-card > .card-footer {
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--default-border);
+    background: none;
+}

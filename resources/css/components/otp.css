@@ -1,0 +1,51 @@
+/* ======================================================================
+   One-time code boxes (components/OtpInput.vue): app tokens, the sign-in
+   page's own tokens when it sits there
+   ====================================================================== */
+.otp {
+    --otp-fill: var(--app-surface-muted);
+    --otp-border: var(--default-border);
+    --otp-focus: rgb(var(--primary-rgb));
+    --otp-text: var(--app-heading);
+    --otp-error: rgb(var(--danger-rgb));
+
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 3rem));
+    gap: 0.5rem;
+}
+.otp-box {
+    width: 100%;
+    aspect-ratio: 5 / 6;
+    padding: 0;
+    border: 1.5px solid var(--otp-border);
+    border-radius: 0.75rem;
+    outline: 0;
+    background: var(--otp-fill);
+    color: var(--otp-text);
+    font: 600 1.4rem/1 inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    caret-color: var(--otp-focus);
+    transition:
+        border-color 0.15s,
+        box-shadow 0.15s,
+        transform 0.15s;
+}
+/* a small gap after the third box: codes are read as two groups of three */
+.otp-box:nth-child(3) {
+    margin-right: 0.5rem;
+}
+.otp-box.is-filled {
+    border-color: color-mix(in srgb, var(--otp-focus) 45%, var(--otp-border));
+}
+.otp-box:focus {
+    border-color: var(--otp-focus);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--otp-focus) 16%, transparent);
+    transform: translateY(-1px);
+}
+.otp.is-invalid .otp-box {
+    border-color: var(--otp-error);
+}
+.otp.is-invalid {
+    animation: login-shake 0.4s;
+}

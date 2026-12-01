@@ -1,0 +1,129 @@
+/* ======================================================================
+   Account → Sign-in security (pages/account/Security.vue)
+   ====================================================================== */
+.security-page {
+    max-width: 46rem;
+}
+.security-state {
+    display: flex;
+    gap: 1.5rem;
+    align-items: flex-start;
+}
+.security-mascot {
+    flex: none;
+    width: 5.5rem;
+}
+.security-lead {
+    margin: 0.4rem 0 0.35rem;
+    color: var(--app-heading);
+    font-size: 1rem;
+    font-weight: 600;
+}
+.security-note {
+    margin: 0 0 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+.security-facts {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0.75rem 0 1.1rem;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+}
+.security-facts i {
+    margin-right: 0.45rem;
+    color: rgb(var(--primary-rgb));
+}
+.security-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+.security-setup {
+    display: grid;
+    gap: 1.75rem;
+}
+.security-step {
+    display: flex;
+    gap: 1rem;
+}
+.security-step h3,
+.recovery-codes h3 {
+    margin: 0.2rem 0 0.35rem;
+    color: var(--app-heading);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+.security-step-no {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: rgba(var(--primary-rgb), 0.1);
+    color: rgb(var(--primary-rgb));
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+/* the QR code stays black on white in dark mode too: phones scan that best */
+.security-qr {
+    display: block;
+    margin: 0.25rem 0 1rem;
+    padding: 0.6rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius);
+    background: #fff;
+}
+.security-key {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.security-key code,
+.recovery-code-list code {
+    padding: 0.3rem 0.55rem;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface-muted);
+    color: var(--app-heading);
+    font-size: 0.85rem;
+    letter-spacing: 0.06em;
+}
+.recovery-codes {
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.1rem;
+    border: 1px dashed rgba(var(--warning-rgb), 0.55);
+    border-radius: var(--app-radius);
+    background: rgba(var(--warning-rgb), 0.05);
+}
+.recovery-codes h3 i {
+    margin-right: 0.4rem;
+    color: rgb(var(--warning-rgb));
+}
+.recovery-code-list {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 0.5rem 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.recovery-code-list code {
+    display: block;
+    font-size: 0.9rem;
+}
+@media (max-width: 575.98px) {
+    .security-state {
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+    .security-mascot {
+        width: 4.5rem;
+    }
+    .recovery-code-list {
+        grid-template-columns: max-content;
+    }
+}

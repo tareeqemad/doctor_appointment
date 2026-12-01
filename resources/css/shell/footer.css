@@ -1,0 +1,68 @@
+/* ======================================================================
+   9. Footer: brand and copyright on one side, trust line and links on the other
+   ====================================================================== */
+.app-footer {
+    padding-block: 0; /* keep the theme's inline padding: it clears the sidebar */
+    border-top: 1px solid var(--default-border);
+    background: none;
+    box-shadow: none;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    max-width: 1440px;
+    padding: 0.85rem 2rem;
+}
+.footer-brand,
+.footer-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+.footer-brand b {
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.footer-brand .brand-mark {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+.footer-sep {
+    width: 1px;
+    height: 0.85rem;
+    background: var(--default-border);
+}
+.footer-trust {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+.footer-trust i {
+    color: rgb(var(--success-rgb));
+    font-size: 0.95rem;
+}
+.footer-links {
+    display: flex;
+    gap: 0.25rem;
+}
+.footer-links a {
+    padding: 0.15rem 0.45rem;
+    border-radius: 6px;
+    color: var(--text-muted);
+}
+.footer-links a:hover {
+    background: var(--app-hover);
+    color: var(--app-heading);
+    text-decoration: none;
+}
+@media (max-width: 991.98px) {
+    .footer-inner {
+        padding: 0.85rem 1rem;
+    }
+}

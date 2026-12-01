@@ -1,0 +1,307 @@
+/* ======================================================================
+   11. Index pages: toolbar (search + filters), summary, table, footer
+   ====================================================================== */
+
+/* filter panel: compact labelled fields, Search / Clear at the end of the row */
+.index-filters {
+    position: relative;
+    z-index: 3; /* open dropdowns stay above the table's sticky header */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.75rem 1rem;
+    padding: 0.875rem 1rem;
+    --app-field-height: 2rem; /* compact fields: the panel is a tool, not a form to fill */
+}
+.index-filters .filter-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.6rem 0.75rem;
+}
+.filter-field {
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+    min-width: 0;
+}
+.filter-field .form-label {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+}
+.filter-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+.index-divider {
+    margin: 0 1rem;
+    border: 0;
+    border-top: 1px solid var(--default-border);
+    opacity: 1;
+}
+
+/* key numbers of the list: small boxes in one bordered strip */
+.index-figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    margin: 0.875rem 1rem 0;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+    overflow: hidden;
+}
+/* each box draws its right and bottom rule; the negative margins tuck the outer ones under the frame */
+.index-figure {
+    display: grid;
+    gap: 0.1rem;
+    margin: 0 -1px -1px 0;
+    padding: 0.5rem 0.75rem;
+    border-right: 1px solid var(--default-border);
+    border-bottom: 1px solid var(--default-border);
+}
+.index-figure dt {
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+    font-weight: 500;
+}
+.index-figure dd {
+    margin: 0;
+    color: rgb(var(--tone-rgb, var(--secondary-rgb)));
+    font-size: 1rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+.index-figure:not([class*='tone-']) dd {
+    color: var(--app-heading);
+}
+
+/* index table: boxed inside the card, under the figures */
+.index-card > .card-header .card-title {
+    font-size: 1rem;
+}
+.index-card .index-table-wrap {
+    margin: 0.875rem 1rem 0;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+}
+.index-card .index-footer {
+    border-top: 0;
+    padding: 0.6rem 1rem 0.9rem;
+}
+
+@media (max-width: 575.98px) {
+    .index-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .index-filters .filter-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .filter-actions .btn {
+        flex: 1;
+    }
+    .app-card > .card-header {
+        flex-wrap: wrap;
+    }
+}
+
+/* the table */
+.index-table-wrap,
+.data-table-wrap {
+    overflow-x: auto;
+}
+.index-table,
+.data-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.8125rem;
+}
+.index-table thead th,
+.data-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 0.55rem 1rem;
+    border-bottom: 1px solid var(--default-border);
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-align: start;
+    white-space: nowrap;
+}
+.index-table tbody td,
+.data-table tbody td {
+    height: 2.75rem;
+    padding: 0.35rem 1rem;
+    border-bottom: 1px solid var(--default-border);
+    color: var(--default-text-color);
+    vertical-align: middle;
+}
+.index-table tbody tr:last-child td,
+.data-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+.index-table tbody tr:not(.index-empty-row):hover td,
+.data-table tbody tr:not(.index-empty-row):hover td {
+    background: var(--app-hover);
+}
+.index-table tr.is-clickable,
+.data-table tr.is-clickable {
+    cursor: pointer;
+}
+.index-table .num,
+.data-table .num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.index-table .cell-main,
+.data-table .cell-main {
+    color: var(--app-heading);
+    font-weight: 550;
+}
+.cell-sub {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
+.index-empty {
+    display: grid;
+    justify-items: center;
+    gap: 0.5rem;
+    padding: 2.5rem 1rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+.index-empty p {
+    margin: 0;
+}
+.index-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+    font-size: 1.2rem;
+}
+
+.index-footer {
+    padding: 0.6rem 1rem;
+    border-top: 1px solid var(--default-border);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.index-footer b {
+    color: var(--app-heading);
+}
+
+/* infinite scroll loading rows */
+.index-more {
+    padding: 0.5rem 1rem;
+}
+.index-loading-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.index-spinner {
+    width: 0.8rem;
+    height: 0.8rem;
+    border: 2px solid var(--default-border);
+    border-top-color: rgb(var(--primary-rgb));
+    border-radius: 50%;
+    animation: index-spin 0.7s linear infinite;
+}
+.index-skeleton {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+    gap: 1rem;
+    padding: 0.7rem 0;
+}
+.index-skeleton i,
+.index-skeleton b {
+    height: 0.6rem;
+    border-radius: 4px;
+    background: var(--app-surface-muted);
+    animation: index-pulse 1.2s ease-in-out infinite;
+}
+@keyframes index-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@keyframes index-pulse {
+    50% {
+        opacity: 0.45;
+    }
+}
+
+/* person cell: initials + name + secondary line */
+.patient-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+}
+.patient-initials {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--app-surface-muted);
+    color: var(--default-text-color);
+    font-size: 0.6875rem;
+    font-weight: 600;
+}
+
+/* provider colour key (each provider's own colour from the database, beside the name) */
+.provider-dot {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-inline-end: 0.45rem;
+    border-radius: 50%;
+    background: var(--series-muted);
+}
+.schedule-provider {
+    width: 14rem;
+}
+
+/* activity list */
+.activity-feed {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.activity-feed li {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--default-border);
+}
+.activity-feed li:last-child {
+    border-bottom: 0;
+}
+.activity-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: rgba(var(--tone-rgb, var(--secondary-rgb)), 0.1);
+    color: rgb(var(--tone-rgb, var(--secondary-rgb)));
+    font-size: 0.95rem;
+}
+.activity-time {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}

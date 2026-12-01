@@ -1,0 +1,595 @@
+/* Inbox (pages/inbox/Index.vue): a dense list on the left, the open item on the right.
+   A crisis is red on the left edge, high amber, the rest quiet; the age turns warm then red as it waits. */
+.inbox {
+    display: grid;
+    gap: 1rem;
+}
+.inbox-crisis {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border: 1px solid rgba(var(--danger-rgb), 0.35);
+    border-radius: 0.6rem;
+    background: rgba(var(--danger-rgb), 0.08);
+    color: rgb(var(--danger-rgb));
+    text-align: left;
+    cursor: pointer;
+}
+.inbox-crisis:hover {
+    background: rgba(var(--danger-rgb), 0.12);
+}
+.inbox-crisis > .ti {
+    font-size: 1.25rem;
+}
+.inbox-crisis-go {
+    margin-left: auto;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.inbox-tabs {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0 1rem;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--default-border);
+}
+.inbox-tabs button:not(.btn) {
+    padding: 0.8rem 0.6rem;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--text-muted);
+    font-weight: 500;
+    white-space: nowrap;
+}
+.inbox-tabs button:not(.btn) span {
+    margin-left: 0.25rem;
+    padding: 0 0.4rem;
+    border-radius: 99px;
+    background: var(--app-surface-muted);
+    font-size: 0.75rem;
+}
+.inbox-tabs button.is-current:not(.btn) {
+    border-bottom-color: rgb(var(--primary-rgb));
+    color: var(--app-heading);
+}
+.inbox-tabs button.is-urgent:not(.btn) span {
+    background: rgb(var(--danger-rgb));
+    color: #fff;
+}
+/* "Next call": the button sits at the end of the tabs; in focus the list steps aside for one case */
+.inbox-next {
+    align-self: center;
+    margin-left: auto;
+    white-space: nowrap;
+}
+.inbox-next-count {
+    margin-left: 0.15rem;
+    padding: 0 0.4rem;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.22);
+    font-size: 0.72rem;
+}
+.inbox-split.is-focus {
+    grid-template-columns: minmax(0, 1fr);
+}
+.inbox-split.is-focus .inbox-list {
+    display: none;
+}
+.inbox-split.is-focus .inbox-detail {
+    display: grid;
+    width: 100%;
+    max-width: 52rem;
+    margin: 0 auto;
+}
+.inbox-split.is-focus .inbox-back {
+    display: none;
+}
+.inbox-focus-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 0.9rem;
+    border-radius: 0.6rem;
+    background: rgba(var(--primary-rgb), 0.07);
+    color: rgb(var(--primary-rgb));
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+.inbox-split {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    min-height: 32rem;
+    border-top: 1px solid var(--default-border);
+}
+.inbox-list {
+    border-right: 1px solid var(--default-border);
+}
+.inbox-bulk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--default-border);
+    font-size: 0.82rem;
+}
+.inbox-bulk-done {
+    display: flex;
+    flex: 1;
+    gap: 0.4rem;
+}
+.inbox-empty,
+.inbox-hint {
+    margin: 0;
+    padding: 2rem 1rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+.inbox-keys {
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 0.75rem;
+}
+.inbox kbd {
+    padding: 0 0.3rem;
+    border: 1px solid var(--default-border);
+    border-radius: 4px;
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 0.6875rem;
+}
+.inbox-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.inbox-group {
+    padding: 0.45rem 1rem;
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.inbox-group.is-late {
+    color: rgb(var(--danger-rgb));
+}
+.inbox-row {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    padding-left: 1rem;
+    border-bottom: 1px solid var(--default-border);
+    box-shadow: inset 3px 0 0 transparent;
+}
+.inbox-row.is-stat {
+    box-shadow: inset 3px 0 0 rgb(var(--danger-rgb));
+}
+.inbox-row.is-high {
+    box-shadow: inset 3px 0 0 rgb(var(--warning-rgb));
+}
+.inbox-row:hover {
+    background: var(--app-hover);
+}
+.inbox-row.is-selected {
+    background: var(--app-selected);
+}
+.inbox-row.is-done {
+    opacity: 0.65;
+}
+.inbox-row-open {
+    display: flex;
+    flex: 1;
+    gap: 0.5rem;
+    align-items: center;
+    min-width: 0;
+    padding: 0.6rem 1rem 0.6rem 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+}
+.inbox-dot {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--default-border);
+}
+.inbox-row.is-stat .inbox-dot {
+    background: rgb(var(--danger-rgb));
+}
+.inbox-row.is-high .inbox-dot {
+    background: rgb(var(--warning-rgb));
+}
+.inbox-row-text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+.inbox-row-text b,
+.inbox-row-text small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.inbox-row-text b {
+    color: var(--app-heading);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.inbox-row-text small {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+.inbox-count,
+.inbox-retry,
+.inbox-claimed {
+    flex: none;
+    padding: 0 0.4rem;
+    border-radius: 99px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+}
+.inbox-count {
+    background: rgba(var(--purple-rgb), 0.12);
+    color: rgb(var(--purple-rgb));
+}
+.inbox-retry {
+    background: rgba(var(--info-rgb), 0.1);
+    color: rgb(var(--info-rgb));
+}
+.inbox-claimed {
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+}
+.inbox-claimed.is-mine {
+    background: rgba(var(--primary-rgb), 0.12);
+    color: rgb(var(--primary-rgb));
+}
+.inbox-age {
+    flex: none;
+    min-width: 2.5rem;
+    font-size: 0.75rem;
+    text-align: right;
+}
+.inbox-age.is-calm {
+    color: var(--text-muted);
+}
+.inbox-age.is-warm {
+    color: rgb(var(--warning-rgb));
+    font-weight: 600;
+}
+.inbox-age.is-late {
+    color: rgb(var(--danger-rgb));
+    font-weight: 600;
+}
+.inbox-detail {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+    padding: 1.25rem;
+}
+.inbox-detail-head {
+    display: flex;
+    gap: 0.6rem;
+    align-items: start;
+}
+.inbox-detail-head h2 {
+    margin: 0;
+    color: var(--app-heading);
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+.inbox-back {
+    display: none;
+}
+.inbox-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    margin: 0 0 0.3rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+.inbox-from,
+.inbox-note {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+.inbox-note {
+    font-style: italic;
+}
+.inbox-tries {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0.7rem 0.9rem 0.7rem 2rem;
+    border-radius: 0.5rem;
+    background: var(--app-surface-muted);
+    font-size: 0.82rem;
+}
+.inbox-tries .is-next {
+    margin-left: -1.1rem;
+    color: rgb(var(--info-rgb));
+    font-weight: 500;
+    list-style: none;
+}
+.inbox-summary {
+    margin: 0 0 1rem;
+    padding: 0.7rem 0.9rem;
+    border-left: 3px solid rgb(var(--primary-rgb));
+    background: var(--app-surface-muted);
+}
+.inbox-conversation + .inbox-conversation {
+    padding-top: 1rem;
+    border-top: 1px dashed var(--default-border);
+}
+.transcript {
+    display: grid;
+    gap: 0.5rem;
+    max-height: 26rem;
+    overflow: auto;
+}
+.transcript-line {
+    max-width: 85%;
+    margin: 0;
+    padding: 0.55rem 0.8rem;
+    border-radius: 0.9rem;
+    background: var(--app-surface-muted);
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+.transcript-line b {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+}
+.transcript-line.is-agent {
+    justify-self: end;
+    background: rgba(var(--primary-rgb), 0.08);
+}
+.inbox-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: flex-end;
+}
+/* "Check who you're talking to" (CallerRisk): amber until a texted code confirms them, then green */
+.inbox-risk {
+    margin: 0;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid rgba(var(--warning-rgb), 0.35);
+    border-radius: 0.6rem;
+    background: rgba(var(--warning-rgb), 0.07);
+    font-size: 0.86rem;
+}
+.inbox-risk > p > .ti,
+.inbox-risk > .ti {
+    color: rgb(var(--warning-rgb));
+}
+.inbox-risk ul {
+    margin: 0 0 0.6rem;
+    padding-left: 1.2rem;
+    color: var(--default-text-color);
+}
+.inbox-risk.is-confirmed {
+    border-color: rgba(var(--success-rgb), 0.35);
+    background: rgba(var(--success-rgb), 0.07);
+    color: rgb(var(--success-rgb));
+}
+.inbox-risk.is-confirmed > .ti {
+    color: inherit;
+}
+.inbox-risk-code {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+.inbox-risk-code .form-control {
+    width: 12rem;
+}
+/* "Who is calling": the name they gave, the charts on their number, a search; a person confirms */
+.inbox-who {
+    padding: 0.8rem 0.9rem;
+    border: 1px dashed var(--default-border);
+    border-radius: 0.6rem;
+}
+.inbox-who-said {
+    margin: 0 0 0.5rem;
+    font-size: 0.88rem;
+}
+.inbox-who-tags {
+    display: flex;
+    flex: none;
+    gap: 0.4rem;
+    align-items: center;
+}
+.inbox-who-tags small,
+.patient-matches.is-inline small {
+    color: var(--text-muted);
+}
+.patient-matches.is-inline {
+    box-shadow: none;
+}
+.inbox-row-text b.is-unverified {
+    font-style: italic;
+}
+.inbox-row-text b.is-unverified::after {
+    content: ' ?';
+    color: var(--text-muted);
+}
+.inbox-unlink,
+.inbox-hint-inline {
+    margin-left: 0.4rem;
+    font-size: 0.78rem;
+}
+.inbox-hint-inline {
+    color: rgb(var(--warning-rgb));
+}
+/* "Text times" (TextOpenTimes): a short form under the outcomes, and what was sent above them */
+.inbox-offer {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: 0.6rem;
+    background: rgba(var(--info-rgb), 0.06);
+}
+.inbox-offer-choices,
+.inbox-offer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+.inbox-offer-choices .form-select {
+    flex: 1 1 9rem;
+    width: auto;
+}
+.inbox-offer-times {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.86rem;
+}
+.inbox-offer-message {
+    margin: 0;
+    padding: 0.5rem 0.7rem;
+    border-left: 3px solid rgb(var(--info-rgb));
+    background: var(--app-surface);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+.inbox-offer-error {
+    margin: 0;
+    color: rgb(var(--danger-rgb));
+    font-size: 0.8rem;
+}
+.inbox-texted-chip {
+    flex: none;
+    padding: 0 0.4rem;
+    border-radius: 99px;
+    background: rgba(var(--info-rgb), 0.1);
+    color: rgb(var(--info-rgb));
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+}
+.inbox-texted-chip.is-ended {
+    background: rgba(var(--warning-rgb), 0.12);
+    color: rgb(var(--warning-rgb));
+}
+.outcome-chip.is-text_times {
+    color: rgb(var(--info-rgb));
+}
+.outcome-chip.is-on {
+    border-color: currentColor;
+    background: rgba(var(--info-rgb), 0.06);
+}
+.inbox-texted {
+    padding: 0.7rem 0.9rem;
+    border-radius: 0.5rem;
+    background: rgba(var(--info-rgb), 0.07);
+    font-size: 0.85rem;
+}
+.inbox-texted ul {
+    margin: 0;
+    padding-left: 1.1rem;
+}
+.inbox-texted .is-picked {
+    color: rgb(var(--success-rgb));
+    font-weight: 600;
+}
+/* "How did it go?": one tap records the call; the chips are the whole action, and they stay
+   in view at the bottom of the screen however long the conversation above them is */
+.inbox-outcome {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: grid;
+    gap: 0.6rem;
+    padding: 1rem 0;
+    border-top: 1px solid var(--default-border);
+    background: var(--app-surface);
+}
+.inbox-outcome > :last-child {
+    justify-self: start;
+}
+/* with the "Text times" panel open, the footer is the work: it flows with the case instead of covering it */
+.inbox-outcome:has(.inbox-offer) {
+    position: static;
+}
+.inbox-outcome-ask {
+    margin: 0;
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.inbox-outcome-chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+    gap: 0.5rem;
+}
+.outcome-chip {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--default-border);
+    border-radius: 0.6rem;
+    background: var(--app-surface);
+    color: var(--default-text-color);
+    font-size: 0.85rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.outcome-chip kbd {
+    margin-left: auto;
+}
+.outcome-chip:hover:not(:disabled) {
+    border-color: currentColor;
+}
+.outcome-chip:focus-visible {
+    outline: none;
+    box-shadow: var(--app-ring);
+}
+.outcome-chip:disabled {
+    opacity: 0.6;
+}
+.outcome-chip.is-booked,
+.outcome-chip.is-resolved {
+    color: rgb(var(--success-rgb));
+}
+.outcome-chip.is-no_answer,
+.outcome-chip.is-left_voicemail {
+    color: rgb(var(--warning-rgb));
+}
+@media (max-width: 991.98px) {
+    .inbox-split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .inbox-list {
+        border-right: 0;
+    }
+    .inbox-detail {
+        display: none;
+    }
+    /* on a phone or tablet the open item covers the list; Back returns to it */
+    .inbox-split.has-detail .inbox-list {
+        display: none;
+    }
+    .inbox-split.has-detail .inbox-detail {
+        display: grid;
+    }
+    .inbox-back {
+        display: inline-flex;
+    }
+}

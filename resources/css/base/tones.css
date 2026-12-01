@@ -1,0 +1,24 @@
+/* ======================================================================
+   10. Tones: one colour per state, via --tone-rgb
+   ====================================================================== */
+.tone-primary {
+    --tone-rgb: var(--primary-rgb);
+}
+.tone-success {
+    --tone-rgb: var(--success-rgb);
+}
+.tone-warning {
+    --tone-rgb: var(--warning-rgb);
+}
+.tone-danger {
+    --tone-rgb: var(--danger-rgb);
+}
+.tone-info {
+    --tone-rgb: var(--info-rgb);
+}
+.tone-secondary {
+    --tone-rgb: var(--secondary-rgb);
+}
+.tone-purple {
+    --tone-rgb: var(--purple-rgb);
+}

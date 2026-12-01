@@ -1,0 +1,65 @@
+/* ======================================================================
+   2. Base typography
+   ====================================================================== */
+body {
+    font-family: var(--default-font-family);
+    font-size: 0.8125rem;
+    font-weight: 450;
+    line-height: 1.55;
+    color: var(--default-text-color);
+    background-color: rgb(var(--body-bg-rgb));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    color: var(--app-heading);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+}
+b,
+strong,
+.fw-semibold {
+    font-weight: 600;
+    color: var(--app-heading);
+}
+table,
+.tabular-nums {
+    font-variant-numeric: tabular-nums; /* columns of numbers line up */
+}
+a {
+    color: rgb(var(--primary-rgb));
+    text-decoration: none;
+}
+a:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.text-muted {
+    color: var(--text-muted) !important; /* Bootstrap's own .text-muted is !important */
+}
+.fs-12 {
+    font-size: 0.75rem;
+}
+.fs-13 {
+    font-size: 0.8125rem;
+}
+.min-w-0 {
+    min-width: 0;
+}
+.visually-hidden-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+:focus-visible {
+    outline: 2px solid rgba(var(--primary-rgb), 0.6);
+    outline-offset: 2px;
+}

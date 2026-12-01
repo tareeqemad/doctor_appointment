@@ -1,0 +1,84 @@
+/* ======================================================================
+   1. Tokens
+   ====================================================================== */
+:root {
+    --default-font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+    /* accent and states, as "r, g, b" so rules can add alpha: rgba(var(--primary-rgb), 0.1) */
+    --primary-rgb: 30, 58, 138;
+    --success-rgb: 21, 128, 61;
+    --warning-rgb: 180, 83, 9;
+    --danger-rgb: 200, 30, 30;
+    --info-rgb: 3, 105, 161;
+    --secondary-rgb: 113, 113, 122;
+    --purple-rgb: 109, 40, 217;
+
+    /* neutrals */
+    --body-bg-rgb: 249, 249, 250;
+    --default-text-color: #3f3f46;
+    --text-muted: #71717a;
+    --default-border: #e6e6e9;
+    --app-heading: #18181b;
+    --app-surface: #ffffff;
+    --app-surface-muted: #f6f6f7;
+    --app-hover: #f4f4f5;
+    --app-selected: rgba(var(--primary-rgb), 0.08);
+
+    --app-radius: 10px;
+    --app-radius-sm: 8px;
+    --app-shadow: none;
+    --app-shadow-pop: 0 12px 32px rgba(24, 24, 27, 0.1), 0 2px 6px rgba(24, 24, 27, 0.05);
+    --app-ring: 0 0 0 3px rgba(var(--primary-rgb), 0.18);
+    --app-field-height: 2.25rem;
+    --app-field-radius: var(--app-radius-sm);
+
+    /* kept for the modal, toast and date picker sections below */
+    --app-card-title: var(--app-heading);
+    --app-card-head-bg: var(--app-surface);
+
+    /* data (dataviz reference palette, light) */
+    --chart-grid: #ececee;
+    --chart-axis: #c2c2c6;
+    --chart-ink: #666670;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-muted: #d4d4d8;
+    --delta-good: #006c10;
+    --delta-bad: #b42318;
+
+    /* the shell (sidebar + header): one soft blue-grey that frames the white cards */
+    --app-chrome: #f3f6fc;
+    --app-chrome-hover: rgba(var(--primary-rgb), 0.07);
+}
+
+html[data-theme-mode='dark'] {
+    --primary-rgb: 96, 156, 250;
+    --success-rgb: 74, 196, 108;
+    --warning-rgb: 245, 170, 60;
+    --danger-rgb: 248, 113, 113;
+    --info-rgb: 56, 189, 248;
+    --secondary-rgb: 161, 161, 170;
+
+    --body-bg-rgb: 14, 14, 16;
+    --default-text-color: #d4d4d8;
+    --text-muted: #8b8b94;
+    --default-border: rgba(255, 255, 255, 0.08);
+    --app-heading: #fafafa;
+    --app-surface: #18181b;
+    --app-surface-muted: #1f1f23;
+    --app-hover: #232328;
+    --app-selected: rgba(var(--primary-rgb), 0.14);
+    --app-shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+
+    --chart-grid: #2a2a2f;
+    --chart-axis: #47474d;
+    --chart-ink: #9c9ca4;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-muted: #3f3f46;
+    --delta-good: #53c556;
+    --delta-bad: #f97066;
+
+    --app-chrome: #141417;
+    --app-chrome-hover: rgba(255, 255, 255, 0.05);
+}

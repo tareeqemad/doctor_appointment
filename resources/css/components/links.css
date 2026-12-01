@@ -1,0 +1,25 @@
+/* Pages laid out as stacked cards (Settings → Safety rules) */
+.settings-page {
+    display: grid;
+    gap: 1rem;
+    max-width: 52rem;
+}
+/* a link-looking action; as a <button> it drops the button chrome */
+.plain-link {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    font-weight: 600;
+}
+button.plain-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: rgb(var(--primary-rgb));
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+button.plain-link:hover {
+    text-decoration: underline;
+}
