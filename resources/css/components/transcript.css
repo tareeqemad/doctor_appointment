@@ -1,0 +1,30 @@
+/* A conversation as bubbles: the patient on the left; Pulse, the clinic and staff on the right. Inbox, patient chart. */
+.transcript {
+    display: grid;
+    gap: 0.5rem;
+    max-height: 26rem;
+    overflow: auto;
+}
+.transcript-line {
+    max-width: 85%;
+    margin: 0;
+    padding: 0.55rem 0.8rem;
+    border-radius: 0.9rem;
+    background: var(--app-surface-muted);
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+.transcript-line b {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+}
+.transcript-line.is-agent,
+.transcript-line.is-clinic,
+.transcript-line.is-staff {
+    justify-self: end;
+    background: rgba(var(--primary-rgb), 0.08);
+}
+.transcript-line.is-failed {
+    background: rgba(var(--danger-rgb), 0.08);
+}

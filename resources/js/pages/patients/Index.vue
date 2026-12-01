@@ -81,7 +81,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                 @clear="filters.clear"
             >
                 <template #row="{ row }">
-                    <td><PatientCell :name="row.full_name" :mrn="row.mrn" :initials="row.initials" /></td>
+                    <td><PatientCell :name="row.full_name" :mrn="row.mrn" :initials="row.initials" :href="`/patients/${row.ulid}`" /></td>
                     <td>
                         {{ row.date_of_birth }} <span class="text-muted">({{ row.age }}y)</span>
                     </td>

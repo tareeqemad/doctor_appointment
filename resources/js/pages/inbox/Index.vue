@@ -7,7 +7,7 @@ import FilterField from '@/components/index/FilterField.vue';
 import IndexFilters from '@/components/index/IndexFilters.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
 import { get_data } from '@/helpers';
-import { InfiniteScroll, router, useForm } from '@inertiajs/vue3';
+import { InfiniteScroll, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
@@ -434,7 +434,7 @@ watch(
                                 <template v-if="detail.patient">
                                     <dt>Patient</dt>
                                     <dd>
-                                        {{ detail.patient.name }}
+                                        <Link :href="`/patients/${detail.patient.ulid}`" class="plain-link">{{ detail.patient.name }}</Link>
                                         <button v-if="!detail.done" type="button" class="plain-link inbox-unlink" @click="unlinkPatient">Not them?</button>
                                     </dd>
                                     <dt>Chart</dt>

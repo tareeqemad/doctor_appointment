@@ -145,6 +145,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         Route::middleware('can:patients.view')->group(function () {
             Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
             Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
+            Route::get('/patients/{patient}', [PatientController::class, 'show'])->whereUlid('patient')->name('patients.show');
         });
 
         // Possible duplicate charts: merged or set aside by a person

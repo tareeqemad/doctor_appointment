@@ -29,6 +29,7 @@ class ChangeTextConsent
         }
         foreach ($phones->unique('patient_id') as $phone) {
             $phone->patient->consents()->create([
+                'organization_id' => $phone->organization_id,
                 'consent_type' => ConsentType::Sms,
                 'purpose' => ConsentPurpose::Appointment,
                 'is_granted' => $takesTexts,

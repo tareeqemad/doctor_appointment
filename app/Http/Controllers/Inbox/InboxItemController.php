@@ -177,6 +177,7 @@ class InboxItemController extends Controller
     private function patient(?Patient $patient): ?array
     {
         return $patient ? [
+            'ulid' => $patient->ulid,
             'name' => $patient->full_name,
             'detail' => "DOB {$patient->date_of_birth->format('m/d/Y')} · MRN {$patient->mrn}",
             'phone' => $patient->primaryPhone?->formatted,

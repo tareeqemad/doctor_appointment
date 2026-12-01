@@ -1,0 +1,110 @@
+<script setup>
+import AppPage from '@/components/AppPage.vue';
+import Card from '@/components/Card.vue';
+import StatusBadge from '@/components/StatusBadge.vue';
+import { Link } from '@inertiajs/vue3';
+
+defineProps({
+    patient: Object,
+    phones: Array,
+    upcoming: Array,
+    past: Array,
+    visitCounts: Object,
+    texts: Array,
+    tasks: Array,
+    consents: Array,
+    mergedFrom: Array,
+});
+
+const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Clinic' })[text.from];
+</script>
+
+<template>
+    <AppPage :title="patient.name" :subtitle="`${patient.mrn} · born ${patient.born} · ${patient.sex}`" :breadcrumbs="[{ label: 'Patients', url: '/patients' }]" trail>
+        <template #actions>
+            <StatusBadge :status="patient.status" />
+        </template>
+
+        <div class="row g-3">
+            <div class="col-xl-5">
+                <Card title="Contact">
+                    <dl class="chart-facts">
+                        <template v-for="phone in phones" :key="phone.number">
+                            <dt>{{ phone.type }}{{ phone.is_primary ? ' · main' : '' }}</dt>
+                            <dd>
+                                <a :href="`tel:${phone.number}`" class="plain-link">{{ phone.number }}</a>
+                                <small :class="{ 'chart-texts-no': phone.texts === 'Texted STOP' }"> · {{ phone.texts }}</small>
+                            </dd>
+                        </template>
+                        <template v-for="email in patient.emails" :key="email">
+                            <dt>Email</dt>
+                            <dd>{{ email }}</dd>
+                        </template>
+                        <dt>Provider</dt>
+                        <dd>{{ patient.provider ?? 'None yet' }}</dd>
+                        <dt>Chart since</dt>
+                        <dd>{{ patient.since }}</dd>
+                    </dl>
+                    <p v-if="mergedFrom.length" class="chart-more">
+                        <i class="ti ti-git-merge" aria-hidden="true"></i>
+                        Merged into this chart: {{ mergedFrom.map((m) => `${m.mrn} (${m.when})`).join(', ') }}
+                    </p>
+                </Card>
+
+                <Card v-if="tasks.length" title="In the inbox" class="mt-3">
+                    <ul class="chart-list">
+                        <li v-for="(task, index) in tasks" :key="index">
+                            <span>{{ task.title }}</span>
+                            <small>{{ task.type }} · {{ task.priority }}{{ task.due ? ` · due ${task.due}` : '' }}</small>
+                        </li>
+                    </ul>
+                    <template #footer><Link href="/inbox?tab=callbacks" class="plain-link">Open the inbox</Link></template>
+                </Card>
+
+                <Card title="Consents" class="mt-3">
+                    <ul v-if="consents.length" class="chart-list">
+                        <li v-for="consent in consents" :key="consent.what">
+                            <span><i class="ti" :class="consent.granted ? 'ti-circle-check' : 'ti-circle-x'" aria-hidden="true"></i> {{ consent.what }}: {{ consent.granted ? 'yes' : 'no' }}</span>
+                            <small>{{ consent.how }}, {{ consent.when }}</small>
+                        </li>
+                    </ul>
+                    <p v-else class="chart-empty">None recorded.</p>
+                </Card>
+            </div>
+
+            <div class="col-xl-7">
+                <Card title="Upcoming visits">
+                    <ul v-if="upcoming.length" class="chart-list">
+                        <li v-for="visit in upcoming" :key="visit.ulid">
+                            <span><b>{{ visit.when }}</b> · {{ visit.what }} with {{ visit.with }} · {{ visit.where }}</span>
+                            <StatusBadge :status="visit.status" />
+                        </li>
+                    </ul>
+                    <p v-else class="chart-empty">No visits ahead.</p>
+                    <p v-if="visitCounts.upcoming > upcoming.length" class="chart-more">The next {{ upcoming.length }} of {{ visitCounts.upcoming }}.</p>
+                </Card>
+
+                <Card title="Past visits" class="mt-3">
+                    <ul v-if="past.length" class="chart-list">
+                        <li v-for="visit in past" :key="visit.ulid">
+                            <span>{{ visit.when }} · {{ visit.what }} with {{ visit.with }}</span>
+                            <StatusBadge :status="visit.status" />
+                        </li>
+                    </ul>
+                    <p v-else class="chart-empty">No visits yet.</p>
+                    <p v-if="visitCounts.past > past.length" class="chart-more">The latest {{ past.length }} of {{ visitCounts.past }}.</p>
+                </Card>
+
+                <Card title="Texts" class="mt-3">
+                    <div v-if="texts.length" class="transcript">
+                        <p v-for="(text, index) in texts" :key="index" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
+                            <b>{{ textAuthor(text) }} · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
+                            {{ text.body }}
+                        </p>
+                    </div>
+                    <p v-else class="chart-empty">No texts yet.</p>
+                </Card>
+            </div>
+        </div>
+    </AppPage>
+</template>

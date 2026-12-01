@@ -1,11 +1,13 @@
-<!-- Initials chip + name + MRN, used wherever a table shows a patient. -->
+<!-- Initials chip + name + MRN, used wherever a table shows a patient; with href, the name opens their chart. -->
 <script setup>
+import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
     name: { type: String, required: true },
     mrn: String,
     initials: String,
+    href: String,
 });
 
 const shownInitials = computed(
@@ -23,7 +25,8 @@ const shownInitials = computed(
     <div class="patient-cell">
         <span class="patient-initials">{{ shownInitials }}</span>
         <div>
-            <div class="fw-semibold">{{ name }}</div>
+            <Link v-if="href" :href="href" class="fw-semibold plain-link">{{ name }}</Link>
+            <div v-else class="fw-semibold">{{ name }}</div>
             <div v-if="mrn" class="fs-12 text-muted">{{ mrn }}</div>
         </div>
     </div>

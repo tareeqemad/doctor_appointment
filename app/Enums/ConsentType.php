@@ -10,4 +10,15 @@ enum ConsentType: string
     case CallRecording = 'call_recording';
     case AiCommunication = 'ai_communication';
     case PrivacyNotice = 'privacy_notice';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Sms => 'Texts',
+            self::VoiceCalls => 'Calls',
+            self::CallRecording => 'Call recording',
+            self::AiCommunication => 'Talking with Pulse',
+            self::PrivacyNotice => 'Privacy notice',
+        };
+    }
 }

@@ -1,0 +1,43 @@
+/* One patient's chart (patients/Show). */
+.chart-facts {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    gap: 0.5rem 1rem;
+    margin: 0;
+}
+.chart-facts dt {
+    color: var(--text-muted);
+    font-weight: 400;
+}
+.chart-facts dd {
+    margin: 0;
+}
+.chart-list {
+    display: grid;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.chart-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+}
+.chart-list small {
+    color: var(--text-muted);
+}
+.chart-more {
+    margin: 0.75rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+.chart-empty {
+    margin: 0;
+    color: var(--text-muted);
+}
+.chart-texts-no {
+    color: rgb(var(--danger-rgb));
+}
