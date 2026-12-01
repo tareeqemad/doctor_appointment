@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\Agent\AlertClinician;
 use App\Actions\Agent\HandOffToClinic;
+use App\Enums\AgentTool;
 use App\Enums\AppointmentStatus;
 use App\Enums\BlockType;
 use App\Enums\TaskPriority;
@@ -22,6 +23,7 @@ use App\Models\Provider;
 use App\Models\ScheduleTemplate;
 use App\Models\Task;
 use App\Providers\AppServiceProvider;
+use App\Services\SmsService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -123,7 +125,7 @@ class PulseApiTest extends TestCase
         $tools = $this->api('GET', '/api/v1/agent/tools', key: false)->assertOk()->json('data');
         $book = collect($tools)->firstWhere('name', 'book');
 
-        $this->assertCount(11, $tools);
+        $this->assertCount(count(AgentTool::cases()), $tools);
         $this->assertTrue($book['changes_data']);
         $this->assertFalse(collect($tools)->firstWhere('name', 'find_slots')['changes_data']);
         $this->assertSame(['type', 'provider', 'location', 'starts_at', 'visit_mode'], $book['input_schema']['required']);
@@ -186,6 +188,120 @@ class PulseApiTest extends TestCase
             $this->tool('verify_identity', ['first_name' => 'Jo', 'last_name' => 'Lee', 'date_of_birth' => '1990-04-12']);
         }
         $this->tool('verify_identity', ['first_name' => 'Jordan', 'last_name' => 'Lee', 'date_of_birth' => '1990-04-12'])->assertJsonPath('error.code', 'identity_locked');
+    }
+
+    /** A patient on file with a phone that takes texts, and a visit next week. */
+    private function patientOnFile(string $phone = '+18015550199', bool $withVisit = true): Patient
+    {
+        $patient = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jordan', 'last_name' => 'Lee', 'preferred_name' => null, 'date_of_birth' => '1990-04-12', 'status' => 'active']);
+        $patient->phones->each->update(['number' => $phone, 'can_receive_sms' => true]);
+        $withVisit && Appointment::factory()->create(['organization_id' => $this->clinic->id, 'patient_id' => $patient->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id, 'status' => AppointmentStatus::Confirmed, 'starts_at' => CarbonImmutable::parse('2027-03-04 16:00', 'UTC'), 'ends_at' => CarbonImmutable::parse('2027-03-04 16:15', 'UTC')]);
+
+        return $patient;
+    }
+
+    private function verifyJordan(): TestResponse
+    {
+        return $this->tool('verify_identity', ['first_name' => 'Jordan', 'last_name' => 'Lee', 'date_of_birth' => '1990-04-12']);
+    }
+
+    /** Captures the texts that would go out, so a test can read the code. */
+    private function captureTexts(): \ArrayObject
+    {
+        $sent = new \ArrayObject;
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (string $to, string $body) use ($sent) {
+            $sent[] = ['to' => $to, 'body' => $body];
+
+            return 'sms-'.count($sent);
+        });
+
+        return $sent;
+    }
+
+    public function test_a_caller_on_a_number_not_on_the_chart_must_prove_they_hold_the_charts_phone(): void
+    {
+        $this->patientOnFile();   // the call comes from 801-555-0142, the chart has 801-555-0199
+        $texts = $this->captureTexts();
+
+        $this->verifyJordan()->assertJsonPath('data.verified', true)->assertJsonPath('data.code_required', true)->assertJsonPath('data.can_text_code', true);
+        $this->tool('list_visits')->assertStatus(422)->assertJsonPath('error.code', 'code_required');
+        $this->tool('check_code', ['code' => '123456'])->assertJsonPath('error.code', 'no_code');
+
+        $this->tool('send_code')->assertJsonPath('data.phone', 'ending in 0199');
+        $this->assertSame('+18015550199', $texts[0]['to']);   // the chart's phone, never the caller's
+        preg_match('/code is (\d{6})/', $texts[0]['body'], $code);
+        $this->assertStringNotContainsString($code[1], PatientMessage::sole()->body);   // the file keeps the text without the code
+
+        $wrong = $code[1] === '000000' ? '111111' : '000000';
+        $this->tool('check_code', ['code' => $wrong])->assertJsonPath('data.confirmed', false);
+        $this->tool('list_visits')->assertJsonPath('error.code', 'code_required');
+        $this->tool('check_code', ['code' => " {$code[1]} "])->assertJsonPath('data.confirmed', true);
+        $this->tool('list_visits')->assertOk()->assertJsonCount(1, 'data.visits');
+    }
+
+    public function test_a_caller_on_the_charts_phone_with_a_confirmed_caller_id_needs_no_code(): void
+    {
+        $this->patientOnFile('+18015550142');
+        $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142', 'caller_attestation' => 'A']);
+
+        $this->verifyJordan()->assertJsonPath('data.code_required', false)->assertJsonPath('data.can_text_code', null);
+        $this->tool('list_visits')->assertOk()->assertJsonCount(1, 'data.visits');
+    }
+
+    public function test_the_clinic_decides_how_sure_to_be(): void
+    {
+        $this->patientOnFile();
+        $this->clinic->update(['settings' => ['identity_check' => 'name_and_dob']]);
+        $this->verifyJordan()->assertJsonPath('data.code_required', false);
+        $this->tool('list_visits')->assertOk();
+
+        $this->patientOnFile('+18015550142', withVisit: false)->update(['first_name' => 'Avery']);
+        $this->clinic->update(['settings' => ['identity_check' => 'code_always']]);
+        $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142', 'caller_attestation' => 'A']);
+        $this->tool('verify_identity', ['first_name' => 'Avery', 'last_name' => 'Lee', 'date_of_birth' => '1990-04-12'])->assertJsonPath('data.code_required', true);   // even a clean call
+    }
+
+    public function test_one_number_answering_as_several_patients_is_asked_for_a_code(): void
+    {
+        $this->clinic->update(['settings' => ['identity_check' => 'code_when_risky']]);
+        $this->patientOnFile('+18015550142');
+        $sibling = $this->patientOnFile('+18015550142', withVisit: false);
+        $sibling->update(['first_name' => 'Casey']);
+        $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142', 'caller_attestation' => 'A']);
+        $this->verifyJordan()->assertJsonPath('data.code_required', false);
+
+        $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142', 'caller_attestation' => 'A']);
+        $this->tool('verify_identity', ['first_name' => 'Casey', 'last_name' => 'Lee', 'date_of_birth' => '1990-04-12'])->assertJsonPath('data.code_required', true);
+        $this->assertSame(['number_used_for_others'], AgentConversation::latest('id')->first()->identityVerifications()->where('is_successful', true)->sole()->risk_signals->map->value->all());
+    }
+
+    public function test_details_that_match_an_existing_chart_book_for_it_but_unlock_nothing(): void
+    {
+        $this->patientOnFile('+18015550142');   // the caller knows Jordan's name, birth date and phone
+
+        $this->tool('book', $this->newCaller())->assertOk();
+        $this->assertSame(2, Appointment::where('patient_id', Patient::sole()->id)->count());   // no second chart
+        $this->tool('list_visits')->assertJsonPath('error.code', 'not_verified');
+        $this->assertNull(AgentConversation::sole()->patient_id);
+    }
+
+    public function test_codes_have_few_tries_few_sends_and_a_short_life(): void
+    {
+        $this->patientOnFile();
+        $this->captureTexts();
+        $this->verifyJordan();
+
+        $this->tool('send_code')->assertOk();
+        foreach (range(1, 3) as $try) {
+            $this->tool('check_code', ['code' => '99999999']);
+        }
+        $this->tool('check_code', ['code' => '99999999'])->assertJsonPath('error.code', 'code_locked');
+
+        $this->tool('send_code')->assertOk();
+        $this->travel(11)->minutes();
+        $this->tool('check_code', ['code' => '123456'])->assertJsonPath('error.code', 'no_code');   // expired
+        $this->tool('send_code')->assertOk();
+        $this->tool('send_code')->assertJsonPath('error.code', 'too_many_codes');   // 3 an hour
     }
 
     public function test_a_verified_caller_moves_and_cancels_only_their_own_visits(): void

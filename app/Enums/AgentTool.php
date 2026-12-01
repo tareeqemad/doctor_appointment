@@ -10,6 +10,8 @@ enum AgentTool: string
     case ClinicInfo = 'clinic_info';
     case FindPatient = 'find_patient';
     case VerifyIdentity = 'verify_identity';
+    case SendCode = 'send_code';
+    case CheckCode = 'check_code';
     case ListVisits = 'list_visits';
     case FindSlots = 'find_slots';
     case HoldSlot = 'hold_slot';
@@ -25,6 +27,8 @@ enum AgentTool: string
             self::ClinicInfo => Tools\ClinicInfo::class,
             self::FindPatient => Tools\FindPatient::class,
             self::VerifyIdentity => Tools\VerifyIdentity::class,
+            self::SendCode => Tools\SendCode::class,
+            self::CheckCode => Tools\CheckCode::class,
             self::ListVisits => Tools\ListVisits::class,
             self::FindSlots => Tools\FindSlots::class,
             self::HoldSlot => Tools\HoldSlot::class,

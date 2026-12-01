@@ -35,6 +35,7 @@ class AgentConversationController extends Controller
             'caller_phone_hash' => isset($input['caller_phone']) ? BlindIndex::phone($input['caller_phone']) : null,
             'clinic_phone_number_id' => $number?->id,
             'external_call_id' => $input['external_call_id'] ?? null,
+            'caller_attestation' => $input['caller_attestation'] ?? null,
             'status' => ConversationStatus::Active,
             'llm_model' => $input['llm_model'],
         ]);

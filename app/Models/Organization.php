@@ -42,6 +42,8 @@ class Organization extends Model
         'late_cancel_policy' => null,   // what applies then, as the clinic words it ("$75 fee")
         'reminder_hours' => 24,         // a text this long before each visit (0 = none)
         'urgent_alert_phone' => null,   // a clinician's mobile (E.164): texted at once when Pulse takes a crisis call
+        'identity_check' => 'code_when_risky',   // IdentityCheck: what Pulse asks before showing or changing visits
+        'show_caller_name' => true,     // show the name an unverified caller gave (and the charts on their number) in the inbox
     ];
 
     public function setting(string $key): mixed

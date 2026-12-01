@@ -13,14 +13,15 @@ use Throwable;
 
 /**
  * Texts a patient on the number they allowed texts on, and keeps the message (encrypted) in their
- * file. Nothing is sent to a patient who didn't allow texts.
+ * file. Nothing is sent to a patient who didn't allow texts. A text carrying a secret (a one-time
+ * code) is kept as `$keptAs` instead, so the file never holds the secret.
  */
 class TextPatient
 {
     public function __construct(private SmsService $sms) {}
 
     /** @return PatientMessage|null null when the patient has no number to text */
-    public function handle(Patient $patient, string $body): ?PatientMessage
+    public function handle(Patient $patient, string $body, ?string $keptAs = null): ?PatientMessage
     {
         $phone = $patient->textablePhone();
         if ($phone === null) {
@@ -33,7 +34,7 @@ class TextPatient
             'direction' => Direction::Outbound,
             'channel' => Channel::Sms,
             'author_type' => MessageAuthor::System,
-            'body' => $body,
+            'body' => $keptAs ?? $body,
             'status' => MessageStatus::Queued,
         ]);
 

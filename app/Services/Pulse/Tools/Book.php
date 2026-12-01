@@ -7,6 +7,7 @@ use App\Actions\Patients\FindOrRegisterPatient;
 use App\Enums\Actor;
 use App\Enums\AllowedVisitMode;
 use App\Enums\ConsentSource;
+use App\Enums\VerificationMethod;
 use App\Enums\VisitMode;
 use App\Http\Resources\Agent\VisitResource;
 use App\Models\AgentConversation;
@@ -104,7 +105,15 @@ class Book extends Tool
             'sms_consent' => (bool) ($details['sms_consent'] ?? false),
         ], ConsentSource::Agent);
 
-        $conversation->update(['patient_id' => $patient->id]);
+        // Only a chart made just now makes the caller "known". Details that match an existing chart
+        // book for that chart but prove nothing: anyone with a name, a birth date and a phone number
+        // could otherwise read or cancel that patient's visits next.
+        // A chart made on this call was made from what the caller said: they are who it says, with
+        // nothing to doubt (it holds only what they booked now).
+        if ($patient->wasRecentlyCreated) {
+            $conversation->update(['patient_id' => $patient->id]);
+            $conversation->identityVerifications()->create(['patient_id' => $patient->id, 'method' => VerificationMethod::NameAndDob, 'is_successful' => true, 'risk_signals' => []]);
+        }
 
         return $patient;
     }

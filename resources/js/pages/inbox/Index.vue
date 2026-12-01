@@ -140,6 +140,18 @@ const textTimes = () =>
 watch(selected, () => ((offering.value = false), (offerPreview.value = null)));
 const TEXTED = { sent: 'Texted times', opened: 'Opened the times', ended: "Didn't pick a time" };
 
+/** "Check who you're talking to": a code texted to the chart's phone, read back by the person on the line. */
+const codeSent = ref(false);
+const codeForm = useForm({ code: '' });
+const sendCodeForm = useForm({});
+const sendCode = () => sendCodeForm.post(`/inbox/tasks/${selected.value}/code`, { preserveScroll: true, onSuccess: () => (codeSent.value = true) });
+const checkCode = () =>
+    codeForm.post(`/inbox/tasks/${selected.value}/code/check`, {
+        preserveScroll: true,
+        onSuccess: () => (codeForm.reset(), (codeSent.value = false), open({ ulid: selected.value, kind: 'task' })),
+    });
+watch(selected, () => ((codeSent.value = false), codeForm.reset(), codeForm.clearErrors(), sendCodeForm.clearErrors()));
+
 /** Who is calling: confirm one of the charts on their number, or find the chart by name. Never automatic. */
 const chartSearch = ref('');
 const chartMatches = ref([]);
@@ -390,8 +402,42 @@ watch(
                             </dl>
                             <p v-if="detail.note" class="inbox-note">"{{ detail.note }}"</p>
 
+                            <p v-if="detail.identity_confirmed" class="inbox-risk is-confirmed">
+                                <i class="ti ti-shield-check" aria-hidden="true"></i> Confirmed with a code texted to the phone on the chart · {{ detail.identity_confirmed.by }}
+                                {{ detail.identity_confirmed.at }}
+                            </p>
+                            <section v-else-if="detail.risk?.length" class="inbox-risk" aria-label="Check who you're talking to">
+                                <p class="mb-1"><i class="ti ti-alert-triangle" aria-hidden="true"></i> <b>Check who you're talking to before discussing anything</b></p>
+                                <ul>
+                                    <li v-for="reason in detail.risk" :key="reason">{{ reason }}</li>
+                                </ul>
+                                <ActionButton v-if="detail.can_send_code && !codeSent" action="send-code" size="sm" :disabled="sendCodeForm.processing" @click="sendCode" />
+                                <form v-if="codeSent" class="inbox-risk-code" novalidate @submit.prevent="checkCode">
+                                    <input
+                                        v-model="codeForm.code"
+                                        class="form-control form-control-sm"
+                                        :class="{ 'is-invalid': codeForm.errors.code }"
+                                        inputmode="numeric"
+                                        autocomplete="one-time-code"
+                                        maxlength="8"
+                                        placeholder="Code they read to you"
+                                        aria-label="Code they read to you"
+                                    />
+                                    <ActionButton action="confirm" size="sm" type="submit" :disabled="codeForm.processing">Check</ActionButton>
+                                    <button type="button" class="plain-link" @click="sendCode">Send another</button>
+                                </form>
+                                <p v-if="codeForm.errors.code || sendCodeForm.errors.code" class="inbox-offer-error">{{ codeForm.errors.code ?? sendCodeForm.errors.code }}</p>
+                                <p v-else-if="!detail.can_send_code && detail.patient" class="form-note mb-0">
+                                    No phone on the chart takes texts: ask questions only they would know, or call the number on the chart.
+                                </p>
+                            </section>
+
                             <section v-if="!detail.patient && detail.kind === 'task' && !detail.done" class="inbox-who" aria-label="Who is calling">
-                                <p class="inbox-who-said">
+                                <p v-if="detail.charts_on_number !== null" class="inbox-who-said">
+                                    {{ detail.charts_on_number ? `${detail.charts_on_number} chart(s) on file with this number.` : 'No chart on file with this number.' }} Find
+                                    theirs by name.
+                                </p>
+                                <p v-else class="inbox-who-said">
                                     <template v-if="detail.caller_name"
                                         >Says they're <b>{{ detail.caller_name }}</b> · not verified</template
                                     >

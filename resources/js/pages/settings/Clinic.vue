@@ -10,6 +10,7 @@ import { useForm } from '@inertiajs/vue3';
 const props = defineProps({
     settings: Object,
     slotSteps: Array,
+    identityChecks: Array,
     bookingUrl: String,
 });
 
@@ -80,6 +81,26 @@ const save = () => form.put('/settings/clinic', { preserveScroll: true, onError:
                     <p class="form-note align-self-end">
                         When Pulse takes a crisis call, this phone gets a text at once with the number to call back. No name, nothing the caller said.
                     </p>
+                </div>
+            </Card>
+
+            <Card title="Caller identity">
+                <div class="form-grid">
+                    <FilterField label="Before Pulse shows or changes a caller's visits, ask for" for="settingIdentityCheck" :error="form.errors.identity_check">
+                        <select id="settingIdentityCheck" v-model="form.identity_check" class="form-select" :class="{ 'is-invalid': form.errors.identity_check }">
+                            <option v-for="c in identityChecks" :key="c.value" :value="c.value">{{ c.label }}</option>
+                        </select>
+                    </FilterField>
+                    <p class="form-note align-self-end">
+                        Recommended: a texted code if something looks off. Name and date of birth can be bought from a data breach. A code texted to the phone on the chart proves
+                        the caller holds it. "Something looks off": the call comes from a number not on the chart, the phone company couldn't confirm the number, or the same number
+                        answered as someone else today.
+                    </p>
+                    <label class="form-check">
+                        <input v-model="form.show_caller_name" class="form-check-input" type="checkbox" />
+                        <span class="form-check-label">Show the name an unverified caller gives, and the charts on their number, in the inbox</span>
+                    </label>
+                    <p class="form-note align-self-end">Off: the inbox shows their number only, and the front desk looks the chart up themselves.</p>
                 </div>
             </Card>
 

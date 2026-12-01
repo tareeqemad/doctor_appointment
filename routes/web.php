@@ -15,6 +15,7 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Booking\BookingController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Inbox\CallerCodeController;
 use App\Http\Controllers\Inbox\InboxController;
 use App\Http\Controllers\Inbox\InboxItemController;
 use App\Http\Controllers\Inbox\TaskController;
@@ -104,6 +105,8 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::middleware('can:patients.view')->group(function () {
                 Route::post('/inbox/tasks/{task:ulid}/patient', [TaskController::class, 'linkPatient'])->name('inbox.tasks.patient.link');
                 Route::delete('/inbox/tasks/{task:ulid}/patient', [TaskController::class, 'unlinkPatient'])->name('inbox.tasks.patient.unlink');
+                Route::post('/inbox/tasks/{task:ulid}/code', [CallerCodeController::class, 'send'])->name('inbox.tasks.code.send');
+                Route::post('/inbox/tasks/{task:ulid}/code/check', [CallerCodeController::class, 'check'])->name('inbox.tasks.code.check');
             });
         });
         Route::middleware('can:appointments.book')->group(function () {

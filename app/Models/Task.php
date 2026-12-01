@@ -124,6 +124,12 @@ class Task extends Model
         return $this->hasMany(TaskAttempt::class)->orderBy('id');
     }
 
+    /** @return HasMany<IdentityVerification, $this> checks the front desk made on this callback (texted codes) */
+    public function identityVerifications(): HasMany
+    {
+        return $this->hasMany(IdentityVerification::class);
+    }
+
     /** @return HasOne<SlotOffer, $this> one time of the latest texted offer (its link tells how it's going) */
     public function latestSlotOffer(): HasOne
     {

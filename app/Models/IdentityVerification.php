@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\RiskSignal;
 use App\Enums\VerificationMethod;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
+use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -20,6 +22,7 @@ class IdentityVerification extends Model
         return [
             'method' => VerificationMethod::class,
             'is_successful' => 'boolean',
+            'risk_signals' => AsEnumCollection::of(RiskSignal::class),
         ];
     }
 
@@ -33,6 +36,12 @@ class IdentityVerification extends Model
     public function agentConversation(): BelongsTo
     {
         return $this->belongsTo(AgentConversation::class);
+    }
+
+    /** @return BelongsTo<Task, $this> */
+    public function task(): BelongsTo
+    {
+        return $this->belongsTo(Task::class);
     }
 
     /** @return BelongsTo<PatientAccessToken, $this> */

@@ -20,6 +20,8 @@ class StartConversationRequest extends FormRequest
             'clinic_number' => ['nullable', 'string', 'max:20'],
             'external_call_id' => ['nullable', 'string', 'max:100'],
             'llm_model' => ['required', 'string', 'max:100'],
+            // what the phone company said about the caller's number (STIR/SHAKEN): A = confirmed
+            'caller_attestation' => ['nullable', Rule::in(['A', 'B', 'C'])],
         ];
     }
 }

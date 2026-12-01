@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\IdentityCheck;
 use App\Support\BlindIndex;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -27,6 +28,8 @@ class UpdateClinicSettingsRequest extends FormRequest
             'reminder_hours' => ['required', 'integer', 'between:0,168'],
             'urgent_alert_phone' => ['nullable', 'string', 'regex:/^\+1\d{10}$/'],
             'late_cancel_policy' => ['nullable', 'required_unless:late_cancel_hours,0', 'string', 'max:200'],
+            'identity_check' => ['required', Rule::enum(IdentityCheck::class)],
+            'show_caller_name' => ['required', 'boolean'],
         ];
     }
 

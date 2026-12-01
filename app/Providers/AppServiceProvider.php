@@ -120,6 +120,7 @@ class AppServiceProvider extends ServiceProvider
             'task_attempt' => Models\TaskAttempt::class,
             'slot_offer' => Models\SlotOffer::class,
             'task_comment' => Models\TaskComment::class,
+            'verification_code' => Models\VerificationCode::class,
             'usage_record' => Models\UsageRecord::class,
             'user' => User::class,
             'user_work_queue' => Models\UserWorkQueue::class,

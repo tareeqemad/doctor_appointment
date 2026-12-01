@@ -2,8 +2,11 @@
 
 namespace App\Services\Pulse\Tools;
 
+use App\Enums\IdentityCheck;
 use App\Models\AgentConversation;
+use App\Models\Organization;
 use App\Models\Patient;
+use App\Services\CallerRisk;
 use App\Services\Pulse\Schema\Param;
 use App\Services\Pulse\ToolDenied;
 use Illuminate\Support\Str;
@@ -17,9 +20,11 @@ class VerifyIdentity extends Tool
 {
     public const MAX_ATTEMPTS = 3;
 
+    public function __construct(private CallerRisk $risk) {}
+
     public function description(): string
     {
-        return 'Check who is calling by first name, last name and date of birth. Until it returns verified, say nothing about any patient or visit. After 3 wrong tries, offer a callback (handoff, reason identity_failed).';
+        return 'Check who is calling by first name, last name and date of birth. Until it returns verified, say nothing about any patient or visit. If it says code_required, use send_code and check_code before list_visits, cancel or reschedule. After 3 wrong tries, offer a callback (handoff, reason identity_failed).';
     }
 
     public function parameters(): array
@@ -56,14 +61,22 @@ class VerifyIdentity extends Tool
             ->get();
 
         $patient = $matches->count() === 1 ? $matches->first() : null;
-        $conversation->identityVerifications()->create(['patient_id' => $patient?->id, 'method' => 'name_and_dob', 'is_successful' => $patient !== null]);
+        $signals = $patient ? $this->risk->forCall($conversation, $patient) : null;
+        $conversation->identityVerifications()->create(['patient_id' => $patient?->id, 'method' => 'name_and_dob', 'is_successful' => $patient !== null, 'risk_signals' => $signals]);
 
         if ($patient === null) {
             return ['verified' => false, 'attempts_left' => self::MAX_ATTEMPTS - $failures - 1];
         }
 
         $conversation->update(['patient_id' => $patient->id]);
+        $codeRequired = IdentityCheck::from(Organization::current()->setting('identity_check'))->needsCode($signals !== []);
 
-        return ['verified' => true, 'first_name' => $patient->preferred_name ?: $patient->first_name];
+        return [
+            'verified' => true,
+            'first_name' => $patient->preferred_name ?: $patient->first_name,
+            // before their visits can be read or changed: send_code, then check_code (no textable phone on the chart: offer a callback)
+            'code_required' => $codeRequired,
+            'can_text_code' => $codeRequired ? $patient->textablePhone() !== null : null,
+        ];
     }
 }

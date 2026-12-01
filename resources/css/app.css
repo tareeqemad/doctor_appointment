@@ -5272,6 +5272,41 @@ html[data-theme-mode='dark'] .login-card {
     gap: 0.4rem;
     justify-content: flex-end;
 }
+/* "Check who you're talking to" (CallerRisk): amber until a texted code confirms them, then green */
+.inbox-risk {
+    margin: 0;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid rgba(var(--warning-rgb), 0.35);
+    border-radius: 0.6rem;
+    background: rgba(var(--warning-rgb), 0.07);
+    font-size: 0.86rem;
+}
+.inbox-risk > p > .ti,
+.inbox-risk > .ti {
+    color: rgb(var(--warning-rgb));
+}
+.inbox-risk ul {
+    margin: 0 0 0.6rem;
+    padding-left: 1.2rem;
+    color: var(--default-text-color);
+}
+.inbox-risk.is-confirmed {
+    border-color: rgba(var(--success-rgb), 0.35);
+    background: rgba(var(--success-rgb), 0.07);
+    color: rgb(var(--success-rgb));
+}
+.inbox-risk.is-confirmed > .ti {
+    color: inherit;
+}
+.inbox-risk-code {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+.inbox-risk-code .form-control {
+    width: 12rem;
+}
 /* "Who is calling": the name they gave, the charts on their number, a search; a person confirms */
 .inbox-who {
     padding: 0.8rem 0.9rem;

@@ -16,12 +16,12 @@ class ListVisits extends Tool
 
     public function description(): string
     {
-        return "The verified caller's upcoming visits, soonest first. Needs verify_identity first.";
+        return "The verified caller's upcoming visits, soonest first. Needs verify_identity first (and check_code when it said code_required).";
     }
 
     public function handle(AgentConversation $conversation, array $input): array
     {
-        $visits = $this->verifiedPatient($conversation)->appointments()
+        $visits = $this->confirmedPatient($conversation)->appointments()
             ->with('appointmentType', 'provider', 'location')
             ->whereIn('status', [AppointmentStatus::Confirmed, AppointmentStatus::Requested])
             ->where('starts_at', '>', now())

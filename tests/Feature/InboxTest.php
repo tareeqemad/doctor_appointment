@@ -20,6 +20,7 @@ use App\Models\PatientMessage;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WorkQueue;
+use App\Services\SmsService;
 use App\Support\BlindIndex;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -230,6 +231,48 @@ class InboxTest extends TestCase
         $other = Organization::factory()->create();
         $stranger = Patient::factory()->for($other)->create();
         $this->post("/inbox/tasks/{$task->ulid}/patient", ['patient' => $stranger->ulid])->assertSessionHasErrors('patient');   // another clinic's chart
+    }
+
+    public function test_a_callback_that_looks_off_is_confirmed_with_a_code_texted_to_the_charts_phone(): void
+    {
+        $patient = $this->patientOn('+18015550199', 'Jordan', 'Lee');
+        $patient->phones->each->update(['can_receive_sms' => true]);
+        $task = $this->unknownCaller('Jordan Lee');   // asks to be called back on 801-555-0142
+        $task->update(['patient_id' => $patient->id]);
+        $sent = [];
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (string $to, string $body) use (&$sent) {
+            $sent[] = compact('to', 'body');
+
+            return 'sms-1';
+        });
+
+        $this->postJson("/inbox/tasks/{$task->ulid}")
+            ->assertJsonPath('risk', ['Called from a number that is not on this chart'])
+            ->assertJsonPath('can_send_code', true)
+            ->assertJsonPath('identity_confirmed', null);
+
+        $this->post("/inbox/tasks/{$task->ulid}/code")->assertSessionHas('success', 'Code texted to their phone ending in 0199. Ask them to read it to you.');
+        $this->assertSame('+18015550199', $sent[0]['to']);
+        preg_match('/code is (\d{6})/', $sent[0]['body'], $code);
+
+        $this->post("/inbox/tasks/{$task->ulid}/code/check", ['code' => $code[1] === '000000' ? '111111' : '000000'])->assertSessionHasErrors('code');
+        $this->post("/inbox/tasks/{$task->ulid}/code/check", ['code' => $code[1]])->assertSessionHas('success');
+
+        $this->postJson("/inbox/tasks/{$task->ulid}")->assertJsonPath('identity_confirmed.by', auth()->user()->name)->assertJsonPath('can_send_code', false);
+    }
+
+    public function test_a_clinic_can_keep_unverified_names_out_of_the_inbox(): void
+    {
+        $this->clinic->update(['settings' => ['show_caller_name' => false]]);
+        $task = $this->unknownCaller('Jordan Lee');
+        $jordan = $this->patientOn('+18015550142', 'Jordan', 'Lee');
+
+        $this->get('/inbox?tab=callbacks')->assertInertia(fn (Assert $page) => $page->where('items.data.0.who', '(801) 555-0142')->where('items.data.0.who_is_unverified', false));
+        $this->postJson("/inbox/tasks/{$task->ulid}")
+            ->assertJsonPath('caller_name', null)
+            ->assertJsonPath('candidates', [])
+            ->assertJsonPath('charts_on_number', 1);
+        $this->assertSame(0, AuditLog::where('action', AuditAction::View)->where('subject_id', $jordan->id)->count());   // no chart was shown
     }
 
     public function test_approving_requests_confirms_them_and_texts_each_patient(): void

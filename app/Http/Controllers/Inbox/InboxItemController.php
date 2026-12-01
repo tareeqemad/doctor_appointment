@@ -11,11 +11,13 @@ use App\Http\Controllers\Controller;
 use App\Models\AgentConversation;
 use App\Models\AgentMessage;
 use App\Models\Appointment;
+use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\SlotOffer;
 use App\Models\Task;
 use App\Models\TaskAttempt;
 use App\Services\CallerMatcher;
+use App\Services\CallerRisk;
 use App\Services\TimesToOffer;
 use Illuminate\Http\JsonResponse;
 
@@ -25,14 +27,19 @@ use Illuminate\Http\JsonResponse;
  */
 class InboxItemController extends Controller
 {
-    public function task(Task $task, RecordAuditEvent $recordAuditEvent, CallerMatcher $callerMatcher, TimesToOffer $timesToOffer): JsonResponse
+    public function task(Task $task, RecordAuditEvent $recordAuditEvent, CallerMatcher $callerMatcher, TimesToOffer $timesToOffer, CallerRisk $callerRisk): JsonResponse
     {
         $task->load('patient.primaryPhone', 'patient.phones', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link');
         $recordAuditEvent->handle(AuditAction::View, $task->patient ?? $task);
 
-        // Who it might be, while nobody is linked: each chart shown is a chart seen (audited).
+        // Who it might be, while nobody is linked: each chart shown is a chart seen (audited). A clinic
+        // that doesn't show unverified names sees only how many charts carry the number.
+        $showNames = (bool) Organization::current()->setting('show_caller_name');
         $candidates = $task->patient === null && $task->status !== TaskStatus::Done ? $callerMatcher->candidates($task) : collect();
-        $candidates->each(fn (array $candidate) => $recordAuditEvent->handle(AuditAction::View, $candidate['patient']));
+        if ($showNames) {
+            $candidates->each(fn (array $candidate) => $recordAuditEvent->handle(AuditAction::View, $candidate['patient']));
+        }
+        $confirmed = $task->identityVerifications()->where('is_successful', true)->with('createdBy')->latest('id')->first();
 
         return response()->json([
             'ulid' => $task->ulid,
@@ -43,13 +50,18 @@ class InboxItemController extends Controller
             'rule' => $task->handoffs->last()?->escalationRule?->name,
             'callback_phone' => phone_format($task->callback_phone),
             'callback_tel' => $task->callback_phone,
-            'caller_name' => $task->callerName(),
-            'candidates' => $candidates->map(fn (array $candidate) => [
+            'caller_name' => $showNames ? $task->callerName() : null,
+            'charts_on_number' => $showNames ? null : $candidates->count(),
+            'candidates' => ! $showNames ? [] : $candidates->map(fn (array $candidate) => [
                 ...$this->patient($candidate['patient']),
                 'ulid' => $candidate['patient']->ulid,
                 'name_matches' => $candidate['name_matches'],
                 'on' => $candidate['on'],
             ])->all(),
+            // what says "check before discussing anything", and whether a texted code already did
+            'risk' => $task->status === TaskStatus::Done ? [] : collect($callerRisk->forCallback($task))->map->label()->all(),
+            'identity_confirmed' => $confirmed ? ['by' => $confirmed->createdBy?->name, 'at' => $confirmed->created_at->diffForHumans()] : null,
+            'can_send_code' => $task->status !== TaskStatus::Done && $confirmed === null && $task->patient?->textablePhone() !== null,
             // a linked chart without the number we'd call: worth asking whether it's new
             'callback_not_on_chart' => $task->patient !== null && $task->callback_phone_hash !== null
                 && ! $task->patient->phones->contains('number_hash', $task->callback_phone_hash),

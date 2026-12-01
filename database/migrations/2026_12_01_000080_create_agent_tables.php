@@ -40,6 +40,7 @@ return new class extends Migration
             $table->string('direction', 10);                         // inbound | outbound
             $table->char('caller_phone_hash', 64)->nullable();
             $table->text('caller_name')->nullable();                 // encrypted: the name the caller gave (not verified)
+            $table->char('caller_attestation', 1)->nullable();       // STIR/SHAKEN from the phone company: A (number confirmed) | B | C; NULL = none
             $table->string('external_call_id', 100)->nullable();     // telephony vendor id
             $table->string('status', 15);                            // active | ended
             $table->string('outcome', 15)->nullable();               // booked | rescheduled | cancelled | answered | handed_off | abandoned
@@ -118,12 +119,29 @@ return new class extends Migration
             $table->tenant();
             $table->tenantForeignId('patient_id', 'patients')->nullable();
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations')->nullable();
+            $table->tenantForeignId('task_id', 'tasks')->nullable();                 // a check the front desk made on a callback
             $table->unsignedBigInteger('patient_access_token_id')->nullable();       // FK added by the links migration
             $table->string('method', 15);                            // name_and_dob | sms_code | staff
             $table->boolean('is_successful');
+            $table->jsonb('risk_signals')->nullable();               // RiskSignal values seen when it passed
             $table->auditColumns();
 
             $table->index(['organization_id', 'patient_access_token_id']);
+        });
+
+        // One-time codes texted to the phone on a chart, to prove the caller holds it. Only a hash is
+        // kept; a code is good for a few minutes and a few tries, for one call or one callback.
+        Schema::create('verification_codes', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->tenantForeignId('agent_conversation_id', 'agent_conversations', 'cascade')->nullable();
+            $table->tenantForeignId('task_id', 'tasks', 'cascade')->nullable();
+            $table->char('code_hash', 64);
+            $table->timestampTz('expires_at');
+            $table->smallInteger('attempts')->default(0);
+            $table->timestampTz('verified_at')->nullable();
+            $table->auditColumns();
         });
 
         Schema::create('agent_conversation_reviews', function (Blueprint $table) {
@@ -159,6 +177,8 @@ return new class extends Migration
         Constraint::in('agent_handoffs', 'handoff_mode', ['warm_transfer', 'on_call_transfer', 'callback', 'next_business_day']);
         Constraint::in('agent_handoffs', 'reason_code', ['red_flag', 'never_automate', 'patient_request', 'identity_failed', 'needs_approval', 'tool_error']);
         Constraint::in('identity_verifications', 'method', ['name_and_dob', 'sms_code', 'staff']);
+        Constraint::in('agent_conversations', 'caller_attestation', ['A', 'B', 'C']);
+        Constraint::check('verification_codes', 'for_a_call_or_a_callback', '(agent_conversation_id IS NULL) <> (task_id IS NULL)');
         Constraint::check('agent_conversation_reviews', 'valid_score', 'score BETWEEN 1 AND 5');
 
         $this->takeLocationFromTheNumber();
@@ -205,6 +225,7 @@ return new class extends Migration
 
         DB::statement('DROP FUNCTION IF EXISTS agent_conversations_number_location() CASCADE');
         Schema::dropIfExists('agent_conversation_reviews');
+        Schema::dropIfExists('verification_codes');
         Schema::dropIfExists('identity_verifications');
         Schema::dropIfExists('agent_handoffs');
         Schema::dropIfExists('agent_escalation_rules');

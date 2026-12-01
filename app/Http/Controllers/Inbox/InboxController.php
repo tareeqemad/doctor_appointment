@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Location;
+use App\Models\Organization;
 use App\Models\Provider;
 use App\Models\Task;
 use Carbon\CarbonInterface;
@@ -41,6 +42,8 @@ class InboxController extends Controller
     private const PER_PAGE = 50;
 
     private ?string $timezone = null;
+
+    private ?bool $showCallerNames = null;
 
     public function index(Request $request): Response
     {
@@ -127,8 +130,8 @@ class InboxController extends Controller
             'ulid' => $task->ulid,
             'kind' => 'task',
             // the chart's name; else the name the caller gave (marked: not verified); else their number
-            'who' => $task->patient?->full_name ?? $task->callerName() ?? phone_format($task->callback_phone) ?? 'Unknown caller',
-            'who_is_unverified' => $task->patient === null && $task->callerName() !== null,
+            'who' => $task->patient?->full_name ?? $this->statedName($task) ?? phone_format($task->callback_phone) ?? 'Unknown caller',
+            'who_is_unverified' => $task->patient === null && $this->statedName($task) !== null,
             'texted' => $this->textedState($task),
             // what they want, in Pulse's words; a crisis leads with the rule so it reads at a glance
             'what' => collect([$task->agentHandoff?->escalationRule?->name, $task->title])->filter()->implode(' · '),
@@ -146,6 +149,14 @@ class InboxController extends Controller
     }
 
     /** The clinic's first location's time zone, for times shown in the list. */
+    /** The name the caller gave, when the clinic shows unverified names (Settings → Clinic). */
+    private function statedName(Task $task): ?string
+    {
+        $this->showCallerNames ??= (bool) Organization::current()->setting('show_caller_name');
+
+        return $this->showCallerNames ? $task->callerName() : null;
+    }
+
     /** How the latest texted times are going: sent, opened (the link was looked at), ended (expired or replaced, nothing picked), picked; null when none were texted. */
     private function textedState(Task $task): ?string
     {

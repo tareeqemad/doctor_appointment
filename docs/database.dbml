@@ -874,6 +874,7 @@ Table agent_conversations {
   direction varchar(10) [not null, note: 'inbound | outbound']
   caller_phone_hash char(64)
   caller_name text [note: 'encrypted; the name the caller gave, not verified']
+  caller_attestation char(1) [note: 'STIR/SHAKEN from the phone company: A (number confirmed) | B | C']
   external_call_id varchar(100) [note: 'telephony vendor id']
   status varchar(15) [not null, note: 'active | ended (handed off is the outcome)']
   outcome varchar(15) [note: 'booked | rescheduled | cancelled | answered | handed_off | abandoned']
@@ -944,10 +945,29 @@ Table identity_verifications {
   organization_id bigint [not null, ref: > organizations.id]
   patient_id bigint [ref: > patients.id]
   agent_conversation_id bigint [ref: > agent_conversations.id]
+  task_id bigint [ref: > tasks.id, note: 'a check the front desk made on a callback']
   patient_access_token_id bigint [ref: > patient_access_tokens.id]
   method varchar(15) [not null, note: 'name_and_dob | sms_code | staff']
   is_successful boolean [not null]
+  risk_signals jsonb [note: 'RiskSignal values seen when it passed']
   Note: 'P1.'
+}
+
+Table verification_codes {
+  Note: 'One-time codes texted to the phone on a chart (hash only), for one call or one callback.'
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  patient_id bigint [not null, ref: > patients.id]
+  agent_conversation_id bigint [ref: > agent_conversations.id, note: 'cascade; this or task_id, not both']
+  task_id bigint [ref: > tasks.id, note: 'cascade']
+  code_hash char(64) [not null]
+  expires_at timestamptz [not null]
+  attempts smallint [not null, default: 0]
+  verified_at timestamptz
+  created_at timestamptz
+  updated_at timestamptz
+  created_by_user_id bigint [ref: > users.id]
+  updated_by_user_id bigint [ref: > users.id]
 }
 
 Table agent_conversation_reviews {
