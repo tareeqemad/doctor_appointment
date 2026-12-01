@@ -3,6 +3,7 @@
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -79,7 +80,7 @@ return new class extends Migration
         Schema::create('agent_escalation_rules', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->string('rule_kind', 20);                         // red_flag | never_automate | needs_approval
+            $table->string('rule_type', 20);                         // red_flag | never_automate | needs_approval
             $table->jsonb('match_definition');
             $table->tenantForeignId('appointment_type_id', 'appointment_types')->nullable();
             $table->string('action', 20);                            // stop_and_911 | warm_transfer | callback | request_approval
@@ -150,12 +151,44 @@ return new class extends Migration
         Constraint::in('agent_messages', 'speaker', ['patient', 'agent', 'staff', 'system']);
         Constraint::in('agent_tool_calls', 'tool_name', ['find_slots', 'hold_slot', 'book', 'cancel', 'reschedule', 'find_patient', 'verify_identity', 'handoff']);
         Constraint::in('agent_tool_calls', 'status', ['ok', 'error', 'denied']);
-        Constraint::in('agent_escalation_rules', 'rule_kind', ['red_flag', 'never_automate', 'needs_approval']);
+        Constraint::in('agent_escalation_rules', 'rule_type', ['red_flag', 'never_automate', 'needs_approval']);
         Constraint::in('agent_escalation_rules', 'action', ['stop_and_911', 'warm_transfer', 'callback', 'request_approval']);
         Constraint::in('agent_handoffs', 'handoff_mode', ['warm_transfer', 'on_call_transfer', 'callback', 'next_business_day']);
         Constraint::in('agent_handoffs', 'reason_code', ['red_flag', 'never_automate', 'patient_request', 'identity_failed', 'needs_approval', 'tool_error']);
         Constraint::in('identity_verifications', 'method', ['name_and_dob', 'sms_code', 'staff']);
         Constraint::check('agent_conversation_reviews', 'valid_score', 'score BETWEEN 1 AND 5');
+
+        $this->takeLocationFromTheNumber();
+    }
+
+    /**
+     * A number that belongs to one location decides the conversation's location: the database fills it
+     * in and refuses a different one. A whole-clinic number (no location) and web chats leave it to the
+     * caller's choice. A composite foreign key can't say this, because the number's location may be NULL.
+     */
+    private function takeLocationFromTheNumber(): void
+    {
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION agent_conversations_number_location() RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE
+                number_location_id bigint;
+            BEGIN
+                SELECT location_id INTO number_location_id FROM clinic_phone_numbers WHERE id = NEW.clinic_phone_number_id;
+
+                IF number_location_id IS NULL THEN
+                    RETURN NEW;
+                ELSIF NEW.location_id IS NULL THEN
+                    NEW.location_id := number_location_id;
+                ELSIF NEW.location_id <> number_location_id THEN
+                    RAISE EXCEPTION 'the conversation came in on a number of location %, not %', number_location_id, NEW.location_id
+                        USING ERRCODE = 'check_violation';
+                END IF;
+
+                RETURN NEW;
+            END $$
+        SQL);
+
+        DB::statement('CREATE TRIGGER agent_conversations_number_location BEFORE INSERT OR UPDATE OF clinic_phone_number_id, location_id ON agent_conversations FOR EACH ROW EXECUTE FUNCTION agent_conversations_number_location()');
     }
 
     public function down(): void
@@ -167,6 +200,7 @@ return new class extends Migration
             });
         }
 
+        DB::statement('DROP FUNCTION IF EXISTS agent_conversations_number_location() CASCADE');
         Schema::dropIfExists('agent_conversation_reviews');
         Schema::dropIfExists('identity_verifications');
         Schema::dropIfExists('agent_handoffs');

@@ -32,12 +32,30 @@ const toForm = (plan) => ({
 
 const isOpen = ref(false);
 const editing = ref(null);
+const copiedFrom = ref(null);
 const form = useForm(toForm(null));
-const title = computed(() => (editing.value ? `Edit ${editing.value.name}` : 'New plan'));
+const title = computed(() => {
+    if (editing.value) return `Edit ${editing.value.name}`;
+    return copiedFrom.value ? `New plan from ${copiedFrom.value.name}` : 'New plan';
+});
+/** Clinics are on the plan: its price terms are fixed (a new price is a new plan). */
+const pricesLocked = computed(() => Boolean(editing.value?.has_prices_locked));
 
 function open(plan = null) {
     editing.value = plan;
-    form.defaults(toForm(plan));
+    copiedFrom.value = null;
+    fill(toForm(plan));
+}
+
+/** A new plan that starts from an existing one: the way to change a price clinics already pay. */
+function copy(plan) {
+    editing.value = null;
+    copiedFrom.value = plan;
+    fill({ ...toForm(plan), code: `${plan.code}_v2`, is_active: true, sort_order: plan.sort_order + 1 });
+}
+
+function fill(values) {
+    form.defaults(values);
     form.reset();
     form.clearErrors();
     isOpen.value = true;
@@ -65,7 +83,8 @@ function save() {
                                 <div class="plan-head">
                                     <span class="cell-main">{{ plan.name }}</span>
                                     <span v-if="!plan.is_active" class="status tone-secondary">Retired</span>
-                                    <ActionButton action="edit" size="sm" @click="open(plan)" />
+                                    <ActionButton action="edit" size="sm" icon-only :label="`Edit ${plan.name}`" @click="open(plan)" />
+                                    <ActionButton action="copy" size="sm" icon-only :label="`New plan from ${plan.name}`" @click="copy(plan)" />
                                 </div>
                                 <span class="cell-sub plan-description">{{ plan.description }}</span>
                             </th>
@@ -123,8 +142,11 @@ function save() {
                 </FilterField>
 
                 <h3 class="form-section-title">Price (US dollars)</h3>
+                <p v-if="pricesLocked" class="form-note is-wide">
+                    Clinics are on this plan, so its price and what it includes stay as they are. To change them, copy the plan and retire this one.
+                </p>
                 <FilterField label="Per provider per month" for="planPrice" :error="form.errors.price_per_provider">
-                    <input id="planPrice" v-model="form.price_per_provider" type="number" min="0" step="0.01" class="form-control" :class="{ 'is-invalid': form.errors.price_per_provider }" />
+                    <input id="planPrice" :disabled="pricesLocked" v-model="form.price_per_provider" type="number" min="0" step="0.01" class="form-control" :class="{ 'is-invalid': form.errors.price_per_provider }" />
                 </FilterField>
                 <FilterField label="Free trial (days)" for="planTrial" :error="form.errors.trial_days">
                     <input id="planTrial" v-model.number="form.trial_days" type="number" min="0" max="90" class="form-control" :class="{ 'is-invalid': form.errors.trial_days }" />
@@ -132,16 +154,16 @@ function save() {
 
                 <h3 class="form-section-title">Included, per provider per month</h3>
                 <FilterField label="AI call minutes" for="planMinutes" :error="form.errors.included_ai_minutes">
-                    <input id="planMinutes" v-model.number="form.included_ai_minutes" type="number" min="0" class="form-control" :class="{ 'is-invalid': form.errors.included_ai_minutes }" />
+                    <input id="planMinutes" :disabled="pricesLocked" v-model.number="form.included_ai_minutes" type="number" min="0" class="form-control" :class="{ 'is-invalid': form.errors.included_ai_minutes }" />
                 </FilterField>
                 <FilterField label="Texts (SMS)" for="planSms" :error="form.errors.included_sms_segments">
-                    <input id="planSms" v-model.number="form.included_sms_segments" type="number" min="0" class="form-control" :class="{ 'is-invalid': form.errors.included_sms_segments }" />
+                    <input id="planSms" :disabled="pricesLocked" v-model.number="form.included_sms_segments" type="number" min="0" class="form-control" :class="{ 'is-invalid': form.errors.included_sms_segments }" />
                 </FilterField>
                 <FilterField label="Each extra minute" for="planMinuteOverage" :error="form.errors.ai_minute_overage">
-                    <input id="planMinuteOverage" v-model="form.ai_minute_overage" type="number" min="0" step="0.01" class="form-control" :class="{ 'is-invalid': form.errors.ai_minute_overage }" />
+                    <input id="planMinuteOverage" :disabled="pricesLocked" v-model="form.ai_minute_overage" type="number" min="0" step="0.01" class="form-control" :class="{ 'is-invalid': form.errors.ai_minute_overage }" />
                 </FilterField>
                 <FilterField label="Each extra text" for="planSmsOverage" :error="form.errors.sms_segment_overage">
-                    <input id="planSmsOverage" v-model="form.sms_segment_overage" type="number" min="0" step="0.01" class="form-control" :class="{ 'is-invalid': form.errors.sms_segment_overage }" />
+                    <input id="planSmsOverage" :disabled="pricesLocked" v-model="form.sms_segment_overage" type="number" min="0" step="0.01" class="form-control" :class="{ 'is-invalid': form.errors.sms_segment_overage }" />
                 </FilterField>
 
                 <h3 class="form-section-title">Features</h3>

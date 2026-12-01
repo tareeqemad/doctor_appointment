@@ -3,6 +3,7 @@
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * platform_staff   who can open the platform console (never patient data)
  * plans            price per provider per month, what is included, trial length
  * plan_features    which features a plan unlocks
- * subscriptions    a clinic's plan over time; one that is not canceled per clinic
+ * subscriptions    a clinic's plan over time; one that is not cancelled per clinic
  * usage_records    one row per clinic, metric and month (the agent adds to it as it works)
  *
  * Money is in cents (integers). Stripe ids are filled in once Stripe Billing is connected.
@@ -65,7 +66,7 @@ return new class extends Migration
             $table->date('trial_ends_on')->nullable();
             $table->date('current_period_starts_on');
             $table->date('current_period_ends_on');
-            $table->timestampTz('canceled_at')->nullable();
+            $table->timestampTz('cancelled_at')->nullable();
             $table->string('cancellation_reason', 300)->nullable();
             $table->string('stripe_subscription_id', 100)->nullable()->unique();
             $table->auditColumns();
@@ -84,17 +85,45 @@ return new class extends Migration
 
         Constraint::in('platform_staff', 'role', ['owner', 'billing', 'support']);
         Constraint::in('plan_features', 'feature', ['voice_agent', 'sms_agent', 'web_booking', 'data_import', 'api_access']);
-        Constraint::in('subscriptions', 'status', ['trialing', 'active', 'past_due', 'paused', 'canceled']);
+        Constraint::in('subscriptions', 'status', ['trialing', 'active', 'past_due', 'paused', 'cancelled']);
         Constraint::in('usage_records', 'metric', ['ai_minutes', 'sms_segments']);
 
         Constraint::check('plans', 'valid_amounts', 'price_per_provider_cents >= 0 AND included_ai_minutes >= 0 AND included_sms_segments >= 0 AND ai_minute_overage_cents >= 0 AND sms_segment_overage_cents >= 0 AND trial_days >= 0');
         Constraint::check('subscriptions', 'valid_seats', 'provider_seats > 0');
         Constraint::check('subscriptions', 'valid_period', 'current_period_ends_on > current_period_starts_on');
         Constraint::check('subscriptions', 'trial_has_end', "status <> 'trialing' OR trial_ends_on IS NOT NULL");
-        Constraint::check('subscriptions', 'canceled_has_time', "(status = 'canceled') = (canceled_at IS NOT NULL)");
+        Constraint::check('subscriptions', 'cancelled_has_time', "(status = 'cancelled') = (cancelled_at IS NOT NULL)");
         Constraint::check('usage_records', 'valid_month', 'EXTRACT(DAY FROM month_starts_on) = 1');
         Constraint::check('usage_records', 'valid_quantity', 'quantity >= 0');
-        Constraint::uniqueWhere('subscriptions', 'one_current', 'organization_id', "status <> 'canceled'");
+        Constraint::uniqueWhere('subscriptions', 'one_current', 'organization_id', "status <> 'cancelled'");
+
+        $this->lockPricesInUse();
+    }
+
+    /**
+     * A plan's price terms never change once a clinic has subscribed (Stripe treats prices the same
+     * way): what a clinic pays, and every past month's revenue, stays what it was. A new price is a
+     * new plan; the old one is retired (is_active = false). Name, description, trial and features
+     * stay editable. SECURITY DEFINER so the check sees every clinic's subscriptions.
+     */
+    private function lockPricesInUse(): void
+    {
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION plans_lock_prices_in_use() RETURNS trigger
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+            BEGIN
+                IF (NEW.price_per_provider_cents, NEW.included_ai_minutes, NEW.included_sms_segments, NEW.ai_minute_overage_cents, NEW.sms_segment_overage_cents)
+                   IS DISTINCT FROM
+                   (OLD.price_per_provider_cents, OLD.included_ai_minutes, OLD.included_sms_segments, OLD.ai_minute_overage_cents, OLD.sms_segment_overage_cents)
+                   AND EXISTS (SELECT 1 FROM subscriptions WHERE plan_id = OLD.id) THEN
+                    RAISE EXCEPTION 'plan % has subscriptions: its price terms cannot change', OLD.code
+                        USING ERRCODE = 'restrict_violation';
+                END IF;
+                RETURN NEW;
+            END $$
+        SQL);
+
+        DB::statement('CREATE TRIGGER plans_lock_prices_in_use BEFORE UPDATE ON plans FOR EACH ROW EXECUTE FUNCTION plans_lock_prices_in_use()');
     }
 
     public function down(): void
@@ -104,5 +133,6 @@ return new class extends Migration
         Schema::dropIfExists('plan_features');
         Schema::dropIfExists('plans');
         Schema::dropIfExists('platform_staff');
+        DB::statement('DROP FUNCTION IF EXISTS plans_lock_prices_in_use()');
     }
 };

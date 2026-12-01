@@ -78,15 +78,15 @@ Table subscriptions {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
   plan_id bigint [not null, ref: > plans.id]
-  status varchar(20) [not null, note: 'trialing | active | past_due | paused | canceled']
+  status varchar(20) [not null, note: 'trialing | active | past_due | paused | cancelled']
   provider_seats smallint [not null]
   trial_ends_on date [note: 'fixed at sign-up; the plan's trial_days may change later']
   current_period_starts_on date [not null]
   current_period_ends_on date [not null]
-  canceled_at timestamptz [note: 'set exactly when status = canceled']
+  cancelled_at timestamptz [note: 'set exactly when status = cancelled']
   cancellation_reason varchar(300)
   stripe_subscription_id varchar(100) [unique]
-  Note: 'P1. One not-canceled row per clinic. The monthly price is computed (plan price x seats), never stored.'
+  Note: 'P1. One not-cancelled row per clinic. The monthly price is computed (plan price x seats), never stored.'
 }
 
 Table usage_records {
@@ -510,7 +510,7 @@ Table schedule_template_blocks {
   day_of_week smallint [not null, note: '0 = Sunday … 6 = Saturday']
   start_time time [not null, note: 'local to the location']
   end_time time [not null]
-  block_kind varchar(20) [not null, note: 'open | reserved | same_day_hold | non_bookable']
+  block_type varchar(20) [not null, note: 'open | reserved | same_day_hold | non_bookable']
   appointment_categories jsonb [note: 'allowed categories when reserved']
   max_concurrent smallint [not null, default: 1, note: 'wave scheduling']
   max_overbook smallint [not null, default: 0, note: 'staff only']
@@ -611,7 +611,7 @@ Table appointments {
   ends_at timestamptz [not null]
   buffer_before_minutes smallint [not null, default: 0, note: 'copied from type at booking']
   buffer_after_minutes smallint [not null, default: 0]
-  blocked_range tstzrange [not null, note: 'set by trigger from starts_at/ends_at + buffers']
+  blocked_range tstzrange [not null, note: 'generated: starts_at - buffer_before to ends_at + buffer_after']
   concurrency_slot smallint [not null, default: 1, note: '1..max_concurrent of the block (at most 10)']
   is_overbooked boolean [not null, default: false]
   is_new_patient boolean [not null, default: false]
@@ -648,7 +648,7 @@ Table appointment_rule_overrides {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
   appointment_id bigint [not null, ref: > appointments.id]
-  rule_code varchar(40) [not null, note: 'block_kind | max_per_period | min_notice | overbook | payer_not_accepted']
+  rule_code varchar(40) [not null, note: 'block_type | max_per_period | min_notice | overbook | payer_not_accepted']
   scheduling_rule_id bigint [ref: > scheduling_rules.id]
   override_reason varchar(255) [not null]
   Note: 'P1. Staff may break a rule, but it is always recorded. The agent never can.'
@@ -900,7 +900,7 @@ Table agent_handoffs {
 Table agent_escalation_rules {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
-  rule_kind varchar(20) [not null, note: 'red_flag | never_automate | needs_approval']
+  rule_type varchar(20) [not null, note: 'red_flag | never_automate | needs_approval']
   match_definition jsonb [not null]
   appointment_type_id bigint [ref: > appointment_types.id]
   action varchar(20) [not null, note: 'stop_and_911 | warm_transfer | callback | request_approval']

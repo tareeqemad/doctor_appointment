@@ -342,6 +342,35 @@ class DatabaseConstraintsTest extends TestCase
         $this->assertSame(1, DB::table('appointment_reminders')->count());
     }
 
+    public function test_a_plan_clinics_are_on_cannot_change_its_price(): void
+    {
+        $plan = Subscription::factory()->create()->plan;
+
+        $this->assertRejected('23001', fn () => DB::table('plans')->where('id', $plan->id)->update(['price_per_provider_cents' => 1]));
+        DB::table('plans')->where('id', $plan->id)->update(['name' => 'Renamed']);
+
+        $this->assertSame('Renamed', $plan->fresh()->name);
+    }
+
+    public function test_a_conversation_takes_the_location_of_the_number_it_came_in_on(): void
+    {
+        $otherLocationId = DB::table('locations')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(), 'name' => 'Lakeside', 'timezone' => 'America/New_York',
+        ]);
+        $numberId = DB::table('clinic_phone_numbers')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'location_id' => $this->clinic['location_id'], 'number' => '+15550100001',
+        ]);
+        $conversation = fn (array $overrides) => DB::table('agent_conversations')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(), 'clinic_phone_number_id' => $numberId,
+            'channel' => 'voice', 'direction' => 'inbound', 'status' => 'active', 'llm_model' => 'test', ...$overrides,
+        ]);
+
+        $this->assertRejected('23514', fn () => $conversation(['location_id' => $otherLocationId]));
+        $conversationId = $conversation([]);
+
+        $this->assertSame($this->clinic['location_id'], DB::table('agent_conversations')->where('id', $conversationId)->value('location_id'));
+    }
+
     public function test_a_clinic_number_finds_its_clinic_before_any_clinic_is_chosen(): void
     {
         DB::table('clinic_phone_numbers')->insert([
@@ -378,7 +407,7 @@ class DatabaseConstraintsTest extends TestCase
         ]);
         $block = fn (string $from, string $to) => DB::table('schedule_template_blocks')->insert([
             'organization_id' => $this->clinic['organization_id'], 'schedule_template_id' => $templateId,
-            'day_of_week' => 1, 'start_time' => $from, 'end_time' => $to, 'block_kind' => 'open',
+            'day_of_week' => 1, 'start_time' => $from, 'end_time' => $to, 'block_type' => 'open',
         ]);
 
         $block('09:00', '12:00');

@@ -88,17 +88,17 @@ class Organization extends Model
     }
 
     /**
-     * The subscription that is not canceled (at most one, enforced by subscriptions_one_current).
+     * The subscription that is not cancelled (at most one, enforced by subscriptions_one_current).
      *
      * @return HasOne<Subscription, $this>
      */
     public function currentSubscription(): HasOne
     {
-        return $this->hasOne(Subscription::class)->where('status', '<>', SubscriptionStatus::Canceled);
+        return $this->hasOne(Subscription::class)->where('status', '<>', SubscriptionStatus::Cancelled);
     }
 
     /**
-     * The newest subscription, canceled or not: what the platform console shows.
+     * The newest subscription, cancelled or not: what the platform console shows.
      *
      * @return HasOne<Subscription, $this>
      */

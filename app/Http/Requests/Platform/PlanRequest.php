@@ -6,10 +6,20 @@ use App\Enums\Feature;
 use App\Models\Plan;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /** Create or edit a plan. Prices come in dollars from the form and are stored in cents. */
 class PlanRequest extends FormRequest
 {
+    /** Form field => the Plan::PRICE_TERMS column it fills. */
+    private const array PRICE_FIELDS = [
+        'price_per_provider' => 'price_per_provider_cents',
+        'included_ai_minutes' => 'included_ai_minutes',
+        'included_sms_segments' => 'included_sms_segments',
+        'ai_minute_overage' => 'ai_minute_overage_cents',
+        'sms_segment_overage' => 'sms_segment_overage_cents',
+    ];
+
     /** Platform staff only (route middleware 'platform'). */
     public function authorize(): bool
     {
@@ -36,6 +46,28 @@ class PlanRequest extends FormRequest
             'features' => ['array'],
             'features.*' => [Rule::enum(Feature::class)],
         ];
+    }
+
+    /**
+     * A plan clinics have subscribed to keeps its price terms (Plan::PRICE_TERMS); a new price is a new plan.
+     *
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $plan = $this->route('plan');
+            if (! $plan instanceof Plan || $validator->errors()->isNotEmpty() || ! $plan->hasPricesLocked()) {
+                return;
+            }
+
+            $attributes = $this->planAttributes();
+            foreach (self::PRICE_FIELDS as $field => $column) {
+                if ((int) $attributes[$column] !== (int) $plan->{$column}) {
+                    $validator->errors()->add($field, 'Clinics are on this plan, so this can\'t change. Copy the plan with the new terms and retire this one.');
+                }
+            }
+        }];
     }
 
     /** @return array<string, mixed> plan columns */

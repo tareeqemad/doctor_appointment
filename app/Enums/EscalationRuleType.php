@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-enum EscalationRuleKind: string
+enum EscalationRuleType: string
 {
     case RedFlag = 'red_flag';
     case NeverAutomate = 'never_automate';

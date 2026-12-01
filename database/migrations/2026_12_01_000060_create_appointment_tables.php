@@ -73,7 +73,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('appointment_id', 'appointments', 'cascade');
-            $table->string('rule_code', 40);                         // block_kind | max_per_period | min_notice | overbook | payer_not_accepted
+            $table->string('rule_code', 40);                         // block_type | max_per_period | min_notice | overbook | payer_not_accepted
             $table->tenantForeignId('scheduling_rule_id', 'scheduling_rules')->nullable();
             $table->string('override_reason', 255);
             $table->auditColumns();
@@ -173,7 +173,7 @@ return new class extends Migration
         $this->sameAs('follow_up_requests', ['visit_reason_id', 'appointment_type_id'], 'visit_reasons', ['id', 'appointment_type_id']);
         $this->sameAs('waitlist_entries', ['current_appointment_id', 'patient_id'], 'appointments', ['id', 'patient_id']);
 
-        Constraint::in('appointment_rule_overrides', 'rule_code', ['block_kind', 'max_per_period', 'min_notice', 'overbook', 'payer_not_accepted']);
+        Constraint::in('appointment_rule_overrides', 'rule_code', ['block_type', 'max_per_period', 'min_notice', 'overbook', 'payer_not_accepted']);
         Constraint::check('appointment_rule_overrides', 'rule_names_its_code', "scheduling_rule_id IS NULL OR rule_code = 'max_per_period'");
         Constraint::in('waitlist_entries', 'status', ['waiting', 'offered', 'booked', 'removed']);
         Constraint::check('waitlist_entries', 'dates_in_order', 'latest_on IS NULL OR latest_on >= earliest_on');
@@ -191,29 +191,22 @@ return new class extends Migration
     }
 
     /**
-     * blocked_range = [starts_at - buffer_before, ends_at + buffer_after), kept by a trigger
-     * (a generated column can't use timestamptz arithmetic, which is not immutable).
+     * blocked_range = [starts_at - buffer_before, ends_at + buffer_after), a generated column: the
+     * database computes it, so it can never disagree with the times. timestamptz ± interval is only
+     * STABLE in general (days and months depend on the time zone); with whole minutes it is not, so the
+     * wrapper may be declared IMMUTABLE, which a generated column requires.
      */
     private function protectAppointmentTime(): void
     {
-        DB::statement('ALTER TABLE appointments ADD COLUMN blocked_range tstzrange NOT NULL');
-
         DB::statement(<<<'SQL'
-            CREATE OR REPLACE FUNCTION appointments_set_blocked_range() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN
-                NEW.blocked_range := tstzrange(
-                    NEW.starts_at - make_interval(mins => NEW.buffer_before_minutes),
-                    NEW.ends_at + make_interval(mins => NEW.buffer_after_minutes),
-                    '[)'
-                );
-                RETURN NEW;
-            END $$
+            CREATE OR REPLACE FUNCTION appointment_blocked_range(starts_at timestamptz, ends_at timestamptz, before_minutes integer, after_minutes integer)
+            RETURNS tstzrange LANGUAGE sql IMMUTABLE PARALLEL SAFE
+            RETURN tstzrange(starts_at - make_interval(mins => before_minutes), ends_at + make_interval(mins => after_minutes), '[)')
         SQL);
 
         DB::statement(<<<'SQL'
-            CREATE TRIGGER appointments_blocked_range
-            BEFORE INSERT OR UPDATE
-            ON appointments FOR EACH ROW EXECUTE FUNCTION appointments_set_blocked_range()
+            ALTER TABLE appointments ADD COLUMN blocked_range tstzrange NOT NULL
+            GENERATED ALWAYS AS (appointment_blocked_range(starts_at, ends_at, buffer_before_minutes, buffer_after_minutes)) STORED
         SQL);
 
         DB::statement(<<<'SQL'
@@ -269,6 +262,6 @@ return new class extends Migration
         Schema::dropIfExists('appointment_stage_changes');
         Schema::dropIfExists('appointment_rule_overrides');
         Schema::dropIfExists('appointments');
-        DB::statement('DROP FUNCTION IF EXISTS appointments_set_blocked_range()');
+        DB::statement('DROP FUNCTION IF EXISTS appointment_blocked_range(timestamptz, timestamptz, integer, integer)');
     }
 };

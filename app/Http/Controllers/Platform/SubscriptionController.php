@@ -11,7 +11,7 @@ use Illuminate\Http\RedirectResponse;
 
 /**
  * Changes a clinic's subscription by hand (until Stripe Billing is connected and does it).
- * A clinic whose subscription was canceled gets a new one; the canceled one stays as history.
+ * A clinic whose subscription was cancelled gets a new one; the cancelled one stays as history.
  */
 class SubscriptionController extends Controller
 {
@@ -31,8 +31,8 @@ class SubscriptionController extends Controller
             'provider_seats' => $data['provider_seats'],
             'trial_ends_on' => $status === SubscriptionStatus::Trialing ? $data['trial_ends_on'] : $subscription->trial_ends_on,
             'current_period_ends_on' => $data['current_period_ends_on'],
-            'canceled_at' => $status === SubscriptionStatus::Canceled ? now() : null,
-            'cancellation_reason' => $status === SubscriptionStatus::Canceled ? $data['cancellation_reason'] : null,
+            'cancelled_at' => $status === SubscriptionStatus::Cancelled ? now() : null,
+            'cancellation_reason' => $status === SubscriptionStatus::Cancelled ? $data['cancellation_reason'] : null,
         ])->save();
 
         return back()->with('success', 'Subscription saved.');

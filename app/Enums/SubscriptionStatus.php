@@ -9,7 +9,7 @@ use App\Contracts\HasBadge;
  *    │            │  ▲
  *    │            ▼  │
  *    │          paused
- *    └──────────► canceled  (from any status)
+ *    └──────────► cancelled  (from any status)
  */
 enum SubscriptionStatus: string implements HasBadge
 {
@@ -17,7 +17,7 @@ enum SubscriptionStatus: string implements HasBadge
     case Active = 'active';
     case PastDue = 'past_due';    // a payment failed; the clinic keeps working while it is retried
     case Paused = 'paused';
-    case Canceled = 'canceled';
+    case Cancelled = 'cancelled';
 
     public function label(): string
     {
@@ -26,7 +26,7 @@ enum SubscriptionStatus: string implements HasBadge
             self::Active => 'Active',
             self::PastDue => 'Past due',
             self::Paused => 'Paused',
-            self::Canceled => 'Canceled',
+            self::Cancelled => 'Cancelled',
         };
     }
 
@@ -37,7 +37,7 @@ enum SubscriptionStatus: string implements HasBadge
             self::Active => 'success',
             self::PastDue => 'danger',
             self::Paused => 'warning',
-            self::Canceled => 'secondary',
+            self::Cancelled => 'secondary',
         };
     }
 

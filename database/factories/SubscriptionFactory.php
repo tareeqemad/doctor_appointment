@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class SubscriptionFactory extends Factory
 {
-    /** An active (paying) subscription; trialing() and canceled() for the others. */
+    /** An active (paying) subscription; trialing() and cancelled() for the others. */
     public function definition(): array
     {
         return [
@@ -35,11 +35,11 @@ class SubscriptionFactory extends Factory
         ]);
     }
 
-    public function canceled(): static
+    public function cancelled(): static
     {
         return $this->state(fn () => [
-            'status' => SubscriptionStatus::Canceled,
-            'canceled_at' => now()->subDays(3),
+            'status' => SubscriptionStatus::Cancelled,
+            'cancelled_at' => now()->subDays(3),
             'cancellation_reason' => 'Closed the practice',
         ]);
     }

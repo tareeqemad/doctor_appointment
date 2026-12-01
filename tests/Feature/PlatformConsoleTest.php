@@ -39,7 +39,7 @@ class PlatformConsoleTest extends TestCase
         Subscription::factory()->for($plan)->create(['provider_seats' => 3]);                                  // $300
         Subscription::factory()->for($plan)->create(['provider_seats' => 1, 'status' => SubscriptionStatus::PastDue]); // $100
         $trial = Subscription::factory()->for($plan)->trialing(daysLeft: 2)->create();
-        Subscription::factory()->for($plan)->canceled()->create();
+        Subscription::factory()->for($plan)->cancelled()->create();
         UsageRecord::add(UsageMetric::AiMinutes, 42, $trial->organization_id);
 
         $this->get('/platform')->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -47,7 +47,7 @@ class PlatformConsoleTest extends TestCase
             ->where('mrr_cents', 40000)
             ->where('kpis.0.value', 2)                                // paying: active + past due
             ->where('kpis.1.value', 1)                                // on trial
-            ->where('kpis.3.value', 1)                                // canceled in the last 30 days
+            ->where('kpis.3.value', 1)                                // cancelled in the last 30 days
             ->where('attention.0.ulid', $trial->organization->ulid)   // trial ending soon
             ->where('attention.1.status.value', 'past_due')
             ->where('usage.series.ai_minutes.values.5', 42));        // this month
@@ -105,7 +105,7 @@ class PlatformConsoleTest extends TestCase
         $this->get('/dashboard')->assertForbidden();
     }
 
-    public function test_a_canceled_subscription_stays_as_history_when_the_clinic_comes_back(): void
+    public function test_a_cancelled_subscription_stays_as_history_when_the_clinic_comes_back(): void
     {
         $subscription = Subscription::factory()->create();
         $clinic = $subscription->organization;
@@ -114,9 +114,9 @@ class PlatformConsoleTest extends TestCase
             'plan_id' => $subscription->plan_id, 'provider_seats' => 3, 'current_period_ends_on' => today()->addMonth()->toDateString(), ...$data,
         ]);
 
-        $change(['status' => 'canceled'])->assertSessionHasErrors('cancellation_reason');
-        $change(['status' => 'canceled', 'cancellation_reason' => 'Moved to another system'])->assertSessionHasNoErrors();
-        $this->assertNotNull($subscription->fresh()->canceled_at);
+        $change(['status' => 'cancelled'])->assertSessionHasErrors('cancellation_reason');
+        $change(['status' => 'cancelled', 'cancellation_reason' => 'Moved to another system'])->assertSessionHasNoErrors();
+        $this->assertNotNull($subscription->fresh()->cancelled_at);
 
         $change(['status' => 'active'])->assertSessionHasNoErrors();
 
@@ -144,6 +144,20 @@ class PlatformConsoleTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertFalse($plan->fresh()->load('features')->includes(Feature::VoiceAgent));
+    }
+
+    public function test_a_plan_clinics_are_on_keeps_its_price_but_not_its_name(): void
+    {
+        $plan = Subscription::factory()->create()->plan;
+        $form = [...$plan->only('code', 'included_ai_minutes', 'included_sms_segments', 'trial_days', 'sort_order'),
+            'name' => 'Growth (2026)', 'price_per_provider' => $plan->price_per_provider_cents / 100,
+            'ai_minute_overage' => $plan->ai_minute_overage_cents / 100, 'sms_segment_overage' => $plan->sms_segment_overage_cents / 100, 'is_active' => true,
+        ];
+
+        $this->put("/platform/plans/{$plan->code}", [...$form, 'price_per_provider' => 1])->assertSessionHasErrors('price_per_provider');
+        $this->put("/platform/plans/{$plan->code}", $form)->assertSessionHasNoErrors();
+
+        $this->assertSame('Growth (2026)', $plan->fresh()->name);
     }
 
     public function test_online_payments_are_off_unless_turned_on(): void

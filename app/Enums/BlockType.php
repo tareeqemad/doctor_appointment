@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /** How a block of a schedule template can be booked. */
-enum BlockKind: string
+enum BlockType: string
 {
     case Open = 'open';
     case Reserved = 'reserved';

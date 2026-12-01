@@ -21,12 +21,14 @@ class PlanController extends Controller
         return Inertia::render('platform/Plans', [
             'plans' => Plan::query()
                 ->with('features')
-                ->withCount(['subscriptions as clinics_count' => fn (Builder $q) => $q->where('status', '<>', SubscriptionStatus::Canceled)])
+                ->withExists('subscriptions')
+                ->withCount(['subscriptions as clinics_count' => fn (Builder $q) => $q->where('status', '<>', SubscriptionStatus::Cancelled)])
                 ->orderBy('sort_order')
                 ->get()
                 ->map(fn (Plan $plan) => [
                     ...$plan->only('code', 'name', 'description', 'price_per_provider_cents', 'included_ai_minutes', 'included_sms_segments', 'ai_minute_overage_cents', 'sms_segment_overage_cents', 'trial_days', 'sort_order', 'is_active', 'clinics_count'),
                     'features' => $plan->features->pluck('feature'),
+                    'has_prices_locked' => $plan->subscriptions_exists,
                 ]),
             'features' => enum_options(Feature::class),
         ]);

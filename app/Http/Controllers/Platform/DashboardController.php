@@ -26,7 +26,7 @@ class DashboardController extends Controller
     public function __invoke(): Response
     {
         $current = Subscription::query()
-            ->where('status', '<>', SubscriptionStatus::Canceled)
+            ->where('status', '<>', SubscriptionStatus::Cancelled)
             ->with('plan', 'organization')
             ->get();
 
@@ -46,7 +46,7 @@ class DashboardController extends Controller
                 ['label' => 'Paying clinics', 'value' => $count(...SubscriptionStatus::paying()), 'hint' => Organization::where('created_at', '>=', now()->startOfMonth())->count().' joined this month'],
                 ['label' => 'On trial', 'value' => $count(SubscriptionStatus::Trialing), 'hint' => $trialsEnding->count().' end within '.self::TRIAL_WARNING_DAYS.' days'],
                 ['label' => 'Past due', 'value' => $count(SubscriptionStatus::PastDue), 'hint' => 'Payment failing'],
-                ['label' => 'Canceled', 'value' => Subscription::where('canceled_at', '>=', now()->subDays(30))->count(), 'hint' => 'Last 30 days'],
+                ['label' => 'Cancelled', 'value' => Subscription::where('cancelled_at', '>=', now()->subDays(30))->count(), 'hint' => 'Last 30 days'],
             ],
             'attention' => $trialsEnding
                 ->sortBy('trial_ends_on')

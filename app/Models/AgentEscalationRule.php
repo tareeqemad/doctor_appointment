@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use App\Enums\EscalationAction;
-use App\Enums\EscalationRuleKind;
+use App\Enums\EscalationRuleType;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +20,7 @@ class AgentEscalationRule extends Model
     {
         return [
             'action' => EscalationAction::class,
-            'rule_kind' => EscalationRuleKind::class,
+            'rule_type' => EscalationRuleType::class,
             'match_definition' => 'array',
             'approved_at' => 'datetime',
             'is_active' => 'boolean',

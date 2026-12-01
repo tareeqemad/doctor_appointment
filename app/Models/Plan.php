@@ -15,6 +15,9 @@ class Plan extends Model
     /** @use HasFactory<PlanFactory> */
     use HasFactory, RecordsAuthors;
 
+    /** The terms a subscription is sold on; fixed once a clinic subscribes (plans_lock_prices_in_use). */
+    public const array PRICE_TERMS = ['price_per_provider_cents', 'included_ai_minutes', 'included_sms_segments', 'ai_minute_overage_cents', 'sms_segment_overage_cents'];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -34,6 +37,12 @@ class Plan extends Model
     public function subscriptions(): HasMany
     {
         return $this->hasMany(Subscription::class);
+    }
+
+    /** Any clinic, current or past, subscribed to it: the price terms can no longer change. */
+    public function hasPricesLocked(): bool
+    {
+        return $this->subscriptions()->exists();
     }
 
     public function includes(Feature $feature): bool

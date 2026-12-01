@@ -34,10 +34,11 @@ These extend [CONVENTIONS.md](CONVENTIONS.md).
 | Boolean | `is_` / `has_` / `can_` | `is_primary`, `can_agent_book` |
 | Limits | `max_` / `min_` | `max_concurrent`, `min_notice_minutes` |
 | Encrypted + searchable | Value encrypted, `{column}_hash` is the blind index | `number`, `number_hash` |
-| Vendor ids | `external_{thing}_id`. **Never** the word "provider" for a vendor | `external_call_id` |
+| Vendor ids | `external_{thing}_id`. **Never** the word "provider" for a vendor. Billing ids follow Laravel Cashier: `stripe_{thing}_id` | `external_call_id`, `stripe_price_id` |
 | Numbers that are not keys | Never end in `_id` (`_id` means a foreign key) | `member_number`, `ein` |
 | Allowed to | `can_` for permissions, `is_` for states | `can_agent_book`, `is_active` |
-| Enum column | Named for what it classifies | `booked_via`, `block_kind` |
+| Enum column | `status` for a lifecycle, `{thing}_type` for a classification (never `_kind`). A `_type` + `_id` pair with the same prefix is only ever a polymorphic link | `block_type`, `task_type`; `subject_type` + `subject_id` |
+| Spelling | One spelling per word across tables, enums and code: `cancelled` (as in `cancellation`), `color` | `cancelled_at`, `color` |
 
 ## 3. Tenancy: how every relationship is protected
 
@@ -82,10 +83,10 @@ Deliberate exceptions, each with a reason and a guard:
 | `jsonb` sets: `roles.permissions`, `api_clients.scopes`, `patient_access_tokens.scopes`, `schedule_template_blocks.appointment_categories`, `waitlist_entries.preferred_days` | Small sets of code-defined values, always read as a whole | CHECK on the allowed values where they drive scheduling |
 | `providers.first_name` / `last_name` next to `users.name` | The legal clinician name (claims, NPI) is not the login display name | — |
 | Per-clinic copies of the default lookup values | Each clinic edits its own list | — |
-| `agent_conversations.location_id` next to `clinic_phone_number_id` | A number can serve the whole clinic (no location), and web chats have no number; the location is the one the caller picked | Set by the agent from the number when the number has one |
+| `agent_conversations.location_id` next to `clinic_phone_number_id` | A number can serve the whole clinic (no location), and web chats have no number; the location is the one the caller picked | Trigger: a number with a location fills it in and refuses a different one |
 | Lookup hashes: `patient_emails.email_hash`, `patient_phones.number_hash`, `patient_identifiers.value_hash`, `agent_conversations.caller_phone_hash` | The value is encrypted, so equality search needs a keyed hash | Written by the model from the value, never by hand |
-| `appointments.blocked_range` | The exclusion constraint that stops double booking needs a range column | Filled by a trigger from `starts_at`, `ends_at` and the buffers |
-| `subscriptions.status` next to `trial_ends_on` / `canceled_at`; `trial_ends_on` copied from the plan's `trial_days` | Status also holds states no date shows (`past_due`, `paused`); the trial is fixed at sign-up even if the plan changes | CHECKs: a trial has an end, `canceled` exactly when `canceled_at` is set |
+| `appointments.blocked_range` | The exclusion constraint that stops double booking needs a range column | A generated column: Postgres computes it from `starts_at`, `ends_at` and the buffers, and nothing can write it |
+| `subscriptions.status` next to `trial_ends_on` / `cancelled_at`; `trial_ends_on` copied from the plan's `trial_days` | Status also holds states no date shows (`past_due`, `paused`); the trial is fixed at sign-up even if the plan changes | CHECKs: a trial has an end, `cancelled` exactly when `cancelled_at` is set. The price is never copied: a plan's price terms are locked once a clinic subscribes (trigger `plans_lock_prices_in_use`); a new price is a new plan |
 
 ## 4. Domain map
 
@@ -178,7 +179,7 @@ How availability is computed for "patient X, reason R, around date D":
 1. `visit_reasons` → `appointment_types` → duration (`appointment_type_provider.duration_minutes` if the provider overrides it, otherwise the type default).
 2. Candidate providers: `appointment_type_provider`, filtered by `payer_provider` and `providers.is_accepting_new_patients` when the patient is new.
 3. Order them for continuity: the patient's own provider, then their care team, then anyone at the location (`continuity_match`).
-4. Open time = template blocks of the right `block_kind` / category, where `can_agent_book` or `can_patient_book` matches the channel, minus `provider_absences`, `location_closures`, external calendar busy time, and appointments already blocking.
+4. Open time = template blocks of the right `block_type` / category, where `can_agent_book` or `can_patient_book` matches the channel, minus `provider_absences`, `location_closures`, external calendar busy time, and appointments already blocking.
 5. Apply `scheduling_rules` (e.g. max 3 new patients a day) and `min_notice_minutes` / `max_days_ahead`.
 
 Nothing is stored. The result is computed on request and the rules version is saved with the booking.
@@ -291,7 +292,7 @@ Other tables store the **code**, never the id:
 | `providers.credentials` | `provider_credentials` |
 | `providers.specialty` | `specialties` |
 
-**Enum or constant?** If the code branches on the value (`appointments.status`, `block_kind`, `booked_via`), it is a PHP enum. If it is only shown, picked and reported on, and clinics may want their own values, it is a constant list.
+**Enum or constant?** If the code branches on the value (`appointments.status`, `block_type`, `booked_by_type`), it is a PHP enum. If it is only shown, picked and reported on, and clinics may want their own values, it is a constant list.
 
 Defaults live in `App\Actions\Settings\InstallDefaultConstants`. Running it again adds missing values and keeps the clinic's edits.
 
@@ -313,7 +314,7 @@ erDiagram
 | `platform_staff` | user_id (unique), role (owner / billing / support), is_active | Clinics can't read this table at all |
 | `plans` | code, name, price_per_provider_cents, included_ai_minutes, included_sms_segments, ai_minute_overage_cents, sms_segment_overage_cents, trial_days, sort_order, is_active, stripe_price_id | Amounts in cents. Included amounts are per provider per month. Retired plans stay for old subscriptions |
 | `plan_features` | plan_id, feature | `App\Enums\Feature` |
-| `subscriptions` | organization_id, plan_id, status, provider_seats, trial_ends_on, current_period_starts_on / _ends_on, canceled_at, cancellation_reason, stripe_subscription_id | At most one not canceled per clinic (`subscriptions_one_current`); a canceled one stays as history. Clinics may read their own, never change it |
+| `subscriptions` | organization_id, plan_id, status, provider_seats, trial_ends_on, current_period_starts_on / _ends_on, cancelled_at, cancellation_reason, stripe_subscription_id | At most one not cancelled per clinic (`subscriptions_one_current`); a cancelled one stays as history. Clinics may read their own, never change it |
 | `usage_records` | organization_id, metric, month_starts_on, quantity | One row per clinic, metric and month; `UsageRecord::add()` increments it |
 
 Revenue is never stored: monthly revenue = seats × plan price for `active` and `past_due` subscriptions (`Subscription::monthlyRevenueCents()`).
@@ -325,8 +326,8 @@ Revenue is never stored: monthly revenue = seats × plan price for `active` and 
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
--- blocked_range = [starts_at - buffer_before, ends_at + buffer_after), kept by a BEFORE INSERT/UPDATE
--- trigger (a generated column can't use timestamptz arithmetic, which Postgres doesn't treat as immutable).
+-- blocked_range = [starts_at - buffer_before, ends_at + buffer_after): a GENERATED ... STORED column over
+-- appointment_blocked_range(), an IMMUTABLE wrapper (minute intervals don't depend on the time zone).
 
 ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
   EXCLUDE USING gist (

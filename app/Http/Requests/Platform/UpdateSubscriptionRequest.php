@@ -23,7 +23,7 @@ class UpdateSubscriptionRequest extends FormRequest
             'provider_seats' => ['required', 'integer', 'min:1', 'max:500'],
             'trial_ends_on' => ['nullable', 'date', Rule::requiredIf($this->input('status') === SubscriptionStatus::Trialing->value)],
             'current_period_ends_on' => ['required', 'date', 'after:today'],
-            'cancellation_reason' => ['nullable', 'string', 'max:300', Rule::requiredIf($this->input('status') === SubscriptionStatus::Canceled->value)],
+            'cancellation_reason' => ['nullable', 'string', 'max:300', Rule::requiredIf($this->input('status') === SubscriptionStatus::Cancelled->value)],
         ];
     }
 

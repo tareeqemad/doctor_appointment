@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AppointmentCategory;
-use App\Enums\BlockKind;
+use App\Enums\BlockType;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\ScheduleTemplateBlockFactory;
@@ -23,7 +23,7 @@ class ScheduleTemplateBlock extends Model
     protected function casts(): array
     {
         return [
-            'block_kind' => BlockKind::class,
+            'block_type' => BlockType::class,
             'appointment_categories' => AsEnumCollection::of(AppointmentCategory::class),
             'can_agent_book' => 'boolean',
             'can_patient_book' => 'boolean',

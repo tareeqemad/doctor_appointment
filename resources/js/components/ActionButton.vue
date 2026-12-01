@@ -8,7 +8,7 @@
 
     Colours by role:   blue   search · save · restore      (do / confirm)
                        green  add                            (create something new)
-                       grey   clear · cancel · close · edit · open · move-up · move-down
+                       grey   clear · cancel · close · edit · open · copy · move-up · move-down
                        red    delete · suspend               (remove or switch off)
 -->
 <script>
@@ -23,6 +23,7 @@ const ACTIONS = {
     close: { label: 'Close', icon: null, tone: 'neutral' },
     edit: { label: 'Edit', icon: 'ti-pencil', tone: 'neutral' },
     open: { label: 'Open', icon: 'ti-list-check', tone: 'neutral' },
+    copy: { label: 'Copy', icon: 'ti-copy', tone: 'neutral' },
     'move-up': { label: 'Move up', icon: 'ti-arrow-up', tone: 'neutral' },
     'move-down': { label: 'Move down', icon: 'ti-arrow-down', tone: 'neutral' },
     delete: { label: 'Delete', icon: 'ti-trash', tone: 'danger' },

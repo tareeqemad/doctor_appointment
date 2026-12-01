@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** A clinic's plan over time. At most one per clinic is not canceled. */
+/** A clinic's plan over time. At most one per clinic is not cancelled. */
 class Subscription extends Model
 {
     /** @use HasFactory<SubscriptionFactory> */
@@ -25,7 +25,7 @@ class Subscription extends Model
             'trial_ends_on' => 'date',
             'current_period_starts_on' => 'date',
             'current_period_ends_on' => 'date',
-            'canceled_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -35,7 +35,7 @@ class Subscription extends Model
         return $this->belongsTo(Plan::class);
     }
 
-    /** What the clinic pays per month at its current seats (0 while trialing, paused or canceled). */
+    /** What the clinic pays per month at its current seats (0 while trialing, paused or cancelled). */
     public function monthlyRevenueCents(): int
     {
         return in_array($this->status, SubscriptionStatus::paying(), true)

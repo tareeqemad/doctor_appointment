@@ -98,7 +98,7 @@ return new class extends Migration
             $table->smallInteger('day_of_week');                     // 0 = Sunday … 6 = Saturday
             $table->time('start_time');                              // local to the location
             $table->time('end_time');
-            $table->string('block_kind', 20);                        // open | reserved | same_day_hold | non_bookable
+            $table->string('block_type', 20);                        // open | reserved | same_day_hold | non_bookable
             $table->jsonb('appointment_categories')->nullable();     // allowed categories when reserved: ["new_patient", …]
             $table->smallInteger('max_concurrent')->default(1);      // wave scheduling
             $table->smallInteger('max_overbook')->default(0);        // staff only
@@ -171,7 +171,7 @@ return new class extends Migration
         Constraint::in('visit_reasons', 'urgency', ['routine', 'soon', 'same_day']);
         Constraint::check('schedule_templates', 'dates_in_order', 'ends_on IS NULL OR ends_on >= starts_on');
         Constraint::check('schedule_templates', 'valid_repeat', 'repeat_every_weeks >= 1');
-        Constraint::in('schedule_template_blocks', 'block_kind', ['open', 'reserved', 'same_day_hold', 'non_bookable']);
+        Constraint::in('schedule_template_blocks', 'block_type', ['open', 'reserved', 'same_day_hold', 'non_bookable']);
         Constraint::check('schedule_template_blocks', 'valid_day', 'day_of_week BETWEEN 0 AND 6');
         Constraint::check('schedule_template_blocks', 'times_in_order', 'end_time > start_time');
         Constraint::check('schedule_template_blocks', 'valid_capacity', 'max_concurrent BETWEEN 1 AND 10 AND max_overbook BETWEEN 0 AND 10');

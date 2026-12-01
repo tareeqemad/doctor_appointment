@@ -45,8 +45,8 @@ final class ClinicFilter extends QueryFilter
             return;
         }
 
-        // Canceled: no current subscription left. Any other status: the current subscription's.
-        $value === SubscriptionStatus::Canceled->value
+        // Cancelled: no current subscription left. Any other status: the current subscription's.
+        $value === SubscriptionStatus::Cancelled->value
             ? $query->whereHas('subscriptions')->whereDoesntHave('currentSubscription')
             : $query->whereHas('currentSubscription', fn (Builder $q) => $q->where('status', $value));
     }

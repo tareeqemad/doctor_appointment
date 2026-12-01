@@ -106,7 +106,7 @@ function toggleSuspension() {
                         <FilterField v-if="form.status === 'trialing'" label="Trial ends on" for="subTrial" :error="form.errors.trial_ends_on">
                             <DateInput id="subTrial" v-model="form.trial_ends_on" min-date="today" />
                         </FilterField>
-                        <FilterField v-if="form.status === 'canceled'" label="Why did they cancel?" for="subReason" :error="form.errors.cancellation_reason" class="is-wide">
+                        <FilterField v-if="form.status === 'cancelled'" label="Why did they cancel?" for="subReason" :error="form.errors.cancellation_reason" class="is-wide">
                             <input id="subReason" v-model="form.cancellation_reason" class="form-control" :class="{ 'is-invalid': form.errors.cancellation_reason }" maxlength="300" />
                         </FilterField>
                     </form>

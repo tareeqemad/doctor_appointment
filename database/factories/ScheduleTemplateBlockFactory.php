@@ -2,7 +2,7 @@
 
 namespace Database\Factories;
 
-use App\Enums\BlockKind;
+use App\Enums\BlockType;
 use App\Models\Organization;
 use App\Models\ScheduleTemplate;
 use App\Models\ScheduleTemplateBlock;
@@ -23,7 +23,7 @@ class ScheduleTemplateBlockFactory extends Factory
             'day_of_week' => 1,
             'start_time' => '09:00',
             'end_time' => '12:00',
-            'block_kind' => BlockKind::Open,
+            'block_type' => BlockType::Open,
         ];
     }
 }

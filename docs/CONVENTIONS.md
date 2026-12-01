@@ -71,7 +71,7 @@ docs/                      architecture & conventions
   - Tenant-owned → `use BelongsToOrganization` (queries see only the current organization, new rows get it automatically). Public id → `use HasPublicUlid`.
   - `protected $guarded = ['id'];` (we only ever pass `$request->validated()`).
   - Every model uses `RecordsAuthors` (fills `created_by_user_id` / `updated_by_user_id`; times come from the database). Never add a column that repeats the row's author or creation time.
-  - Every column with a fixed set of values is cast to its enum (`AppointmentStatus`, `BookedVia`, `Actor`, …); encrypted columns use `encrypted` / `encrypted:array`.
+  - Every column with a fixed set of values is cast to its enum (`AppointmentStatus`, `Actor`, `Actor`, …); encrypted columns use `encrypted` / `encrypted:array`.
   - Every relationship has a return type and `@return Relation<Model, $this>`; `ModelRelationsTest` runs all of them against the real schema.
   - New models go in the morph map (`AppServiceProvider`): polymorphic columns store `'appointment'`, never a class name.
   - Strict mode is on outside production: lazy loading in a loop, unknown attributes and dropped attributes throw. Eager load with `with()`.
@@ -86,7 +86,7 @@ No list of values, label or clinic setting is written into PHP, Vue or Blade. Ea
 | What | Where | Read with | Example |
 |---|---|---|---|
 | A list clinics pick from (reasons, relationships, languages, specialties, phone types …) | `constants` / `constant_details` | `constants('list')`, `constant_codes()`, `constant_name()` | cancellation reasons |
-| A value the **code branches on** | PHP enum (label + colour in the enum) | `enum_options(Enum::class)`, `badge($enum)` | `AppointmentStatus`, `BookedVia`, `BlockKind` |
+| A value the **code branches on** | PHP enum (label + colour in the enum) | `enum_options(Enum::class)`, `badge($enum)` | `AppointmentStatus`, `Actor`, `BlockType` |
 | A clinic setting (a number or a switch) | `organizations.settings` (later a settings screen) | the organization model | hold minutes, reminder hours |
 | An app-wide setting | `config/*.php` + `.env` | `config('ui.index.per_page')` | page size |
 | Something the clinic creates | its own table | Eloquent | appointment types, visit reasons, providers |
@@ -180,7 +180,7 @@ Design rules (see the header of `resources/css/app.css`):
 - Neutral greys carry the interface; the accent marks actions, focus and selection. Colour means something (status, deltas, data), never decoration.
 - Tables are the main way to read data: number columns are `{ label, numeric: true }` and their cells `class="num"` (right-aligned, tabular figures); the row's name is `cell-main`, a second line `cell-sub`. Status is `<StatusBadge>` (dot + label).
 - Headline numbers: `<div class="kpi-row">` of `<KpiTile label value delta trend hint>` (a delta always names its period). One `hero-figure` at most per page.
-- Buttons: always `<ActionButton action="…">` (search, save, restore, add, clear, cancel, close, edit, open, move-up, move-down, delete, suspend). The action fixes the colour and icon: blue = do/confirm, green = add, grey = secondary, red = remove/switch off. Need a new action? Add it to `ACTIONS` in `components/ActionButton.vue`, never a hand-made `.btn` in a page.
+- Buttons: always `<ActionButton action="…">` (search, save, restore, add, clear, cancel, close, edit, open, copy, move-up, move-down, delete, suspend). The action fixes the colour and icon: blue = do/confirm, green = add, grey = secondary, red = remove/switch off. Need a new action? Add it to `ACTIONS` in `components/ActionButton.vue`, never a hand-made `.btn` in a page.
 - Breadcrumbs: pass the page's parents to `<AppPage :breadcrumbs>` (`{ label, url }`, or `{ label }` for a section such as Settings); `<Breadcrumbs>` draws home › parents › this page. The sidebar menu comes from `config/navigation.php` through `App\Support\Navigation` (only built and permitted entries).
 - Card and modal headers: the title (and actions) only, no description; put context in the body (`<p class="form-note">`).
 - Dropdowns: a list that comes from the database and grows (plans, providers, payers, clinics) or has more than ~7 options is a `<SearchSelect>` (searchable, the select2 role; Choices.js from `public/theme/libs`). Short fixed lists (statuses, time zones) stay a plain `<select class="form-select">`.

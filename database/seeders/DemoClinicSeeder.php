@@ -220,7 +220,7 @@ class DemoClinicSeeder extends Seeder
             ['Lakeside Pediatrics', 'starter', SubscriptionStatus::Trialing, 2],
             ['Harbor Internal Medicine', 'practice', SubscriptionStatus::PastDue, 6],
             ['Maple Street Dermatology', 'growth', SubscriptionStatus::Active, 3],
-            ['Pine Valley Urgent Care', 'starter', SubscriptionStatus::Canceled, 2],
+            ['Pine Valley Urgent Care', 'starter', SubscriptionStatus::Cancelled, 2],
         ];
 
         foreach ($clinics as [$name, $plan, $status, $seats]) {
@@ -267,8 +267,8 @@ class DemoClinicSeeder extends Seeder
             'trial_ends_on' => $status === SubscriptionStatus::Trialing ? today()->addDays(3) : null,
             'current_period_starts_on' => $start,
             'current_period_ends_on' => $status === SubscriptionStatus::Trialing ? today()->addDays(3) : $start->copy()->addMonth(),
-            'canceled_at' => $status === SubscriptionStatus::Canceled ? now()->subDays(5) : null,
-            'cancellation_reason' => $status === SubscriptionStatus::Canceled ? 'Went back to their old system' : null,
+            'cancelled_at' => $status === SubscriptionStatus::Cancelled ? now()->subDays(5) : null,
+            'cancellation_reason' => $status === SubscriptionStatus::Cancelled ? 'Went back to their old system' : null,
         ]);
     }
 
