@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Inbox;
 
+use App\Actions\Tasks\ClaimNextTask;
 use App\Actions\Tasks\RecordCallbackOutcome;
 use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
@@ -9,12 +10,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Inbox\CompleteTaskRequest;
 use App\Models\Organization;
 use App\Models\Task;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Working on inbox tasks: claim one so nobody else calls the same person, close one or many. */
+/** Working on inbox tasks: take the next one, claim one so nobody else calls the same person, close one or many. */
 class TaskController extends Controller
 {
     /** Claim it (or give it back when it's already yours). */
@@ -32,6 +34,17 @@ class TaskController extends Controller
         $task->update(['status' => TaskStatus::Claimed, 'claimed_by_user_id' => $request->user()->id, 'claimed_at' => now()]);
 
         return back()->with('success', 'Claimed: it\'s yours.');
+    }
+
+    /** "Next": claim the most urgent task this person can work now; null when there's nothing left. */
+    public function next(Request $request, ClaimNextTask $claimNext): JsonResponse
+    {
+        $task = $claimNext->handle($request->user());
+
+        return response()->json([
+            'ulid' => $task?->ulid,
+            'left' => Task::readyFor($request->user())->count(),
+        ]);
     }
 
     /** One tap on how a callback went (RecordCallbackOutcome: closes, or waits and comes back). */

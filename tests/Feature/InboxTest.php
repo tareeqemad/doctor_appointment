@@ -148,6 +148,26 @@ class InboxTest extends TestCase
         $this->post("/inbox/tasks/{$task->ulid}/outcome", ['outcome' => 'no_answer'])->assertStatus(409);
     }
 
+    public function test_next_call_hands_out_the_most_urgent_task_this_person_can_work_and_claims_it(): void
+    {
+        $high = $this->task(TaskPriority::High, 'About fees');
+        $crisis = $this->task(TaskPriority::Stat, 'Crisis script read', ['due_at' => now()->addHours(2)]);
+        $this->task(TaskPriority::Stat, 'Tried, trying again later', ['status' => TaskStatus::Waiting, 'due_at' => now()->addHour()]);
+        $this->task(TaskPriority::Stat, 'Someone else is on it', ['status' => TaskStatus::Claimed, 'claimed_by_user_id' => User::factory()->create()->id, 'claimed_at' => now()]);
+
+        $this->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('ready', 2));
+
+        $this->postJson('/inbox/next')->assertOk()->assertJson(['ulid' => $crisis->ulid, 'left' => 2]);
+        $this->assertSame(auth()->id(), $crisis->refresh()->claimed_by_user_id);
+        $this->postJson('/inbox/next')->assertJsonPath('ulid', $crisis->ulid);   // still mine until it's done
+
+        $this->post("/inbox/tasks/{$crisis->ulid}/outcome", ['outcome' => 'resolved']);
+        $this->postJson('/inbox/next')->assertJsonPath('ulid', $high->ulid);
+
+        $this->post("/inbox/tasks/{$high->ulid}/outcome", ['outcome' => 'booked']);
+        $this->postJson('/inbox/next')->assertExactJson(['ulid' => null, 'left' => 0]);
+    }
+
     public function test_approving_requests_confirms_them_and_texts_each_patient(): void
     {
         $visit = $this->requested();

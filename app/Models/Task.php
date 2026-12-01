@@ -120,4 +120,18 @@ class Task extends Model
     {
         return $query->whereIn('status', [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting]);
     }
+
+    /** Open tasks this person can pick up now: not someone else's, and not waiting for a later try. */
+    public function scopeReadyFor(Builder $query, User $user): Builder
+    {
+        return $query->open()
+            ->where(fn (Builder $q) => $q->whereNull('claimed_by_user_id')->orWhere('claimed_by_user_id', $user->id))
+            ->where(fn (Builder $q) => $q->where('status', '<>', TaskStatus::Waiting)->orWhere('due_at', '<=', now()));
+    }
+
+    /** Stat first, then high, normal, low. */
+    public function scopeMostUrgentFirst(Builder $query): Builder
+    {
+        return $query->orderByRaw("CASE priority WHEN 'stat' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END");
+    }
 }

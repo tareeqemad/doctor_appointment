@@ -4925,7 +4925,7 @@ html[data-theme-mode='dark'] .login-card {
     overflow-x: auto;
     border-bottom: 1px solid var(--default-border);
 }
-.inbox-tabs button {
+.inbox-tabs button:not(.btn) {
     padding: 0.8rem 0.6rem;
     border: 0;
     border-bottom: 2px solid transparent;
@@ -4934,20 +4934,61 @@ html[data-theme-mode='dark'] .login-card {
     font-weight: 500;
     white-space: nowrap;
 }
-.inbox-tabs button span {
+.inbox-tabs button:not(.btn) span {
     margin-left: 0.25rem;
     padding: 0 0.4rem;
     border-radius: 99px;
     background: var(--app-surface-muted);
     font-size: 0.75rem;
 }
-.inbox-tabs button.is-current {
+.inbox-tabs button.is-current:not(.btn) {
     border-bottom-color: rgb(var(--primary-rgb));
     color: var(--app-heading);
 }
-.inbox-tabs button.is-urgent span {
+.inbox-tabs button.is-urgent:not(.btn) span {
     background: rgb(var(--danger-rgb));
     color: #fff;
+}
+/* "Next call": the button sits at the end of the tabs; in focus the list steps aside for one case */
+.inbox-next {
+    align-self: center;
+    margin-left: auto;
+    white-space: nowrap;
+}
+.inbox-next-count {
+    margin-left: 0.15rem;
+    padding: 0 0.4rem;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.22);
+    font-size: 0.72rem;
+}
+.inbox-split.is-focus {
+    grid-template-columns: minmax(0, 1fr);
+}
+.inbox-split.is-focus .inbox-list {
+    display: none;
+}
+.inbox-split.is-focus .inbox-detail {
+    display: grid;
+    width: 100%;
+    max-width: 52rem;
+    margin: 0 auto;
+}
+.inbox-split.is-focus .inbox-back {
+    display: none;
+}
+.inbox-focus-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 0.9rem;
+    border-radius: 0.6rem;
+    background: rgba(var(--primary-rgb), 0.07);
+    color: rgb(var(--primary-rgb));
+    font-size: 0.85rem;
+    font-weight: 500;
 }
 .inbox-split {
     display: grid;
@@ -5214,12 +5255,17 @@ html[data-theme-mode='dark'] .login-card {
     gap: 0.4rem;
     justify-content: flex-end;
 }
-/* "How did it go?": one tap records the call; the chips are the whole action */
+/* "How did it go?": one tap records the call; the chips are the whole action, and they stay
+   in view at the bottom of the screen however long the conversation above them is */
 .inbox-outcome {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     display: grid;
     gap: 0.6rem;
-    padding-top: 1rem;
+    padding: 1rem 0;
     border-top: 1px solid var(--default-border);
+    background: var(--app-surface);
 }
 .inbox-outcome > :last-child {
     justify-self: start;

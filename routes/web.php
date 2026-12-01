@@ -90,6 +90,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/inbox/tasks/{task:ulid}/claim', [TaskController::class, 'claim'])->name('inbox.tasks.claim');
             Route::post('/inbox/tasks/{task:ulid}/outcome', [TaskController::class, 'outcome'])->name('inbox.tasks.outcome');
             Route::post('/inbox/tasks/done', [TaskController::class, 'complete'])->name('inbox.tasks.complete');
+            Route::post('/inbox/next', [TaskController::class, 'next'])->name('inbox.next');
         });
         Route::middleware('can:appointments.book')->group(function () {
             Route::post('/inbox/requests/{appointment:ulid}', [InboxItemController::class, 'request'])->whereUlid('appointment')->name('inbox.requests.show');

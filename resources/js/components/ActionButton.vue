@@ -35,6 +35,7 @@ const ACTIONS = {
     'move-down': { label: 'Move down', icon: 'ti-arrow-down', tone: 'neutral' },
     previous: { label: 'Previous', icon: 'ti-chevron-left', tone: 'neutral' },
     next: { label: 'Next', icon: 'ti-chevron-right', tone: 'neutral' },
+    'next-call': { label: 'Next call', icon: 'ti-phone-outgoing', tone: 'primary' },
     today: { label: 'Today', icon: null, tone: 'neutral' },
     delete: { label: 'Delete', icon: 'ti-trash', tone: 'danger' },
     suspend: { label: 'Suspend', icon: 'ti-player-pause', tone: 'danger' },
@@ -68,6 +69,8 @@ const text = computed(() => props.label ?? config.value.label);
         :title="iconOnly ? text : null"
     >
         <i v-if="config.icon" class="ti" :class="config.icon" aria-hidden="true"></i>
-        <template v-if="!iconOnly"><slot>{{ text }}</slot></template>
+        <template v-if="!iconOnly"
+            ><slot>{{ text }}</slot></template
+        >
     </button>
 </template>

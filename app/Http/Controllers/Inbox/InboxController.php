@@ -56,6 +56,7 @@ class InboxController extends Controller
                 'label' => $label,
                 'count' => $key === 'approvals' ? $this->requests(null)->count() : $this->tasks($key)->count(),
             ])->values(),
+            'ready' => fn () => Task::readyFor($request->user())->count(),
             'crisis' => fn () => $oldestCrisis ? ['count' => $this->tasks('urgent')->count(), 'oldest' => $oldestCrisis->diffForHumans(syntax: true)] : null,
             'filters' => $filters->values(),
             'reasons' => enum_options(HandoffReason::class),
@@ -89,7 +90,7 @@ class InboxController extends Controller
                     'CASE WHEN status = ? AND due_at > ? THEN 4 WHEN due_at IS NULL THEN 3 WHEN due_at < ? THEN 0 WHEN due_at <= ? THEN 1 ELSE 2 END',
                     [TaskStatus::Waiting->value, now(), now(), now()->addHour()],
                 )
-                ->orderByRaw("CASE priority WHEN 'stat' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END")
+                ->mostUrgentFirst()
                 ->orderBy('due_at'))
             ->orderBy('id');
     }

@@ -15,6 +15,7 @@ const props = defineProps({
     items: Object,
     counts: Array,
     crisis: Object,
+    ready: Number,
     filters: [Object, Array],
     reasons: Array,
     assignedOptions: Array,
@@ -54,7 +55,19 @@ function openNext() {
     const next = rows.value.find((r) => r.ulid !== selected.value && !r.is_waiting && !r.is_done);
     next ? open(next) : closePane();
 }
-const reload = (then) => router.reload({ only: ['items', 'counts', 'crisis'], onSuccess: then });
+const reload = (then) => router.reload({ only: ['items', 'counts', 'crisis', 'ready'], onSuccess: then });
+
+// ── "Next": one case at a time, claimed for me; after each outcome the next one comes ──
+const focusing = ref(false);
+const caughtUp = ref(false);
+async function takeNext() {
+    const next = await get_data('/inbox/next', {}, { loading: false });
+    caughtUp.value = !next.ulid;
+    focusing.value = Boolean(next.ulid);
+    next.ulid ? open({ ulid: next.ulid, kind: 'task' }) : closePane();
+}
+const stopFocus = () => ((focusing.value = false), reload(() => selected.value && open({ ulid: selected.value, kind: 'task' })));
+const afterAction = () => reload(focusing.value ? takeNext : openNext);
 
 const doneForm = useForm({ tasks: [], resolution: '' });
 const markDone = (ulids) =>
@@ -78,7 +91,7 @@ const recordOutcome = (outcome) =>
             preserveScroll: true,
             onSuccess: () => {
                 outcomeForm.reset();
-                reload(openNext);
+                afterAction();
             },
         });
 const OUTCOME_ICONS = { booked: 'ti-calendar-event', resolved: 'ti-circle-check', no_answer: 'ti-phone-x', left_voicemail: 'ti-message-2' };
@@ -103,12 +116,17 @@ function onKey(event) {
     else if (event.key === 'k' && index > 0) open(rows.value[index - 1]);
     else if (['1', '2', '3', '4'].includes(event.key) && detail.value?.is_callback) recordOutcome(detail.value.outcomes[Number(event.key) - 1].value);
     else if (event.key === 'a' && detail.value?.kind === 'request') approve([selected.value]);
+    else if (event.key === 'n' && !focusing.value && props.ready > 0) takeNext();
+    else if (event.key === 'Escape' && focusing.value) stopFocus();
     else return;
     event.preventDefault();
 }
 onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
-watch(() => props.tab, closePane);
+watch(
+    () => props.tab,
+    () => ((focusing.value = false), closePane()),
+);
 </script>
 
 <template>
@@ -134,6 +152,17 @@ watch(() => props.tab, closePane);
                     >
                         {{ c.label }} <span>{{ c.count }}</span>
                     </button>
+                    <ActionButton
+                        v-if="!focusing"
+                        action="next-call"
+                        size="sm"
+                        class="inbox-next"
+                        :disabled="!ready"
+                        :title="ready ? 'Take the most urgent call and claim it (n)' : 'Nothing to call right now'"
+                        @click="takeNext"
+                    >
+                        Next call <span v-if="ready" class="inbox-next-count">{{ ready }}</span>
+                    </ActionButton>
                 </nav>
 
                 <IndexFilters :filters="filters">
@@ -154,7 +183,7 @@ watch(() => props.tab, closePane);
                     </FilterField>
                 </IndexFilters>
 
-                <div class="inbox-split" :class="{ 'has-detail': selected }">
+                <div class="inbox-split" :class="{ 'has-detail': selected, 'is-focus': focusing }">
                     <!-- the list -->
                     <section class="inbox-list" aria-label="Items">
                         <div v-if="canPick && rows.length" class="inbox-bulk">
@@ -213,9 +242,16 @@ watch(() => props.tab, closePane);
 
                     <!-- the detail pane -->
                     <section class="inbox-detail" aria-label="Details" aria-live="polite">
-                        <p v-if="!selected" class="inbox-hint">
+                        <div v-if="focusing" class="inbox-focus-bar">
+                            <span><i class="ti ti-phone-outgoing" aria-hidden="true"></i> Calling one at a time · {{ Math.max(ready - 1, 0) }} more after this</span>
+                            <ActionButton action="close" size="sm" @click="stopFocus">Back to the list</ActionButton>
+                        </div>
+                        <p v-if="caughtUp && !selected" class="inbox-hint"><i class="ti ti-mood-smile" aria-hidden="true"></i> All caught up. Nothing else to call right now.</p>
+                        <p v-else-if="!selected" class="inbox-hint">
                             <i class="ti ti-hand-click" aria-hidden="true"></i> Pick a line to see it here.
-                            <span class="inbox-keys"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>1</kbd>–<kbd>4</kbd> how the call went · <kbd>a</kbd> approve</span>
+                            <span class="inbox-keys"
+                                ><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>1</kbd>–<kbd>4</kbd> how the call went · <kbd>a</kbd> approve · <kbd>n</kbd> next call</span
+                            >
                         </p>
                         <p v-else-if="!detail" class="inbox-hint">Loading…</p>
                         <template v-else>
