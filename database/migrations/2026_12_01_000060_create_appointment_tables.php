@@ -59,6 +59,7 @@ return new class extends Migration
             $table->timestampTz('approved_at')->nullable();
             $table->foreignId('approved_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->string('auto_approved_because', 20)->nullable();   // AutoApprovalReason: approved by the clinic's rules, not a person
+            $table->jsonb('approval_checks')->nullable();                // what the rules checked when it was booked: [{key, label, passed}] (DecideApproval)
             $table->timestampTz('confirmed_at')->nullable();
             $table->string('confirmation_method', 15)->nullable();      // staff | sms_reply | link | agent_call
             $table->timestampTz('checked_in_at')->nullable();

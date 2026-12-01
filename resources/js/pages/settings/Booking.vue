@@ -8,6 +8,7 @@ import SettingsSection from '@/components/settings/SettingsSection.vue';
 import { useSettingsForm } from '@/composables/useSettingsForm';
 import { success_msg } from '@/helpers';
 import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const props = defineProps({
     values: Object,
@@ -17,6 +18,9 @@ const props = defineProps({
     approvalWindows: Array,
     unansweredChoices: Array,
     typesWithApproval: Array,
+    returningWindows: Array,
+    crisisPauses: Array,
+    typesForNewPatients: Array,
     bookingUrl: String,
     onlineTypes: Array,
 });
@@ -29,8 +33,16 @@ const copyLink = async () => {
 };
 /** 8 → "8 working hours (1 day)" */
 const workingTime = (hours) => `${hours} working hours${hours % 8 === 0 ? ` (${hours / 8} ${hours === 8 ? 'day' : 'days'})` : ''}`;
+/** The rule in one sentence, as the clinic sets it. */
+const atOnceRule = computed(
+    () =>
+        `A caller Pulse confirmed is booked at once when they were seen${form.returning_same_provider ? ' by the same provider' : ''} in the last ${form.returning_within_months} months, ` +
+        `have fewer than ${form.auto_approve_upcoming_limit} visits ahead${form.crisis_pause_days ? `, and made no crisis call in ${form.crisis_pause_days} days` : ''}. Everyone else waits for you.`,
+);
 const show = (field, value) =>
-    field === 'late_cancel_policy'
+    field === 'returning_same_provider'
+        ? value ? 'yes' : 'no'
+        : field === 'late_cancel_policy'
         ? (value ?? 'none')
         : field === 'unanswered_request'
           ? (props.unansweredChoices.find((c) => c.value === value)?.label ?? value)
@@ -94,6 +106,34 @@ const show = (field, value) =>
             </div>
             <p v-if="typesWithApproval.length" class="settings-hint">Waiting for approval: {{ typesWithApproval.join(', ') }}.</p>
             <p v-else class="settings-hint">No visit type asks for approval: every booking is confirmed at once.</p>
+        </SettingsSection>
+
+        <SettingsSection
+            title="Booked at once"
+            description="For visit types set to “New patients only”: who counts as a returning patient that Pulse can book without you. Online bookings always wait, since who booked isn't proven."
+            effect="Each request shows these checks in the inbox: what passed, and what made it wait."
+        >
+            <div class="form-grid">
+                <FilterField label="Seen within" for="bookingReturning" :error="form.errors.returning_within_months">
+                    <select id="bookingReturning" v-model.number="form.returning_within_months" class="form-select">
+                        <option v-for="months in returningWindows" :key="months" :value="months">{{ months }} months{{ months === 36 ? ' (US standard)' : '' }}</option>
+                    </select>
+                </FilterField>
+                <FilterField label="Fewer visits ahead than" for="bookingUpcoming" :error="form.errors.auto_approve_upcoming_limit">
+                    <input id="bookingUpcoming" v-model.number="form.auto_approve_upcoming_limit" type="number" min="1" max="10" class="form-control" :class="{ 'is-invalid': form.errors.auto_approve_upcoming_limit }" />
+                </FilterField>
+                <FilterField label="After a crisis call, wait for you for" for="bookingCrisis" :error="form.errors.crisis_pause_days">
+                    <select id="bookingCrisis" v-model.number="form.crisis_pause_days" class="form-select">
+                        <option v-for="days in crisisPauses" :key="days" :value="days">{{ days ? `${days} days` : 'that call only' }}</option>
+                    </select>
+                </FilterField>
+                <label class="form-check form-switch align-self-end">
+                    <input v-model="form.returning_same_provider" class="form-check-input" type="checkbox" role="switch" />
+                    <span class="form-check-label">Seen by the provider they're booking with</span>
+                </label>
+            </div>
+            <p class="settings-hint">{{ atOnceRule }}</p>
+            <p v-if="!typesForNewPatients.length" class="settings-hint">No visit type is set to “New patients only” yet (Visit types).</p>
         </SettingsSection>
 
         <SettingsSection

@@ -37,7 +37,12 @@ return new class extends Migration
             $table->string('identity_check', 20)->default('code_when_risky'); // IdentityCheck
             $table->boolean('show_caller_name')->default(true);               // unverified callers' names in the inbox
             $table->smallInteger('approval_window_hours')->default(8);        // how long a visit request waits for an answer: working hours (BusinessClock), or until it starts
-            $table->string('unanswered_request', 10)->default('decline');     // UnansweredRequest: what happens to a request no one answered by then
+            $table->string('unanswered_request', 12)->default('offer_times'); // UnansweredRequest: what happens to a request no one answered by then
+            // "New patients only" (ApprovalPolicy) books a returning patient at once when (DecideApproval):
+            $table->smallInteger('returning_within_months')->default(36);     // seen within this long (36: the US established-patient rule)
+            $table->boolean('returning_same_provider')->default(true);        // by the provider they're booking with
+            $table->smallInteger('crisis_pause_days')->default(14);           // and no crisis call in this many days
+            $table->smallInteger('auto_approve_upcoming_limit')->default(3);  // and fewer visits ahead than this
             $table->auditColumns();
         });
 
@@ -148,7 +153,10 @@ return new class extends Migration
         Constraint::in('clinic_settings', 'identity_check', ['name_and_dob', 'code_when_risky', 'code_always']);
         Constraint::check('clinic_settings', 'texting_hours_in_order', 'texts_from < texts_until');
         Constraint::check('clinic_settings', 'valid_approval_window', 'approval_window_hours IN (2, 4, 8, 16, 24, 40)');
-        Constraint::in('clinic_settings', 'unanswered_request', ['decline', 'approve']);
+        Constraint::in('clinic_settings', 'unanswered_request', ['offer_times', 'decline', 'approve']);
+        Constraint::check('clinic_settings', 'valid_returning_window', 'returning_within_months IN (6, 12, 24, 36, 60)');
+        Constraint::check('clinic_settings', 'valid_crisis_pause', 'crisis_pause_days IN (0, 7, 14, 30, 90)');
+        Constraint::check('clinic_settings', 'valid_upcoming_limit', 'auto_approve_upcoming_limit BETWEEN 1 AND 10');
         Constraint::check('provider_licenses', 'valid_state', "state ~ '^[A-Z]{2}$'");
         Constraint::check('providers', 'valid_telehealth_url', "telehealth_url IS NULL OR telehealth_url ~ '^https://'");
         Constraint::check('locations', 'valid_state', "state IS NULL OR state ~ '^[A-Z]{2}$'");

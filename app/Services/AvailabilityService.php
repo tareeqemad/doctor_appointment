@@ -48,7 +48,7 @@ class AvailabilityService
      * @return Collection<int, array{provider_id: int, location_id: int, starts_at: CarbonImmutable, ends_at: CarbonImmutable, concurrency_slot: int, block_type: BlockType}>
      *                                                                                                                                                                        ordered by time, then provider
      */
-    public function slots(AppointmentType $type, CarbonInterface $from, CarbonInterface $to, Actor $bookedBy, ?Collection $providers = null, ?Location $location = null): Collection
+    public function slots(AppointmentType $type, CarbonInterface $from, CarbonInterface $to, Actor $bookedBy, ?Collection $providers = null, ?Location $location = null, ?Appointment $ignoring = null, ?CarbonImmutable $exactlyAt = null): Collection
     {
         if (! $type->is_active) {
             return collect();
@@ -72,7 +72,7 @@ class AvailabilityService
         }
 
         $providerIds = $offering->pluck('id');
-        $busy = $this->busyTimes($providerIds, $from, $to);
+        $busy = $this->busyTimes($providerIds, $from, $to, $ignoring);
         $away = ProviderAbsence::whereIn('provider_id', $providerIds)->where('starts_at', '<', $to)->where('ends_at', '>', $from)->get()->groupBy('provider_id');
         $templates = ScheduleTemplate::with('blocks')->whereIn('provider_id', $providerIds)
             ->where('starts_on', '<=', $to->addDay()->toDateString())
@@ -107,7 +107,7 @@ class AvailabilityService
                         $blockStart = $day->setTimeFromTimeString($block->start_time);
                         $blockEnd = $day->setTimeFromTimeString($block->end_time);
 
-                        for ($start = $blockStart; $start->addMinutes($this->duration($type, $provider)) <= $blockEnd; $start = $start->addMinutes($step)) {
+                        foreach ($this->startsIn($blockStart, $blockEnd, $this->duration($type, $provider), $step, $exactlyAt) as $start) {
                             $end = $start->addMinutes($this->duration($type, $provider));
                             $startUtc = $start->utc();
                             $endUtc = $end->utc();
@@ -134,6 +134,28 @@ class AvailabilityService
         }
 
         return $slots->sortBy([['starts_at', 'asc'], ['provider_id', 'asc']])->values();
+    }
+
+    /**
+     * The start times a block offers for a visit of `$minutes`: every `$step` from its start; or, when
+     * checking one booked time (whyNotOpen), that time alone if the visit fits in the block.
+     *
+     * @return iterable<int, CarbonImmutable> local times
+     */
+    private function startsIn(CarbonImmutable $blockStart, CarbonImmutable $blockEnd, int $minutes, int $step, ?CarbonImmutable $exactlyAt): iterable
+    {
+        if ($exactlyAt !== null) {
+            $at = $exactlyAt->setTimezone($blockStart->timezone);
+            if ($at->gte($blockStart) && $at->addMinutes($minutes)->lte($blockEnd)) {
+                yield $at;
+            }
+
+            return;
+        }
+
+        for ($start = $blockStart; $start->addMinutes($minutes) <= $blockEnd; $start = $start->addMinutes($step)) {
+            yield $start;
+        }
     }
 
     /**
@@ -171,11 +193,37 @@ class AvailabilityService
             ->values();
     }
 
+    /**
+     * Can this booked visit still happen at its time? Asked before a request is approved: since it was
+     * made, the provider may have taken time off, the office closed, or the schedule changed. Null when
+     * it can; else why not, in a few words. Staff rules (no notice or booking-window limits), and the
+     * visit itself doesn't count as busy.
+     */
+    public function whyNotOpen(Appointment $visit): ?string
+    {
+        $visit->loadMissing('appointmentType', 'provider', 'location');
+        $startsAt = CarbonImmutable::instance($visit->starts_at);
+        // that exact time, on the booking grid or not: a change of "times start every" doesn't unbook a request
+        $open = $this->slots($visit->appointmentType, $startsAt, $startsAt->addDay(), Actor::Staff, collect([$visit->provider]), $visit->location, $visit, exactlyAt: $startsAt)
+            ->contains(fn (array $slot) => $slot['starts_at']->equalTo($startsAt));
+
+        return match (true) {
+            $open => null,
+            ! $visit->provider->is_active => "{$visit->provider->first_name} {$visit->provider->last_name} no longer sees patients here",
+            ProviderAbsence::where('provider_id', $visit->provider_id)->where('starts_at', '<', $visit->ends_at)->where('ends_at', '>', $visit->starts_at)->exists() => "{$visit->provider->first_name} {$visit->provider->last_name} is off then",
+            LocationClosure::where(fn ($q) => $q->whereNull('location_id')->orWhere('location_id', $visit->location_id))
+                ->where('starts_on', '<=', $startsAt->setTimezone($visit->location->timezone)->toDateString())
+                ->where('ends_on', '>=', $startsAt->setTimezone($visit->location->timezone)->toDateString())->exists() => 'The office is closed that day',
+            default => "That time isn't open any more (the schedule changed, or it's taken)",
+        };
+    }
+
     /** @return Collection<int, Collection<int, array{0: CarbonImmutable, 1: CarbonImmutable, 2: int}>> per provider: blocked range and seat of each visit */
-    private function busyTimes(Collection $providerIds, CarbonImmutable $from, CarbonImmutable $to): Collection
+    private function busyTimes(Collection $providerIds, CarbonImmutable $from, CarbonImmutable $to, ?Appointment $ignoring = null): Collection
     {
         // Buffers are at most a few hours; a day either side catches every visit that can reach the range.
         return Appointment::whereIn('provider_id', $providerIds)
+            ->when($ignoring, fn ($q) => $q->whereKeyNot($ignoring->id))   // a visit being checked doesn't block itself
             ->whereIn('status', AppointmentStatus::blocking())
             ->where('is_overbooked', false)
             ->where('starts_at', '<', $to->addDay())

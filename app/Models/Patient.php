@@ -26,6 +26,9 @@ class Patient extends Model
 
     protected $guarded = ['id'];
 
+    /** The database's default, on a new chart before it is read back: a chart made a moment ago is active. */
+    protected $attributes = ['status' => 'active'];
+
     protected function casts(): array
     {
         return [

@@ -18,6 +18,7 @@ use App\Models\Patient;
 use App\Models\SlotOffer;
 use App\Models\Task;
 use App\Models\TaskAttempt;
+use App\Services\AvailabilityService;
 use App\Services\CallerMatcher;
 use App\Services\CallerRisk;
 use App\Services\TimesToOffer;
@@ -29,6 +30,8 @@ use Illuminate\Http\JsonResponse;
  */
 class InboxItemController extends Controller
 {
+    public function __construct(private AvailabilityService $availability) {}
+
     public function task(Task $task, RecordAuditEvent $recordAuditEvent, CallerMatcher $callerMatcher, TimesToOffer $timesToOffer, CallerRisk $callerRisk): JsonResponse
     {
         $task->load('patient.primaryPhone', 'patient.phones', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link',
@@ -120,7 +123,10 @@ class InboxItemController extends Controller
             'answer_by' => $task->status !== TaskStatus::Done ? $task->due_at?->diffForHumans() : null,
             // a move waiting for approval: the visit that stands until it's answered
             'moves_from' => $movesFrom ? $when($movesFrom) : null,
-            'can_answer' => $task->status !== TaskStatus::Done && $visit->status === AppointmentStatus::Requested,
+            'can_answer' => $canAnswer = $task->status !== TaskStatus::Done && $visit->status === AppointmentStatus::Requested,
+            // what "new patients only" checked when it was booked, and whether the time can still be kept
+            'checks' => $visit->approval_checks ?? [],
+            'cant_keep' => $canAnswer ? $this->availability->whyNotOpen($visit) : null,
             // approved by the clinic's rules: why, and whether it can still be turned down
             'auto_approved' => $visit->auto_approved_because?->label(),
             'status_label' => in_array($visit->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? null : $visit->status->label(),

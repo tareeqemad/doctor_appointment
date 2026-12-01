@@ -7,6 +7,7 @@ use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\AutoApprovalReason;
+use App\Enums\BlockType;
 use App\Enums\CancellationParty;
 use App\Enums\MessageStatus;
 use App\Enums\TaskPriority;
@@ -21,6 +22,8 @@ use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientMessage;
+use App\Models\ProviderAbsence;
+use App\Models\ScheduleTemplate;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WorkQueue;
@@ -64,9 +67,21 @@ class InboxTest extends TestCase
             'starts_at' => CarbonImmutable::now()->addDays(3)->setTime(16, 0), 'ends_at' => CarbonImmutable::now()->addDays(3)->setTime(16, 50),
         ]);
         $visit->patient->phones()->update(['can_receive_sms' => true]);
+        $this->bookable($visit);
         app(VisitRequestTask::class)->open($visit, Actor::System, now()->addDay());   // as BookAppointment does
 
         return $visit;
+    }
+
+    /** The visit's time is one its provider works and its type is one they offer: it can be approved. */
+    private function bookable(Appointment $visit): void
+    {
+        $visit->provider->locations()->syncWithoutDetaching([$visit->location_id => ['organization_id' => $this->clinic->id]]);
+        $visit->appointmentType->providers()->syncWithoutDetaching([$visit->provider_id => ['organization_id' => $this->clinic->id]]);
+        $week = ScheduleTemplate::factory()->create(['organization_id' => $this->clinic->id, 'provider_id' => $visit->provider_id, 'location_id' => $visit->location_id, 'starts_on' => now()->subDay()->toDateString()]);
+        foreach (range(0, 6) as $day) {
+            $week->blocks()->create(['organization_id' => $this->clinic->id, 'day_of_week' => $day, 'start_time' => '07:00', 'end_time' => '19:00', 'block_type' => BlockType::Open]);
+        }
     }
 
     private function requestTask(Appointment $visit): Task
@@ -358,21 +373,30 @@ class InboxTest extends TestCase
 
     public function test_a_request_no_one_answers_in_time_is_answered_as_the_clinic_chose(): void
     {
-        $declined = $this->requested();
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 18:00', 'UTC'));   // 11 AM in Denver: texts go at once
+        $offered = $this->requested();
         $tooLate = $this->requested();
         $tooLate->update(['starts_at' => now()->subMinute(), 'ends_at' => now()->addMinutes(49)]);
         $stillWaiting = $this->requested();
-        $this->travel(25)->hours();   // past the 24-hour window of the first two
+        Task::where('task_type', TaskType::BookingApproval)->update(['due_at' => now()->subMinute()]);
         $this->requestTask($stillWaiting)->update(['due_at' => now()->addHour()]);
 
         $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
 
-        $this->assertSame(AppointmentStatus::Cancelled, $declined->fresh()->status);
-        $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::where('patient_id', $declined->patient_id)->sole()->body);
-        $this->assertSame('Declined: no one answered in time', $this->requestTask($declined)->resolution);
+        // by default: other times to pick from, on a call-back that waits for the pick
+        $this->assertSame(AppointmentStatus::Cancelled, $offered->fresh()->status);
+        $this->assertSame('No one answered in time: other times texted to pick from', $this->requestTask($offered)->resolution);
+        $this->assertStringContainsString('Tap to pick one', PatientMessage::where('patient_id', $offered->patient_id)->sole()->body);
+        $this->assertSame(TaskStatus::Waiting, Task::where('task_type', TaskType::Callback)->where('patient_id', $offered->patient_id)->sole()->status);
         $this->assertSame(AppointmentStatus::Expired, $tooLate->fresh()->status);   // closed: a text now would come too late
         $this->assertFalse(PatientMessage::where('patient_id', $tooLate->patient_id)->exists());
         $this->assertSame(AppointmentStatus::Requested, $stillWaiting->fresh()->status);
+
+        $this->setClinicSettings($this->clinic, ['unanswered_request' => 'decline']);
+        $this->requestTask($stillWaiting)->update(['due_at' => now()->subMinute()]);
+        $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
+        $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::where('patient_id', $stillWaiting->patient_id)->sole()->body);
+        $this->assertSame('Declined: no one answered in time', $this->requestTask($stillWaiting)->resolution);
 
         $this->setClinicSettings($this->clinic, ['unanswered_request' => 'approve']);
         $approved = $this->requested();
@@ -383,6 +407,16 @@ class InboxTest extends TestCase
         $this->assertSame(AppointmentStatus::Confirmed, $approved->status);
         $this->assertSame(AutoApprovalReason::NoAnswerInTime, $approved->auto_approved_because);
         $this->assertNull($approved->approved_by_user_id);
+    }
+
+    public function test_a_time_that_cant_be_kept_any_more_is_not_approved(): void
+    {
+        $visit = $this->requested();
+        ProviderAbsence::create(['organization_id' => $this->clinic->id, 'provider_id' => $visit->provider_id, 'starts_at' => $visit->starts_at->copy()->startOfDay(), 'ends_at' => $visit->starts_at->copy()->addDay()->startOfDay()]);
+
+        $this->post('/inbox/tasks/'.$this->requestTask($visit)->ulid)->assertJsonPath('request.cant_keep', "{$visit->provider->first_name} {$visit->provider->last_name} is off then");
+        $this->post('/inbox/requests/approve', ['appointments' => [$visit->ulid]])->assertSessionHas('warning', fn (string $message) => str_contains($message, 'is off then: offer other times or decline.'));
+        $this->assertSame(AppointmentStatus::Requested, $visit->fresh()->status);
     }
 
     public function test_an_answer_a_text_cant_carry_becomes_a_call_and_one_made_at_night_waits_for_morning(): void

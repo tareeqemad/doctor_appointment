@@ -43,6 +43,7 @@ use App\Models\Task;
 use App\Models\UsageRecord;
 use App\Models\User;
 use App\Models\WorkQueue;
+use App\Services\AvailabilityService;
 use App\Support\BlindIndex;
 use App\Support\Npi;
 use App\Support\Scheduling\UsHolidays;
@@ -146,8 +147,8 @@ class DemoClinicSeeder extends Seeder
 
         $this->appointments($clinic, $providers, $types, $patients, $frontDesk);
 
+        $this->timeOff($providers);   // first: the visit left waiting for approval is one that can be kept
         $this->inbox($patients);
-        $this->timeOff($providers);
 
         $this->subscribe($clinic, 'growth', SubscriptionStatus::Active, seats: 4);
         $this->usageHistory($clinic);
@@ -249,7 +250,9 @@ class DemoClinicSeeder extends Seeder
             }
         }
 
-        Appointment::where('status', AppointmentStatus::Confirmed)->where('starts_at', '>', now()->addDays(2))->orderBy('starts_at')->first()
+        // a time the provider really works there (the demo books some visits off their schedule), so it can be approved
+        Appointment::where('status', AppointmentStatus::Confirmed)->where('starts_at', '>', now()->addDays(2))->orderBy('starts_at')->limit(50)->get()
+            ->first(fn (Appointment $visit) => app(AvailabilityService::class)->whyNotOpen($visit) === null)
             ?->update(['status' => AppointmentStatus::Requested, 'booked_by_type' => Actor::PatientLink, 'confirmed_at' => null, 'confirmation_method' => null, 'patient_note' => 'First time in therapy, a bit nervous.']);
 
         // each visit waiting for approval is a request in the inbox, answered within a day

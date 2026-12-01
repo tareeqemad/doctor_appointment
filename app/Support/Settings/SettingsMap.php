@@ -25,7 +25,7 @@ final class SettingsMap
                 self::page('locations', 'Locations', 'ti-map-pin', 'settings.locations.index', 'Where patients are seen: address, phone, time zone.', ['address', 'office', 'site', 'branch'], []),
             ]],
             ['key' => 'scheduling', 'label' => 'Scheduling', 'icon' => 'ti-calendar-time', 'pages' => [
-                self::page('booking', 'Booking & cancellations', 'ti-calendar-event', 'settings.booking', 'When times start, the online booking link, visit requests, late cancellations.', ['slot', 'step', 'online', 'link', 'website', 'approval', 'approve', 'request', 'late', 'cancel', 'fee', 'no-show policy'], ['Booking times', 'Online booking', 'Visit requests', 'Late cancellations']),
+                self::page('booking', 'Booking & cancellations', 'ti-calendar-event', 'settings.booking', 'When times start, the online booking link, visit requests, late cancellations.', ['slot', 'step', 'online', 'link', 'website', 'approval', 'approve', 'request', 'returning', 'established', 'late', 'cancel', 'fee', 'no-show policy'], ['Booking times', 'Online booking', 'Visit requests', 'Booked at once', 'Late cancellations']),
                 self::page('texts', 'Patient texts', 'ti-message', 'settings.texts', 'Visit reminders, what patients receive by text, and when.', ['sms', 'text', 'reminder', 'message', 'confirm', 'quiet hours', 'night'], ['Reminders', 'Texting hours']),
                 self::page('visit-types', 'Visit types', 'ti-list-details', 'settings.visit-types.index', 'What can be booked, how long it takes, who offers it, who waits for approval.', ['appointment type', 'duration', 'length', 'telehealth', 'approval', 'new patients'], []),
             ]],

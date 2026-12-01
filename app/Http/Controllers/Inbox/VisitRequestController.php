@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inbox;
 
 use App\Actions\Appointments\AnswerVisitRequest;
+use App\Actions\Appointments\OfferOtherTimes;
 use App\Enums\AppointmentStatus;
 use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
@@ -12,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Answering visit requests from the inbox: approve (one or a selection), decline, or turn down one
@@ -29,27 +31,51 @@ class VisitRequestController extends Controller
 
         $approved = 0;
         $alreadyAnswered = [];
+        $cantKeep = [];
         foreach (Appointment::whereIn('ulid', $request->input('appointments'))->pluck('id') as $id) {
-            DB::transaction(function () use ($id, $answer, &$approved, &$alreadyAnswered) {
+            DB::transaction(function () use ($id, $answer, &$approved, &$alreadyAnswered, &$cantKeep) {
                 $visit = Appointment::with('patient')->whereKey($id)->lockForUpdate()->first();
                 if ($visit->status !== AppointmentStatus::Requested) {
                     $alreadyAnswered[] = "{$visit->patient->full_name} ({$this->whatHappened($visit)})";
 
                     return;
                 }
-                $answer->approve($visit);
-                $approved++;
+                try {
+                    $answer->approve($visit);
+                    $approved++;
+                } catch (ValidationException $refused) {
+                    $cantKeep[] = "{$visit->patient->full_name}: ".collect($refused->errors())->flatten()->first();
+                }
             });
         }
 
-        $done = match ($approved) {
-            0 => null,
-            1 => 'Approved. The patient gets a text with the time.',
-            default => "{$approved} approved. Each patient gets a text.",
-        };
-        $skipped = $alreadyAnswered ? 'Already answered: '.implode(', ', $alreadyAnswered).'.' : null;
+        $message = collect([
+            match ($approved) {
+                0 => null,
+                1 => 'Approved. The patient gets a text with the time.',
+                default => "{$approved} approved. Each patient gets a text.",
+            },
+            $cantKeep ? 'Not approved: '.implode(' ', $cantKeep) : null,
+            $alreadyAnswered ? 'Already answered: '.implode(', ', $alreadyAnswered).'.' : null,
+        ])->filter()->implode(' ');
 
-        return back()->with($approved ? 'success' : 'warning', trim("{$done} {$skipped}"));
+        return back()->with($approved && ! $cantKeep ? 'success' : 'warning', $message);
+    }
+
+    /** Answer with other times to pick from instead of "please call" (OfferOtherTimes; declined when there's nothing to offer). */
+    public function offerTimes(Appointment $appointment, OfferOtherTimes $offerOtherTimes): RedirectResponse
+    {
+        $offered = DB::transaction(function () use ($appointment, $offerOtherTimes) {
+            $visit = Appointment::whereKey($appointment->id)->lockForUpdate()->first();
+
+            return $visit->status === AppointmentStatus::Requested ? $offerOtherTimes->handle($visit) : null;
+        });
+
+        return match ($offered) {
+            true => back()->with('success', 'Other times texted. The request is closed; the call-back waits for their pick.'),
+            false => back()->with('warning', 'Nothing to offer (no open times, a move, or no number that takes texts): declined, and the patient is told.'),
+            null => back()->with('warning', 'Already answered: '.$this->whatHappened($appointment->refresh()).'.'),
+        };
     }
 
     public function decline(Appointment $appointment, AnswerVisitRequest $answer): RedirectResponse

@@ -29,6 +29,10 @@ use RuntimeException;
  * @property string $texts_from 'HH:MM:SS', clinic time
  * @property string $texts_until
  * @property UnansweredRequest $unanswered_request
+ * @property int $returning_within_months
+ * @property bool $returning_same_provider
+ * @property int $crisis_pause_days
+ * @property int $auto_approve_upcoming_limit
  */
 class ClinicSettings extends Model
 {
@@ -39,6 +43,12 @@ class ClinicSettings extends Model
 
     /** How long a visit request may wait for an answer, in working hours (BusinessClock); the database allows the same. */
     public const APPROVAL_WINDOWS = [2, 4, 8, 16, 24, 40];
+
+    /** "Returning" means seen within this many months (36: the US established-patient rule); the database allows the same. */
+    public const RETURNING_WINDOWS = [6, 12, 24, 36, 60];
+
+    /** No booking at once this many days after a crisis call (0: only the call itself); the database allows the same. */
+    public const CRISIS_PAUSES = [0, 7, 14, 30, 90];
 
     protected $guarded = ['id'];
 
@@ -68,6 +78,10 @@ class ClinicSettings extends Model
             'show_caller_name' => 'boolean',
             'approval_window_hours' => 'integer',
             'unanswered_request' => UnansweredRequest::class,
+            'returning_within_months' => 'integer',
+            'returning_same_provider' => 'boolean',
+            'crisis_pause_days' => 'integer',
+            'auto_approve_upcoming_limit' => 'integer',
         ];
     }
 

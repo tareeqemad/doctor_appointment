@@ -18,7 +18,17 @@ class BookingSettingsController extends Controller
 {
     use RendersSettingsPage;
 
-    private const LABELS = ['slot_step_minutes' => 'Booking times start every (min)', 'approval_window_hours' => 'Requests wait up to (working hours)', 'unanswered_request' => 'If no one answers', 'late_cancel_hours' => 'Late within (hours)', 'late_cancel_policy' => 'What applies'];
+    private const LABELS = [
+        'slot_step_minutes' => 'Booking times start every (min)',
+        'approval_window_hours' => 'Requests wait up to (working hours)',
+        'unanswered_request' => 'If no one answers',
+        'returning_within_months' => 'Returning: seen within (months)',
+        'returning_same_provider' => 'Returning: by the same provider',
+        'crisis_pause_days' => 'No booking at once after a crisis (days)',
+        'auto_approve_upcoming_limit' => 'Booked at once with fewer visits ahead than',
+        'late_cancel_hours' => 'Late within (hours)',
+        'late_cancel_policy' => 'What applies',
+    ];
 
     public function show(): Response
     {
@@ -26,6 +36,9 @@ class BookingSettingsController extends Controller
             'slotSteps' => ClinicSettings::SLOT_STEPS,
             'approvalWindows' => ClinicSettings::APPROVAL_WINDOWS,
             'unansweredChoices' => enum_options(UnansweredRequest::class),
+            'returningWindows' => ClinicSettings::RETURNING_WINDOWS,
+            'crisisPauses' => ClinicSettings::CRISIS_PAUSES,
+            'typesForNewPatients' => AppointmentType::where('is_active', true)->where('approval_policy', ApprovalPolicy::NewPatients)->orderBy('name')->pluck('name'),
             'typesWithApproval' => AppointmentType::where('is_active', true)->where('approval_policy', '<>', ApprovalPolicy::Never)->orderBy('name')->pluck('name'),
             'bookingUrl' => route('booking.show', Organization::current()->ulid),
             'onlineTypes' => AppointmentType::where('is_active', true)->where('can_patient_book', true)->orderBy('name')->pluck('name'),

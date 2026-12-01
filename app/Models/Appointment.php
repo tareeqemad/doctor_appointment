@@ -46,6 +46,7 @@ class Appointment extends Model
             'hold_expires_at' => 'datetime',
             'approved_at' => 'datetime',
             'auto_approved_because' => AutoApprovalReason::class,
+            'approval_checks' => 'array',
             'confirmed_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'completed_at' => 'datetime',

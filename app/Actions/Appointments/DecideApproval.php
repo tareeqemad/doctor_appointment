@@ -4,9 +4,13 @@ namespace App\Actions\Appointments;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\ApprovalCheck;
 use App\Enums\ApprovalPolicy;
 use App\Enums\AutoApprovalReason;
+use App\Enums\HandoffReason;
+use App\Enums\PatientStatus;
 use App\Models\AgentConversation;
+use App\Models\AgentHandoff;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
@@ -14,18 +18,23 @@ use App\Models\Patient;
 use App\Models\Provider;
 use App\Services\BusinessClock;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Does a booking wait for the clinic's approval? The visit type's ApprovalPolicy says when; staff
  * bookings (and times the clinic itself texted) never wait.
  *
- * "New patients only" approves a booking at once, by the clinic's rules, only when all of these hold:
- *  - Pulse booked it on a call (online booking is never sure who is booking: details that match a
- *    chart prove nothing)
- *  - the caller proved to be that patient as surely as the clinic asks (AgentConversation::hasConfirmed)
- *  - the clinic has seen them: a completed visit
- *  - the call was not a crisis
- * Anything else waits for a person, who sees why on the request (InboxContext).
+ * "New patients only" approves a booking at once, by the clinic's rules, only when every check passes
+ * (the clinic sets the numbers: Settings → Booking → Visit requests):
+ *  - the caller proved on the call to be the patient, as surely as the clinic asks
+ *    (AgentConversation::hasConfirmed); online booking proves nothing yet: details that match a chart
+ *    could be anyone's
+ *  - their chart is active
+ *  - the clinic has seen them: a completed visit within returning_within_months (36: the US
+ *    established-patient rule), with the same provider when returning_same_provider
+ *  - no crisis call from them in crisis_pause_days, this call included
+ *  - fewer visits ahead than auto_approve_upcoming_limit
+ * Every check is kept on the visit (approval_checks), so a person sees why a request waits.
  *
  * Moving a visit keeps its approval: the clinic approved this patient for this visit with this
  * provider, not a time. A confirmed visit moved to another time with the same provider and type is
@@ -36,7 +45,12 @@ class DecideApproval
 {
     public function __construct(private BusinessClock $clock) {}
 
-    /** @return array{status: AppointmentStatus, because: ?AutoApprovalReason} Confirmed (because = null: no approval was needed), or Requested */
+    /**
+     * Confirmed (because = null when no approval was needed), or Requested; with the checks "new
+     * patients only" made (none for the other policies).
+     *
+     * @return array{status: AppointmentStatus, because: ?AutoApprovalReason, checks: list<array{key: string, label: string, passed: bool}>}
+     */
     public function handle(AppointmentType $type, Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Appointment $replaces = null, ?Provider $provider = null): array
     {
         $asksApproval = in_array($rulesOf, [Actor::Agent, Actor::PatientLink], true) && $type->approval_policy !== ApprovalPolicy::Never;
@@ -44,11 +58,21 @@ class DecideApproval
             && $replaces->appointment_type_id === $type->id
             && $replaces->provider_id === ($provider?->id ?? $replaces->provider_id);
 
-        return match (true) {
-            ! $asksApproval, $keepsApproval => ['status' => AppointmentStatus::Confirmed, 'because' => null],
-            $type->approval_policy === ApprovalPolicy::NewPatients && $this->isKnownAndConfirmed($patient, $rulesOf, $conversation) => ['status' => AppointmentStatus::Confirmed, 'because' => AutoApprovalReason::ReturningPatient],
-            default => ['status' => AppointmentStatus::Requested, 'because' => null],
-        };
+        if (! $asksApproval || $keepsApproval) {
+            return ['status' => AppointmentStatus::Confirmed, 'because' => null, 'checks' => []];
+        }
+        if ($type->approval_policy === ApprovalPolicy::Always) {
+            return ['status' => AppointmentStatus::Requested, 'because' => null, 'checks' => []];
+        }
+
+        $checks = $this->checks($patient, $rulesOf, $conversation, $provider ?? $replaces?->provider, $replaces);
+        $passed = collect($checks)->every('passed');
+
+        return [
+            'status' => $passed ? AppointmentStatus::Confirmed : AppointmentStatus::Requested,
+            'because' => $passed ? AutoApprovalReason::ReturningPatient : null,
+            'checks' => $checks,
+        ];
     }
 
     /**
@@ -62,12 +86,62 @@ class DecideApproval
         return $this->clock->addWorkingHours(now(), $window, $visit->location)->min($visit->starts_at);
     }
 
-    private function isKnownAndConfirmed(Patient $patient, Actor $rulesOf, ?AgentConversation $conversation): bool
+    /** @return list<array{key: string, label: string, passed: bool}> */
+    private function checks(Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Provider $provider, ?Appointment $replaces): array
     {
-        return $rulesOf === Actor::Agent
-            && $conversation !== null
-            && $patient->appointments()->where('status', AppointmentStatus::Completed)->exists()
-            && $conversation->hasConfirmed($patient)
-            && ! $conversation->hadCrisis();
+        $settings = ClinicSettings::for($patient->organization_id);
+        $months = $settings->returning_within_months;
+        $withWhom = $settings->returning_same_provider && $provider ? " by {$provider->first_name} {$provider->last_name}" : '';
+        $ahead = $patient->appointments()
+            ->whereIn('status', [AppointmentStatus::Confirmed, AppointmentStatus::Requested])
+            ->where('starts_at', '>', now())
+            ->when($replaces, fn (Builder $q) => $q->whereKeyNot($replaces->id))
+            ->count();
+
+        return [
+            $this->check(ApprovalCheck::ConfirmedCaller, match (true) {
+                $rulesOf === Actor::PatientLink => [false, 'Booked online: who booked it is not proven'],
+                $conversation?->hasConfirmed($patient) => [true, 'The caller proved to be the patient'],
+                default => [false, "The caller's details matched the chart but weren't proven"],
+            }),
+            $this->check(ApprovalCheck::ActiveChart, $patient->status === PatientStatus::Active
+                ? [true, 'Their chart is active']
+                : [false, "Their chart is {$patient->status->value}"]),
+            $this->check(ApprovalCheck::SeenRecently, $patient->appointments()
+                ->where('status', AppointmentStatus::Completed)
+                ->where('starts_at', '>=', now()->subMonths($months))
+                ->when($withWhom !== '', fn (Builder $q) => $q->where('provider_id', $provider->id))
+                ->exists()
+                ? [true, "Seen{$withWhom} in the last {$months} months"]
+                : [false, "Not seen{$withWhom} in the last {$months} months"]),
+            $this->check(ApprovalCheck::NoRecentCrisis, $this->hadCrisisLately($patient, $conversation, $settings->crisis_pause_days)
+                ? [false, "A crisis call in the last {$settings->crisis_pause_days} days"]
+                : [true, 'No crisis call lately']),
+            $this->check(ApprovalCheck::UnderUpcomingLimit, $ahead < $settings->auto_approve_upcoming_limit
+                ? [true, $ahead === 0 ? 'No other visits ahead' : "{$ahead} other ".($ahead === 1 ? 'visit' : 'visits').' ahead']
+                : [false, "{$ahead} visits ahead already: with {$settings->auto_approve_upcoming_limit} or more, a person approves"]),
+        ];
+    }
+
+    /** @param  array{0: bool, 1: string}  $result */
+    private function check(ApprovalCheck $check, array $result): array
+    {
+        return ['key' => $check->value, 'label' => $result[1], 'passed' => $result[0]];
+    }
+
+    /** A crisis handoff on this call, or about this patient in the last `$days` days (by their chart, or on a call where they were identified). */
+    private function hadCrisisLately(Patient $patient, ?AgentConversation $conversation, int $days): bool
+    {
+        if ($conversation?->hadCrisis()) {
+            return true;
+        }
+
+        return $days > 0 && AgentHandoff::query()
+            ->where('reason_code', HandoffReason::RedFlag)
+            ->where('created_at', '>=', now()->subDays($days))
+            ->where(fn (Builder $q) => $q
+                ->whereHas('conversation', fn (Builder $call) => $call->where('patient_id', $patient->id))
+                ->orWhereHas('task', fn (Builder $task) => $task->where('patient_id', $patient->id)))
+            ->exists();
     }
 }

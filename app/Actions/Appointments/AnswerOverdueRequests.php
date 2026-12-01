@@ -9,17 +9,19 @@ use App\Enums\UnansweredRequest;
 use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Task;
+use App\Services\AvailabilityService;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The current clinic's visit requests no one answered within its approval window: answered by the
- * clinic's choice (Settings → Booking: declined with a text asking the patient to call, or approved).
+ * clinic's choice (Settings → Booking: other times texted to pick from, declined with a text asking
+ * the patient to call, or approved when the time can still be kept).
  * One whose visit has already started is only closed (expired): a text then would come too late.
  * A person answering at the same moment wins: each request is locked and checked again first.
  */
 class AnswerOverdueRequests
 {
-    public function __construct(private AnswerVisitRequest $answer, private VisitRequestTask $requestTask) {}
+    public function __construct(private AnswerVisitRequest $answer, private OfferOtherTimes $offerOtherTimes, private VisitRequestTask $requestTask, private AvailabilityService $availability) {}
 
     /** @return int requests answered */
     public function handle(): int
@@ -57,8 +59,10 @@ class AnswerOverdueRequests
 
         match (true) {
             ! $visit->starts_at->isFuture() => $this->expire($visit),
-            $choice === UnansweredRequest::Approve => $this->answer->approve($visit, AutoApprovalReason::NoAnswerInTime),
-            default => $this->answer->decline($visit, unanswered: true),
+            // approved only when the time can still be kept; else other times, like the default
+            $choice === UnansweredRequest::Approve && $this->availability->whyNotOpen($visit) === null => $this->answer->approve($visit, AutoApprovalReason::NoAnswerInTime),
+            $choice === UnansweredRequest::Decline => $this->answer->decline($visit, unanswered: true),
+            default => $this->offerOtherTimes->handle($visit, unanswered: true),
         };
 
         return true;

@@ -617,3 +617,30 @@
     padding: 0.5rem 0.75rem;
     border-bottom: 1px solid var(--default-border);
 }
+
+/* a request: what the clinic's rules checked, passed or not */
+.inbox-checks h3 {
+    margin: 0 0 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.inbox-checks ul {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.84rem;
+}
+.inbox-checks .is-passed .ti {
+    color: rgb(var(--success-rgb));
+}
+.inbox-checks .is-failed {
+    color: var(--app-heading);
+}
+.inbox-checks .is-failed .ti {
+    color: rgb(var(--warning-rgb));
+}

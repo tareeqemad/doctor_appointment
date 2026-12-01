@@ -185,6 +185,8 @@ const textTimesToMany = () => router.post('/inbox/tasks/text-times', { tasks: pi
 const visitOf = (taskUlids) => taskUlids.map((ulid) => rows.value.find((row) => row.ulid === ulid)?.appointment).filter(Boolean);
 const approve = (appointments) => router.post('/inbox/requests/approve', { appointments }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload(openNext)) });
 const decline = () => router.post(`/inbox/requests/${detail.value.request.appointment}/decline`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
+/** Close the request and text other times to pick from (declined instead when there's nothing to offer). */
+const offerTimes = () => router.post(`/inbox/requests/${detail.value.request.appointment}/offer-times`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
 /** Turn down a visit the clinic's rules approved: cancelled, the patient texted to call. */
 const withdraw = () =>
     router.post(`/inbox/requests/${detail.value.request.appointment}/withdraw`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
@@ -440,6 +442,17 @@ watch(
                             <p v-if="detail.request?.moves_from" class="inbox-risk is-confirmed">
                                 <i class="ti ti-switch-horizontal" aria-hidden="true"></i> A move: their visit {{ detail.request.moves_from }} stays until you answer. Approve cancels it; decline keeps it.
                             </p>
+                            <p v-if="detail.request?.cant_keep" class="inbox-risk">
+                                <i class="ti ti-calendar-off" aria-hidden="true"></i> {{ detail.request.cant_keep }}: it can't be approved. Offer other times or decline.
+                            </p>
+                            <section v-if="detail.request?.checks.length" class="inbox-checks" aria-label="What the clinic's rules checked">
+                                <h3>{{ detail.request.auto_approved ? "Approved by the clinic's rules" : 'Why it waits for you' }}</h3>
+                                <ul>
+                                    <li v-for="check in detail.request.checks" :key="check.key" :class="check.passed ? 'is-passed' : 'is-failed'">
+                                        <i class="ti" :class="check.passed ? 'ti-circle-check' : 'ti-circle-x'" aria-hidden="true"></i> {{ check.label }}
+                                    </li>
+                                </ul>
+                            </section>
                             <p v-if="detail.request?.answer_by" class="form-note">Answer {{ detail.request.answer_by }}, or the clinic's rule for unanswered requests applies.</p>
 
                             <p v-if="detail.identity_confirmed" class="inbox-risk is-confirmed">
@@ -557,8 +570,9 @@ watch(
 
                             <p v-if="detail.request?.status_label" class="form-note">This visit is {{ detail.request.status_label.toLowerCase() }}.</p>
                             <footer v-if="isWaitingRequest" class="inbox-detail-actions">
-                                <ActionButton action="cancel-visit" size="sm" @click="decline">Decline</ActionButton>
-                                <ActionButton action="confirm" size="sm" @click="approve([detail.request.appointment])">Approve</ActionButton>
+                                <ActionButton action="cancel-visit" size="sm" title="Cancel it and text them to call" @click="decline">Decline</ActionButton>
+                                <ActionButton action="text-times" size="sm" title="Cancel it and text them a few open times to pick from" @click="offerTimes">Offer other times</ActionButton>
+                                <ActionButton action="confirm" size="sm" :disabled="Boolean(detail.request.cant_keep)" @click="approve([detail.request.appointment])">Approve</ActionButton>
                             </footer>
                             <footer v-else-if="detail.request?.can_withdraw" class="inbox-detail-actions">
                                 <ActionButton action="cancel-visit" size="sm" title="Cancel the visit and text the patient to call" @click="withdraw">Cancel visit</ActionButton>

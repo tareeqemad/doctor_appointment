@@ -6,7 +6,9 @@ use App\Enums\AppointmentStatus;
 use App\Enums\AutoApprovalReason;
 use App\Enums\CancellationParty;
 use App\Models\Appointment;
+use App\Services\AvailabilityService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A visit Pulse or the booking page requested (its type's ApprovalPolicy asked for approval): the clinic
@@ -21,11 +23,22 @@ class AnswerVisitRequest
         private BookAppointment $bookAppointment,
         private TextAboutAppointment $textAbout,
         private VisitRequestTask $requestTask,
+        private AvailabilityService $availability,
     ) {}
 
-    /** Confirmed: the reminder is scheduled, the patient texted; a visit it moves (MoveAppointment) is cancelled now. */
+    /**
+     * Confirmed: the reminder is scheduled, the patient texted; a visit it moves (MoveAppointment) is
+     * cancelled now. Only a time that can still be kept: since the request was made, the provider may
+     * be off or the office closed (then: offer other times, or decline).
+     *
+     * @throws ValidationException why the time can't be kept
+     */
     public function approve(Appointment $visit, ?AutoApprovalReason $because = null): Appointment
     {
+        if (($why = $this->availability->whyNotOpen($visit)) !== null) {
+            throw ValidationException::withMessages(['appointment' => "{$why}: offer other times or decline."]);
+        }
+
         return DB::transaction(function () use ($visit, $because) {
             $visit->auto_approved_because = $because;
             $this->changeStatus->handle($visit, AppointmentStatus::Confirmed);

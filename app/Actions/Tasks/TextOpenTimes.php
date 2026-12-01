@@ -9,6 +9,7 @@ use App\Enums\TaskStatus;
 use App\Enums\TokenPurpose;
 use App\Enums\VisitMode;
 use App\Models\AppointmentType;
+use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\PatientAccessToken;
@@ -40,10 +41,13 @@ class TextOpenTimes
     public function __construct(private TimesToOffer $timesToOffer, private TextPatient $textPatient) {}
 
     /**
+     * `$politely`: sent by the clinic's rules on their own (a request no one answered), so the text
+     * waits for the texting hours (TextPatient).
+     *
      * @param  Collection<int, array{provider: Provider, location: Location, starts_at: CarbonImmutable}>  $times
      * @return Collection<int, SlotOffer>
      */
-    public function handle(Task $task, AppointmentType $type, VisitMode $visitMode, Collection $times, bool $triedCalling = false): Collection
+    public function handle(Task $task, AppointmentType $type, VisitMode $visitMode, Collection $times, bool $triedCalling = false, bool $politely = false): Collection
     {
         $this->ensureCanText($task);
         if ($times->isEmpty() || $times->count() > TimesToOffer::COUNT) {
@@ -51,7 +55,9 @@ class TextOpenTimes
         }
 
         $token = Str::random(40);
-        $offers = DB::transaction(function () use ($task, $type, $visitMode, $times, $triedCalling, $token) {
+        // the patient gets the whole time to pick: counted from when the text goes (after the night, when it waits)
+        $sentAt = $politely ? ClinicSettings::current()->nextTextingMoment(now()) : now();
+        $offers = DB::transaction(function () use ($task, $type, $visitMode, $times, $triedCalling, $token, $sentAt) {
             DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['slot-offers:'.tenant_id()]);
 
             foreach ($times as $time) {
@@ -67,7 +73,7 @@ class TextOpenTimes
                 'patient_id' => $task->patient_id,
                 'scopes' => ['pick'],
                 'created_by_type' => Actor::Staff,
-                'expires_at' => now()->addHours(self::VALID_HOURS),
+                'expires_at' => $sentAt->addHours(self::VALID_HOURS),
             ]);
             $offers = $times->map(fn (array $time) => SlotOffer::create([
                 'patient_access_token_id' => $link->id,
@@ -88,7 +94,7 @@ class TextOpenTimes
         });
 
         $times = $offers->map(fn (SlotOffer $offer) => ['starts_at' => $offer->starts_at, 'location' => $offer->location]);
-        DB::afterCommit(fn () => $this->textPatient->handle($task->patient, self::message(Organization::current()->name, $times, route('times-link.show', $token), $triedCalling)));
+        DB::afterCommit(fn () => $this->textPatient->handle($task->patient, self::message(Organization::current()->name, $times, route('times-link.show', $token), $triedCalling), politely: $politely));
 
         return $offers;
     }

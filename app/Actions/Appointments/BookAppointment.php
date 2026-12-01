@@ -43,7 +43,7 @@ class BookAppointment
     public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask) {}
 
     /**
-     * @param  array{status: AppointmentStatus, because: ?AutoApprovalReason}|null  $approval  already decided by the caller (DecideApproval), else decided here
+     * @param  array{status: AppointmentStatus, because: ?AutoApprovalReason, checks: list<array{key: string, label: string, passed: bool}>}|null  $approval  already decided by the caller (DecideApproval), else decided here
      *
      * @throws ValidationException when the time is no longer free
      */
@@ -65,7 +65,7 @@ class BookAppointment
         // Pulse keeps a held time while the caller decides; approval is decided when they say yes (ConfirmHold)
         // decided here, unless the caller already did (MoveAppointment decides before it frees the old visit)
         $approval = match (true) {
-            $hold => ['status' => AppointmentStatus::Pending, 'because' => null],
+            $hold => ['status' => AppointmentStatus::Pending, 'because' => null, 'checks' => []],
             default => $approval ?? $this->decideApproval->handle($type, $patient, $rulesOf, $conversation, $replaces, $provider),
         };
         $status = $approval['status'];
@@ -92,6 +92,7 @@ class BookAppointment
                 'confirmed_at' => $status === AppointmentStatus::Confirmed ? now() : null,
                 'approved_at' => $approval['because'] ? now() : null,
                 'auto_approved_because' => $approval['because'],
+                'approval_checks' => $approval['checks'] ?: null,   // what "new patients only" checked (none for the other policies)
                 'hold_expires_at' => $status === AppointmentStatus::Pending ? now()->addMinutes(self::HOLD_MINUTES) : null,
                 'confirmation_method' => $status === AppointmentStatus::Confirmed && $bookedBy === Actor::Staff ? ConfirmationMethod::Staff : null,
             ]));

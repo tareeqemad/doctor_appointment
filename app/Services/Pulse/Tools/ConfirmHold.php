@@ -47,8 +47,8 @@ class ConfirmHold extends Tool
 
             $approval = $this->decideApproval->handle($visit->appointmentType, $visit->patient, Actor::Agent, $conversation);
             $visit->update($approval['status'] === AppointmentStatus::Requested
-                ? ['status' => AppointmentStatus::Requested, 'hold_expires_at' => null]
-                : ['status' => AppointmentStatus::Confirmed, 'hold_expires_at' => null, 'confirmed_at' => now(), 'approved_at' => $approval['because'] ? now() : null, 'auto_approved_because' => $approval['because']]);
+                ? ['status' => AppointmentStatus::Requested, 'hold_expires_at' => null, 'approval_checks' => $approval['checks'] ?: null]
+                : ['status' => AppointmentStatus::Confirmed, 'hold_expires_at' => null, 'confirmed_at' => now(), 'approved_at' => $approval['because'] ? now() : null, 'auto_approved_because' => $approval['because'], 'approval_checks' => $approval['checks'] ?: null]);
             match (true) {
                 $approval['status'] === AppointmentStatus::Requested => $this->requestTask->open($visit, Actor::Agent, $this->decideApproval->deadline($visit)),
                 $approval['because'] !== null => $this->requestTask->approvedByRules($visit, Actor::Agent),

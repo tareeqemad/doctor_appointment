@@ -439,6 +439,40 @@ class PulseApiTest extends TestCase
         ]))->assertJsonPath('error.code', 'not_available'); // not licensed in Texas
     }
 
+    public function test_a_crisis_on_an_earlier_call_and_too_many_visits_ahead_wait_for_a_person(): void
+    {
+        AppointmentType::withoutGlobalScopes()->where('code', 'CONSULT')->update(['approval_policy' => ApprovalPolicy::NewPatients]);
+        $this->setClinicSettings($this->clinic, ['auto_approve_upcoming_limit' => 2]);
+        $jordan = $this->patientOnFile('+18015550142');   // one visit ahead already (Thursday)
+        Appointment::factory()->create([
+            'organization_id' => $this->clinic->id, 'patient_id' => $jordan->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id,
+            'status' => AppointmentStatus::Completed, 'completed_at' => '2027-02-01 16:15:00+00',
+            'starts_at' => CarbonImmutable::parse('2027-02-01 16:00', 'UTC'), 'ends_at' => CarbonImmutable::parse('2027-02-01 16:15', 'UTC'),
+        ]);
+        $bookFor = fn (string $time) => ['type' => 'CONSULT', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid, 'starts_at' => $this->at("2027-03-02 {$time}"), 'visit_mode' => 'telehealth'];
+        $confirmedCall = function () {
+            $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142', 'caller_attestation' => 'A']);
+            $this->verifyJordan()->assertJsonPath('data.code_required', false);
+        };
+
+        $confirmedCall();
+        $this->tool('book', $bookFor('09:00'))->assertJsonPath('data.status', 'confirmed');   // 1 ahead: under the limit of 2
+        $this->tool('book', $bookFor('09:15'))->assertJsonPath('data.status', 'requested');   // 2 ahead now
+        $checks = collect(Appointment::latest('id')->first()->approval_checks)->keyBy('key');
+        $this->assertFalse($checks['under_upcoming_limit']['passed']);
+        $this->assertSame('2 visits ahead already: with 2 or more, a person approves', $checks['under_upcoming_limit']['label']);
+        $this->assertTrue($checks['seen_recently']['passed']);
+
+        // a crisis on a call three days ago: nothing at once for 14 days, even on a calm call
+        $this->setClinicSettings($this->clinic, ['auto_approve_upcoming_limit' => 10]);
+        $this->tool('handoff', ['reason' => 'red_flag', 'summary' => 'Said they feel unsafe; 988 script read.', 'callback_phone' => '801.555.0142']);
+        $this->travel(3)->days();
+        $confirmedCall();
+        $this->tool('book', ['type' => 'CONSULT', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid, 'starts_at' => $this->at('2027-03-05 09:00'), 'visit_mode' => 'telehealth'])
+            ->assertJsonPath('data.status', 'requested');
+        $this->assertSame('A crisis call in the last 14 days', collect(Appointment::latest('id')->first()->approval_checks)->firstWhere('key', 'no_recent_crisis')['label']);
+    }
+
     public function test_new_patients_only_books_a_confirmed_returning_caller_at_once_and_everyone_else_waits(): void
     {
         AppointmentType::withoutGlobalScopes()->where('code', 'CONSULT')->update(['approval_policy' => ApprovalPolicy::NewPatients]);
