@@ -59,7 +59,7 @@ resources/js/
   pages/{module}/          one Vue component per screen: Index.vue, Show.vue, Create.vue
   components/              reusable Vue UI (AppPage, Card, StatusBadge, index/…)
   composables/             reusable Vue logic (useIndexFilters)
-public/theme/              vendor files — never edit. Only libs/bootstrap, icon-fonts/tabler-icons and libs/choices.js are loaded
+public/theme/              vendor files — never edit. Holds only what is loaded: libs/bootstrap, libs/choices.js, icon-fonts/tabler-icons
 docs/                      architecture & conventions
 ```
 
