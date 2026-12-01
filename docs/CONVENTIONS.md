@@ -97,6 +97,18 @@ Why enums are not in `constants`: a clinic could rename or delete "confirmed" an
 
 Vue pages never hold option lists: the controller sends them as props (`'reasons' => constants('cancellation_reasons')`).
 
+## 3a-bis. Built for volume from day one
+
+Every screen and query is designed for a busy clinic (thousands of patients, hundreds of items a day, dozens of providers), not for the demo data. Before a screen ships, ask "what does this look like with 100× the rows?":
+
+- **Never load a whole table.** Lists are paginated (`Inertia::scroll` + `simplePaginate`, or `->limit()` for look-ups); `->get()` only on a set the query itself bounds (one day, one patient, one visit).
+- **Dense rows, details beside them.** A list that people work through (inbox, queues) is one line per item with a detail pane, not cards; counts per tab tell the size of the work at a glance.
+- **Find, don't scroll:** every list has search and filters (POSTed, kept in the session); long option lists are `<SearchSelect>`, not checkbox walls.
+- **Urgent things never get buried** by volume: pinned above any tab or filter.
+- **Several people at once:** work items can be claimed, so two people never do the same one; repeated actions can be done in bulk.
+- **Background work in chunks** (`chunkById`, bounded batches); no query per row in a loop (eager load, or one query grouped in PHP).
+- **Indexes for every filter and sort** a list offers (a composite index starting with `organization_id`).
+
 ## 3b. Keep it simple
 
 Write the plainest code that does the job today. Add a layer only for a real need you have now, not one that might come later.

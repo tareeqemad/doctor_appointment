@@ -17,23 +17,31 @@ class SendDueReminders
     /** @return int reminders handled */
     public function handle(): int
     {
-        $due = AppointmentReminder::with('appointment')
+        $handled = 0;
+
+        // In batches: a busy clinic can have hundreds due at once (e.g. after the job was stopped).
+        AppointmentReminder::with('appointment')
             ->where('status', ReminderStatus::Scheduled)
             ->where('scheduled_at', '<=', now())
-            ->orderBy('scheduled_at')
-            ->get();
+            ->chunkById(200, function ($due) use (&$handled) {
+                foreach ($due as $reminder) {
+                    $this->send($reminder);
+                    $handled++;
+                }
+            });
 
-        foreach ($due as $reminder) {
-            $visit = $reminder->appointment;
-            $stillOn = in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::Pending], true) && $visit->starts_at->isFuture();
-            $message = $stillOn ? $this->textAbout->handle($visit, TextAboutAppointment::REMINDER) : null;
+        return $handled;
+    }
 
-            $reminder->update([
-                'status' => $message === null ? ReminderStatus::Skipped : ($message->status->value === 'sent' ? ReminderStatus::Sent : ReminderStatus::Failed),
-                'patient_message_id' => $message?->id,
-            ]);
-        }
+    private function send(AppointmentReminder $reminder): void
+    {
+        $visit = $reminder->appointment;
+        $stillOn = in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::Pending], true) && $visit->starts_at->isFuture();
+        $message = $stillOn ? $this->textAbout->handle($visit, TextAboutAppointment::REMINDER) : null;
 
-        return $due->count();
+        $reminder->update([
+            'status' => $message === null ? ReminderStatus::Skipped : ($message->status->value === 'sent' ? ReminderStatus::Sent : ReminderStatus::Failed),
+            'patient_message_id' => $message?->id,
+        ]);
     }
 }

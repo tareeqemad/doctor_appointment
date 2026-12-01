@@ -80,15 +80,19 @@ class AvailabilityService
             ->get()
             ->groupBy('provider_id');
 
+        // One query for the closures of every location involved, not one per provider and location.
+        $closuresByLocation = LocationClosure::query()
+            ->where(fn ($q) => $q->whereNull('location_id')->orWhereIn('location_id', $offering->flatMap->locations->pluck('id')->unique()))
+            ->where('starts_on', '<=', $to->addDay()->toDateString())
+            ->where('ends_on', '>=', $from->subDay()->toDateString())
+            ->get();
+
         $step = (int) (Organization::find($type->organization_id)?->setting('slot_step_minutes') ?? Organization::SETTINGS['slot_step_minutes']);
         $slots = collect();
 
         foreach ($offering as $provider) {
             foreach ($provider->locations as $site) {
-                $closures = LocationClosure::where(fn ($q) => $q->whereNull('location_id')->orWhere('location_id', $site->id))
-                    ->where('starts_on', '<=', $to->setTimezone($site->timezone)->toDateString())
-                    ->where('ends_on', '>=', $from->setTimezone($site->timezone)->toDateString())
-                    ->get();
+                $closures = $closuresByLocation->filter(fn (LocationClosure $closure) => $closure->location_id === null || $closure->location_id === $site->id);
 
                 foreach ($this->localDays($from, $to, $site->timezone) as $day) {
                     if ($closures->contains(fn (LocationClosure $closure) => $closure->starts_on->toDateString() <= $day->toDateString() && $closure->ends_on->toDateString() >= $day->toDateString())) {

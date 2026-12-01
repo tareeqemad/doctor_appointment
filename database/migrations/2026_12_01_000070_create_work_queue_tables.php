@@ -3,6 +3,7 @@
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -76,6 +77,9 @@ return new class extends Migration
         });
 
         Constraint::sameOrganization('work_queues', 'role_id', 'roles');
+        // The inbox: open work by urgency, then due time.
+        DB::statement("CREATE INDEX tasks_open_by_priority ON tasks (organization_id, priority, due_at) WHERE status IN ('open', 'claimed', 'waiting')");
+
         Constraint::in('tasks', 'task_type', ['agent_handoff', 'booking_approval', 'callback', 'waitlist_offer', 'follow_up_outreach', 'import_review']);
         Constraint::in('tasks', 'status', ['open', 'claimed', 'waiting', 'done', 'cancelled']);
         Constraint::in('tasks', 'priority', ['stat', 'high', 'normal', 'low']);

@@ -81,6 +81,8 @@ return new class extends Migration
 
         // The hold sweeper only looks at rows that still hold time.
         DB::statement("CREATE INDEX appointments_open_holds ON appointments (hold_expires_at) WHERE status IN ('pending', 'requested')");
+        // The inbox's approvals: requested visits by time.
+        DB::statement("CREATE INDEX appointments_requested ON appointments (organization_id, starts_at) WHERE status = 'requested'");
 
         $this->protectAppointmentTime();
 

@@ -86,6 +86,16 @@ class Appointment extends Model
     }
 
     /**
+     * The Pulse conversation in which it was booked, if any.
+     *
+     * @return BelongsTo<AgentConversation, $this>
+     */
+    public function conversation(): BelongsTo
+    {
+        return $this->belongsTo(AgentConversation::class, 'agent_conversation_id');
+    }
+
+    /**
      * The recurring visits this one belongs to, if any.
      *
      * @return BelongsTo<AppointmentSeries, $this>
