@@ -94,7 +94,8 @@ return new class extends Migration
             $table->auditColumns();
         });
 
-        // Every handoff is also a task (1:1), so it shows up in the same work queue.
+        // Every handoff lands on a task in the work queue; a caller who calls again before it is done
+        // adds their handoff to the same task (merged on the patient or the callback number).
         Schema::create('agent_handoffs', function (Blueprint $table) {
             $table->id();
             $table->tenant();
@@ -107,9 +108,7 @@ return new class extends Migration
             $table->string('sentiment', 10)->nullable();
             $table->foreignId('accepted_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampTz('accepted_at')->nullable();
-            $table->auditColumns();
-
-            $table->unique('task_id');
+            $table->auditColumns();   // task_id is indexed by tenantForeignId; a caller who calls again adds a handoff to the same task
         });
 
         Schema::create('identity_verifications', function (Blueprint $table) {

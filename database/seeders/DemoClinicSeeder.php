@@ -16,6 +16,7 @@ use App\Enums\ConfirmationMethod;
 use App\Enums\HandoffMode;
 use App\Enums\HandoffReason;
 use App\Enums\SubscriptionStatus;
+use App\Enums\TaskOutcome;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -39,6 +40,7 @@ use App\Models\Task;
 use App\Models\UsageRecord;
 use App\Models\User;
 use App\Models\WorkQueue;
+use App\Support\BlindIndex;
 use App\Support\Npi;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -157,25 +159,54 @@ class DemoClinicSeeder extends Seeder
     private function inbox(Collection $patients): void
     {
         $desk = WorkQueue::frontDesk();
-        $calls = [
-            [TaskPriority::Stat, HandoffReason::RedFlag, 'Suicide or self-harm', 'Call back (919) 555-0188: caller said they did not want to be here anymore. 988 script read; caller said they would text 988.', [
+        // [priority, reason, rule, from, summary, calls (each a list of lines), minutes ago, tries that didn't reach them]
+        $callers = [
+            [TaskPriority::Stat, HandoffReason::RedFlag, 'Suicide or self-harm', '+19195550188', 'Said they did not want to be here anymore. 988 script read; caller said they would text 988.', [[
                 ['patient', "I just don't want to be here anymore."],
                 ['agent', "Thank you for telling me. I'm really glad you reached out, and I want you to get support right now. Please call or text 988, the Suicide and Crisis Lifeline. I'm letting the clinic know right away. What's the best number to reach you?"],
                 ['patient', 'This number. I will text 988.'],
-            ]],
-            [TaskPriority::High, HandoffReason::PatientRequest, null, 'Call back (919) 555-0123: wants to talk with Dr. Rivera about switching session times.', [
+            ]], 35, 0],
+            [TaskPriority::High, HandoffReason::PatientRequest, null, '+19195550123', 'Wants to talk with Dr. Rivera about switching session times.', [[
                 ['patient', 'Can I talk to Dr. Rivera about moving my sessions?'],
                 ['agent', "I'll ask the clinic to call you back today."],
-            ]],
+            ], [
+                ['patient', 'Hi, I called earlier about my session times. Nobody called me yet.'],
+                ['agent', "I'm sorry for the wait. I've added this to your earlier message so the clinic sees both."],
+            ]], 150, 0],
+            [TaskPriority::Normal, HandoffReason::IdentityFailed, null, '+19195550160', "Couldn't confirm who they are; wants to move Friday's visit.", [[
+                ['patient', 'I need to move my Friday appointment.'],
+                ['agent', "I couldn't confirm your details, so I'll have someone from the clinic call you back."],
+            ]], 200, 1],
+            [TaskPriority::Normal, HandoffReason::PatientRequest, null, '+19195550174', 'Asking whether the clinic takes their new insurance.', [[
+                ['patient', 'Do you take Aetna? I just switched.'],
+                ['agent', "Good question for the front desk. I'll have them call you back."],
+            ]], 20, 0],
         ];
 
-        foreach ($calls as [$priority, $reason, $ruleName, $title, $lines]) {
-            $conversation = AgentConversation::create(['channel' => 'voice', 'direction' => 'inbound', 'status' => 'ended', 'ended_at' => now()->subMinutes(40), 'outcome' => 'handed_off', 'llm_model' => 'demo']);
-            foreach ($lines as [$speaker, $content]) {
-                $conversation->messages()->create(['speaker' => $speaker, 'content' => $content]);
+        foreach ($callers as [$priority, $reason, $ruleName, $phone, $summary, $calls, $minutesAgo, $missedTries]) {
+            $task = Task::create([
+                'task_type' => TaskType::AgentHandoff, 'work_queue_id' => $desk->id, 'title' => $summary,
+                'callback_phone' => $phone, 'callback_phone_hash' => BlindIndex::phone($phone),
+                'status' => $missedTries ? TaskStatus::Waiting : TaskStatus::Open, 'priority' => $priority,
+                'due_at' => match (true) {
+                    $missedTries > 0 => now()->addMinutes(90),
+                    $priority === TaskPriority::Stat => now()->subMinutes($minutesAgo - 5),
+                    default => now()->addHours(3)->subMinutes($minutesAgo),
+                },
+                'created_by_type' => Actor::Agent, 'created_at' => now()->subMinutes($minutesAgo),
+            ]);
+
+            foreach ($calls as $index => $lines) {
+                $conversation = AgentConversation::create(['channel' => 'voice', 'direction' => 'inbound', 'status' => 'ended', 'ended_at' => now()->subMinutes($minutesAgo - $index * 60), 'outcome' => 'handed_off', 'llm_model' => 'demo']);
+                foreach ($lines as [$speaker, $content]) {
+                    $conversation->messages()->create(['speaker' => $speaker, 'content' => $content]);
+                }
+                AgentHandoff::create(['agent_conversation_id' => $conversation->id, 'task_id' => $task->id, 'handoff_mode' => HandoffMode::Callback, 'reason_code' => $reason, 'agent_escalation_rule_id' => $ruleName ? AgentEscalationRule::where('name', $ruleName)->value('id') : null]);
             }
-            $task = Task::create(['task_type' => TaskType::AgentHandoff, 'work_queue_id' => $desk->id, 'title' => $title, 'status' => TaskStatus::Open, 'priority' => $priority, 'due_at' => $priority === TaskPriority::Stat ? now()->subMinutes(30) : now()->addHours(3), 'created_by_type' => Actor::Agent]);
-            AgentHandoff::create(['agent_conversation_id' => $conversation->id, 'task_id' => $task->id, 'handoff_mode' => HandoffMode::Callback, 'reason_code' => $reason, 'agent_escalation_rule_id' => $ruleName ? AgentEscalationRule::where('name', $ruleName)->value('id') : null]);
+
+            for ($try = 0; $try < $missedTries; $try++) {
+                $task->attempts()->create(['outcome' => TaskOutcome::NoAnswer, 'created_at' => now()->subMinutes(30)]);
+            }
         }
 
         Appointment::where('status', AppointmentStatus::Confirmed)->where('starts_at', '>', now()->addDays(2))->orderBy('starts_at')->first()

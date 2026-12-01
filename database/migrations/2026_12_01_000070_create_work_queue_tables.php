@@ -59,12 +59,26 @@ return new class extends Migration
             $table->foreignId('completed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampTz('completed_at')->nullable();
             $table->string('resolution', 255)->nullable();
+            $table->text('callback_phone')->nullable();              // encrypted, E.164: who to call back (a caller may not be a patient yet)
+            $table->char('callback_phone_hash', 64)->nullable();     // blind index: the same caller's tasks are merged into one
             $table->string('created_by_type', 15);                   // staff | agent | system
             $table->auditColumns();
 
             $table->index(['organization_id', 'work_queue_id', 'status', 'due_at']);
             $table->index(['organization_id', 'assigned_to_user_id', 'status']);
             $table->index(['subject_type', 'subject_id']);
+            $table->index(['organization_id', 'callback_phone_hash']);
+        });
+
+        // Each try at reaching the person: when (created_at), who (created_by_user_id) and how it went.
+        // Two tries without an answer and the task waits; three and it closes (RecordCallbackOutcome).
+        Schema::create('task_attempts', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('task_id', 'tasks', 'cascade');
+            $table->string('outcome', 20);                           // booked | resolved | no_answer | left_voicemail
+            $table->string('note', 255)->nullable();
+            $table->auditColumns();
         });
 
         // Notes people add to a task. Its other changes are in the audit log.
@@ -80,6 +94,7 @@ return new class extends Migration
         // The inbox: open work by urgency, then due time.
         DB::statement("CREATE INDEX tasks_open_by_priority ON tasks (organization_id, priority, due_at) WHERE status IN ('open', 'claimed', 'waiting')");
 
+        Constraint::in('task_attempts', 'outcome', ['booked', 'resolved', 'no_answer', 'left_voicemail']);
         Constraint::in('tasks', 'task_type', ['agent_handoff', 'booking_approval', 'callback', 'waitlist_offer', 'follow_up_outreach', 'import_review']);
         Constraint::in('tasks', 'status', ['open', 'claimed', 'waiting', 'done', 'cancelled']);
         Constraint::in('tasks', 'priority', ['stat', 'high', 'normal', 'low']);
@@ -97,6 +112,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        Schema::dropIfExists('task_attempts');
         Schema::dropIfExists('task_comments');
         Schema::dropIfExists('tasks');
         Schema::dropIfExists('user_work_queue');

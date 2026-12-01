@@ -3,128 +3,323 @@ import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
-import Modal from '@/components/Modal.vue';
 import FilterField from '@/components/index/FilterField.vue';
+import IndexFilters from '@/components/index/IndexFilters.vue';
+import { useIndexFilters } from '@/composables/useIndexFilters';
 import { get_data } from '@/helpers';
-import { router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { InfiniteScroll, router, useForm } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
-    tasks: Array,
-    requests: Array,
-    doneToday: Number,
+    tab: String,
+    items: Object,
+    counts: Array,
+    crisis: Object,
+    filters: [Object, Array],
+    reasons: Array,
+    assignedOptions: Array,
 });
 
-const subtitle = computed(() => `${props.tasks.length + props.requests.length} waiting · ${props.doneToday} done today`);
+const filters = useIndexFilters(`/inbox/filter?tab=${props.tab}`, props.filters, ['search', 'reason', 'assigned']);
+const isRequests = computed(() => props.tab === 'approvals');
+const total = computed(() => props.counts.find((c) => c.key === props.tab)?.count ?? 0);
+const go = (tab) => router.get('/inbox', { tab }, { preserveState: false });
 
-// ── Mark a task done, with what was done ─────────────────────────────────
-const closing = ref(null);
-const isClosing = computed({ get: () => closing.value !== null, set: (open) => open || (closing.value = null) });
-const doneForm = useForm({ resolution: '' });
+// ── The list: grouped by how pressing each item is ───────────────────────
+const groupOf = (item) => {
+    if (item.is_done) return 'Done today';
+    if (item.is_waiting) return 'Trying again later';
+    if (item.due_in_minutes === null) return 'No due time';
+    if (item.due_in_minutes < 0) return 'Overdue';
+    return item.due_in_minutes <= 60 ? 'Due within the hour' : 'Later';
+};
+const rows = computed(() => props.items.data.map((item, index, all) => ({ ...item, group: groupOf(item), startsGroup: index === 0 || groupOf(all[index - 1]) !== groupOf(item) })));
 
-function close(task) {
-    doneForm.reset();
-    doneForm.clearErrors();
-    closing.value = task;
+/** How long it has waited, coloured as it ages: under 30 min calm, under 2 h amber, then red. */
+const waited = (minutes) => (minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${Math.floor(minutes / 1440)}d`);
+const ageTone = (item) => (item.is_done ? 'is-calm' : item.waiting_minutes < 30 ? 'is-calm' : item.waiting_minutes < 120 ? 'is-warm' : 'is-late');
+
+// ── The detail pane ──────────────────────────────────────────────────────
+const selected = ref(null);
+const detail = ref(null);
+async function open(item) {
+    selected.value = item.ulid;
+    detail.value = null;
+    detail.value = await get_data(`/inbox/${item.kind === 'request' ? 'requests' : 'tasks'}/${item.ulid}`, {}, { loading: false });
 }
-const markDone = () => doneForm.patch(`/inbox/tasks/${closing.value.ulid}`, { preserveScroll: true, onSuccess: () => (closing.value = null), onError: () => focus_first_error() });
+const closePane = () => ((selected.value = null), (detail.value = null));
 
-// ── What was said to Pulse ───────────────────────────────────────────────
-const transcript = ref(null);
-const isReading = computed({ get: () => transcript.value !== null, set: (open) => open || (transcript.value = null) });
-async function read(task) {
-    transcript.value = { title: task.title, ...(await get_data(`/inbox/conversations/${task.handoff.conversation}`)) };
+/** After an action the most urgent line still needing someone opens (the list is sorted that way), so work flows on. */
+function openNext() {
+    const next = rows.value.find((r) => r.ulid !== selected.value && !r.is_waiting && !r.is_done);
+    next ? open(next) : closePane();
 }
+const reload = (then) => router.reload({ only: ['items', 'counts', 'crisis'], onSuccess: then });
 
-// ── Requested visits ─────────────────────────────────────────────────────
-const answer = (visit, verb) => router.post(`/inbox/requests/${visit.ulid}/${verb}`, {}, { preserveScroll: true });
+const doneForm = useForm({ tasks: [], resolution: '' });
+const markDone = (ulids) =>
+    doneForm
+        .transform((data) => ({ ...data, tasks: ulids }))
+        .post('/inbox/tasks/done', {
+            preserveScroll: true,
+            onSuccess: () => {
+                doneForm.reset();
+                picked.value = [];
+                reload(openNext);
+            },
+            onError: () => focus_first_error(),
+        });
+/** One tap on how a callback went; a note is optional. */
+const outcomeForm = useForm({ outcome: '', note: '' });
+const recordOutcome = (outcome) =>
+    outcomeForm
+        .transform((data) => ({ ...data, outcome }))
+        .post(`/inbox/tasks/${selected.value}/outcome`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                outcomeForm.reset();
+                reload(openNext);
+            },
+        });
+const OUTCOME_ICONS = { booked: 'ti-calendar-event', resolved: 'ti-circle-check', no_answer: 'ti-phone-x', left_voicemail: 'ti-message-2' };
+
+const claim = () => router.post(`/inbox/tasks/${selected.value}/claim`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value, kind: 'task' })) });
+const approve = (ulids) => router.post('/inbox/requests/approve', { appointments: ulids }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload(openNext)) });
+const decline = () => router.post(`/inbox/requests/${selected.value}/decline`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
+
+// ── Many at once ─────────────────────────────────────────────────────────
+const picked = ref([]);
+const canPick = computed(() => props.tab !== 'done' && props.tab !== 'urgent');
+const allPicked = computed({
+    get: () => rows.value.length > 0 && picked.value.length === rows.value.length,
+    set: (all) => (picked.value = all ? rows.value.map((r) => r.ulid) : []),
+});
+
+// ── Keyboard: j/k to move, e to mark done (resolution box), a to approve ─
+function onKey(event) {
+    if (event.target.closest('input, textarea, select') || event.metaKey || event.ctrlKey) return;
+    const index = rows.value.findIndex((r) => r.ulid === selected.value);
+    if (event.key === 'j' && rows.value[index + 1]) open(rows.value[index + 1]);
+    else if (event.key === 'k' && index > 0) open(rows.value[index - 1]);
+    else if (['1', '2', '3', '4'].includes(event.key) && detail.value?.is_callback) recordOutcome(detail.value.outcomes[Number(event.key) - 1].value);
+    else if (event.key === 'a' && detail.value?.kind === 'request') approve([selected.value]);
+    else return;
+    event.preventDefault();
+}
+onMounted(() => document.addEventListener('keydown', onKey));
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
+watch(() => props.tab, closePane);
 </script>
 
 <template>
-    <AppPage title="Inbox" :subtitle="subtitle" trail>
+    <AppPage title="Inbox" trail>
         <div class="inbox">
-            <Card title="Needs a person">
-                <p v-if="!tasks.length" class="inbox-empty"><i class="ti ti-mood-smile" aria-hidden="true"></i> Nothing waiting. Calls Pulse can't finish land here.</p>
-                <article v-for="task in tasks" :key="task.ulid" class="inbox-item" :class="`is-${task.priority}`">
-                    <span class="inbox-flag" aria-hidden="true"></span>
-                    <div class="inbox-body">
-                        <p class="inbox-meta">
-                            <span class="status" :class="task.priority === 'stat' ? 'tone-danger' : task.priority === 'high' ? 'tone-warning' : 'tone-secondary'">{{
-                                task.priority_label
-                            }}</span>
-                            <span>{{ task.handoff ? task.handoff.reason : task.type }}</span>
-                            <span v-if="task.handoff?.rule">· {{ task.handoff.rule }}</span>
-                            <span v-if="task.due" :class="{ 'text-danger': task.is_overdue }">· {{ task.due }}</span>
-                        </p>
-                        <h3>{{ task.title }}</h3>
-                        <p class="inbox-from">
-                            <span v-if="task.patient">{{ task.patient }} · </span>{{ task.from }}
-                        </p>
-                    </div>
-                    <div class="inbox-actions">
-                        <ActionButton v-if="task.handoff" action="open" size="sm" @click="read(task)">Conversation</ActionButton>
-                        <ActionButton action="complete" size="sm" @click="close(task)">Done</ActionButton>
-                    </div>
-                </article>
-            </Card>
+            <button v-if="crisis && tab !== 'urgent'" type="button" class="inbox-crisis" @click="go('urgent')">
+                <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+                <span
+                    ><b>{{ crisis.count }} crisis {{ crisis.count === 1 ? 'call' : 'calls' }} waiting</b> · the oldest {{ crisis.oldest }}</span
+                >
+                <span class="inbox-crisis-go">Open now <i class="ti ti-arrow-right" aria-hidden="true"></i></span>
+            </button>
 
-            <Card title="Waiting for your approval">
-                <p v-if="!requests.length" class="inbox-empty">No visit requests waiting.</p>
-                <article v-for="visit in requests" :key="visit.ulid" class="inbox-item is-normal">
-                    <span class="inbox-flag" aria-hidden="true"></span>
-                    <div class="inbox-body">
-                        <p class="inbox-meta">
-                            <span>Requested by {{ visit.booked_by }}</span>
-                            <span v-if="visit.answer_by">· answer {{ visit.answer_by }}</span>
+            <Card class="index-card inbox-card" flush>
+                <nav class="inbox-tabs" aria-label="Inbox">
+                    <button
+                        v-for="c in counts"
+                        :key="c.key"
+                        type="button"
+                        :class="{ 'is-current': c.key === tab, 'is-urgent': c.key === 'urgent' && c.count > 0 }"
+                        :aria-current="c.key === tab ? 'page' : null"
+                        @click="go(c.key)"
+                    >
+                        {{ c.label }} <span>{{ c.count }}</span>
+                    </button>
+                </nav>
+
+                <IndexFilters :filters="filters">
+                    <FilterField label="Search" for="inboxSearch" :error="filters.form.errors.search">
+                        <input id="inboxSearch" v-model="filters.form.search" type="search" class="form-control" placeholder="Name or phone" autocomplete="off" />
+                    </FilterField>
+                    <FilterField v-if="!isRequests" label="Reason" for="inboxReason">
+                        <select id="inboxReason" v-model="filters.form.reason" class="form-select">
+                            <option value="">Any reason</option>
+                            <option v-for="r in reasons" :key="r.value" :value="r.value">{{ r.label }}</option>
+                        </select>
+                    </FilterField>
+                    <FilterField v-if="!isRequests" label="Claimed" for="inboxAssigned">
+                        <select id="inboxAssigned" v-model="filters.form.assigned" class="form-select">
+                            <option value="">Anyone</option>
+                            <option v-for="a in assignedOptions" :key="a.value" :value="a.value">{{ a.label }}</option>
+                        </select>
+                    </FilterField>
+                </IndexFilters>
+
+                <div class="inbox-split" :class="{ 'has-detail': selected }">
+                    <!-- the list -->
+                    <section class="inbox-list" aria-label="Items">
+                        <div v-if="canPick && rows.length" class="inbox-bulk">
+                            <label class="form-check mb-0">
+                                <input v-model="allPicked" class="form-check-input" type="checkbox" />
+                                <span class="form-check-label">{{ picked.length ? `${picked.length} selected` : `${total} in ${counts.find((c) => c.key === tab)?.label}` }}</span>
+                            </label>
+                            <template v-if="picked.length">
+                                <ActionButton v-if="isRequests" action="confirm" size="sm" @click="approve(picked)">Approve {{ picked.length }}</ActionButton>
+                                <form v-else class="inbox-bulk-done" @submit.prevent="markDone(picked)">
+                                    <input
+                                        v-model="doneForm.resolution"
+                                        class="form-control form-control-sm"
+                                        maxlength="255"
+                                        placeholder="What was done"
+                                        aria-label="What was done for the selected"
+                                    />
+                                    <ActionButton action="complete" size="sm" type="submit" :disabled="doneForm.processing">Mark {{ picked.length }} done</ActionButton>
+                                </form>
+                            </template>
+                        </div>
+
+                        <p v-if="!rows.length" class="inbox-empty">
+                            <i class="ti ti-mood-smile" aria-hidden="true"></i>
+                            {{ tab === 'done' ? 'Nothing done yet today.' : "Nothing here. Calls Pulse can't finish and visits waiting for approval land in this inbox." }}
                         </p>
-                        <h3>{{ visit.patient }} · {{ visit.when }}</h3>
-                        <p class="inbox-from">{{ visit.visit }}</p>
-                        <p v-if="visit.note" class="inbox-note">"{{ visit.note }}"</p>
-                    </div>
-                    <div class="inbox-actions">
-                        <ActionButton action="cancel-visit" size="sm" @click="answer(visit, 'decline')">Decline</ActionButton>
-                        <ActionButton action="confirm" size="sm" @click="answer(visit, 'approve')">Approve</ActionButton>
-                    </div>
-                </article>
+
+                        <InfiniteScroll v-else :key="tab + JSON.stringify($props.filters)" data="items" items-element="#inboxRows" :buffer="300" preserve-url>
+                            <ul id="inboxRows" class="inbox-rows">
+                                <template v-for="row in rows" :key="row.ulid">
+                                    <li v-if="row.startsGroup" class="inbox-group" :class="{ 'is-late': row.group === 'Overdue' }">{{ row.group }}</li>
+                                    <li class="inbox-row" :class="[`is-${row.priority}`, { 'is-selected': row.ulid === selected, 'is-done': row.is_done }]">
+                                        <input v-if="canPick" v-model="picked" class="form-check-input" type="checkbox" :value="row.ulid" :aria-label="`Select ${row.who}`" />
+                                        <button type="button" class="inbox-row-open" @click="open(row)">
+                                            <span class="inbox-dot" aria-hidden="true"></span>
+                                            <span class="inbox-row-text">
+                                                <b>{{ row.who }}</b>
+                                                <small>{{ row.what }}</small>
+                                            </span>
+                                            <span v-if="row.contacts > 1" class="inbox-count" :title="`${row.contacts} calls from this person`">×{{ row.contacts }}</span>
+                                            <span v-if="row.is_waiting" class="inbox-retry" :title="`${row.tries} of 3 tries`">{{ row.retry_at }}</span>
+                                            <span
+                                                v-if="row.claimed_by"
+                                                class="inbox-claimed"
+                                                :class="{ 'is-mine': row.is_mine }"
+                                                :title="row.is_mine ? 'Claimed by you' : 'Claimed'"
+                                                >{{ row.claimed_by }}</span
+                                            >
+                                            <span class="inbox-age" :class="ageTone(row)">{{ waited(row.waiting_minutes) }}</span>
+                                        </button>
+                                    </li>
+                                </template>
+                            </ul>
+                        </InfiniteScroll>
+                    </section>
+
+                    <!-- the detail pane -->
+                    <section class="inbox-detail" aria-label="Details" aria-live="polite">
+                        <p v-if="!selected" class="inbox-hint">
+                            <i class="ti ti-hand-click" aria-hidden="true"></i> Pick a line to see it here.
+                            <span class="inbox-keys"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>1</kbd>–<kbd>4</kbd> how the call went · <kbd>a</kbd> approve</span>
+                        </p>
+                        <p v-else-if="!detail" class="inbox-hint">Loading…</p>
+                        <template v-else>
+                            <header class="inbox-detail-head">
+                                <ActionButton action="previous" size="sm" icon-only label="Back to the list" class="inbox-back" @click="closePane" />
+                                <div>
+                                    <p class="inbox-meta">
+                                        <span
+                                            v-if="detail.priority_label"
+                                            class="status"
+                                            :class="detail.priority === 'stat' ? 'tone-danger' : detail.priority === 'high' ? 'tone-warning' : 'tone-secondary'"
+                                            >{{ detail.priority_label }}</span
+                                        >
+                                        <span>{{ detail.kind === 'request' ? `Requested by ${detail.booked_by}` : (detail.reason ?? detail.type) }}</span>
+                                        <span v-if="detail.rule">· {{ detail.rule }}</span>
+                                    </p>
+                                    <h2>{{ detail.title }}</h2>
+                                    <p class="inbox-from">{{ detail.kind === 'request' ? `${detail.when} · ${detail.where}` : detail.created }}</p>
+                                </div>
+                            </header>
+
+                            <dl v-if="detail.patient || detail.callback_phone" class="visit-facts inbox-facts">
+                                <template v-if="detail.patient">
+                                    <dt>Patient</dt>
+                                    <dd>{{ detail.patient.name }}</dd>
+                                    <dt>Chart</dt>
+                                    <dd>{{ detail.patient.detail }}</dd>
+                                </template>
+                                <template v-if="detail.patient?.phone && detail.patient.phone !== detail.callback_phone">
+                                    <dt>Phone</dt>
+                                    <dd>
+                                        <a :href="`tel:${detail.patient.phone}`">{{ detail.patient.phone }}</a>
+                                    </dd>
+                                </template>
+                                <template v-if="detail.callback_phone">
+                                    <dt>Call back</dt>
+                                    <dd>
+                                        <a :href="`tel:${detail.callback_tel}`">{{ detail.callback_phone }}</a>
+                                    </dd>
+                                </template>
+                                <template v-if="detail.claimed_by">
+                                    <dt>Claimed by</dt>
+                                    <dd>{{ detail.is_mine ? 'You' : detail.claimed_by }}</dd>
+                                </template>
+                            </dl>
+                            <p v-if="detail.note" class="inbox-note">"{{ detail.note }}"</p>
+
+                            <ol v-if="detail.tries?.length" class="inbox-tries" aria-label="Tries so far">
+                                <li v-for="(attempt, index) in detail.tries" :key="index">
+                                    <b>{{ attempt.outcome }}</b> · {{ attempt.by }} {{ attempt.at }}<span v-if="attempt.note">: {{ attempt.note }}</span>
+                                </li>
+                                <li v-if="detail.retry_at" class="is-next">Next try {{ detail.retry_at }} ({{ detail.tries.length }} of {{ detail.max_tries }})</li>
+                            </ol>
+
+                            <div v-for="(conversation, index) in detail.conversations" :key="index" class="inbox-conversation">
+                                <p class="form-note mb-2">
+                                    {{ conversation.channel === 'voice' ? 'Call' : 'Text' }} with Pulse · {{ conversation.started }}
+                                    <template v-if="detail.conversations.length > 1"> · {{ index + 1 }} of {{ detail.conversations.length }}</template>
+                                </p>
+                                <p v-if="conversation.summary" class="inbox-summary">{{ conversation.summary }}</p>
+                                <div class="transcript">
+                                    <p v-for="(message, m) in conversation.messages" :key="m" class="transcript-line" :class="`is-${message.speaker}`">
+                                        <b>{{ message.speaker === 'agent' ? 'Pulse' : 'Caller' }}</b>
+                                        {{ message.content }}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <p v-if="detail.done" class="form-note">Done by {{ detail.done.by }} {{ detail.done.at }}: {{ detail.done.resolution }}</p>
+
+                            <footer v-if="detail.kind === 'request'" class="inbox-detail-actions">
+                                <ActionButton action="cancel-visit" size="sm" @click="decline">Decline</ActionButton>
+                                <ActionButton action="confirm" size="sm" @click="approve([detail.ulid])">Approve</ActionButton>
+                            </footer>
+                            <footer v-else-if="detail.is_callback" class="inbox-outcome">
+                                <p class="inbox-outcome-ask">How did it go?</p>
+                                <div class="inbox-outcome-chips" role="group" aria-label="How did it go">
+                                    <button
+                                        v-for="(outcome, index) in detail.outcomes"
+                                        :key="outcome.value"
+                                        type="button"
+                                        class="outcome-chip"
+                                        :class="`is-${outcome.value}`"
+                                        :disabled="outcomeForm.processing"
+                                        @click="recordOutcome(outcome.value)"
+                                    >
+                                        <i class="ti" :class="OUTCOME_ICONS[outcome.value]" aria-hidden="true"></i> {{ outcome.label }} <kbd>{{ index + 1 }}</kbd>
+                                    </button>
+                                </div>
+                                <input
+                                    v-model="outcomeForm.note"
+                                    class="form-control form-control-sm"
+                                    maxlength="255"
+                                    placeholder="Note (optional), e.g. booked Thursday at 10"
+                                    aria-label="Note"
+                                />
+                                <ActionButton v-if="!detail.claimed_by || detail.is_mine" action="edit" size="sm" @click="claim">{{
+                                    detail.is_mine ? 'Give back' : 'Claim'
+                                }}</ActionButton>
+                            </footer>
+                        </template>
+                    </section>
+                </div>
             </Card>
         </div>
-
-        <Modal v-model="isClosing" title="Mark as done" size="md">
-            <form id="doneForm" novalidate @submit.prevent="markDone">
-                <p class="form-note mb-3">{{ closing?.title }}</p>
-                <FilterField label="What was done" for="doneResolution" :error="doneForm.errors.resolution">
-                    <input
-                        id="doneResolution"
-                        v-model="doneForm.resolution"
-                        v-autofocus
-                        class="form-control"
-                        :class="{ 'is-invalid': doneForm.errors.resolution }"
-                        maxlength="255"
-                        placeholder="Called back, booked Thursday at 10"
-                    />
-                </FilterField>
-            </form>
-            <template #footer>
-                <ActionButton action="cancel" @click="isClosing = false" />
-                <ActionButton action="complete" type="submit" form="doneForm" :disabled="doneForm.processing">Mark done</ActionButton>
-            </template>
-        </Modal>
-
-        <Modal v-model="isReading" :title="transcript?.title ?? ''" size="lg">
-            <template v-if="transcript">
-                <p class="form-note mb-3">{{ transcript.channel === 'voice' ? 'Call' : 'Text' }} with Pulse · {{ transcript.started }}</p>
-                <p v-if="transcript.summary" class="inbox-summary">{{ transcript.summary }}</p>
-                <div class="transcript">
-                    <p v-for="(message, index) in transcript.messages" :key="index" class="transcript-line" :class="`is-${message.speaker}`">
-                        <b>{{ message.speaker === 'agent' ? 'Pulse' : 'Caller' }}</b>
-                        {{ message.content }}
-                    </p>
-                    <p v-if="!transcript.messages.length" class="text-muted">Nothing was recorded for this conversation.</p>
-                </div>
-            </template>
-            <template #footer>
-                <ActionButton action="close" @click="isReading = false" />
-            </template>
-        </Modal>
     </AppPage>
 </template>

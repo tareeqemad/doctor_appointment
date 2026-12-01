@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Http\Controllers\Inbox;
+
+use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Tasks\RecordCallbackOutcome;
+use App\Enums\AuditAction;
+use App\Enums\TaskOutcome;
+use App\Enums\TaskStatus;
+use App\Http\Controllers\Controller;
+use App\Models\AgentConversation;
+use App\Models\AgentMessage;
+use App\Models\Appointment;
+use App\Models\Patient;
+use App\Models\Task;
+use App\Models\TaskAttempt;
+use Illuminate\Http\JsonResponse;
+
+/**
+ * The detail pane of the inbox (JSON, loaded when a line is opened): the patient, what Pulse heard and
+ * did, and the visit. Opening one reads patient data, so it is audited.
+ */
+class InboxItemController extends Controller
+{
+    public function task(Task $task, RecordAuditEvent $recordAuditEvent): JsonResponse
+    {
+        $task->load('patient.primaryPhone', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy');
+        $recordAuditEvent->handle(AuditAction::View, $task->patient ?? $task);
+
+        return response()->json([
+            'ulid' => $task->ulid,
+            'kind' => 'task',
+            'title' => $task->title,
+            'type' => $task->task_type->label(),
+            'reason' => $task->handoffs->last()?->reason_code->label(),
+            'rule' => $task->handoffs->last()?->escalationRule?->name,
+            'callback_phone' => phone_format($task->callback_phone),
+            'callback_tel' => $task->callback_phone,
+            'is_callback' => $task->status !== TaskStatus::Done,
+            'tries' => $task->attempts->map(fn (TaskAttempt $attempt) => [
+                'outcome' => $attempt->outcome->label(),
+                'note' => $attempt->note,
+                'by' => $attempt->createdBy?->name,
+                'at' => $attempt->created_at->diffForHumans(),
+            ]),
+            'retry_at' => $task->status === TaskStatus::Waiting ? $task->due_at?->diffForHumans() : null,
+            'outcomes' => enum_options(TaskOutcome::class),
+            'max_tries' => RecordCallbackOutcome::MAX_TRIES,
+            'priority' => $task->priority->value,
+            'priority_label' => $task->priority->label(),
+            'created' => $task->created_by_type->label().' · '.$task->created_at->diffForHumans(),
+            'due' => $task->due_at?->diffForHumans(),
+            'claimed_by' => $task->claimedBy?->name,
+            'is_mine' => $task->claimed_by_user_id === auth()->id(),
+            'done' => $task->completed_at ? ['by' => $task->completedBy?->name, 'at' => $task->completed_at->diffForHumans(), 'resolution' => $task->resolution] : null,
+            'patient' => $this->patient($task->patient),
+            // Every call that led here, oldest first (a caller who called again added to this task).
+            'conversations' => $task->handoffs->map(fn ($handoff) => $this->conversation($handoff->conversation))->values(),
+        ]);
+    }
+
+    public function request(Appointment $appointment, RecordAuditEvent $recordAuditEvent): JsonResponse
+    {
+        $appointment->load('patient.primaryPhone', 'appointmentType', 'provider', 'location', 'conversation.messages');
+        $recordAuditEvent->handle(AuditAction::View, $appointment->patient);
+
+        return response()->json([
+            'ulid' => $appointment->ulid,
+            'kind' => 'request',
+            'title' => "{$appointment->appointmentType->name} with {$appointment->provider->first_name} {$appointment->provider->last_name}",
+            'when' => $appointment->starts_at->setTimezone($appointment->location->timezone)->format('l, F j \a\t g:i A'),
+            'where' => $appointment->visit_mode->value === 'telehealth' ? 'Video visit' : $appointment->location->name,
+            'booked_by' => $appointment->booked_by_type->label(),
+            'created' => $appointment->created_at->diffForHumans(),
+            'answer_by' => $appointment->hold_expires_at?->diffForHumans(),
+            'note' => $appointment->patient_note,
+            'patient' => $this->patient($appointment->patient),
+            'conversations' => array_values(array_filter([$this->conversation($appointment->conversation)])),
+        ]);
+    }
+
+    private function patient(?Patient $patient): ?array
+    {
+        return $patient ? [
+            'name' => $patient->full_name,
+            'detail' => "DOB {$patient->date_of_birth->format('m/d/Y')} · MRN {$patient->mrn}",
+            'phone' => $patient->primaryPhone?->formatted,
+        ] : null;
+    }
+
+    private function conversation(?AgentConversation $conversation): ?array
+    {
+        return $conversation ? [
+            'channel' => $conversation->channel->value,
+            'started' => $conversation->created_at->diffForHumans(),
+            'summary' => $conversation->summary,
+            'messages' => $conversation->messages->map(fn (AgentMessage $message) => ['speaker' => $message->speaker->value, 'content' => $message->content]),
+        ] : null;
+    }
+}

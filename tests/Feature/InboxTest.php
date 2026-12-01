@@ -15,8 +15,10 @@ use App\Models\Appointment;
 use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\Task;
+use App\Models\User;
 use App\Models\WorkQueue;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,16 +36,16 @@ class InboxTest extends TestCase
     {
         parent::setUp();
 
-        $this->clinic = Organization::factory()->create(['name' => 'Calm Mind']);
+        $this->clinic = Organization::factory()->create(['name' => 'Calm Mind', 'timezone' => 'America/Denver']);
         $this->signInToClinic($this->clinic);
     }
 
-    private function task(TaskPriority $priority, string $title): Task
+    private function task(TaskPriority $priority, string $title, array $attributes = []): Task
     {
         return Task::create([
             'organization_id' => $this->clinic->id, 'work_queue_id' => WorkQueue::create(['organization_id' => $this->clinic->id, 'name' => $title])->id,
             'task_type' => TaskType::AgentHandoff, 'title' => $title, 'status' => TaskStatus::Open, 'priority' => $priority,
-            'due_at' => now()->addHour(), 'created_by_type' => Actor::Agent,
+            'due_at' => now()->addHour(), 'created_by_type' => Actor::Agent, ...$attributes,
         ]);
     }
 
@@ -60,39 +62,97 @@ class InboxTest extends TestCase
         return $visit;
     }
 
-    public function test_a_crisis_comes_first_and_requests_are_listed(): void
+    private function textablePatient(): Patient
     {
-        $this->task(TaskPriority::High, 'Call back about fees');
-        $this->task(TaskPriority::Stat, 'Call back (801) 555-0142: crisis script read');
-        $this->requested();
+        $patient = Patient::factory()->for($this->clinic)->create(['status' => 'active']);
+        $patient->phones()->update(['can_receive_sms' => true]);
 
-        $this->get('/inbox')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('inbox/Index')
-            ->has('tasks', 2)
-            ->where('tasks.0.priority', 'stat')
-            ->where('tasks.1.priority', 'high')
-            ->has('requests', 1)
-            ->where('requests.0.booked_by', 'Import'));
+        return $patient;
     }
 
-    public function test_a_task_is_closed_with_what_was_done(): void
+    public function test_a_crisis_is_pinned_above_every_tab_and_each_tab_counts_its_items(): void
     {
-        $task = $this->task(TaskPriority::High, 'Call back about fees');
+        $this->task(TaskPriority::High, 'About fees');
+        $this->task(TaskPriority::Stat, 'Crisis script read');
+        $this->requested();
 
-        $this->patch("/inbox/tasks/{$task->ulid}", ['resolution' => ''])->assertSessionHasErrors('resolution');
-        $this->patch("/inbox/tasks/{$task->ulid}", ['resolution' => 'Called back, explained fees'])->assertSessionHasNoErrors();
+        $this->get('/inbox?tab=callbacks')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('inbox/Index')
+            ->where('tab', 'callbacks')
+            ->has('items.data', 1)
+            ->where('items.data.0.priority', 'high')
+            ->where('crisis.count', 1)
+            ->where('counts.0', ['key' => 'urgent', 'label' => 'Urgent', 'count' => 1])
+            ->where('counts.1.count', 1)
+            ->where('counts.2.count', 1));
+
+        $this->get('/inbox?tab=approvals')->assertInertia(fn (Assert $page) => $page->has('items.data', 1)->where('items.data.0.kind', 'request'));
+    }
+
+    public function test_a_claimed_task_is_kept_off_others_until_it_is_given_back(): void
+    {
+        $task = $this->task(TaskPriority::High, 'About fees');
+
+        $this->post("/inbox/tasks/{$task->ulid}/claim")->assertSessionHas('success');
+        $this->assertSame(auth()->id(), $task->refresh()->claimed_by_user_id);
+
+        $this->post("/inbox/tasks/{$task->ulid}/claim");
+        $this->assertNull($task->refresh()->claimed_by_user_id);
+
+        $task->update(['status' => TaskStatus::Claimed, 'claimed_by_user_id' => User::factory()->create()->id, 'claimed_at' => now()]);
+        $this->post("/inbox/tasks/{$task->ulid}/claim")->assertStatus(409);
+    }
+
+    public function test_tasks_are_closed_together_with_what_was_done(): void
+    {
+        $tasks = [$this->task(TaskPriority::High, 'About fees'), $this->task(TaskPriority::Normal, 'About parking')];
+
+        $this->post('/inbox/tasks/done', ['tasks' => [$tasks[0]->ulid], 'resolution' => ''])->assertSessionHasErrors('resolution');
+        $this->post('/inbox/tasks/done', ['tasks' => array_map(fn (Task $task) => $task->ulid, $tasks), 'resolution' => 'Called back'])->assertSessionHas('success', '2 done.');
+
+        $this->assertSame(2, Task::where('status', TaskStatus::Done)->where('resolution', 'Called back')->count());
+        $this->get('/inbox?tab=done')->assertInertia(fn (Assert $page) => $page->has('items.data', 2));
+    }
+
+    public function test_reaching_the_caller_closes_the_task_in_one_tap(): void
+    {
+        $task = $this->task(TaskPriority::High, 'Wants to move sessions');
+
+        $this->post("/inbox/tasks/{$task->ulid}/outcome", ['outcome' => 'booked', 'note' => 'Thursday at 10'])->assertSessionHas('success', 'Done.');
 
         $task->refresh();
         $this->assertSame(TaskStatus::Done, $task->status);
-        $this->assertSame('Called back, explained fees', $task->resolution);
-        $this->get('/inbox')->assertInertia(fn (Assert $page) => $page->has('tasks', 0)->where('doneToday', 1));
+        $this->assertSame('Booked. Thursday at 10', $task->resolution);
+        $this->assertSame(1, $task->attempts()->count());
     }
 
-    public function test_approving_a_request_confirms_and_texts_the_patient(): void
+    public function test_no_answer_tries_again_later_texts_the_patient_and_stops_after_three_tries(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 16:00', 'UTC'));
+        $task = $this->task(TaskPriority::High, 'Wants to move sessions', ['patient_id' => $this->textablePatient()->id]);
+
+        $this->post("/inbox/tasks/{$task->ulid}/outcome", ['outcome' => 'no_answer'])->assertSessionHas('success', "We'll try again at 11:00 AM.");
+
+        $task->refresh();
+        $this->assertSame(TaskStatus::Waiting, $task->status);
+        $this->assertTrue($task->due_at->equalTo(now()->addHours(2)));
+        $this->assertStringContainsString('Calm Mind: sorry we missed you.', PatientMessage::sole()->body);
+        $this->get('/inbox?tab=callbacks')->assertInertia(fn (Assert $page) => $page->where('items.data.0.is_waiting', true)->where('items.data.0.tries', 1));
+
+        $this->post("/inbox/tasks/{$task->ulid}/outcome", ['outcome' => 'left_voicemail']);
+        $this->post("/inbox/tasks/{$task->ulid}/outcome", ['outcome' => 'no_answer'])->assertSessionHas('success', 'Done.');
+
+        $task->refresh();
+        $this->assertSame(TaskStatus::Done, $task->status);
+        $this->assertSame('No answer after 3 tries.', $task->resolution);
+        $this->post("/inbox/tasks/{$task->ulid}/outcome", ['outcome' => 'no_answer'])->assertStatus(409);
+    }
+
+    public function test_approving_requests_confirms_them_and_texts_each_patient(): void
     {
         $visit = $this->requested();
 
-        $this->post("/inbox/requests/{$visit->ulid}/approve")->assertSessionHas('success');
+        $this->post('/inbox/requests/approve', ['appointments' => [$visit->ulid]])->assertSessionHas('success');
 
         $visit->refresh();
         $this->assertSame(AppointmentStatus::Confirmed, $visit->status);
@@ -111,21 +171,25 @@ class InboxTest extends TestCase
         $this->assertSame(AppointmentStatus::Cancelled, $visit->status);
         $this->assertSame(CancellationParty::Clinic, $visit->cancelled_by_party);
         $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::sole()->body);
-        $this->post("/inbox/requests/{$visit->ulid}/approve")->assertStatus(409);
+        $this->post("/inbox/requests/{$visit->ulid}/decline")->assertStatus(409);
     }
 
-    public function test_reading_what_was_said_to_pulse_is_audited(): void
+    public function test_opening_a_task_shows_every_call_that_led_to_it_and_is_audited(): void
     {
-        $task = $this->task(TaskPriority::Stat, 'Crisis call');
-        $conversation = AgentConversation::create(['organization_id' => $this->clinic->id, 'channel' => 'voice', 'direction' => 'inbound', 'status' => 'ended', 'ended_at' => now(), 'llm_model' => 'x', 'summary' => 'Caller safe; will call 988.']);
-        $conversation->messages()->create(['organization_id' => $this->clinic->id, 'speaker' => 'patient', 'content' => 'I need help']);
-        AgentHandoff::create(['organization_id' => $this->clinic->id, 'agent_conversation_id' => $conversation->id, 'task_id' => $task->id, 'handoff_mode' => 'callback', 'reason_code' => 'red_flag']);
+        $task = $this->task(TaskPriority::Stat, 'Crisis call', ['callback_phone' => '+18015550142']);
+        foreach (['Caller safe; will call 988.', 'Called again to say they are okay.'] as $summary) {
+            $conversation = AgentConversation::create(['organization_id' => $this->clinic->id, 'channel' => 'voice', 'direction' => 'inbound', 'status' => 'ended', 'ended_at' => now(), 'llm_model' => 'x', 'summary' => $summary]);
+            $conversation->messages()->create(['organization_id' => $this->clinic->id, 'speaker' => 'patient', 'content' => 'I need help']);
+            AgentHandoff::create(['organization_id' => $this->clinic->id, 'agent_conversation_id' => $conversation->id, 'task_id' => $task->id, 'handoff_mode' => 'callback', 'reason_code' => 'red_flag']);
+        }
 
-        $this->postJson("/inbox/conversations/{$conversation->ulid}")
+        $this->postJson("/inbox/tasks/{$task->ulid}")
             ->assertOk()
-            ->assertJsonPath('summary', 'Caller safe; will call 988.')
-            ->assertJsonPath('messages.0.content', 'I need help');
+            ->assertJsonPath('callback_phone', '(801) 555-0142')
+            ->assertJsonCount(2, 'conversations')
+            ->assertJsonPath('conversations.1.summary', 'Called again to say they are okay.')
+            ->assertJsonPath('conversations.0.messages.0.content', 'I need help');
 
-        $this->assertSame(1, AuditLog::where('action', AuditAction::View)->where('subject_id', $conversation->id)->count());
+        $this->assertSame(1, AuditLog::where('action', AuditAction::View)->where('subject_id', $task->id)->count());
     }
 }

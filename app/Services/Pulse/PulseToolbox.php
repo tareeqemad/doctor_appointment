@@ -295,7 +295,11 @@ class PulseToolbox
         return $this->describe($new);
     }
 
-    /** Someone on the clinic's side takes over: a task in their inbox (a crisis is stat). */
+    /**
+     * Someone on the clinic's side takes over: a task in their inbox (a crisis is stat). A caller who
+     * already has an open task (same patient or same callback number, this week) is added to it
+     * rather than getting a second one; a crisis makes it stat.
+     */
     private function handoff(AgentConversation $conversation, array $arguments): array
     {
         $input = $this->validate($arguments, [
@@ -308,16 +312,41 @@ class PulseToolbox
         $rule = isset($input['rule']) ? AgentEscalationRule::firstWhere('ulid', $input['rule']) : null;
         $callback = isset($input['callback_phone']) ? BlindIndex::normalizePhone($input['callback_phone']) : null;
 
-        $task = Task::create([
-            'task_type' => TaskType::AgentHandoff,
-            'work_queue_id' => WorkQueue::frontDesk()->id,
-            'patient_id' => $conversation->patient_id,
-            'title' => Str::limit(($callback ? 'Call back '.phone_format($callback).': ' : '').$input['summary'], 200),
-            'status' => TaskStatus::Open,
-            'priority' => $reason === HandoffReason::RedFlag ? TaskPriority::Stat : TaskPriority::High,
-            'due_at' => $reason === HandoffReason::RedFlag ? now() : now()->addHours(4),
-            'created_by_type' => Actor::Agent,
-        ]);
+        $isCrisis = $reason === HandoffReason::RedFlag;
+        $callbackHash = $callback ? BlindIndex::phone($callback) : null;
+
+        $task = ($conversation->patient_id || $callbackHash) ? Task::query()
+            ->where('task_type', TaskType::AgentHandoff)
+            ->whereIn('status', [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting])
+            ->where('created_at', '>=', now()->subWeek())
+            ->where(fn ($q) => $q
+                ->when($conversation->patient_id, fn ($q, $id) => $q->orWhere('patient_id', $id))
+                ->when($callbackHash, fn ($q, $hash) => $q->orWhere('callback_phone_hash', $hash)))
+            ->first() : null;
+
+        if ($task) {
+            $task->comments()->create(['body' => "Called again: {$input['summary']}"]);
+            $calledBackWhileWeWaited = $task->status === TaskStatus::Waiting;
+            $task->update(array_filter([
+                'priority' => $isCrisis ? TaskPriority::Stat : null,
+                'due_at' => $isCrisis || $calledBackWhileWeWaited ? now() : null,
+                'status' => $calledBackWhileWeWaited ? TaskStatus::Open : null,
+                'patient_id' => $task->patient_id ?? $conversation->patient_id,
+            ]));
+        } else {
+            $task = Task::create([
+                'task_type' => TaskType::AgentHandoff,
+                'work_queue_id' => WorkQueue::frontDesk()->id,
+                'patient_id' => $conversation->patient_id,
+                'title' => Str::limit($input['summary'], 200),
+                'callback_phone' => $callback,
+                'callback_phone_hash' => $callbackHash,
+                'status' => TaskStatus::Open,
+                'priority' => $isCrisis ? TaskPriority::Stat : TaskPriority::High,
+                'due_at' => $isCrisis ? now() : now()->addHours(4),
+                'created_by_type' => Actor::Agent,
+            ]);
+        }
 
         AgentHandoff::create([
             'agent_conversation_id' => $conversation->id,

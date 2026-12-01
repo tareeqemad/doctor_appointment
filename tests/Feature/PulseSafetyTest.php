@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Actions\Settings\InstallDefaultEscalationRules;
+use App\Enums\TaskPriority;
+use App\Enums\TaskStatus;
 use App\Models\AgentEscalationRule;
 use App\Models\ApiClient;
 use App\Models\Organization;
@@ -116,6 +118,28 @@ class PulseSafetyTest extends TestCase
             'reason' => 'red_flag', 'rule' => $this->crisisRule()->ulid, 'callback_phone' => '801-555-0142', 'summary' => 'Crisis script read; caller safe for now.',
         ])->assertOk()->assertJsonPath('result.clinician_alerted', true);
 
-        $this->assertStringStartsWith('Call back (801) 555-0142:', Task::sole()->title);
+        $task = Task::sole();
+        $this->assertSame('Crisis script read; caller safe for now.', $task->title);
+        $this->assertSame('+18015550142', $task->callback_phone);
+    }
+
+    public function test_a_caller_who_calls_again_adds_to_the_same_task_and_a_crisis_makes_it_urgent(): void
+    {
+        ApiClient::create(['organization_id' => $this->clinic->id, 'name' => 'Pulse', 'token_hash' => hash('sha256', 'vst_calm'), 'scopes' => ['agent']]);
+        $handoff = function (string $reason, string $summary): void {
+            $conversation = $this->withToken('vst_calm')->postJson('/api/v1/agent/conversations', ['channel' => 'voice', 'llm_model' => 'x'])->json('conversation');
+            $this->withToken('vst_calm')->postJson("/api/v1/agent/conversations/{$conversation}/tools/handoff", ['reason' => $reason, 'callback_phone' => '(801) 555-0142', 'summary' => $summary])->assertOk();
+        };
+
+        $handoff('patient_request', 'Wants to move Friday.');
+        Task::sole()->update(['status' => TaskStatus::Waiting, 'due_at' => now()->addHours(2)]);   // we tried and missed them
+        $handoff('red_flag', 'Feeling unsafe tonight.');
+
+        $task = Task::sole();
+        $this->assertSame(2, $task->handoffs()->count());
+        $this->assertSame(TaskPriority::Stat, $task->priority);
+        $this->assertSame(TaskStatus::Open, $task->status);
+        $this->assertFalse($task->due_at->isFuture());
+        $this->assertSame('Called again: Feeling unsafe tonight.', $task->comments()->sole()->body);
     }
 }

@@ -7,16 +7,23 @@ use App\Enums\AppointmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
-/** Approving or declining a requested visit from the inbox. */
+/** Approving (one or a selection) or declining requested visits from the inbox. */
 class VisitRequestController extends Controller
 {
-    public function approve(Appointment $appointment, AnswerVisitRequest $answer): RedirectResponse
+    public function approve(Request $request, AnswerVisitRequest $answer): RedirectResponse
     {
-        abort_unless($appointment->status === AppointmentStatus::Requested, 409);
-        $answer->approve($appointment);
+        $request->validate([
+            'appointments' => ['required', 'array', 'min:1', 'max:200'],
+            'appointments.*' => ['string', Rule::exists('appointments', 'ulid')->where('organization_id', tenant_id())],
+        ]);
 
-        return back()->with('success', 'Approved. The patient gets a text with the time.');
+        $visits = Appointment::whereIn('ulid', $request->input('appointments'))->where('status', AppointmentStatus::Requested)->get();
+        $visits->each(fn (Appointment $visit) => $answer->approve($visit));
+
+        return back()->with('success', $visits->count() === 1 ? 'Approved. The patient gets a text with the time.' : "{$visits->count()} approved. Each patient gets a text.");
     }
 
     public function decline(Appointment $appointment, AnswerVisitRequest $answer): RedirectResponse

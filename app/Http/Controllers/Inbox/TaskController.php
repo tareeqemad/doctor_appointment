@@ -2,26 +2,67 @@
 
 namespace App\Http\Controllers\Inbox;
 
+use App\Actions\Tasks\RecordCallbackOutcome;
+use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inbox\CompleteTaskRequest;
+use App\Models\Organization;
 use App\Models\Task;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
-/** Closing a task from the inbox, with what was done. */
+/** Working on inbox tasks: claim one so nobody else calls the same person, close one or many. */
 class TaskController extends Controller
 {
-    public function update(CompleteTaskRequest $request, Task $task): RedirectResponse
+    /** Claim it (or give it back when it's already yours). */
+    public function claim(Request $request, Task $task): RedirectResponse
     {
         abort_if($task->status === TaskStatus::Done, 409, 'Already done.');
 
-        $task->update([
+        if ($task->claimed_by_user_id === $request->user()->id) {
+            $task->update(['status' => TaskStatus::Open, 'claimed_by_user_id' => null, 'claimed_at' => null]);
+
+            return back()->with('success', 'Given back to the inbox.');
+        }
+
+        abort_if($task->claimed_by_user_id !== null, 409, "{$task->claimedBy?->name} has this one.");
+        $task->update(['status' => TaskStatus::Claimed, 'claimed_by_user_id' => $request->user()->id, 'claimed_at' => now()]);
+
+        return back()->with('success', 'Claimed: it\'s yours.');
+    }
+
+    /** One tap on how a callback went (RecordCallbackOutcome: closes, or waits and comes back). */
+    public function outcome(Request $request, Task $task, RecordCallbackOutcome $record): RedirectResponse
+    {
+        $input = $request->validate([
+            'outcome' => ['required', Rule::enum(TaskOutcome::class)],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+        abort_if($task->status === TaskStatus::Done, 409, 'Already done.');
+
+        $record->handle($task, TaskOutcome::from($input['outcome']), $input['note'] ?? null);
+
+        return back()->with('success', match (true) {
+            $task->status === TaskStatus::Done => 'Done.',
+            default => 'We\'ll try again at '.$task->due_at->setTimezone(Organization::findOrFail(tenant_id())->timezone)->format('g:i A').'.',
+        });
+    }
+
+    /** Close the given tasks (one, or a selection) with what was done. */
+    public function complete(CompleteTaskRequest $request): RedirectResponse
+    {
+        $tasks = Task::whereIn('ulid', $request->input('tasks'))->where('status', '<>', TaskStatus::Done)->get();
+
+        DB::transaction(fn () => $tasks->each->update([
             'status' => TaskStatus::Done,
             'completed_at' => now(),
             'completed_by_user_id' => $request->user()->id,
             'resolution' => $request->input('resolution'),
-        ]);
+        ]));
 
-        return back()->with('success', 'Done.');
+        return back()->with('success', $tasks->count() === 1 ? 'Done.' : "{$tasks->count()} done.");
     }
 }

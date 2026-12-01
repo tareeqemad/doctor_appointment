@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Inbox;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class CompleteTaskRequest extends FormRequest
 {
@@ -16,6 +17,8 @@ class CompleteTaskRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'tasks' => ['required', 'array', 'min:1', 'max:200'],
+            'tasks.*' => ['string', Rule::exists('tasks', 'ulid')->where('organization_id', tenant_id())],
             'resolution' => ['required', 'string', 'max:255'],
         ];
     }

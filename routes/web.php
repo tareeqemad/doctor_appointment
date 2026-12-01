@@ -15,8 +15,8 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Booking\BookingController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\Inbox\ConversationTranscriptController;
 use App\Http\Controllers\Inbox\InboxController;
+use App\Http\Controllers\Inbox\InboxItemController;
 use App\Http\Controllers\Inbox\TaskController;
 use App\Http\Controllers\Inbox\VisitRequestController;
 use App\Http\Controllers\PatientController;
@@ -84,12 +84,16 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         $accountRoutes();
 
         Route::middleware('can:tasks.work')->group(function () {
-            Route::get('/inbox', InboxController::class)->name('inbox');
-            Route::patch('/inbox/tasks/{task:ulid}', [TaskController::class, 'update'])->name('inbox.tasks.update');
-            Route::post('/inbox/conversations/{conversation:ulid}', ConversationTranscriptController::class)->name('inbox.conversations.show');
+            Route::get('/inbox', [InboxController::class, 'index'])->name('inbox');
+            Route::post('/inbox/filter', [InboxController::class, 'filter'])->name('inbox.filter');
+            Route::post('/inbox/tasks/{task:ulid}', [InboxItemController::class, 'task'])->whereUlid('task')->name('inbox.tasks.show');
+            Route::post('/inbox/tasks/{task:ulid}/claim', [TaskController::class, 'claim'])->name('inbox.tasks.claim');
+            Route::post('/inbox/tasks/{task:ulid}/outcome', [TaskController::class, 'outcome'])->name('inbox.tasks.outcome');
+            Route::post('/inbox/tasks/done', [TaskController::class, 'complete'])->name('inbox.tasks.complete');
         });
         Route::middleware('can:appointments.book')->group(function () {
-            Route::post('/inbox/requests/{appointment:ulid}/approve', [VisitRequestController::class, 'approve'])->name('inbox.requests.approve');
+            Route::post('/inbox/requests/{appointment:ulid}', [InboxItemController::class, 'request'])->whereUlid('appointment')->name('inbox.requests.show');
+            Route::post('/inbox/requests/approve', [VisitRequestController::class, 'approve'])->name('inbox.requests.approve');
             Route::post('/inbox/requests/{appointment:ulid}/decline', [VisitRequestController::class, 'decline'])->name('inbox.requests.decline');
         });
 

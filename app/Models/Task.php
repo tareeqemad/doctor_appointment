@@ -7,6 +7,7 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\Filterable;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\TaskFactory;
@@ -22,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 class Task extends Model
 {
     /** @use HasFactory<TaskFactory> */
-    use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuthors;
+    use BelongsToOrganization, Filterable, HasFactory, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -36,6 +37,7 @@ class Task extends Model
             'due_at' => 'datetime',
             'claimed_at' => 'datetime',
             'completed_at' => 'datetime',
+            'callback_phone' => 'encrypted',
         ];
     }
 
@@ -94,7 +96,23 @@ class Task extends Model
     /** @return HasOne<AgentHandoff, $this> */
     public function agentHandoff(): HasOne
     {
-        return $this->hasOne(AgentHandoff::class);
+        return $this->hasOne(AgentHandoff::class)->latestOfMany();
+    }
+
+    /**
+     * Every Pulse handoff on this task: a caller who called again added theirs to it.
+     *
+     * @return HasMany<AgentHandoff, $this>
+     */
+    public function handoffs(): HasMany
+    {
+        return $this->hasMany(AgentHandoff::class)->orderBy('id');
+    }
+
+    /** @return HasMany<TaskAttempt, $this> */
+    public function attempts(): HasMany
+    {
+        return $this->hasMany(TaskAttempt::class)->orderBy('id');
     }
 
     /** Tasks someone still has to finish. */

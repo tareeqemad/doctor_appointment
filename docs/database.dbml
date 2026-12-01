@@ -821,6 +821,8 @@ Table tasks {
   claimed_at timestamptz
   completed_by_user_id bigint [ref: > users.id]
   completed_at timestamptz
+  callback_phone text [note: 'encrypted, E.164']
+  callback_phone_hash char(64) [note: 'blind index: one task per caller']
   resolution varchar(255)
   created_by_type varchar(15) [not null, note: 'staff | agent | system']
   indexes {
@@ -828,6 +830,16 @@ Table tasks {
     (organization_id, assigned_to_user_id, status)
   }
   Note: 'P1. One table for every piece of human work. CHECK: work_queue_id or assigned_to_user_id is set.'
+}
+
+Table task_attempts {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  task_id bigint [not null, ref: > tasks.id]
+  outcome varchar(20) [not null, note: 'booked | resolved | no_answer | left_voicemail']
+  note varchar(255)
+  created_by_user_id bigint [ref: > users.id, note: 'who tried; created_at is when']
+  Note: 'P1. Each try at reaching the person. Two without an answer: the task waits; three: it closes.'
 }
 
 Table task_comments {
@@ -900,7 +912,7 @@ Table agent_handoffs {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
   agent_conversation_id bigint [not null, ref: > agent_conversations.id]
-  task_id bigint [not null, unique, ref: - tasks.id]
+  task_id bigint [not null, ref: > tasks.id, note: 'a caller who calls again adds to the same task']
   agent_escalation_rule_id bigint [ref: > agent_escalation_rules.id]
   handoff_mode varchar(20) [not null, note: 'warm_transfer | on_call_transfer | callback | next_business_day']
   reason_code varchar(20) [not null, note: 'red_flag | never_automate | patient_request | identity_failed | needs_approval | tool_error']

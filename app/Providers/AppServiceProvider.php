@@ -106,6 +106,7 @@ class AppServiceProvider extends ServiceProvider
             'scheduling_rule' => Models\SchedulingRule::class,
             'subscription' => Models\Subscription::class,
             'task' => Models\Task::class,
+            'task_attempt' => Models\TaskAttempt::class,
             'task_comment' => Models\TaskComment::class,
             'usage_record' => Models\UsageRecord::class,
             'user' => User::class,
