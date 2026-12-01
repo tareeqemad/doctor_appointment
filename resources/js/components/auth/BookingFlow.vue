@@ -27,6 +27,9 @@ const links = [
     'M560 312 C610 312 620 312 668 312',
 ];
 
+/** The heartbeat cable: from the booked 10:30 visit to the sign-in card (Noor's power cable, as a pulse). */
+const cable = 'M1000 238 h12 l6 -14 l8 28 l6 -20 l5 6 h6 c34 0 8 170 52 170 h70';
+
 const schedule = [
     { time: '9:00', label: 'Follow-up', tone: 'confirmed' },
     { time: '10:30', label: 'New patient', tone: 'new' },
@@ -44,6 +47,8 @@ const schedule = [
                     <animateMotion :path="path" dur="2.4s" :begin="`${index * 0.5}s`" repeatCount="indefinite" />
                 </circle>
             </g>
+            <path class="flow-cable" :d="cable" />
+            <path class="flow-cable-pulse" :d="cable" pathLength="100" />
         </svg>
 
         <div class="flow-card flow-channel is-call">

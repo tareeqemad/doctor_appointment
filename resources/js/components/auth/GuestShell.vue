@@ -73,6 +73,18 @@ function toggleTheme() {
                 <circle class="login-sun-halo" cx="50" cy="50" r="50" fill="url(#sun-halo)" />
                 <circle cx="50" cy="50" r="17" fill="url(#sun-disc)" />
             </svg>
+            <svg class="login-drone" viewBox="-20 -8 40 30">
+                <rect x="-15" y="-3" width="30" height="2.4" rx="1.2" fill="#9aa6bf" />
+                <ellipse class="login-drone-prop" cx="-15" cy="-4" rx="7" ry="1.6" fill="#c5ccf2" />
+                <ellipse class="login-drone-prop" cx="15" cy="-4" rx="7" ry="1.6" fill="#c5ccf2" />
+                <rect x="-8" y="-1" width="16" height="12" rx="5" fill="#f4f6ff" />
+                <path d="M-5 1q.6-4 5-4t5 4q-5-1.5-10 0z" fill="#2ec4b6" />
+                <rect x="-5.5" y="2" width="11" height="6" rx="2.6" fill="#12185a" />
+                <rect x="-3.5" y="3.3" width="2" height="2.8" rx="1" fill="#7fe3ff" />
+                <rect x="1.5" y="3.3" width="2" height="2.8" rx="1" fill="#7fe3ff" />
+                <rect x="-4" y="13" width="8" height="7" rx="1.5" fill="#ff6b81" />
+                <path d="M-1 14.3h2v1.8h1.8v2h-1.8v1.8h-2v-1.8h-1.8v-2h1.8z" fill="#fff" />
+            </svg>
             <svg v-for="n in 2" :key="`cloud-${n}`" class="login-cloud" :class="`is-${n}`" viewBox="0 0 120 50">
                 <path d="M22 44h76a16 16 0 0 0 0-32 22 22 0 0 0-41-6 17 17 0 0 0-30 13A13 13 0 0 0 22 44z" fill="#fff" />
             </svg>
