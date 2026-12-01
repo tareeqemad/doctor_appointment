@@ -86,6 +86,16 @@ class Appointment extends Model
     }
 
     /**
+     * The recurring visits this one belongs to, if any.
+     *
+     * @return BelongsTo<AppointmentSeries, $this>
+     */
+    public function series(): BelongsTo
+    {
+        return $this->belongsTo(AppointmentSeries::class, 'appointment_series_id');
+    }
+
+    /**
      * The appointment this one replaced.
      *
      * @return BelongsTo<Appointment, $this>

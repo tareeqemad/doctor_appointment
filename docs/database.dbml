@@ -604,7 +604,7 @@ Table appointments {
   location_id bigint [not null, ref: > locations.id]
   appointment_type_id bigint [not null, ref: > appointment_types.id]
   visit_reason_id bigint [ref: > visit_reasons.id]
-  appointment_series_id bigint [ref: > appointment_series.id, note: 'P2']
+  appointment_series_id bigint [ref: > appointment_series.id]
   rescheduled_from_appointment_id bigint [ref: > appointments.id]
   status varchar(20) [not null, note: 'requested | pending | confirmed | checked_in | completed | cancelled | no_show | expired']
   visit_mode varchar(15) [not null, default: 'in_person']
@@ -668,15 +668,14 @@ Table appointment_resources {
 Table appointment_series {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
   patient_id bigint [not null, ref: > patients.id]
   provider_id bigint [not null, ref: > providers.id]
-  appointment_type_id bigint [not null, ref: > appointment_types.id]
-  repeat_every_weeks smallint [not null]
-  occurrence_count smallint
-  starts_on date [not null]
-  ends_on date
+  repeat_every_weeks smallint [not null, note: '1-4']
+  planned_visits smallint [not null, note: '2-52; some dates may have been taken']
+  ended_at timestamptz [note: 'stopped: the later visits were cancelled']
   created_by_user_id bigint [ref: > users.id]
-  Note: 'P2. Recurring visits, e.g. physical therapy twice a week.'
+  Note: 'P1. Recurring visits (weekly therapy). Each visit is an appointments row; type, time and place live there.'
 }
 
 Table appointment_stage_changes {

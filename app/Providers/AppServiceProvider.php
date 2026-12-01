@@ -57,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
             'appointment' => Models\Appointment::class,
             'appointment_reminder' => Models\AppointmentReminder::class,
             'appointment_rule_override' => Models\AppointmentRuleOverride::class,
+            'appointment_series' => Models\AppointmentSeries::class,
             'appointment_stage_change' => Models\AppointmentStageChange::class,
             'appointment_type' => Models\AppointmentType::class,
             'appointment_type_provider' => Models\AppointmentTypeProvider::class,

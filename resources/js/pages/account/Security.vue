@@ -41,8 +41,20 @@ const copyKey = async () => {
 
 /** Turning off and new recovery codes ask for the password again (one modal, two uses). */
 const PASSWORD_STEPS = {
-    disable: { title: 'Turn off two-step verification', method: 'delete', url: () => props.urls.twoFactor, action: 'disable', note: 'Signing in will only need your password again, and every trusted device is forgotten.' },
-    renew: { title: 'New recovery codes', method: 'post', url: () => props.urls.recoveryCodes, action: 'renew', note: 'You will get 8 new codes. The ones you have now stop working.' },
+    disable: {
+        title: 'Turn off two-step verification',
+        method: 'delete',
+        url: () => props.urls.twoFactor,
+        action: 'disable',
+        note: 'Signing in will only need your password again, and every trusted device is forgotten.',
+    },
+    renew: {
+        title: 'New recovery codes',
+        method: 'post',
+        url: () => props.urls.recoveryCodes,
+        action: 'renew',
+        note: 'You will get 8 new codes. The ones you have now stop working.',
+    },
 };
 const step = ref(null);
 const isAsking = computed({ get: () => step.value !== null, set: (open) => open || (step.value = null) });
@@ -81,7 +93,9 @@ function downloadCodes() {
                     <h3 id="recoveryTitle"><i class="ti ti-lifebuoy" aria-hidden="true"></i>Save your recovery codes</h3>
                     <p class="security-note">If you lose your phone, each code lets you sign in once. This is the only time you will see them.</p>
                     <ol class="recovery-code-list">
-                        <li v-for="code in recoveryCodes" :key="code"><code>{{ code }}</code></li>
+                        <li v-for="code in recoveryCodes" :key="code">
+                            <code>{{ code }}</code>
+                        </li>
                     </ol>
                     <div class="security-actions">
                         <ActionButton action="copy" size="sm" @click="copyCodes" />

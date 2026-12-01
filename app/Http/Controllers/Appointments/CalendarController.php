@@ -41,7 +41,7 @@ class CalendarController extends Controller
             ->get();
 
         $appointments = Appointment::query()
-            ->with('patient', 'appointmentType')
+            ->with('patient', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at')
             ->where('location_id', $location->id)
             ->whereIn('provider_id', $providers->pluck('id'))
             ->where('starts_at', '>=', $day->utc())
@@ -88,6 +88,13 @@ class CalendarController extends Controller
                 'visit_mode' => $appointment->visit_mode->label(),
                 'is_new_patient' => $appointment->is_new_patient,
                 'booked_by' => $appointment->booked_by_type->label(),
+                'series' => $appointment->series ? [
+                    'label' => match ($appointment->series->repeat_every_weeks) {
+                        1 => 'Weekly',
+                        default => "Every {$appointment->series->repeat_every_weeks} weeks",
+                    }.' · visit '.($appointment->series->appointments->search(fn (Appointment $a) => $a->id === $appointment->id) + 1).' of '.$appointment->series->appointments->count(),
+                    'is_stopped' => $appointment->series->ended_at !== null,
+                ] : null,
                 'status' => badge($appointment->status),
                 'is_active' => in_array($appointment->status, AppointmentStatus::blocking(), true) || $appointment->status === AppointmentStatus::Completed,
                 'next' => collect($appointment->status->nextStatuses())->map(fn (AppointmentStatus $s) => ['value' => $s->value, 'label' => $s->label()]),

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Appointments;
 
 use App\Actions\Appointments\BookAppointment;
+use App\Actions\Appointments\BookAppointmentSeries;
 use App\Enums\Actor;
 use App\Enums\VisitMode;
 use App\Http\Controllers\Controller;
@@ -17,11 +18,11 @@ use Illuminate\Http\RedirectResponse;
 /** Booking from the calendar (staff). */
 class AppointmentController extends Controller
 {
-    public function store(StoreAppointmentRequest $request, BookAppointment $bookAppointment): RedirectResponse
+    /** One visit, or recurring visits when repeat_every_weeks is given. */
+    public function store(StoreAppointmentRequest $request, BookAppointment $bookAppointment, BookAppointmentSeries $bookSeries): RedirectResponse
     {
         $location = Location::firstWhere('ulid', $request->input('location'));
-
-        $appointment = $bookAppointment->handle(
+        $visit = [
             Patient::firstWhere('ulid', $request->input('patient')),
             AppointmentType::firstWhere('code', $request->input('type')),
             Provider::firstWhere('ulid', $request->input('provider')),
@@ -29,9 +30,19 @@ class AppointmentController extends Controller
             CarbonImmutable::parse($request->input('starts_at'))->utc(),
             Actor::Staff,
             VisitMode::from($request->input('visit_mode')),
-            $request->input('patient_note'),
-        );
+        ];
 
-        return back()->with('success', 'Booked for '.$appointment->starts_at->setTimezone($location->timezone)->format('D, M j \a\t g:i A').'.');
+        if (! $request->filled('repeat_every_weeks')) {
+            $appointment = $bookAppointment->handle(...$visit, patientNote: $request->input('patient_note'));
+
+            return back()->with('success', 'Booked for '.$appointment->starts_at->setTimezone($location->timezone)->format('D, M j \a\t g:i A').'.');
+        }
+
+        $result = $bookSeries->handle(...$visit, everyWeeks: $request->integer('repeat_every_weeks'), visits: $request->integer('visits'), patientNote: $request->input('patient_note'));
+        $booked = "Booked {$result['booked']->count()} of {$request->integer('visits')} visits.";
+
+        return $result['skipped']
+            ? back()->with('warning', "{$booked} Not free: ".collect($result['skipped'])->map(fn (CarbonImmutable $day) => $day->format('M j'))->implode(', ').'. Place those by hand.')
+            : back()->with('success', $booked);
     }
 }

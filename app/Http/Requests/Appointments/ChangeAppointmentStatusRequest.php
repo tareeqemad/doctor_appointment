@@ -22,6 +22,7 @@ class ChangeAppointmentStatusRequest extends FormRequest
             'status' => ['required', Rule::enum(AppointmentStatus::class)],
             'cancellation_reason' => ['nullable', 'required_if:status,cancelled', Rule::in(constant_codes('cancellation_reasons'))],
             'cancelled_by' => ['nullable', 'required_if:status,cancelled', Rule::enum(CancellationParty::class)],
+            'whole_series' => ['boolean'],
         ];
     }
 

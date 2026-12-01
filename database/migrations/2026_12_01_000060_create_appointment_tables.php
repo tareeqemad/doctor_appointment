@@ -16,6 +16,20 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Recurring visits (weekly therapy, a course of treatment): the pattern they were booked with.
+        // Each visit is still its own appointments row; the series only groups them.
+        Schema::create('appointment_series', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->ulid('ulid')->unique();
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->tenantForeignId('provider_id', 'providers');
+            $table->smallInteger('repeat_every_weeks');              // 1 = weekly, 2 = every other week …
+            $table->smallInteger('planned_visits');                  // how many were asked for (some dates may have been taken)
+            $table->timestampTz('ended_at')->nullable();             // stopped: the later visits were cancelled
+            $table->auditColumns();
+        });
+
         Schema::create('appointments', function (Blueprint $table) {
             $table->id();
             $table->tenant();
@@ -26,6 +40,7 @@ return new class extends Migration
             $table->tenantForeignId('appointment_type_id', 'appointment_types');
             $table->tenantForeignId('visit_reason_id', 'visit_reasons')->nullable();
             $table->tenantForeignId('rescheduled_from_appointment_id', 'appointments')->nullable();
+            $table->tenantForeignId('appointment_series_id', 'appointment_series')->nullable();
             $table->string('status', 20);
             $table->string('visit_mode', 15)->default('in_person');     // in_person | telehealth
             $table->timestampTz('starts_at');
@@ -219,6 +234,7 @@ return new class extends Migration
             ) WHERE (status IN ('requested', 'pending', 'confirmed', 'checked_in') AND NOT is_overbooked AND deleted_at IS NULL)
         SQL);
 
+        Constraint::check('appointment_series', 'valid_pattern', 'repeat_every_weeks BETWEEN 1 AND 4 AND planned_visits BETWEEN 2 AND 52');
         Constraint::in('appointments', 'status', ['requested', 'pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show', 'expired']);
         Constraint::in('appointments', 'visit_mode', ['in_person', 'telehealth']);
         Constraint::in('appointments', 'booked_by_type', ['staff', 'agent', 'patient_link', 'system']);
@@ -262,6 +278,7 @@ return new class extends Migration
         Schema::dropIfExists('appointment_stage_changes');
         Schema::dropIfExists('appointment_rule_overrides');
         Schema::dropIfExists('appointments');
+        Schema::dropIfExists('appointment_series');
         DB::statement('DROP FUNCTION IF EXISTS appointment_blocked_range(timestamptz, timestamptz, integer, integer)');
     }
 };

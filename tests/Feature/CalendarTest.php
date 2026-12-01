@@ -7,6 +7,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\BlockType;
 use App\Models\Appointment;
+use App\Models\AppointmentSeries;
 use App\Models\AppointmentType;
 use App\Models\AuditLog;
 use App\Models\Location;
@@ -144,6 +145,36 @@ class CalendarTest extends TestCase
 
         $this->assertSame('patient_sick', $visit->fresh()->cancellation_reason);
         $this->post('/appointments', $this->booking())->assertSessionHasNoErrors();
+    }
+
+    public function test_weekly_visits_keep_their_local_time_across_daylight_saving_and_skip_a_taken_week(): void
+    {
+        $other = Patient::factory()->for($this->clinic)->create();
+        $this->post('/appointments', $this->booking(['patient' => $other->ulid, 'starts_at' => $this->nyTime('2027-03-23 09:00')]));
+
+        $this->post('/appointments', $this->booking(['starts_at' => $this->nyTime('2027-03-09 09:00'), 'repeat_every_weeks' => 1, 'visits' => 4]))
+            ->assertSessionHas('warning', 'Booked 3 of 4 visits. Not free: Mar 23. Place those by hand.');
+
+        $series = AppointmentSeries::sole();
+        $this->assertSame(4, $series->planned_visits);
+        $this->assertSame(
+            ['2027-03-09 14:00', '2027-03-16 13:00', '2027-03-30 13:00'], // 9:00 in New York before and after March 14
+            $series->appointments->map(fn (Appointment $visit) => $visit->starts_at->utc()->format('Y-m-d H:i'))->all(),
+        );
+    }
+
+    public function test_cancelling_with_the_rest_of_the_series_stops_it(): void
+    {
+        $this->post('/appointments', $this->booking(['repeat_every_weeks' => 2, 'visits' => 3]));
+        [$first, $second, $third] = AppointmentSeries::sole()->appointments->all();
+
+        $this->patch("/appointments/{$second->ulid}/status", ['status' => 'cancelled', 'cancellation_reason' => 'patient_request', 'cancelled_by' => 'patient', 'whole_series' => true])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(AppointmentStatus::Confirmed, $first->fresh()->status);
+        $this->assertSame(AppointmentStatus::Cancelled, $second->fresh()->status);
+        $this->assertSame(AppointmentStatus::Cancelled, $third->fresh()->status);
+        $this->assertNotNull(AppointmentSeries::sole()->ended_at);
     }
 
     public function test_the_patient_lookup_finds_by_name_and_is_audited(): void

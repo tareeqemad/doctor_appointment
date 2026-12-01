@@ -7,6 +7,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\ConfirmationMethod;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
+use App\Models\AppointmentSeries;
 use App\Models\AppointmentType;
 use App\Models\Location;
 use App\Models\Patient;
@@ -29,7 +30,7 @@ class BookAppointment
     public function __construct(private AvailabilityService $availability) {}
 
     /** @throws ValidationException when the time is no longer free */
-    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null): Appointment
+    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null): Appointment
     {
         $slot = $this->availability
             ->slots($type, $startsAt, $startsAt->addDay(), $bookedBy, collect([$provider]), $location)
@@ -47,6 +48,7 @@ class BookAppointment
                 'provider_id' => $provider->id,
                 'location_id' => $location->id,
                 'appointment_type_id' => $type->id,
+                'appointment_series_id' => $series?->id,
                 'status' => $status,
                 'visit_mode' => $visitMode,
                 'starts_at' => $slot['starts_at'],

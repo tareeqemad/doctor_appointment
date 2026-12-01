@@ -29,6 +29,8 @@ class StoreAppointmentRequest extends FormRequest
             'starts_at' => ['required', 'date'],
             'visit_mode' => ['required', Rule::enum(VisitMode::class)],
             'patient_note' => ['nullable', 'string', 'max:500'],
+            'repeat_every_weeks' => ['nullable', 'integer', 'between:1,4'],
+            'visits' => ['nullable', 'required_with:repeat_every_weeks', 'integer', 'between:2,52'],
         ];
     }
 
