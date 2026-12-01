@@ -1,6 +1,7 @@
 <!--
-    The filter panel of an index page: labelled fields, then Search and Clear.
-    Nothing is applied until Search (or Enter); Clear empties every field and shows everything again.
+    The filter panel of an index page: labelled fields, then Search and Clear, and a rule that
+    separates it from the results below. Nothing is applied until Search (or Enter); Clear empties
+    every field and shows everything again.
 
     <IndexFilters :filters="filters"> <FilterField ...> ... </FilterField> </IndexFilters>
     filters → the object returned by useIndexFilters()
@@ -25,4 +26,5 @@ defineProps({
             </button>
         </div>
     </form>
+    <hr class="index-divider" />
 </template>

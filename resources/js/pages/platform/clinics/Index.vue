@@ -58,12 +58,12 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
 </script>
 
 <template>
-    <AppPage title="Clinics" subtitle="Every clinic on the platform, its plan and its subscription.">
-        <template #actions>
-            <button type="button" class="btn btn-primary" @click="isCreating = true"><i class="ti ti-plus"></i>New clinic</button>
-        </template>
+    <AppPage title="Clinics" trail>
+        <Card class="index-card" title="Clinics" subtitle="Every clinic on the platform, its plan and its subscription." flush>
+            <template #actions>
+                <button type="button" class="btn btn-primary" @click="isCreating = true"><i class="ti ti-plus"></i>New clinic</button>
+            </template>
 
-        <Card class="index-card">
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input

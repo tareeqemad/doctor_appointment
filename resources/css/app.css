@@ -214,6 +214,9 @@ a:hover {
     object-fit: cover;
     background: var(--app-surface-muted);
 }
+.app-avatar-sm { width: 2rem; height: 2rem; }
+.app-avatar-md { width: 2.75rem; height: 2.75rem; }
+.app-avatar-lg { width: 4rem; height: 4rem; }
 
 /* global patient search (Enter submits; "/" focuses it, see theme.js) */
 .header-search {
@@ -454,7 +457,8 @@ a.sidebar-workspace:not([aria-disabled]):hover {
    5. Page header: title, one line of context, actions
    ====================================================================== */
 .main-content.app-content {
-    margin-block-start: 3.5rem;
+    margin-block-start: 3.5rem; /* the fixed header */
+    padding-block-start: 0;     /* the theme adds 3.75rem more on phones (room for a search bar we don't use) */
 }
 .main-container.container-fluid {
     max-width: 1440px;
@@ -881,69 +885,137 @@ a.sidebar-workspace:not([aria-disabled]):hover {
 /* ======================================================================
    11. Index pages: toolbar (search + filters), summary, table, footer
    ====================================================================== */
-.index-card > .card-body {
-    padding: 0;
-}
 
-/* filter panel: labelled fields in a grid, Search / Clear at the end of the row */
+/* filter panel: compact labelled fields, Search / Clear at the end of the row */
 .index-filters {
     position: relative;
     z-index: 3; /* open dropdowns stay above the table's sticky header */
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
     gap: 0.75rem 1rem;
-    padding: 1rem;
-    border-bottom: 1px solid var(--default-border);
-    background: var(--app-surface-muted);
-    border-radius: var(--app-radius) var(--app-radius) 0 0;
+    padding: 0.875rem 1rem;
+    --app-field-height: 2rem; /* compact fields: the panel is a tool, not a form to fill */
 }
 .index-filters .filter-fields {
     display: grid;
-    flex: 1 1 32rem;
-    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-    gap: 0.75rem 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.6rem 0.75rem;
 }
 .filter-field {
     display: grid;
     align-content: start;
-    gap: 0.3rem;
+    gap: 0.25rem;
     min-width: 0;
 }
 .filter-field .form-label {
     margin: 0;
+    color: var(--text-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
 }
 .filter-actions {
     display: flex;
     gap: 0.5rem;
 }
-
-/* summary under the filters: "60 patients · 48 active · 3 new this month" */
-.index-figures {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
-    margin: 0;
-    padding: 0.6rem 1rem;
-    border-bottom: 1px solid var(--default-border);
-    color: var(--text-muted);
-    font-size: 0.75rem;
+.index-divider {
+    margin: 0 1rem;
+    border: 0;
+    border-top: 1px solid var(--default-border);
+    opacity: 1;
 }
+
+/* key numbers of the list: small boxes in one bordered strip */
+.index-figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    margin: 0.875rem 1rem 0;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+    overflow: hidden;
+}
+/* each box draws its right and bottom rule; the negative margins tuck the outer ones under the frame */
 .index-figure {
-    display: flex;
-    align-items: baseline;
-    gap: 0.35rem;
+    display: grid;
+    gap: 0.1rem;
+    margin: 0 -1px -1px 0;
+    padding: 0.5rem 0.75rem;
+    border-right: 1px solid var(--default-border);
+    border-bottom: 1px solid var(--default-border);
 }
 .index-figure dt {
-    order: 2;
+    color: var(--text-muted);
+    font-size: 0.6875rem;
     font-weight: 500;
 }
 .index-figure dd {
-    order: 1;
     margin: 0;
-    color: var(--app-heading);
+    color: rgb(var(--tone-rgb, var(--secondary-rgb)));
+    font-size: 1rem;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
+}
+.index-figure:not([class*='tone-']) dd {
+    color: var(--app-heading);
+}
+
+/* index table: boxed inside the card, under the figures */
+.index-card > .card-header .card-title {
+    font-size: 1rem;
+}
+.index-card .index-table-wrap {
+    margin: 0.875rem 1rem 0;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+}
+.index-card .index-footer {
+    border-top: 0;
+    padding: 0.6rem 1rem 0.9rem;
+}
+
+/* slim page trail (index pages): home › … › this page, then a rule */
+.page-trail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--default-border);
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+}
+.page-trail a {
+    color: var(--text-muted);
+}
+.page-trail a:hover {
+    color: var(--app-heading);
+}
+.page-trail .ti-home {
+    font-size: 1rem;
+}
+.page-trail .ti-chevron-right {
+    font-size: 0.75rem;
+    opacity: 0.6;
+}
+.page-trail [aria-current] {
+    color: var(--app-heading);
+    font-weight: 600;
+}
+
+@media (max-width: 575.98px) {
+    .index-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .index-filters .filter-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .filter-actions .btn {
+        flex: 1;
+    }
+    .app-card > .card-header {
+        flex-wrap: wrap;
+    }
 }
 
 /* the table */

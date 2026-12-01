@@ -163,11 +163,12 @@ Every list screen is built from the same pieces. Reference implementation: Patie
 (`PatientController@index`, `App\Filters\PatientFilter`, `PatientResource`, `resources/js/pages/patients/Index.vue`).
 
 ```
-<AppPage title subtitle>                 main action (New …) in #actions
-  <Card class="index-card">
-    <IndexFilters :filters>              filter panel: labelled fields, then Search and Clear (useIndexFilters)
+<AppPage title trail>                    slim trail: home › … › this page
+  <Card class="index-card" title subtitle flush>
+    <template #actions> New … / Export </template>   the card header: title on one side, buttons on the other
+    <IndexFilters :filters>              compact panel: labelled fields, Search and Clear, then a rule (useIndexFilters)
       <FilterField label for :error> …   one labelled field each; nothing applies until Search / Enter
-    <IndexFigures :items>                optional one-line summary ("200 patients · 133 active")
+    <IndexFigures :items>                optional strip of key numbers ("Total 200 · Active 133")
     <IndexTable data="patients" :rows :total noun :columns :filtered @clear>
       <template #row="{ row }"> <td>…</td> </template>
                                          infinite scroll, empty state, "Showing 200 of 1,234 …"

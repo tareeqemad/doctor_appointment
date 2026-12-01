@@ -54,7 +54,7 @@ function toggleSuspension() {
     <AppPage
         :title="clinic.name"
         :subtitle="`${clinic.locations.join(' · ') || 'No location yet'} · ${clinic.timezone} time · joined ${clinic.joined_on}`"
-        :breadcrumbs="[{ label: 'Clinics', url: '/platform/clinics' }, { label: clinic.name }]"
+        :breadcrumbs="[{ label: 'Clinics', url: '/platform/clinics' }]"
     >
         <template #actions>
             <button type="button" class="btn" :class="clinic.is_active ? 'btn-danger-light' : 'btn-primary'" @click="toggleSuspension">

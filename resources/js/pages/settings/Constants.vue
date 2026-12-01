@@ -115,11 +115,8 @@ const add = () =>
 </script>
 
 <template>
-    <AppPage
-        title="Lookup lists"
-        subtitle="The choices staff and the AI agent pick from. Each clinic keeps its own values."
-    >
-        <Card class="index-card">
+    <AppPage title="Lookup lists" trail>
+        <Card class="index-card" title="Lookup lists" subtitle="The choices staff and the AI agent pick from. Each clinic keeps its own values." flush>
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input

@@ -24,8 +24,8 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 </script>
 
 <template>
-    <AppPage title="Patients" subtitle="Everyone registered at this clinic.">
-        <Card class="index-card">
+    <AppPage title="Patients" trail>
+        <Card class="index-card" title="Patients" subtitle="Everyone registered at this clinic." flush>
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input
