@@ -10,7 +10,6 @@
 {{-- Libraries (static, from public/theme/libs): Bootstrap for grid, utilities, dropdowns and form
      controls; Tabler icons; Choices.js for <SearchSelect>. Everything else is resources/css/app.css. --}}
 <link href="{{ asset('theme/libs/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
-<link href="{{ asset('theme/icon-fonts/tabler-icons/tabler-icons.min.css') }}" rel="stylesheet">
 <link href="{{ asset('theme/libs/choices.js/choices.min.css') }}" rel="stylesheet">
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])

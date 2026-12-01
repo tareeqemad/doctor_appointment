@@ -1,5 +1,7 @@
 // Self-hosted UI font (bundled by Vite: no external font requests)
 import '@fontsource-variable/plus-jakarta-sans';
+// Tabler icons: only those the code uses (built by the tabler-icons plugin in vite.config.js)
+import 'virtual:tabler-icons.css';
 
 import './shell';
 import { createApp, h } from 'vue';
