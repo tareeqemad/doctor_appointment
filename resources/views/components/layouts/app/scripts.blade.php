@@ -1,3 +1,2 @@
-{{-- Libraries (classic scripts, run before the deferred Vite module) --}}
-<script src="{{ asset('theme/libs/bootstrap/js/bootstrap.bundle.min.js') }}"></script>  {{-- dropdowns (user menu); includes Popper --}}
+{{-- Libraries (classic scripts, run before the deferred Vite module); the Bootstrap dropdown comes with resources/js/shell.js --}}
 <script src="{{ asset('theme/libs/choices.js/choices.min.js') }}"></script>            {{-- <SearchSelect> --}}

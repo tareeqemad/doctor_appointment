@@ -5,9 +5,9 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 /*
- | Bootstrap and Choices.js are served as static files from public/theme.
- | Vite bundles OUR code: resources/css/app.css (the look) and resources/js/app.js (the Vue app),
- | and the icons below.
+ | Vite builds, in this order: resources/css/bootstrap.scss (the parts of Bootstrap we use),
+ | resources/css/app.css (the look) and resources/js/app.js (the Vue app, with the Bootstrap
+ | dropdown and the icons below). Choices.js is still served as static files from public/theme.
  */
 
 /**
@@ -81,7 +81,7 @@ function tablerIcons() {
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js'],
+            input: ['resources/css/bootstrap.scss', 'resources/css/app.css', 'resources/js/app.js'],
             refresh: true,
         }),
         vue(),
@@ -89,6 +89,12 @@ export default defineConfig({
     ],
     resolve: {
         alias: { '@': '/resources/js' },
+    },
+    css: {
+        preprocessorOptions: {
+            // Bootstrap 5.3 still uses Sass's @import and old colour functions: quiet about its code, not ours.
+            scss: { quietDeps: true, silenceDeprecations: ['import', 'global-builtin', 'color-functions'] },
+        },
     },
     server: {
         watch: {

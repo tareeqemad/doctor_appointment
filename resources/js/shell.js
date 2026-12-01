@@ -4,6 +4,9 @@
  | back to top, and "/" to search patients. The sign-in pages use setThemeMode only.
  */
 
+// Bootstrap's dropdown (the user menu, data-bs-toggle="dropdown"): the only Bootstrap script we use.
+import 'bootstrap/js/dist/dropdown';
+
 const THEME_KEY = 'clinic-theme-mode';
 const SIDEBAR_KEY = 'clinic-sidebar';
 const html = document.documentElement;

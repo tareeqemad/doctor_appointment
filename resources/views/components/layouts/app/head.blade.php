@@ -7,9 +7,8 @@
 
 <x-theme-mode />
 
-{{-- Libraries (static, from public/theme/libs): Bootstrap for grid, utilities, dropdowns and form
-     controls; Tabler icons; Choices.js for <SearchSelect>. Everything else is resources/css/app.css. --}}
-<link href="{{ asset('theme/libs/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
+{{-- Choices.js for <SearchSelect> (static, from public/theme/libs); then, built by Vite, the parts of
+     Bootstrap we use (grid, utilities, dropdowns, form controls) and our own look over them. --}}
 <link href="{{ asset('theme/libs/choices.js/choices.min.css') }}" rel="stylesheet">
 
-@vite(['resources/css/app.css', 'resources/js/app.js'])
+@vite(['resources/css/bootstrap.scss', 'resources/css/app.css', 'resources/js/app.js'])
