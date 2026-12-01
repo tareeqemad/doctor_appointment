@@ -1,19 +1,15 @@
 @php
+    $user = auth()->user();
     $inPlatform = request()->routeIs('platform.*');
     $clinic = $inPlatform ? null : App\Models\Organization::find(tenant_id());
-    $canSwitchClinic = ! $inPlatform && auth()->user()?->clinics()->count() > 1;
+    $canSwitchClinic = ! $inPlatform && $user?->clinics()->count() > 1;
+    $menu = App\Support\Navigation::visible($inPlatform ? 'platform' : 'clinic');
 
-    // Visible entries only: built (route exists), allowed ('can'), groups with a visible child,
-    // and section headings that still have something under them.
-    $visible = fn (array $item) => (! isset($item['can']) || Gate::allows($item['can']))
-        && (isset($item['children'])
-            ? collect($item['children'])->contains(fn ($child) => Route::has($child['route']))
-            : isset($item['category']) || Route::has($item['route']));
-
-    $menu = collect(config($inPlatform ? 'navigation.platform' : 'navigation.clinic'))
-        ->filter($visible)
-        ->values();
-    $menu = $menu->reject(fn ($item, $index) => isset($item['category']) && (! isset($menu[$index + 1]) || isset($menu[$index + 1]['category'])));
+    $workspace = $inPlatform ? config('app.name') : $clinic?->name;
+    $initials = collect(preg_split('/\s+/', (string) $workspace))->take(2)->map(fn ($word) => mb_substr($word, 0, 1))->implode('');
+    $role = $inPlatform
+        ? $user?->platformStaff?->role->label()
+        : implode(', ', $user && $clinic ? $user->roleNamesIn($clinic->id) : []);
 @endphp
 
 <aside class="app-sidebar sticky" id="sidebar">
@@ -31,13 +27,19 @@
 
             {{-- Where the user is working: their clinic (switchable when they have several) or the platform console --}}
             <a href="{{ $canSwitchClinic ? route('clinics.choose') : '#' }}" class="sidebar-workspace" @unless ($canSwitchClinic) aria-disabled="true" @endunless>
-                <span class="workspace-avatar"><i class="ti {{ $inPlatform ? 'ti-shield-lock' : 'ti-building-hospital' }}"></i></span>
+                <span @class(['workspace-avatar', 'is-platform' => $inPlatform])>
+                    @if ($inPlatform)
+                        <i class="ti ti-shield-lock" aria-hidden="true"></i>
+                    @else
+                        {{ $initials }}
+                    @endif
+                </span>
                 <span class="workspace-text">
-                    <b>{{ $inPlatform ? config('app.name') : $clinic?->name }}</b>
+                    <b>{{ $workspace }}</b>
                     <small>{{ $inPlatform ? 'Platform console' : 'Clinic workspace' }}</small>
                 </span>
                 @if ($canSwitchClinic)
-                    <i class="ti ti-selector workspace-switch" title="Switch clinic"></i>
+                    <i class="ti ti-selector workspace-switch" title="Switch clinic" aria-hidden="true"></i>
                 @endif
             </a>
 
@@ -50,7 +52,21 @@
             <div class="slide-right" id="slide-right">
                 <i class="ti ti-chevron-right fs-20"></i>
             </div>
-
         </nav>
     </div>
+
+    {{-- Who is signed in, and as what --}}
+    @if ($user)
+        <div class="sidebar-user">
+            <x-avatar :user="$user" />
+            <span class="sidebar-user-text">
+                <b>{{ $user->name }}</b>
+                <small>{{ $role ?: $user->email }}</small>
+            </span>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="sidebar-user-out" title="Sign out" aria-label="Sign out"><i class="ti ti-logout" aria-hidden="true"></i></button>
+            </form>
+        </div>
+    @endif
 </aside>

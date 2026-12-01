@@ -7,15 +7,17 @@
             <template #actions> <ActionButton action="add">New …</ActionButton> </template>
         </AppPage>
 
-    Trail (index pages, whose card carries the title and the actions):
+    Trail only (index pages, whose card carries the title and the actions):
         <AppPage title="Clinics" trail> <Card class="index-card" title="Clinics"> … </Card> </AppPage>
 
-    breadcrumbs → the pages above this one: [{ label: 'Clinics', url: '/platform/clinics' }]
+    breadcrumbs → the pages above this one: [{ label: 'Clinics', url: '/platform/clinics' }] or a section
+                  without url ({ label: 'Settings' }). Shown as <Breadcrumbs> on trail pages, and above
+                  the title on full-header pages that have parents.
 -->
 <script setup>
+import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { useFlashToasts } from '@/composables/useFlashToasts';
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Head } from '@inertiajs/vue3';
 
 defineProps({
     title: { type: String, required: true },
@@ -25,32 +27,15 @@ defineProps({
 });
 
 useFlashToasts();
-
-// "Home" is the platform overview inside the platform console, the clinic dashboard elsewhere.
-const page = usePage();
-const homeUrl = computed(() => (page.url.startsWith('/platform') ? '/platform' : '/dashboard'));
 </script>
 
 <template>
     <Head :title="title" />
 
-    <nav v-if="trail" class="page-trail" aria-label="You are here">
-        <Link :href="homeUrl" aria-label="Home"><i class="ti ti-home" aria-hidden="true"></i></Link>
-        <template v-for="crumb in breadcrumbs" :key="crumb.label">
-            <i class="ti ti-chevron-right" aria-hidden="true"></i>
-            <Link :href="crumb.url">{{ crumb.label }}</Link>
-        </template>
-        <i class="ti ti-chevron-right" aria-hidden="true"></i>
-        <span aria-current="page">{{ title }}</span>
-    </nav>
+    <Breadcrumbs v-if="trail || breadcrumbs.length" :items="breadcrumbs" :current="title" />
 
-    <header v-else class="page-head">
+    <header v-if="!trail" class="page-head">
         <div class="min-w-0">
-            <ol v-if="breadcrumbs.length" class="page-crumbs">
-                <li v-for="crumb in breadcrumbs" :key="crumb.label">
-                    <Link :href="crumb.url">{{ crumb.label }}</Link>
-                </li>
-            </ol>
             <h1>{{ title }}</h1>
             <p v-if="subtitle" class="page-subtitle">{{ subtitle }}</p>
         </div>

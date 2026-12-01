@@ -116,7 +116,7 @@ const add = () =>
 </script>
 
 <template>
-    <AppPage title="Lookup lists" trail>
+    <AppPage title="Lookup lists" :breadcrumbs="[{ label: 'Settings' }]" trail>
         <Card class="index-card" title="Lookup lists" flush>
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">

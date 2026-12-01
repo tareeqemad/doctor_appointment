@@ -95,6 +95,20 @@ class User extends Authenticatable
             ->all();
     }
 
+    /** @return list<string> names of the roles this user holds in the organization ("Front desk", …) */
+    public function roleNamesIn(int $organizationId): array
+    {
+        return Role::query()
+            ->join('organization_user_role', 'organization_user_role.role_id', '=', 'roles.id')
+            ->join('organization_user', 'organization_user.id', '=', 'organization_user_role.organization_user_id')
+            ->where('organization_user.organization_id', $organizationId)
+            ->where('organization_user.user_id', $this->id)
+            ->orderBy('roles.name')
+            ->distinct()
+            ->pluck('roles.name')
+            ->all();
+    }
+
     /** In the current clinic. Use ->can('patients.view') in code; this is what the Gate calls. */
     public function hasPermission(Permission $permission): bool
     {

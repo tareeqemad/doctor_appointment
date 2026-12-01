@@ -1,14 +1,12 @@
 {{--
-    One entry from config/navigation.php: a section heading, a link, or a group.
-    Items whose route doesn't exist yet are hidden (a planned module shouldn't sit in the menu),
-    and so are items the user's roles don't allow ('can'). A heading shows only when its section
-    has at least one visible link (see sidebar.blade.php).
+    One entry of the sidebar: a section heading, a link, or a group of links.
+    Entries arrive already filtered by App\Support\Navigation (built, allowed, not empty).
 --}}
 @props(['item'])
 
 @php
     $isActive = fn (array $link) => request()->routeIs($link['active'] ?? $link['route']);
-    $children = collect($item['children'] ?? [])->filter(fn ($child) => Route::has($child['route']));
+    $children = collect($item['children'] ?? []);
     $open = $children->contains(fn ($child) => $isActive($child));
 @endphp
 
