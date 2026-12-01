@@ -6,10 +6,11 @@
     <ActionButton action="add" @click="open()">New clinic</ActionButton>   → green, plus, your label
     <ActionButton action="edit" size="sm" icon-only :label="`Edit ${plan.name}`" />
 
-    Colours by role:   blue   search · save · restore · enable      (do / confirm)
+    Colours by role:   blue   search · save · restore · enable · confirm · check-in · complete   (do / confirm)
                        green  add                                     (create something new)
                        grey   clear · cancel · close · edit · open · copy · download · renew · move-up · move-down
-                       red    delete · suspend · disable              (remove or switch off)
+                              previous · next · today
+                       red    delete · suspend · disable · no-show · cancel-visit   (remove or switch off)
 -->
 <script>
 /** Each action's label, icon and colour role (module scope: the props validator reads it). */
@@ -18,6 +19,9 @@ const ACTIONS = {
     save: { label: 'Save', icon: 'ti-check', tone: 'primary' },
     restore: { label: 'Reactivate', icon: 'ti-player-play', tone: 'primary' },
     enable: { label: 'Turn on', icon: 'ti-shield-check', tone: 'primary' },
+    confirm: { label: 'Confirm', icon: 'ti-circle-check', tone: 'primary' },
+    'check-in': { label: 'Check in', icon: 'ti-door-enter', tone: 'primary' },
+    complete: { label: 'Complete', icon: 'ti-checks', tone: 'primary' },
     add: { label: 'Add', icon: 'ti-plus', tone: 'add' },
     clear: { label: 'Clear', icon: 'ti-eraser', tone: 'neutral' },
     cancel: { label: 'Cancel', icon: null, tone: 'neutral' },
@@ -29,9 +33,14 @@ const ACTIONS = {
     renew: { label: 'New recovery codes', icon: 'ti-refresh', tone: 'neutral' },
     'move-up': { label: 'Move up', icon: 'ti-arrow-up', tone: 'neutral' },
     'move-down': { label: 'Move down', icon: 'ti-arrow-down', tone: 'neutral' },
+    previous: { label: 'Previous', icon: 'ti-chevron-left', tone: 'neutral' },
+    next: { label: 'Next', icon: 'ti-chevron-right', tone: 'neutral' },
+    today: { label: 'Today', icon: null, tone: 'neutral' },
     delete: { label: 'Delete', icon: 'ti-trash', tone: 'danger' },
     suspend: { label: 'Suspend', icon: 'ti-player-pause', tone: 'danger' },
     disable: { label: 'Turn off', icon: 'ti-shield-off', tone: 'danger' },
+    'no-show': { label: 'No-show', icon: 'ti-user-x', tone: 'danger' },
+    'cancel-visit': { label: 'Cancel visit', icon: 'ti-calendar-minus', tone: 'danger' },
 };
 </script>
 

@@ -51,6 +51,26 @@ enum AppointmentStatus: string implements HasBadge
         };
     }
 
+    /**
+     * Where staff can move a visit from this status (the lifecycle above).
+     *
+     * @return list<self>
+     */
+    public function nextStatuses(): array
+    {
+        return match ($this) {
+            self::Requested, self::Pending => [self::Confirmed, self::Cancelled],
+            self::Confirmed => [self::CheckedIn, self::NoShow, self::Cancelled],
+            self::CheckedIn => [self::Completed],
+            self::Completed, self::Cancelled, self::NoShow, self::Expired => [],
+        };
+    }
+
+    public function canBecome(self $next): bool
+    {
+        return in_array($next, $this->nextStatuses(), true);
+    }
+
     /** Statuses that occupy a time slot (used by availability & overlap checks). */
     public static function blocking(): array
     {

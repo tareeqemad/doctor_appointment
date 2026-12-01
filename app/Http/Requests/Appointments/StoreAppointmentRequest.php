@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Http\Requests\Appointments;
+
+use App\Enums\AllowedVisitMode;
+use App\Enums\VisitMode;
+use App\Models\AppointmentType;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+/** A visit booked by staff into an open time (the time itself is checked by BookAppointment). */
+class StoreAppointmentRequest extends FormRequest
+{
+    /** Route middleware can:appointments.book. */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return [
+            'patient' => ['required', 'string', Rule::exists('patients', 'ulid')->where('organization_id', tenant_id())],
+            'type' => ['required', 'string', Rule::exists('appointment_types', 'code')->where('organization_id', tenant_id())->where('is_active', true)],
+            'provider' => ['required', 'string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())],
+            'location' => ['required', 'string', Rule::exists('locations', 'ulid')->where('organization_id', tenant_id())],
+            'starts_at' => ['required', 'date'],
+            'visit_mode' => ['required', Rule::enum(VisitMode::class)],
+            'patient_note' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'patient.required' => 'Choose the patient.',
+            'starts_at.required' => 'Choose a time.',
+        ];
+    }
+
+    /** @return array<int, callable(Validator): void> the visit mode is one the type allows */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $type = AppointmentType::firstWhere('code', $this->input('type'));
+            if ($type && $type->allowed_visit_mode !== AllowedVisitMode::Either && $type->allowed_visit_mode->value !== $this->input('visit_mode')) {
+                $validator->errors()->add('visit_mode', "{$type->name} is {$type->allowed_visit_mode->label()} only.");
+            }
+        }];
+    }
+}

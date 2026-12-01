@@ -135,6 +135,27 @@ class AvailabilityService
         return $slots->sortBy([['starts_at', 'asc'], ['provider_id', 'asc']])->values();
     }
 
+    /**
+     * The blocks each provider works at a location on a local date, for drawing a day (the calendar).
+     *
+     * @param  Collection<int, Provider>  $providers
+     * @return Collection<int, Collection<int, ScheduleTemplateBlock>> provider id => that day's blocks
+     */
+    public function workingBlocks(Collection $providers, Location $location, CarbonImmutable $day): Collection
+    {
+        $templates = ScheduleTemplate::with('blocks')
+            ->whereIn('provider_id', $providers->pluck('id'))
+            ->where('location_id', $location->id)
+            ->where('starts_on', '<=', $day->toDateString())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhere('ends_on', '>=', $day->toDateString()))
+            ->get()
+            ->groupBy('provider_id');
+
+        return $providers->mapWithKeys(fn (Provider $provider) => [
+            $provider->id => $this->blocksOn($templates->get($provider->id, collect()), $location, $day)->sortBy('start_time')->values(),
+        ]);
+    }
+
     /** @return Collection<int, Provider> with their open locations (only $location when given) */
     private function providersFor(AppointmentType $type, ?Collection $only, ?Location $location): Collection
     {

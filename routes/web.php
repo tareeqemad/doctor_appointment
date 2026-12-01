@@ -3,6 +3,11 @@
 use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TwoFactorController;
+use App\Http\Controllers\Appointments\AppointmentController;
+use App\Http\Controllers\Appointments\CalendarController;
+use App\Http\Controllers\Appointments\ChangeAppointmentStatusController;
+use App\Http\Controllers\Appointments\FindOpenSlotsController;
+use App\Http\Controllers\Appointments\LookUpPatientsController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ClinicChoiceController;
 use App\Http\Controllers\Auth\NewPasswordController;
@@ -54,6 +59,14 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         Route::redirect('/', '/dashboard');
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
         $accountRoutes();
+
+        Route::get('/appointments/calendar', CalendarController::class)->middleware('can:appointments.view')->name('appointments.calendar');
+        Route::middleware('can:appointments.book')->group(function () {
+            Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
+            Route::post('/appointments/slots', FindOpenSlotsController::class)->name('appointments.slots');
+            Route::patch('/appointments/{appointment:ulid}/status', ChangeAppointmentStatusController::class)->name('appointments.status');
+            Route::post('/patients/lookup', LookUpPatientsController::class)->middleware('can:patients.view')->name('patients.lookup');
+        });
 
         Route::middleware('can:patients.view')->group(function () {
             Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');

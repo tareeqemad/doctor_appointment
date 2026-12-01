@@ -9,4 +9,15 @@ enum Actor: string
     case Agent = 'agent';
     case PatientLink = 'patient_link';
     case System = 'system';
+
+    /** Who booked or changed a visit, as staff read it. */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Staff => 'Staff',
+            self::Agent => 'Pulse',
+            self::PatientLink => 'Patient online',
+            self::System => 'Import',
+        };
+    }
 }
