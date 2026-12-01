@@ -64,6 +64,13 @@ class Provider extends Model
         return $this->belongsToMany(Location::class, 'location_provider')->using(LocationProvider::class)->withTimestamps();
     }
 
+    /** Where their working day is told in: their first open location's time zone (their time off is entered in it), else the clinic's. */
+    public function timezone(): string
+    {
+        return $this->locations()->where('locations.is_active', true)->orderBy('locations.id')->value('locations.timezone')
+            ?? Organization::whereKey($this->organization_id)->value('timezone');
+    }
+
     /**
      * Types this provider offers; pivot duration_minutes overrides the type default.
      *

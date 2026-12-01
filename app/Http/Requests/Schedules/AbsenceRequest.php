@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Schedules;
 
-use App\Models\Organization;
 use App\Models\Provider;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
@@ -11,7 +10,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * A provider's time off: whole days, or from a time on the first day until a time on the last (a
- * morning off, a week from Wednesday noon). Times are the clinic's. Visits already booked then are
+ * morning off, a week from Wednesday noon). Times are told in the provider's time zone
+ * (Provider::timezone: where they work). Visits already booked then are
  * listed on the Time off page to be moved (VisitsInTimeOff).
  */
 class AbsenceRequest extends FormRequest
@@ -59,7 +59,7 @@ class AbsenceRequest extends FormRequest
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable} when it starts and ends, in UTC */
     public function window(): array
     {
-        $zone = Organization::current()->timezone;
+        $zone = $this->provider()->timezone();
         $allDay = $this->boolean('all_day');
 
         return [

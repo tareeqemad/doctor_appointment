@@ -59,7 +59,7 @@ class TextAboutAppointment
             $kind === self::REMINDER => "{$clinic->name}: reminder of your visit {$when} with {$with}.{$video} Confirm or cancel: {$this->link($appointment)}",
         };
 
-        return $this->textPatient->handle($appointment->patient, $body, politely: $politely, mustReach: in_array($kind, self::MUST_REACH, true) || $answersARequest);
+        return $this->textPatient->handle($appointment->patient, $body, politely: $politely, mustReach: in_array($kind, self::MUST_REACH, true) || $answersARequest, timezone: $appointment->location->timezone);
     }
 
     /** A new link for this visit; only its hash is stored. */

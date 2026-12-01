@@ -136,7 +136,7 @@ class BookAppointment
     {
         $settings = ClinicSettings::for($appointment->organization_id);
         $hours = $settings->reminder_hours;
-        $at = $hours > 0 ? $settings->lastTextingMoment($appointment->starts_at->copy()->subHours($hours)) : null;
+        $at = $hours > 0 ? $settings->lastTextingMoment($appointment->starts_at->copy()->subHours($hours), $appointment->location->timezone) : null;
 
         if ($at?->isFuture()) {
             $appointment->reminders()->create(['channel' => Channel::Sms, 'scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);

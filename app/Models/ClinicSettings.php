@@ -90,12 +90,12 @@ class ClinicSettings extends Model
 
     /**
      * The first moment at or after `$at` the clinic texts on its own (reminders, answers by its
-     * rules), in the clinic's time zone: `$at` itself inside the texting hours, else the next
+     * rules), in `$timezone` (the visit's location: where the patient is), else the clinic's: `$at` itself inside the texting hours, else the next
      * texts_from. Returned in UTC.
      */
-    public function nextTextingMoment(CarbonInterface $at): CarbonImmutable
+    public function nextTextingMoment(CarbonInterface $at, ?string $timezone = null): CarbonImmutable
     {
-        $local = CarbonImmutable::instance($at)->setTimezone($this->timezone());
+        $local = CarbonImmutable::instance($at)->setTimezone($timezone ?? $this->timezone());
         [$from, $until] = $this->textingHours($local);
 
         $next = match (true) {
@@ -108,9 +108,9 @@ class ClinicSettings extends Model
     }
 
     /** The last moment at or before `$at` the clinic texts on its own: `$at` inside the texting hours, else the previous texts_until. */
-    public function lastTextingMoment(CarbonInterface $at): CarbonImmutable
+    public function lastTextingMoment(CarbonInterface $at, ?string $timezone = null): CarbonImmutable
     {
-        $local = CarbonImmutable::instance($at)->setTimezone($this->timezone());
+        $local = CarbonImmutable::instance($at)->setTimezone($timezone ?? $this->timezone());
         [$from, $until] = $this->textingHours($local);
 
         $last = match (true) {

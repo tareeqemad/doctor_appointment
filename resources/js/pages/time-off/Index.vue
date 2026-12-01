@@ -240,7 +240,7 @@ const removeAbsence = () =>
                 <FilterField label="Reason (optional, staff only)" for="absenceReason" :error="absenceForm.errors.reason" class="is-wide">
                     <input id="absenceReason" v-model="absenceForm.reason" class="form-control" maxlength="150" placeholder="Vacation, conference" />
                 </FilterField>
-                <p class="form-note is-wide">Times are the clinic's ({{ timezone }}).</p>
+                <p class="form-note is-wide">Times are where they work ({{ providers.find((p) => p.value === absenceForm.provider)?.timezone ?? timezone }}).</p>
             </form>
             <template #footer>
                 <ActionButton v-if="absence?.ulid" action="delete" class="me-auto" @click="removeAbsence">Remove</ActionButton>

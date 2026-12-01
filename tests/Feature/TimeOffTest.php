@@ -94,6 +94,18 @@ class TimeOffTest extends TestCase
         $this->get('/time-off')->assertInertia(fn (Assert $page) => $page->where('absences.0.when', 'Tue, Nov 23 1:00 PM – 5:00 PM')->where('absences.0.all_day', false));
     }
 
+    public function test_a_providers_time_off_is_in_the_time_where_they_work(): void
+    {
+        $denver = Location::factory()->for($this->clinic)->create(['timezone' => 'America/Denver']);
+        $provider = Provider::factory()->for($this->clinic)->create();
+        $provider->locations()->attach($denver->id, ['organization_id' => $this->clinic->id]);   // the clinic is in New York
+
+        $this->post('/time-off/absences', ['provider' => $provider->ulid, 'starts_on' => '2027-11-23', 'ends_on' => '2027-11-23', 'all_day' => false, 'from' => '13:00', 'until' => '17:00'])->assertSessionHasNoErrors();
+
+        $this->assertTrue(ProviderAbsence::sole()->starts_at->equalTo(CarbonImmutable::parse('2027-11-23 13:00', 'America/Denver')));
+        $this->get('/time-off')->assertInertia(fn (Assert $page) => $page->where('absences.0.when', 'Tue, Nov 23 1:00 PM – 5:00 PM'));
+    }
+
     public function test_visits_booked_on_time_off_are_listed_and_handed_to_the_front_desk_to_move(): void
     {
         $provider = Provider::factory()->for($this->clinic)->create(['first_name' => 'Dana', 'last_name' => 'Hart']);

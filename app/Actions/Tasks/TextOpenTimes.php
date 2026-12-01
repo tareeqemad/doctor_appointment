@@ -56,7 +56,8 @@ class TextOpenTimes
 
         $token = Str::random(40);
         // the patient gets the whole time to pick: counted from when the text goes (after the night, when it waits)
-        $sentAt = $politely ? ClinicSettings::current()->nextTextingMoment(now()) : now();
+        $zone = $times->first()['location']->timezone;   // where the patient would come: their night
+        $sentAt = $politely ? ClinicSettings::current()->nextTextingMoment(now(), $zone) : now();
         $offers = DB::transaction(function () use ($task, $type, $visitMode, $times, $triedCalling, $token, $sentAt) {
             DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['slot-offers:'.tenant_id()]);
 
@@ -94,7 +95,7 @@ class TextOpenTimes
         });
 
         $times = $offers->map(fn (SlotOffer $offer) => ['starts_at' => $offer->starts_at, 'location' => $offer->location]);
-        DB::afterCommit(fn () => $this->textPatient->handle($task->patient, self::message(Organization::current()->name, $times, route('times-link.show', $token), $triedCalling), politely: $politely));
+        DB::afterCommit(fn () => $this->textPatient->handle($task->patient, self::message(Organization::current()->name, $times, route('times-link.show', $token), $triedCalling), politely: $politely, timezone: $zone));
 
         return $offers;
     }

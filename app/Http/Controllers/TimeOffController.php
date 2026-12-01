@@ -50,7 +50,7 @@ class TimeOffController extends Controller
                 'provider' => $absence->provider->ulid,
                 'who' => "{$absence->provider->first_name} {$absence->provider->last_name}",
                 'reason' => $absence->reason,
-                ...$this->absenceTimes($absence, $zone),
+                ...$this->absenceTimes($absence, $absence->provider->timezone()),
             ]),
             'visits' => $hits->map(fn (array $hit) => [
                 'ulid' => $hit['visit']->ulid,
@@ -66,7 +66,7 @@ class TimeOffController extends Controller
                 ->filter(fn (array $day) => $day['date'] >= now($zone)->toDateString())
                 ->map(fn (array $day) => [...$day, 'when' => $this->days($day['date'], $day['date']), 'added' => $closedOn->has($day['date'])])
                 ->values()]),
-            'providers' => Provider::where('is_active', true)->orderBy('last_name')->get()->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => "{$provider->first_name} {$provider->last_name}"]),
+            'providers' => Provider::where('is_active', true)->orderBy('last_name')->get()->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => "{$provider->first_name} {$provider->last_name}", 'timezone' => $provider->timezone()]),
             'locations' => Location::where('is_active', true)->orderBy('name')->get()->map(fn (Location $location) => ['value' => $location->ulid, 'label' => $location->name]),
             'timezone' => $zone,
         ]);
@@ -150,7 +150,7 @@ class TimeOffController extends Controller
         return $first === $last ? $format($first) : "{$format($first)} – {$format($last)}";
     }
 
-    /** @return array{starts_on: string, ends_on: string, all_day: bool, from: string, until: string, when: string} as the form and the list show it, in the clinic's time */
+    /** @return array{starts_on: string, ends_on: string, all_day: bool, from: string, until: string, when: string} as the form and the list show it, in the provider's time */
     private function absenceTimes(ProviderAbsence $absence, string $zone): array
     {
         $from = $absence->starts_at->setTimezone($zone);

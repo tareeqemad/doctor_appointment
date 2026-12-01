@@ -14,7 +14,7 @@ enum UnansweredRequest: string
         return match ($this) {
             self::OfferTimes => 'Text them other times to pick',
             self::Decline => 'Decline, text them to call',
-            self::Approve => 'Approve it',
+            self::Approve => 'Approve returning patients, text others times',
         };
     }
 }

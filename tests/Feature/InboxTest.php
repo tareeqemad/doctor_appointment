@@ -400,15 +400,22 @@ class InboxTest extends TestCase
         $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::where('patient_id', $stillWaiting->patient_id)->sole()->body);
         $this->assertSame('Declined: no one answered in time', $this->requestTask($stillWaiting)->resolution);
 
+        // "approve": only a returning patient the calendar alone held back; a new one still gets times
         $this->setClinicSettings($this->clinic, ['unanswered_request' => 'approve']);
-        $approved = $this->requested();
-        $this->requestTask($approved)->update(['due_at' => now()->subMinute()]);
+        $check = fn (string $key, bool $passed) => ['key' => $key, 'label' => $key, 'passed' => $passed];
+        $returning = $this->requested();
+        $returning->update(['approval_checks' => [$check('confirmed_caller', true), $check('seen_recently', true), $check('under_upcoming_limit', false)]]);
+        $newPatient = $this->requested();
+        $newPatient->update(['approval_checks' => [$check('confirmed_caller', true), $check('seen_recently', false)]]);
+        Task::where('task_type', TaskType::BookingApproval)->open()->update(['due_at' => now()->subMinute()]);
         $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
 
-        $approved->refresh();
-        $this->assertSame(AppointmentStatus::Confirmed, $approved->status);
-        $this->assertSame(AutoApprovalReason::NoAnswerInTime, $approved->auto_approved_because);
-        $this->assertNull($approved->approved_by_user_id);
+        $returning->refresh();
+        $this->assertSame(AppointmentStatus::Confirmed, $returning->status);
+        $this->assertSame(AutoApprovalReason::NoAnswerInTime, $returning->auto_approved_because);
+        $this->assertNull($returning->approved_by_user_id);
+        $this->assertSame(AppointmentStatus::Cancelled, $newPatient->fresh()->status);
+        $this->assertSame('No one answered in time: other times texted to pick from', $this->requestTask($newPatient)->resolution);
     }
 
     public function test_a_time_that_cant_be_kept_any_more_is_not_approved(): void

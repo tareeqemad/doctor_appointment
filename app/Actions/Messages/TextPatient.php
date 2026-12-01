@@ -18,8 +18,8 @@ use Throwable;
  * code) is kept as `$keptAs` instead, so the file never holds the secret.
  *
  *  - `$politely`: a text the clinic sends on its own (a reminder, an answer by its rules) goes out
- *    only within its texting hours (Settings → Patient texts); outside them it waits, queued, for
- *    messages:send-queued. A text a person (or Pulse, on a call) causes right now goes now.
+ *    only within its texting hours (Settings → Patient texts), in `$timezone` (the visit's location)
+ *    or the clinic's; outside them it waits, queued, for messages:send-queued. A text a person (or Pulse, on a call) causes right now goes now.
  *  - `$mustReach`: a text the patient has to get (a decline, a cancellation). When it can't reach
  *    them, no number that takes texts or the send failed, a person calls instead (CallInstead).
  */
@@ -28,7 +28,7 @@ class TextPatient
     public function __construct(private SmsService $sms, private CallInstead $callInstead) {}
 
     /** @return PatientMessage|null null when the patient has no number to text */
-    public function handle(Patient $patient, string $body, ?string $keptAs = null, bool $politely = false, bool $mustReach = false): ?PatientMessage
+    public function handle(Patient $patient, string $body, ?string $keptAs = null, bool $politely = false, bool $mustReach = false, ?string $timezone = null): ?PatientMessage
     {
         if ($patient->textablePhone() === null) {
             if ($mustReach) {
@@ -38,7 +38,7 @@ class TextPatient
             return null;
         }
 
-        $sendAt = $politely ? ClinicSettings::for($patient->organization_id)->nextTextingMoment(now()) : now();
+        $sendAt = $politely ? ClinicSettings::for($patient->organization_id)->nextTextingMoment(now(), $timezone) : now();   // the night where the patient is
         $message = PatientMessage::create([
             'organization_id' => $patient->organization_id,
             'patient_id' => $patient->id,
