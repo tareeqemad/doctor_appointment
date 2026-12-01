@@ -52,7 +52,8 @@ class ClinicSettingsTest extends TestCase
             ->where('summaries.texts.text', 'Reminder 24 hours before each visit')
             ->where('summaries.crisis-alerts.attention', true)
             ->where('settingsNav.0.pages.0.url', route('settings.profile'))
-            ->where('settingsNav.3.pages.0.url', null));   // Staff & roles: coming soon
+            ->where('settingsNav.3.pages.0.url', route('settings.staff.index'))
+            ->where('settingsNav.3.pages.1.url', null));   // Security: coming soon
 
         $this->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('settingsNav', null));   // the menu only travels with settings pages
     }

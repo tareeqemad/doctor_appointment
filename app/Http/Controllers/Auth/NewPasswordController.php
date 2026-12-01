@@ -21,12 +21,13 @@ class NewPasswordController extends Controller
         return Inertia::render('auth/ResetPassword', [
             'token' => $token,
             'email' => (string) $request->query('email'),
+            'invited' => $request->boolean('invited'),   // a clinic's invitation: their first password
         ]);
     }
 
     public function store(ResetPasswordRequest $request): RedirectResponse
     {
-        $status = Password::reset(
+        $status = Password::broker($request->boolean('invited') ? 'invites' : null)->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             fn (User $user, string $password) => $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save(),
         );
@@ -35,6 +36,6 @@ class NewPasswordController extends Controller
             throw ValidationException::withMessages(['email' => 'This link has expired or was already used. Ask for a new one.']);
         }
 
-        return to_route('login')->with('success', 'Password saved. You can sign in now.');
+        return to_route('login')->with('success', $request->boolean('invited') ? 'Welcome! Your password is set: sign in to your clinic.' : 'Password saved. You can sign in now.');
     }
 }

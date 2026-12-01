@@ -11,9 +11,10 @@ import { computed, ref } from 'vue';
 const props = defineProps({
     token: { type: String, required: true },
     email: { type: String, default: '' },
+    invited: { type: Boolean, default: false },
 });
 
-const form = useForm({ token: props.token, email: props.email, password: '', password_confirmation: '' });
+const form = useForm({ token: props.token, email: props.email, invited: props.invited, password: '', password_confirmation: '' });
 const pulse = usePulse();
 const showPassword = ref(false);
 
@@ -65,7 +66,7 @@ const submit = () =>
 
         <form novalidate @submit.prevent="submit">
             <h1>Set your password</h1>
-            <p class="login-sub">Choose the password you'll sign in with.</p>
+            <p class="login-sub">{{ invited ? 'Welcome to the team. Choose the password you\'ll sign in with.' : "Choose the password you'll sign in with." }}</p>
 
             <label class="login-field" :class="{ 'has-error': form.errors.email }">
                 <span>Email</span>

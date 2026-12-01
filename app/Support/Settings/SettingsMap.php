@@ -36,7 +36,7 @@ final class SettingsMap
                 self::page('crisis-alerts', 'Crisis alerts', 'ti-alert-triangle', 'settings.crisis-alerts', 'The clinician texted at once when Pulse takes a crisis call.', ['urgent', 'alert', 'on call', 'clinician', 'phone'], []),
             ]],
             ['key' => 'team', 'label' => 'Team & security', 'icon' => 'ti-shield', 'pages' => [
-                self::page('staff', 'Staff & roles', 'ti-users', null, 'Who can sign in and what each role can do.', ['users', 'roles', 'permissions', 'invite'], []),
+                self::page('staff', 'Staff & roles', 'ti-users', 'settings.staff.index', 'Who can sign in to the clinic, and with which role.', ['users', 'team', 'roles', 'permissions', 'invite', 'add staff', 'remove'], [], 'staff.manage'),
                 self::page('security', 'Security', 'ti-lock', null, 'Two-step verification for everyone, session length.', ['mfa', '2fa', 'password', 'session'], []),
             ]],
             ['key' => 'data', 'label' => 'Data', 'icon' => 'ti-database', 'pages' => [

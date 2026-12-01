@@ -44,6 +44,7 @@ use App\Http\Controllers\Settings\MoveConstantDetailController;
 use App\Http\Controllers\Settings\PatientTextsController;
 use App\Http\Controllers\Settings\PulseOverviewController;
 use App\Http\Controllers\Settings\SettingsHomeController;
+use App\Http\Controllers\Settings\StaffController;
 use App\Http\Controllers\TimeOffController;
 use Illuminate\Support\Facades\Route;
 
@@ -205,6 +206,14 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::get('/', [EscalationRuleController::class, 'index'])->name('index');
             Route::put('{rule:ulid}', [EscalationRuleController::class, 'update'])->name('update');
             Route::post('{rule:ulid}/approve', [EscalationRuleController::class, 'approve'])->name('approve');
+        });
+
+        // Settings → Staff & roles: members by their membership id (a number in a staff-only URL: no patient data)
+        Route::prefix('settings/staff')->name('settings.staff.')->middleware('can:staff.manage')->group(function () {
+            Route::get('/', [StaffController::class, 'index'])->name('index');
+            Route::post('/', [StaffController::class, 'store'])->name('store');
+            Route::put('{member}', [StaffController::class, 'update'])->whereNumber('member')->name('update');
+            Route::post('{member}/resend', [StaffController::class, 'resend'])->whereNumber('member')->name('resend');
         });
 
         Route::prefix('settings/locations')->name('settings.locations.')->middleware('can:settings.manage')->group(function () {

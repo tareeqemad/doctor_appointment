@@ -38,6 +38,7 @@ const ACTIONS = {
     'next-call': { label: 'Next call', icon: 'ti-phone-outgoing', tone: 'primary' },
     'text-times': { label: 'Text times', icon: 'ti-message-dots', tone: 'primary' },
     text: { label: 'Text', icon: 'ti-send', tone: 'primary' },
+    send: { label: 'Send', icon: 'ti-mail', tone: 'primary' },
     history: { label: 'History', icon: 'ti-history', tone: 'neutral' },
     'send-code': { label: 'Text a code to the phone on the chart', icon: 'ti-shield-lock', tone: 'neutral' },
     today: { label: 'Today', icon: null, tone: 'neutral' },
