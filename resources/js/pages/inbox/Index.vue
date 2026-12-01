@@ -178,12 +178,14 @@ watch(selected, () => ((chartSearch.value = ''), (chartMatches.value = [])));
 
 /** Text the patient back: the reply joins the task's thread, and their answer comes back here (Pulse steps aside). */
 const textForm = useForm({ body: '' });
+/** No texts yet: the box opens when someone chooses to text, so the call stays in view. */
+const writingText = ref(false);
 const sendText = () =>
     textForm.post(`/inbox/tasks/${selected.value}/texts`, {
         preserveScroll: true,
         onSuccess: () => (textForm.reset(), open({ ulid: selected.value })),
     });
-watch(selected, () => (textForm.reset(), textForm.clearErrors()));
+watch(selected, () => (textForm.reset(), textForm.clearErrors(), (writingText.value = false)));
 
 const OUTCOME_ICONS = { booked: 'ti-calendar-event', resolved: 'ti-circle-check', no_answer: 'ti-phone-x', left_voicemail: 'ti-message-2' };
 
@@ -578,7 +580,10 @@ watch(
                                 </li>
                             </ul>
 
-                            <section v-if="detail.texts?.length || (detail.can_text && !detail.done)" class="inbox-conversation" aria-label="Texts">
+                            <p v-if="!detail.texts?.length && detail.can_text && !detail.done && !detail.text_blocked && !writingText" class="inbox-text-start">
+                                <ActionButton action="text" size="sm" @click="writingText = true">Text them</ActionButton>
+                            </p>
+                            <section v-else-if="detail.texts?.length || writingText" class="inbox-conversation" aria-label="Texts">
                                 <p class="form-note mb-2"><i class="ti ti-message" aria-hidden="true"></i> Texts with {{ detail.callback_phone }}</p>
                                 <div v-if="detail.texts.length" class="transcript">
                                     <p v-for="(text, t) in detail.texts" :key="t" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
@@ -590,6 +595,7 @@ watch(
                                 <form v-else-if="detail.can_text" class="inbox-reply" novalidate @submit.prevent="sendText">
                                     <textarea
                                         v-model="textForm.body"
+                                        v-autofocus
                                         class="form-control form-control-sm"
                                         :class="{ 'is-invalid': textForm.errors.body }"
                                         rows="2"

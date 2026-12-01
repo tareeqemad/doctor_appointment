@@ -106,6 +106,10 @@ class InstallDefaultConstants
                 'dermatology' => 'Dermatology',
                 'orthopedics' => 'Orthopedics',
                 'psychiatry' => 'Psychiatry',
+                'psychology' => 'Psychology',
+                'marriage_family_therapy' => 'Marriage & family therapy',
+                'mental_health_counseling' => 'Mental health counseling',
+                'clinical_social_work' => 'Clinical social work',
             ],
         ],
     ];

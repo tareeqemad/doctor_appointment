@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
         PlatformStaff::create(['user_id' => $owner->id, 'role' => PlatformRole::Owner]);
 
         $this->call(DemoClinicSeeder::class);
+        $this->call(WiseMindClinicSeeder::class);   // the pilot clinic, from its website
 
         $this->command->info('Platform console: owner@vistora.test');
     }
