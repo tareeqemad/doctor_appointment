@@ -1,0 +1,66 @@
+<script setup>
+import { focus_first_error } from '@/autofocus';
+import ActionButton from '@/components/ActionButton.vue';
+import AppPage from '@/components/AppPage.vue';
+import Card from '@/components/Card.vue';
+import FilterField from '@/components/index/FilterField.vue';
+import { useForm } from '@inertiajs/vue3';
+
+const props = defineProps({
+    settings: Object,
+    slotSteps: Array,
+});
+
+const form = useForm({ ...props.settings, late_cancel_policy: props.settings.late_cancel_policy ?? '' });
+
+const save = () => form.put('/settings/clinic', { preserveScroll: true, onError: () => focus_first_error() });
+</script>
+
+<template>
+    <AppPage title="Clinic" :breadcrumbs="[{ label: 'Settings' }]" trail>
+        <form class="settings-page" novalidate @submit.prevent="save">
+            <Card title="Booking">
+                <div class="form-grid">
+                    <FilterField label="Booking times start every" for="settingStep" :error="form.errors.slot_step_minutes">
+                        <select id="settingStep" v-model.number="form.slot_step_minutes" v-autofocus class="form-select">
+                            <option v-for="step in slotSteps" :key="step" :value="step">{{ step }} minutes</option>
+                        </select>
+                    </FilterField>
+                    <p class="form-note align-self-end">Therapy practices often use 60 minutes (a 50-minute session on the hour); busy clinics 10 or 15.</p>
+                </div>
+            </Card>
+
+            <Card title="Late cancellations">
+                <div class="form-grid">
+                    <FilterField label="A cancellation is late within (hours)" for="settingLateHours" :error="form.errors.late_cancel_hours">
+                        <input
+                            id="settingLateHours"
+                            v-model.number="form.late_cancel_hours"
+                            type="number"
+                            min="0"
+                            max="168"
+                            class="form-control"
+                            :class="{ 'is-invalid': form.errors.late_cancel_hours }"
+                        />
+                    </FilterField>
+                    <FilterField label="What applies then" for="settingLatePolicy" :error="form.errors.late_cancel_policy">
+                        <input
+                            id="settingLatePolicy"
+                            v-model="form.late_cancel_policy"
+                            class="form-control"
+                            :class="{ 'is-invalid': form.errors.late_cancel_policy }"
+                            maxlength="200"
+                            placeholder="$75 late cancellation fee"
+                            :disabled="!form.late_cancel_hours"
+                        />
+                    </FilterField>
+                    <p class="form-note is-wide">0 hours turns the policy off. Staff see the policy when a patient cancels late, so they can tell them.</p>
+                </div>
+            </Card>
+
+            <div class="settings-actions">
+                <ActionButton action="save" type="submit" :disabled="form.processing">Save settings</ActionButton>
+            </div>
+        </form>
+    </AppPage>
+</template>

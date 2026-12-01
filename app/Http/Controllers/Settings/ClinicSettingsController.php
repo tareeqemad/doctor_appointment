@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Http\Controllers\Settings;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\UpdateClinicSettingsRequest;
+use App\Models\Organization;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** Settings → Clinic: how booking and cancellations work at this clinic. */
+class ClinicSettingsController extends Controller
+{
+    public function edit(): Response
+    {
+        $clinic = Organization::findOrFail(tenant_id());
+
+        return Inertia::render('settings/Clinic', [
+            'settings' => collect(Organization::SETTINGS)->keys()->mapWithKeys(fn (string $key) => [$key => $clinic->setting($key)]),
+            'slotSteps' => UpdateClinicSettingsRequest::SLOT_STEPS,
+        ]);
+    }
+
+    public function update(UpdateClinicSettingsRequest $request): RedirectResponse
+    {
+        $clinic = Organization::findOrFail(tenant_id());
+        $clinic->update(['settings' => [...($clinic->settings ?? []), ...$request->validated(), 'late_cancel_policy' => $request->input('late_cancel_policy') ?: null]]);
+
+        return back()->with('success', 'Clinic settings saved.');
+    }
+}

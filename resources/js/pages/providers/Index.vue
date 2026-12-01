@@ -3,6 +3,7 @@ import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
+import DateInput from '@/components/DateInput.vue';
 import Modal from '@/components/Modal.vue';
 import SearchSelect from '@/components/SearchSelect.vue';
 import FilterField from '@/components/index/FilterField.vue';
@@ -23,6 +24,7 @@ const props = defineProps({
     specialties: Array,
     policies: Array,
     colors: Array,
+    states: Object,
     figures: Array,
 });
 
@@ -53,6 +55,8 @@ const toForm = (provider = {}) => ({
     target_panel_size: provider.target_panel_size ?? '',
     is_bookable: provider.is_bookable ?? true,
     is_active: provider.is_active ?? true,
+    telehealth_url: provider.telehealth_url ?? '',
+    licenses: provider.licenses?.map(({ state, license_number, expires_on }) => ({ state, license_number: license_number ?? '', expires_on: expires_on ?? '' })) ?? [],
     locations: provider.locations?.map((l) => l.ulid) ?? (props.locations.filter((l) => l.is_active).length === 1 ? [props.locations[0].value] : []),
 });
 const form = useForm(toForm());
@@ -138,7 +142,10 @@ const save = () => {
                             <span class="provider-mark" :style="{ '--provider-color': row.color }" aria-hidden="true">{{ row.initials }}</span>
                             <div>
                                 <span class="cell-main">{{ row.name }}</span>
-                                <span class="cell-sub">{{ row.specialty ? specialtyName(row.specialty) : 'No specialty set' }}</span>
+                                <span class="cell-sub"
+                                    >{{ row.specialty ? specialtyName(row.specialty) : 'No specialty set'
+                                    }}<template v-if="row.licenses.length"> · Licensed in {{ row.licenses.map((l) => l.state).join(', ') }}</template></span
+                                >
                             </div>
                         </div>
                     </td>
@@ -226,6 +233,34 @@ const save = () => {
                         class="form-control"
                         :class="{ 'is-invalid': form.errors.target_panel_size }"
                     />
+                </FilterField>
+
+                <h3 class="form-section-title">Telehealth and licenses</h3>
+                <FilterField label="Video room link (optional)" for="providerVideo" :error="form.errors.telehealth_url" class="is-wide">
+                    <input
+                        id="providerVideo"
+                        v-model="form.telehealth_url"
+                        type="url"
+                        class="form-control"
+                        :class="{ 'is-invalid': form.errors.telehealth_url }"
+                        placeholder="https://doxy.me/dr-rivera"
+                    />
+                </FilterField>
+                <FilterField label="Licensed in" for="providerLicenses" class="is-wide">
+                    <div id="providerLicenses" class="license-list">
+                        <div v-for="(license, index) in form.licenses" :key="index" class="license-row" :class="{ 'has-error': form.errors[`licenses.${index}.state`] }">
+                            <select v-model="license.state" class="form-select" :aria-label="`License ${index + 1} state`">
+                                <option value="" disabled>State</option>
+                                <option v-for="(name, code) in states" :key="code" :value="code">{{ name }} ({{ code }})</option>
+                            </select>
+                            <input v-model="license.license_number" class="form-control" maxlength="50" placeholder="License number" :aria-label="`License ${index + 1} number`" />
+                            <DateInput v-model="license.expires_on" placeholder="Expires (MM/DD/YYYY)" />
+                            <ActionButton action="delete" size="sm" icon-only :label="`Remove license ${index + 1}`" @click="form.licenses.splice(index, 1)" />
+                            <small v-if="form.errors[`licenses.${index}.state`]" class="invalid-feedback d-block">{{ form.errors[`licenses.${index}.state`] }}</small>
+                        </div>
+                        <ActionButton action="add" size="sm" @click="form.licenses.push({ state: '', license_number: '', expires_on: '' })">Add a state</ActionButton>
+                        <small class="text-muted">Telehealth visits are only booked for patients living in these states. Leave empty to skip the check.</small>
+                    </div>
                 </FilterField>
 
                 <label class="form-check form-switch">

@@ -22,7 +22,7 @@ class ProviderController extends Controller
         $filters = ProviderFilter::current();
 
         $query = Provider::query()
-            ->with(['locations' => fn ($locations) => $locations->orderBy('name')])
+            ->with(['locations' => fn ($locations) => $locations->orderBy('name'), 'licenses'])
             ->filter($filters)
             ->orderByDesc('is_active')
             ->orderBy('last_name')
@@ -42,6 +42,7 @@ class ProviderController extends Controller
             'specialties' => fn () => constants('specialties'),
             'policies' => enum_options(NewPatientPolicy::class),
             'colors' => config('ui.calendar_colors'),
+            'states' => config('ui.us_states'),
             'figures' => fn () => [
                 ['label' => 'Providers', 'value' => Provider::count()],
                 ['label' => 'Active', 'value' => Provider::where('is_active', true)->count(), 'tone' => 'success'],
@@ -77,6 +78,8 @@ class ProviderController extends Controller
         return DB::transaction(function () use ($provider, $request) {
             $provider->fill($request->providerAttributes())->save();
             $provider->locations()->sync($request->locationIds());
+            $provider->licenses()->delete();
+            $provider->licenses()->createMany($request->licenses());
 
             return $provider;
         });

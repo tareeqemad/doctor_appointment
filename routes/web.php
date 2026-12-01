@@ -19,6 +19,7 @@ use App\Http\Controllers\Platform;
 use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\ScheduleTemplateController;
 use App\Http\Controllers\Settings\AppointmentTypeController;
+use App\Http\Controllers\Settings\ClinicSettingsController;
 use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
 use App\Http\Controllers\Settings\LocationController;
@@ -86,6 +87,9 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/', [ScheduleTemplateController::class, 'store'])->name('store');
             Route::put('{scheduleTemplate:ulid}', [ScheduleTemplateController::class, 'update'])->name('update');
         });
+
+        Route::get('/settings/clinic', [ClinicSettingsController::class, 'edit'])->middleware('can:settings.manage')->name('settings.clinic.edit');
+        Route::put('/settings/clinic', [ClinicSettingsController::class, 'update'])->middleware('can:settings.manage')->name('settings.clinic.update');
 
         Route::prefix('settings/locations')->name('settings.locations.')->middleware('can:settings.manage')->group(function () {
             Route::get('/', [LocationController::class, 'index'])->name('index');

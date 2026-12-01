@@ -42,6 +42,22 @@ class Provider extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** @return HasMany<ProviderLicense, $this> */
+    public function licenses(): HasMany
+    {
+        return $this->hasMany(ProviderLicense::class)->orderBy('state');
+    }
+
+    /**
+     * States the provider may see patients from today (unexpired licenses).
+     *
+     * @return list<string>
+     */
+    public function licensedStates(): array
+    {
+        return $this->licenses()->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', today()))->pluck('state')->all();
+    }
+
     /** @return BelongsToMany<Location, $this> */
     public function locations(): BelongsToMany
     {

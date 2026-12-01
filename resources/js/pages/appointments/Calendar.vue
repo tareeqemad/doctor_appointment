@@ -21,6 +21,7 @@ const props = defineProps({
     cancellationReasons: Array,
     cancelledBy: Array,
     canBook: Boolean,
+    lateCancel: Object,
 });
 
 // ── The day grid ─────────────────────────────────────────────────────────
@@ -201,6 +202,11 @@ const statusForm = useForm({
     whole_series: false,
 });
 const isCancelling = ref(false);
+
+/** A patient cancelling inside the clinic's late-cancellation window (Settings → Clinic). */
+const isLateCancel = computed(
+    () => visit.value && statusForm.cancelled_by === 'patient' && props.lateCancel.hours > 0 && new Date(visit.value.starts_at) - Date.now() < props.lateCancel.hours * 3_600_000,
+);
 
 /** Each next status → the button that sets it. */
 const STATUS_ACTIONS = {
@@ -446,6 +452,9 @@ function setStatus(status) {
                     <dd>
                         {{ visit.type }} · {{ visit.visit_mode }}
                         <span v-if="visit.is_new_patient" class="chip ms-1">New patient</span>
+                        <a v-if="visit.telehealth_url" :href="visit.telehealth_url" target="_blank" rel="noopener" class="visit-link"
+                            ><i class="ti ti-video" aria-hidden="true"></i> Video room</a
+                        >
                     </dd>
                     <dt>With</dt>
                     <dd>
@@ -465,6 +474,9 @@ function setStatus(status) {
                 </dl>
 
                 <form v-if="isCancelling" id="cancelForm" class="form-grid mt-3" novalidate @submit.prevent="setStatus('cancelled')">
+                    <p v-if="isLateCancel" class="form-note is-wide is-warning">
+                        <i class="ti ti-alert-triangle" aria-hidden="true"></i> Late cancellation (within {{ lateCancel.hours }} hours): {{ lateCancel.policy }}
+                    </p>
                     <FilterField label="Reason" for="cancelReason" :error="statusForm.errors.cancellation_reason">
                         <select
                             id="cancelReason"

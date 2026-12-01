@@ -24,6 +24,8 @@ use Illuminate\Validation\ValidationException;
  * constraint settles a race between two people taking the same slot.
  *
  * Staff bookings are confirmed at once; Pulse's wait for staff approval when the type asks for it.
+ * A telehealth visit needs the provider licensed in the state the patient lives in (when both are
+ * on file): across state lines it would be practising without a license.
  */
 class BookAppointment
 {
@@ -38,6 +40,10 @@ class BookAppointment
 
         if ($slot === null) {
             throw ValidationException::withMessages(['starts_at' => 'That time is no longer free. Pick another one.']);
+        }
+
+        if ($visitMode === VisitMode::Telehealth) {
+            $this->ensureLicensedFor($provider, $patient);
         }
 
         $status = $bookedBy === Actor::Agent && $type->is_staff_approval_required ? AppointmentStatus::Requested : AppointmentStatus::Confirmed;
@@ -69,6 +75,19 @@ class BookAppointment
             }
 
             throw $exception;
+        }
+    }
+
+    /** @throws ValidationException when the provider has licenses on file and none for the patient's home state */
+    private function ensureLicensedFor(Provider $provider, Patient $patient): void
+    {
+        $states = $provider->licensedStates();
+        $home = $patient->addresses()->whereNotNull('state')->orderByDesc('is_primary')->orderByRaw("address_type = 'home' DESC")->value('state');
+
+        if ($states !== [] && $home !== null && ! in_array($home, $states, true)) {
+            throw ValidationException::withMessages([
+                'visit_mode' => "{$provider->first_name} {$provider->last_name} isn't licensed in {$home}, where the patient lives. Book in person, or with a provider licensed there.",
+            ]);
         }
     }
 }

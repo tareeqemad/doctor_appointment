@@ -43,9 +43,6 @@ use Illuminate\Support\Collection;
  */
 class AvailabilityService
 {
-    /** Slots start on this grid (minutes past the block's start) unless the clinic sets its own. */
-    private const DEFAULT_STEP_MINUTES = 15;
-
     /**
      * @param  Collection<int, Provider>|null  $providers  only these providers (default: every one who offers the type)
      * @return Collection<int, array{provider_id: int, location_id: int, starts_at: CarbonImmutable, ends_at: CarbonImmutable, concurrency_slot: int, block_type: BlockType}>
@@ -83,7 +80,7 @@ class AvailabilityService
             ->get()
             ->groupBy('provider_id');
 
-        $step = (int) (Organization::find($type->organization_id)?->settings['slot_step_minutes'] ?? self::DEFAULT_STEP_MINUTES);
+        $step = (int) (Organization::find($type->organization_id)?->setting('slot_step_minutes') ?? Organization::SETTINGS['slot_step_minutes']);
         $slots = collect();
 
         foreach ($offering as $provider) {

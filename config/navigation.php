@@ -52,6 +52,7 @@ return [
             'icon' => 'ti ti-settings',
             'can' => 'settings.manage',
             'children' => [
+                ['label' => 'Clinic', 'route' => 'settings.clinic.edit', 'active' => 'settings.clinic.*'],
                 ['label' => 'Locations', 'route' => 'settings.locations.index', 'active' => 'settings.locations.*'],
                 ['label' => 'Visit types', 'route' => 'settings.visit-types.index', 'active' => 'settings.visit-types.*'],
                 ['label' => 'Lookup lists', 'route' => 'settings.constants.index', 'active' => 'settings.constants.*'],

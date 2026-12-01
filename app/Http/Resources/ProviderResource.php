@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Location;
 use App\Models\Provider;
+use App\Models\ProviderLicense;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,6 +26,13 @@ class ProviderResource extends JsonResource
             'new_patient_policy_label' => $this->new_patient_policy->label(),
             'locations' => $this->locations->map(fn (Location $location) => $location->only('ulid', 'name')),
             'has_sign_in' => $this->user_id !== null,
+            'telehealth_url' => $this->telehealth_url,
+            'licenses' => $this->licenses->map(fn (ProviderLicense $license) => [
+                'state' => $license->state,
+                'license_number' => $license->license_number,
+                'expires_on' => $license->expires_on?->toDateString(),
+                'is_expired' => $license->expires_on?->isPast() ?? false,
+            ]),
         ];
     }
 }

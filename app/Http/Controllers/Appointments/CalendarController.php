@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Location;
+use App\Models\Organization;
 use App\Models\Provider;
 use App\Models\ScheduleTemplateBlock;
 use App\Services\AvailabilityService;
@@ -34,6 +35,7 @@ class CalendarController extends Controller
         $today = CarbonImmutable::now($location->timezone)->startOfDay();
         $day = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m-d', (string) $request->query('date'), $location->timezone), $today, report: false) ?: $today;
 
+        $clinic = Organization::findOrFail(tenant_id());
         $providers = Provider::query()
             ->where('is_active', true)
             ->whereHas('locations', fn (Builder $q) => $q->whereKey($location->id))
@@ -86,6 +88,8 @@ class CalendarController extends Controller
                 'type' => $appointment->appointmentType->name,
                 'color' => $appointment->appointmentType->color,
                 'visit_mode' => $appointment->visit_mode->label(),
+                'starts_at' => $appointment->starts_at->toIso8601String(),
+                'telehealth_url' => $appointment->visit_mode === VisitMode::Telehealth ? $providers->firstWhere('id', $appointment->provider_id)->telehealth_url : null,
                 'is_new_patient' => $appointment->is_new_patient,
                 'booked_by' => $appointment->booked_by_type->label(),
                 'series' => $appointment->series ? [
@@ -108,6 +112,7 @@ class CalendarController extends Controller
             'cancellationReasons' => fn () => constants('cancellation_reasons'),
             'cancelledBy' => enum_options(CancellationParty::class),
             'canBook' => $request->user()->can('appointments.book'),
+            'lateCancel' => ['hours' => $clinic->setting('late_cancel_hours'), 'policy' => $clinic->setting('late_cancel_policy')],
         ]);
     }
 }

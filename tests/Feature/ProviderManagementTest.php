@@ -92,6 +92,21 @@ class ProviderManagementTest extends TestCase
         $this->assertSame('closed', $provider->fresh()->new_patient_policy->value);
     }
 
+    public function test_video_room_and_state_licenses_are_saved(): void
+    {
+        $this->post('/providers', $this->validProvider([
+            'telehealth_url' => 'https://doxy.me/dr-rivera',
+            'licenses' => [['state' => 'UT', 'license_number' => '12426463-3902', 'expires_on' => '2028-06-30'], ['state' => 'CA']],
+        ]))->assertSessionHasNoErrors();
+
+        $provider = Provider::firstWhere('last_name', 'Rivera');
+        $this->assertSame('https://doxy.me/dr-rivera', $provider->telehealth_url);
+        $this->assertSame(['CA', 'UT'], $provider->licensedStates());
+
+        $this->post('/providers', $this->validProvider(['npi' => null, 'telehealth_url' => 'http://insecure.test', 'licenses' => [['state' => 'UT'], ['state' => 'UT']]]))
+            ->assertSessionHasErrors(['telehealth_url', 'licenses.1.state']);
+    }
+
     public function test_a_provider_with_upcoming_visits_stays_active(): void
     {
         $provider = Provider::factory()->for($this->clinic)->create();

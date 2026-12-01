@@ -98,6 +98,7 @@ class AppServiceProvider extends ServiceProvider
             'plan_feature' => Models\PlanFeature::class,
             'platform_staff' => Models\PlatformStaff::class,
             'provider' => Models\Provider::class,
+            'provider_license' => Models\ProviderLicense::class,
             'provider_absence' => Models\ProviderAbsence::class,
             'role' => Models\Role::class,
             'schedule_template' => Models\ScheduleTemplate::class,

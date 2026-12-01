@@ -42,6 +42,11 @@ class ProviderRequest extends FormRequest
             'target_panel_size' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'is_bookable' => ['boolean'],
             'is_active' => ['boolean'],
+            'telehealth_url' => ['nullable', 'url:https', 'max:255'],
+            'licenses' => ['array', 'max:60'],
+            'licenses.*.state' => ['required', 'distinct', Rule::in(array_keys(config('ui.us_states')))],
+            'licenses.*.license_number' => ['nullable', 'string', 'max:50'],
+            'licenses.*.expires_on' => ['nullable', 'date_format:Y-m-d'],
             'locations' => ['required', 'array', 'min:1'],
             'locations.*' => ['string', Rule::exists('locations', 'ulid')->where('organization_id', tenant_id())],
         ];
@@ -52,6 +57,8 @@ class ProviderRequest extends FormRequest
         return [
             'npi.unique' => 'Another provider in this clinic has this NPI.',
             'locations.required' => 'Choose at least one location.',
+            'telehealth_url.url' => 'Use the full https:// link to the video room.',
+            'licenses.*.state.distinct' => 'This state is listed twice.',
         ];
     }
 
@@ -86,10 +93,20 @@ class ProviderRequest extends FormRequest
     public function providerAttributes(): array
     {
         return [
-            ...$this->safe()->except(['locations', 'is_bookable', 'is_active']),
+            ...$this->safe()->except(['locations', 'licenses', 'is_bookable', 'is_active']),
             'is_bookable' => $this->boolean('is_bookable', true),
             'is_active' => $this->boolean('is_active', true),
         ];
+    }
+
+    /** @return list<array{state: string, license_number: ?string, expires_on: ?string}> */
+    public function licenses(): array
+    {
+        return collect($this->input('licenses', []))->map(fn (array $license) => [
+            'state' => $license['state'],
+            'license_number' => ($license['license_number'] ?? '') ?: null,
+            'expires_on' => ($license['expires_on'] ?? '') ?: null,
+        ])->all();
     }
 
     /** @return list<int> ids of the chosen locations */

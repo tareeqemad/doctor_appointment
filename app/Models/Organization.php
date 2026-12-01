@@ -29,6 +29,18 @@ class Organization extends Model
         'is_active',
     ];
 
+    /** Clinic settings (organizations.settings) and their defaults; Settings → Clinic edits them. */
+    public const SETTINGS = [
+        'slot_step_minutes' => 15,      // booking times start every n minutes
+        'late_cancel_hours' => 0,       // a patient cancelling closer than this is a late cancellation (0 = no policy)
+        'late_cancel_policy' => null,   // what applies then, as the clinic words it ("$75 fee")
+    ];
+
+    public function setting(string $key): mixed
+    {
+        return ($this->settings ?? [])[$key] ?? self::SETTINGS[$key];
+    }
+
     protected function casts(): array
     {
         return [

@@ -90,8 +90,22 @@ return new class extends Migration
             $table->boolean('is_bookable')->default(true);
             $table->string('new_patient_policy', 20)->default('anyone');      // anyone | referral_only | existing_family | closed
             $table->integer('target_panel_size')->nullable();
+            $table->string('telehealth_url', 255)->nullable();       // the provider's own video room (Doxy.me, Zoom …)
             $table->boolean('is_active')->default(true);
             $table->auditColumns();
+        });
+
+        // Where a provider may practise. A telehealth visit needs a license in the patient's state.
+        Schema::create('provider_licenses', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('provider_id', 'providers', 'cascade');
+            $table->char('state', 2);
+            $table->string('license_number', 50)->nullable();
+            $table->date('expires_on')->nullable();
+            $table->auditColumns();
+
+            $table->unique(['provider_id', 'state']);
         });
 
         Schema::create('location_provider', function (Blueprint $table) {
@@ -108,6 +122,8 @@ return new class extends Migration
         Constraint::check('providers', 'valid_npi', "npi IS NULL OR npi ~ '^[0-9]{10}$'");
         Constraint::check('providers', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
         Constraint::check('organizations', 'valid_npi', "npi IS NULL OR npi ~ '^[0-9]{10}$'");
+        Constraint::check('provider_licenses', 'valid_state', "state ~ '^[A-Z]{2}$'");
+        Constraint::check('providers', 'valid_telehealth_url', "telehealth_url IS NULL OR telehealth_url ~ '^https://'");
         Constraint::check('locations', 'valid_state', "state IS NULL OR state ~ '^[A-Z]{2}$'");
         Constraint::uniqueWhere('providers', 'one_per_user', 'organization_id, user_id', 'user_id IS NOT NULL');
         Constraint::sameOrganization('organization_user_role', 'role_id', 'roles');
@@ -116,6 +132,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('location_provider');
+        Schema::dropIfExists('provider_licenses');
         Schema::dropIfExists('providers');
         Schema::dropIfExists('organization_user_role');
         Schema::dropIfExists('roles');

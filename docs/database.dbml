@@ -164,8 +164,22 @@ Table providers {
   is_bookable boolean [not null, default: true]
   new_patient_policy varchar(20) [not null, default: 'anyone', note: 'anyone | referral_only | existing_family | closed']
   target_panel_size integer
+  telehealth_url varchar(255) [note: "the provider's own video room, https only"]
   is_active boolean [not null, default: true]
   Note: 'P1. A clinician who sees patients (never a vendor).'
+}
+
+Table provider_licenses {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  provider_id bigint [not null, ref: > providers.id]
+  state char(2) [not null]
+  license_number varchar(50)
+  expires_on date
+  indexes {
+    (provider_id, state) [unique]
+  }
+  Note: 'P1. Where a provider may practise; a telehealth visit needs a license in the patient\'s state.'
 }
 
 Table location_provider {
