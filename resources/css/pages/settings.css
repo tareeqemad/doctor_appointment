@@ -118,31 +118,6 @@
     max-width: 60rem;
     padding-bottom: 5rem; /* room for the save bar */
 }
-.settings-main > .settings-back {
-    margin-bottom: 0.75rem;
-}
-.settings-back {
-    display: none;
-}
-.settings-head {
-    display: flex;
-    gap: 1rem;
-    align-items: flex-start;
-    justify-content: space-between;
-}
-.settings-head h1 {
-    margin: 0;
-    color: var(--app-heading);
-    font-size: 1.5rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-}
-.settings-head p {
-    max-width: 42rem;
-    margin: 0.35rem 0 0;
-    color: var(--text-muted);
-    font-size: 0.92rem;
-}
 /* a page is one <Card>: its title in the header, then its subjects divided by thin lines */
 .settings-card-intro {
     margin: 0;
@@ -539,12 +514,6 @@ a.settings-group-page:hover {
     .settings-shell.is-home .settings-nav-group,
     .settings-shell.is-home .settings-nav > .settings-nav-link {
         display: none;
-    }
-    .settings-back {
-        display: inline-flex;
-        gap: 0.35rem;
-        align-items: center;
-        font-size: 0.85rem;
     }
     .settings-section {
         grid-template-columns: minmax(0, 1fr);

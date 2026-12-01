@@ -15,7 +15,7 @@ const nextStep = computed(() => props.checklist.find((step) => !step.done));
 </script>
 
 <template>
-    <SettingsLayout title="Settings" description="How your clinic works. Each page saves on its own and keeps a history of changes." home>
+    <SettingsLayout title="Settings" home>
         <Card v-if="nextStep" title="Getting set up" class="settings-setup">
             <template #actions
                 ><span class="settings-setup-count">{{ done }} of {{ checklist.length }} done</span></template

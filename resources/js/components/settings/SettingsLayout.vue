@@ -1,7 +1,8 @@
 <!--
     Every Settings page: the Settings menu (groups and pages from App\Support\Settings\SettingsMap,
-    shared as `settingsNav` on settings routes) with a search on the left, the page on the right.
-    On a phone the menu gives way to the page, with a way back to all settings.
+    shared as `settingsNav` on settings routes) with a search on the left, the page on the right, under
+    the breadcrumb (Settings › group › page). On a phone the menu gives way to the page; the
+    breadcrumb leads back to all settings.
 
     <SettingsLayout title="Booking & cancellations" description="…">   → one <Card>: the title and actions in its header,
                                                                        the description and sections in its body
@@ -27,7 +28,15 @@ const props = defineProps({
 const page = usePage();
 const nav = computed(() => page.props.settingsNav ?? []);
 const here = computed(() => page.url.split('?')[0]);
-const isHere = (url) => url && new URL(url, window.location.origin).pathname === here.value;
+const pathOf = (url) => new URL(url, window.location.origin).pathname;
+const isHere = (url) => url && pathOf(url) === here.value;
+
+/** The trail: Settings › the group of this page (a page's own sub-pages, e.g. a location, count as it). */
+const crumbs = computed(() => {
+    if (props.home) return [];
+    const group = nav.value.find((g) => g.pages.some((p) => p.url && (here.value === pathOf(p.url) || here.value.startsWith(`${pathOf(p.url)}/`))));
+    return [{ label: 'Settings', url: '/settings' }, ...(group ? [{ label: group.label }] : [])];
+});
 
 /** Search: a page matches on its name, what it's for, its sections or the words people use for it. */
 const query = ref('');
@@ -46,7 +55,7 @@ const results = computed(() => {
 </script>
 
 <template>
-    <AppPage :title="home ? 'Settings' : `${title} · Settings`" bare>
+    <AppPage :title="home ? 'Settings' : title" :breadcrumbs="crumbs" trail>
         <div class="settings-shell" :class="{ 'is-home': home }">
             <nav class="settings-nav" aria-label="Settings">
                 <div class="settings-search">
@@ -85,11 +94,6 @@ const results = computed(() => {
             </nav>
 
             <main class="settings-main">
-                <Link v-if="!home" href="/settings" class="settings-back"><i class="ti ti-arrow-left" aria-hidden="true"></i> All settings</Link>
-                <header v-if="home" class="settings-head">
-                    <h1>{{ title }}</h1>
-                    <p v-if="description">{{ description }}</p>
-                </header>
                 <!-- a list page (bare) brings its own card; the home lays out cards of its own -->
                 <slot v-if="bare || home" />
                 <Card v-else :title="title" flush class="settings-card">
