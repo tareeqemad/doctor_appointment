@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\Permission;
 use App\Models\ConstantDetail;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -9,10 +10,9 @@ use Illuminate\Validation\Validator;
 
 class StoreConstantDetailRequest extends FormRequest
 {
-    // TODO: check the settings.manage permission once roles are enforced.
     public function authorize(): bool
     {
-        return true;
+        return $this->user()->can(Permission::SettingsManage->value);
     }
 
     /** @return array<string, mixed> */

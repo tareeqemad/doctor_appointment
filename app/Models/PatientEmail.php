@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
 use App\Support\BlindIndex;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PatientEmail extends Model
 {
-    use BelongsToOrganization, RecordsAuthors;
+    use BelongsToOrganization, RecordsAuditTrail, RecordsAuthors;
 
     protected $guarded = ['id'];
 

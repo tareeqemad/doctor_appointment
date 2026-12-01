@@ -172,7 +172,7 @@ class DashboardController extends Controller
             ->orderBy('starts_at')
             ->get()
             ->map(fn (Appointment $appointment) => [
-                'id' => $appointment->id,
+                'ulid' => $appointment->ulid,
                 'time' => $appointment->starts_at->setTimezone($timezone)->format('g:i A'),
                 'patient' => $appointment->patient->full_name,
                 'initials' => $appointment->patient->initials,

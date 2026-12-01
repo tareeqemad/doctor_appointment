@@ -8,6 +8,7 @@ use App\Enums\SexAtBirth;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\HasPublicUlid;
+use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\PatientFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -21,7 +22,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Patient extends Model
 {
     /** @use HasFactory<PatientFactory> */
-    use BelongsToOrganization, Filterable, HasFactory, HasPublicUlid, RecordsAuthors, SoftDeletes;
+    use BelongsToOrganization, Filterable, HasFactory, HasPublicUlid, RecordsAuditTrail, RecordsAuthors, SoftDeletes;
 
     protected $guarded = ['id'];
 

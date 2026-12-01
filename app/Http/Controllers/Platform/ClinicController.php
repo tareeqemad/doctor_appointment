@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Platform;
 
 use App\Actions\Platform\CreateClinic;
 use App\Enums\SubscriptionStatus;
-use App\Enums\UsageMetric;
 use App\Filters\ClinicFilter;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Platform\StoreClinicRequest;
+use App\Http\Requests\Platform\UpdateClinicStatusRequest;
 use App\Http\Resources\Platform\ClinicResource;
 use App\Models\Organization;
 use App\Models\Plan;
@@ -97,9 +97,9 @@ class ClinicController extends Controller
     }
 
     /** Suspend (the clinic's staff can no longer sign in to it) or reactivate. */
-    public function updateStatus(Request $request, Organization $organization): RedirectResponse
+    public function updateStatus(UpdateClinicStatusRequest $request, Organization $organization): RedirectResponse
     {
-        $organization->update(['is_active' => $request->validate(['is_active' => ['required', 'boolean']])['is_active']]);
+        $organization->update($request->validated());
 
         return back()->with('success', $organization->is_active ? "{$organization->name} is active again." : "{$organization->name} is suspended.");
     }
@@ -120,21 +120,10 @@ class ClinicController extends Controller
     /** @return list<array{month: string, values: array<string, int>}> the last six months, newest first */
     private function usageByMonth(Organization $organization): array
     {
-        $records = UsageRecord::where('organization_id', $organization->id)
-            ->where('month_starts_on', '>=', now()->startOfMonth()->subMonths(5)->toDateString())
-            ->get()
-            ->groupBy(fn (UsageRecord $record) => $record->month_starts_on->toDateString());
-
-        return collect(range(0, 5))->map(function (int $monthsAgo) use ($records) {
-            $month = now()->startOfMonth()->subMonths($monthsAgo);
-            $rows = $records->get($month->toDateString(), collect());
-
-            return [
-                'month' => $month->format('M Y'),
-                'values' => collect(UsageMetric::cases())->mapWithKeys(fn (UsageMetric $metric) => [
-                    $metric->value => (int) $rows->firstWhere('metric', $metric)?->quantity,
-                ])->all(),
-            ];
-        })->all();
+        return UsageRecord::monthlyTotals(6, $organization->id)
+            ->reverse()
+            ->map(fn (array $month) => ['month' => $month['month']->format('M Y'), 'values' => $month['values']])
+            ->values()
+            ->all();
     }
 }

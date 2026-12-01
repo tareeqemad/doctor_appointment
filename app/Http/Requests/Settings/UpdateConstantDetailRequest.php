@@ -2,14 +2,14 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\Permission;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateConstantDetailRequest extends FormRequest
 {
-    // TODO: check the settings.manage permission once roles are enforced.
     public function authorize(): bool
     {
-        return true;
+        return $this->user()->can(Permission::SettingsManage->value);
     }
 
     /** @return array<string, mixed> */

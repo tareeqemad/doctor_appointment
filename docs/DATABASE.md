@@ -57,7 +57,7 @@ CREATE POLICY tenant ON x
 
 - The app connects as a login granted `app_runtime`, which owns no tables and cannot bypass RLS. Migrations run as `app_migrator`, the table owner, which RLS does not apply to (owners are exempt unless `FORCE ROW LEVEL SECURITY`; we rely on the separate role instead).
 - Helpers: `$table->tenant()` and `$table->tenantForeignId('patient_id', 'patients')` (`App\Support\Tenancy\TenantBlueprint`), and `RowLevelSecurity::enable()` (`App\Support\Tenancy\RowLevelSecurity`).
-- The tenant is set per transaction with `set_config('app.organization_id', ?, true)`. Never set it per session, because PgBouncer would leak it to the next request.
+- A web request sets the tenant on its own connection (`ResolveOrganization`, `set_config('app.organization_id', ?, false)`) and clears it in `terminate()`, so a reused connection (Octane, persistent connections) never carries it over. Jobs and tests set it per transaction (`set_config(…, true)`). A connection pooler must run in **session** mode: in PgBouncer's transaction mode a request's queries can land on different server connections.
 - Unique constraints always include `organization_id`, e.g. `(organization_id, mrn)`.
 - **Not tenant-owned:** `users`, `organizations`, and (P3) `patient_accounts`. A person can be staff or a patient at several clinics. Access into a clinic always goes through a tenant-owned link: `organization_user` or `patient_access_grants`.
 - **Polymorphic links** (`tasks.subject_*`, `ai_outputs.subject_*`, `external_references.record_*`) can't have composite FKs. The Action that writes them checks the organization, and a test covers it.
@@ -372,6 +372,8 @@ ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
 **Signed notes are immutable**: a `BEFORE UPDATE` trigger on `clinical_notes` rejects changes once `status = 'signed'`. Corrections go in `clinical_note_addenda`.
 
 **Append-only tables** (no UPDATE/DELETE granted to `app_runtime`): `audit_logs`, `appointment_status_changes`, `appointment_stage_changes`, `task_events`, `patient_consents`, `patient_messages`, `agent_messages`, `agent_tool_calls`, `patient_ledger_entries`.
+
+**The audit trail writes itself and can't be rewritten.** Every sign-in (`RecordSignIn`), patient search (`PatientController@filter`) and every create, change or delete in the patient file and appointments (the `RecordsAuditTrail` model trait) goes through `RecordAuditEvent`. A change stores the field names only; `changes` is encrypted. The database sets `occurred_at` and the chain: a `BEFORE INSERT` trigger locks the clinic's chain, stores the previous line's hash in `previous_row_hash` and hashes the line with it into `row_hash`, so an edited or deleted line breaks every hash after it.
 
 **CHECKs worth naming**:
 

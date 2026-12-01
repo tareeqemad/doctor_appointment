@@ -3,10 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\SendPasswordResetLinkRequest;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,11 +17,9 @@ class PasswordResetLinkController extends Controller
         return Inertia::render('auth/ForgotPassword');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(SendPasswordResetLinkRequest $request): RedirectResponse
     {
-        $request->validate(['email' => ['required', 'email']]);
-
-        Password::sendResetLink(['email' => Str::lower(trim($request->input('email')))]);
+        Password::sendResetLink($request->only('email'));
 
         // Same answer whether or not the email has an account, so the form can't be used to find staff emails.
         return back()->with('success', 'If that email has an account, a link to set a new password is on its way.');

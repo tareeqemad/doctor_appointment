@@ -11,6 +11,7 @@ use App\Enums\ContinuityMatch;
 use App\Enums\VisitMode;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
+use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +26,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Appointment extends Model
 {
     /** @use HasFactory<AppointmentFactory> */
-    use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuthors, SoftDeletes;
+    use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuditTrail, RecordsAuthors, SoftDeletes;
 
     protected $guarded = ['id'];
 

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Another person linked to the patient: emergency contact, guardian or guarantor. */
 class PatientContact extends Model
 {
-    use BelongsToOrganization, RecordsAuthors;
+    use BelongsToOrganization, RecordsAuditTrail, RecordsAuthors;
 
     protected $guarded = ['id'];
 

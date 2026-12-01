@@ -22,6 +22,11 @@ use Illuminate\Support\Str;
  */
 class CreateClinic
 {
+    public function __construct(
+        private InstallSystemRoles $installSystemRoles,
+        private InstallDefaultConstants $installDefaultConstants,
+    ) {}
+
     /**
      * @param  array{name: string, timezone: string, location_name: string, admin_name: string, admin_email: string, plan_id: int, provider_seats: int}  $data
      */
@@ -36,8 +41,8 @@ class CreateClinic
                 'timezone' => $data['timezone'],
             ]);
 
-            (new InstallSystemRoles)->handle();
-            (new InstallDefaultConstants)->handle($organization);
+            $this->installSystemRoles->handle();
+            $this->installDefaultConstants->handle($organization);
 
             $admin = User::firstOrCreate(
                 ['email' => Str::lower($data['admin_email'])],

@@ -73,7 +73,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="row in rows" :key="row.id">
+                        <tr v-for="row in rows" :key="row.ulid">
                             <td class="cell-main tabular-nums text-nowrap">{{ row.time }}</td>
                             <td><PatientCell :name="row.patient" :mrn="row.mrn" :initials="row.initials" /></td>
                             <td>

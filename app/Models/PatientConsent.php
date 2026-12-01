@@ -6,6 +6,7 @@ use App\Enums\ConsentPurpose;
 use App\Enums\ConsentSource;
 use App\Enums\ConsentType;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** One consent decision (granted or refused/withdrawn). Append-only: the latest row per consent_type is the current choice. */
 class PatientConsent extends Model
 {
-    use BelongsToOrganization, RecordsAuthors;
+    use BelongsToOrganization, RecordsAuditTrail, RecordsAuthors;
 
     protected $guarded = ['id'];
 

@@ -4,15 +4,17 @@ namespace App\Models;
 
 use App\Enums\AuditAction;
 use App\Models\Concerns\BelongsToOrganization;
-use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
-/** Who viewed, searched or changed what. Insert-only; hash-chained. */
+/**
+ * Who viewed, searched or changed what. Insert-only; the database sets occurred_at and the hash chain
+ * (previous_row_hash, row_hash). Written only through RecordAuditEvent.
+ */
 class AuditLog extends Model
 {
-    use BelongsToOrganization, RecordsAuthors;
+    use BelongsToOrganization;
 
     public const UPDATED_AT = null;
 

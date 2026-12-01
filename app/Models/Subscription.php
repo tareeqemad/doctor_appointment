@@ -35,11 +35,15 @@ class Subscription extends Model
         return $this->belongsTo(Plan::class);
     }
 
-    /** What the clinic pays per month at its current seats (0 while trialing, paused or cancelled). */
+    /** The plan's price for its seats: what the clinic pays once it is paying. */
+    public function listPriceCents(): int
+    {
+        return $this->provider_seats * $this->plan->price_per_provider_cents;
+    }
+
+    /** What the clinic pays per month now (0 while trialing, paused or cancelled). */
     public function monthlyRevenueCents(): int
     {
-        return in_array($this->status, SubscriptionStatus::paying(), true)
-            ? $this->provider_seats * $this->plan->price_per_provider_cents
-            : 0;
+        return in_array($this->status, SubscriptionStatus::paying(), true) ? $this->listPriceCents() : 0;
     }
 }

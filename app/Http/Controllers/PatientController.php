@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Audit\RecordAuditEvent;
+use App\Enums\AuditAction;
 use App\Enums\PatientStatus;
 use App\Filters\PatientFilter;
 use App\Http\Resources\PatientResource;
@@ -41,9 +43,13 @@ class PatientController extends Controller
     }
 
     /** Filter form target: remember the filters, then show the list (Post/Redirect/Get). */
-    public function filter(Request $request): RedirectResponse
+    public function filter(Request $request, RecordAuditEvent $recordAuditEvent): RedirectResponse
     {
-        PatientFilter::remember($request);
+        $filters = PatientFilter::remember($request);
+
+        if ($filters->isActive()) {
+            $recordAuditEvent->handle(AuditAction::Search, changes: ['filters' => $filters->values()]);
+        }
 
         return to_route('patients.index');
     }

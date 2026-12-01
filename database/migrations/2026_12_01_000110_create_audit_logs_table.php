@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
  * HIPAA audit trail: who viewed, searched or changed what. Insert-only, hash-chained,
  * partitioned by month (Laravel's schema builder can't declare partitions, so this is SQL).
  * No foreign keys on purpose: the log must outlive the rows it mentions, and inserts must stay cheap.
- * The app writes one clinic's chain at a time (advisory lock per organization) so row_hash never forks.
+ * The database keeps the chain: a trigger takes a lock per organization, links the row to the
+ * clinic's previous one and hashes it, so the app can't forget it and the chain never forks.
  * Monthly partitions are created ahead of time by a scheduled command; the default
  * partition catches anything that arrives before one exists.
  */
@@ -31,7 +32,7 @@ return new class extends Migration
                 is_break_glass boolean NOT NULL DEFAULT false,
                 ip_address inet,
                 changes text,                          -- encrypted JSON
-                occurred_at timestamptz NOT NULL,
+                occurred_at timestamptz NOT NULL DEFAULT now(),
                 previous_row_hash char(64),
                 row_hash char(64) NOT NULL,
                 PRIMARY KEY (id, occurred_at)
@@ -41,12 +42,46 @@ return new class extends Migration
         DB::statement('CREATE TABLE audit_logs_default PARTITION OF audit_logs DEFAULT');
         DB::statement('CREATE INDEX audit_logs_patient_index ON audit_logs (organization_id, patient_id, occurred_at)');
         DB::statement('CREATE INDEX audit_logs_user_index ON audit_logs (organization_id, user_id, occurred_at)');
+        DB::statement('CREATE INDEX audit_logs_chain_index ON audit_logs (organization_id, id DESC)');
+
+        $this->hashChain();
 
         Constraint::in('audit_logs', 'action', ['view', 'search', 'create', 'update', 'delete', 'export', 'login']);
+    }
+
+    /**
+     * Each row stores the hash of the clinic's previous row and its own hash over both, so editing or
+     * deleting any row (even by someone with database access) breaks every hash after it.
+     * SECURITY DEFINER: it must see the previous row even where RLS hides it (sign-ins have no clinic).
+     */
+    private function hashChain(): void
+    {
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION audit_logs_chain() RETURNS trigger
+            LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+            BEGIN
+                PERFORM pg_advisory_xact_lock(hashtext('audit_logs'), COALESCE(NEW.organization_id, 0)::integer);
+
+                SELECT row_hash INTO NEW.previous_row_hash FROM audit_logs
+                WHERE organization_id IS NOT DISTINCT FROM NEW.organization_id
+                ORDER BY id DESC LIMIT 1;
+
+                NEW.row_hash := encode(sha256(convert_to(concat_ws('|',
+                    NEW.previous_row_hash, NEW.id, NEW.organization_id, NEW.user_id, NEW.api_client_id, NEW.patient_account_id,
+                    NEW.action, NEW.subject_type, NEW.subject_id, NEW.patient_id, NEW.acting_for_patient_id, NEW.is_break_glass,
+                    NEW.ip_address, NEW.changes, NEW.occurred_at
+                ), 'UTF8')), 'hex');
+
+                RETURN NEW;
+            END $$
+        SQL);
+
+        DB::statement('CREATE TRIGGER audit_logs_chain BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION audit_logs_chain()');
     }
 
     public function down(): void
     {
         DB::statement('DROP TABLE IF EXISTS audit_logs');
+        DB::statement('DROP FUNCTION IF EXISTS audit_logs_chain()');
     }
 };

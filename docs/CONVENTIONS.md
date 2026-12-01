@@ -65,13 +65,15 @@ docs/                      architecture & conventions
 
 ## 3. Where code goes
 
-- **Controller**: validate → query or call an Action → `Inertia::render()` / redirect. Simple CRUD (`Model::create($request->validated())`) stays here.
+- **Controller**: validate (always a Form Request, never `$request->validate()` inline) → query or call an Action → `Inertia::render()` / redirect. Simple CRUD (`Model::create($request->validated())`) stays here. Pages get `ulid`s, never internal ids.
 - **Action**: only when a use case has several steps in a transaction, or the AI agent and staff share it (`BookAppointment`, `CancelAppointment`). One `handle()` method.
 - **Model**: relationships, `casts()`, query scopes. No HTTP, no side effects.
   - Tenant-owned → `use BelongsToOrganization` (queries see only the current organization, new rows get it automatically). Public id → `use HasPublicUlid`.
   - `protected $guarded = ['id'];` (we only ever pass `$request->validated()`).
   - Every model uses `RecordsAuthors` (fills `created_by_user_id` / `updated_by_user_id`; times come from the database). Never add a column that repeats the row's author or creation time.
-  - Every column with a fixed set of values is cast to its enum (`AppointmentStatus`, `Actor`, `Actor`, …); encrypted columns use `encrypted` / `encrypted:array`.
+  - Patient-file and appointment models also use `RecordsAuditTrail` (create / change / delete go to the HIPAA audit trail). Any other access to patient data that matters (a search, an export, a view of one chart) calls `RecordAuditEvent` in the controller.
+  - A pivot table with data or authors gets a Pivot model, used through `->using()`.
+  - Every column with a fixed set of values is cast to its enum (`AppointmentStatus`, `Actor`, `MoveDirection`, …); encrypted columns use `encrypted` / `encrypted:array`.
   - Every relationship has a return type and `@return Relation<Model, $this>`; `ModelRelationsTest` runs all of them against the real schema.
   - New models go in the morph map (`AppServiceProvider`): polymorphic columns store `'appointment'`, never a class name.
   - Strict mode is on outside production: lazy loading in a loop, unknown attributes and dropped attributes throw. Eager load with `with()`.

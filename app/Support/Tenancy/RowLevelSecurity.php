@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Policies apply to the app_runtime role (the role the web app and queue workers use).
  * Migrations run as the table owner, which is not subject to these policies.
- * The tenant is set per transaction: set_config('app.organization_id', ?, true).
+ * A web request sets the tenant on its connection (ResolveOrganization) and clears it when it ends;
+ * a job or test sets it per transaction: set_config('app.organization_id', ?, true).
  */
 class RowLevelSecurity
 {

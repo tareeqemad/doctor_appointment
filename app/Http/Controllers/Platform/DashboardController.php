@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Organization;
 use App\Models\Subscription;
 use App\Models\UsageRecord;
-use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -59,31 +58,23 @@ class DashboardController extends Controller
                     'reason' => $s->status === SubscriptionStatus::Trialing
                         ? 'Trial ends '.$s->trial_ends_on->format('M j')
                         : 'Payment due since '.$s->current_period_ends_on->format('M j'),
-                    'monthly_cents' => $s->provider_seats * $s->plan->price_per_provider_cents,
+                    'monthly_cents' => $s->listPriceCents(),
                 ])
                 ->values(),
             'usage' => $this->usageByMonth(),
         ]);
     }
 
-    /** @return array{months: list<string>, series: array<string, array{name: string, values: list<int>}>} */
+    /** @return array{months: list<string>, series: array<string, array{name: string, values: list<int>}>} all clinics */
     private function usageByMonth(): array
     {
-        $months = collect(range(self::USAGE_MONTHS - 1, 0))->map(fn (int $ago) => now()->startOfMonth()->subMonths($ago));
-
-        $totals = UsageRecord::query()
-            ->where('month_starts_on', '>=', $months->first()->toDateString())
-            ->selectRaw('metric, month_starts_on, SUM(quantity) AS quantity')
-            ->groupBy('metric', 'month_starts_on')
-            ->get()
-            ->groupBy(fn (UsageRecord $row) => $row->metric->value);
+        $months = UsageRecord::monthlyTotals(self::USAGE_MONTHS);
 
         return [
-            'months' => $months->map(fn (Carbon $month) => $month->format('M'))->all(),
+            'months' => $months->map(fn (array $month) => $month['month']->format('M'))->all(),
             'series' => collect(UsageMetric::cases())->mapWithKeys(fn (UsageMetric $metric) => [$metric->value => [
                 'name' => $metric->label(),
-                'values' => $months->map(fn (Carbon $month) => (int) $totals->get($metric->value, collect())
-                    ->first(fn (UsageRecord $row) => $row->month_starts_on->isSameDay($month))?->quantity)->all(),
+                'values' => $months->map(fn (array $month) => $month['values'][$metric->value])->all(),
             ]])->all(),
         ];
     }

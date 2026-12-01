@@ -42,4 +42,18 @@ class ResolveOrganization
 
         return $next($request);
     }
+
+    /**
+     * Clear the clinic once the response is sent, so a connection that outlives the request
+     * (Octane, persistent connections) never carries it into the next one. Empty = no rows.
+     * Inside an open transaction (a test) the rollback undoes the setting anyway.
+     */
+    public function terminate(): void
+    {
+        if (DB::transactionLevel() > 0) {
+            return;
+        }
+
+        DB::select('SELECT set_config(?, ?, false)', [RowLevelSecurity::SETTING, '']);
+    }
 }

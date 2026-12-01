@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
 use App\Support\BlindIndex;
 use Database\Factories\PatientPhoneFactory;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class PatientPhone extends Model
 {
     /** @use HasFactory<PatientPhoneFactory> */
-    use BelongsToOrganization, HasFactory, RecordsAuthors;
+    use BelongsToOrganization, HasFactory, RecordsAuditTrail, RecordsAuthors;
 
     protected $guarded = ['id'];
 
