@@ -131,7 +131,7 @@ A value is an **enum** when the code branches on it, and a **constant list** whe
 | `get_dataWithOutLoading` | `get_data(url, data, { loading: false })` | |
 | `showLoading` / `HideLoading` | Inertia progress bar (automatic) | |
 | `Unauthorized(status)` | built into `get_data` (401/403/419/422/500) | |
-| `success_msg` / `danger_msg` / `warning_msg` / `info_msg` | same names, `(message, title?, { duration, sound })` | Toasts with a short sound (`resources/js/toast.js`); hover pauses; `set_toast_sound(false)` mutes. Server flashes (`->with('success', …)`) show the same way |
+| `success_msg` / `danger_msg` / `warning_msg` / `info_msg` | same names, `(message, title?, { duration, sound })` | Toasts with a short sound (`resources/js/toast.js`); hover pauses; pass `{ sound: false }` for a silent one. Server flashes (`->with('success', …)`) show the same way |
 | `num_format(n)` | `num_format(n, decimals = 2)` | plus `money(cents)` |
 | `ajax_insert_update(form)`, `ajax_delete`, `clearForm` | Inertia `useForm()` (`form.post`, `form.delete`, `form.reset()`) | Pages and forms use Inertia, not `get_data` |
 | `ajax_pager`, `ajax_pager_data` | `<IndexTable>` (Inertia infinite scroll) | |

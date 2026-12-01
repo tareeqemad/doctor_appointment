@@ -2,18 +2,22 @@
   Sign-in illustration: how a booking happens. A call, a text and a web visit reach Pulse,
   and Pulse puts the visit in the doctor's schedule. Sample data only (no real patients).
 
-  <BookingFlow :mood="mood" :message="bubble" />   mood / message → passed to Pulse and its speech bubble
+  <BookingFlow :mood="mood" :message="bubble" :look-at="caret" :beat="keys" @poke="…" />   all passed to <PulseBuddy>
 
   The box keeps a 16:10 shape and its text is sized in container units, so it scales like a picture;
   the SVG behind the cards uses the same 1000 × 625 grid as the card positions.
 -->
 <script setup>
-import Mascot from '@/components/Mascot.vue';
+import PulseBuddy from '@/components/auth/PulseBuddy.vue';
 
 defineProps({
     mood: { type: String, default: 'idle' },
     message: { type: String, required: true },
+    lookAt: { type: Object, default: null },
+    beat: { type: Number, default: 0 },
 });
+
+defineEmits(['poke']);
 
 /** Lines from each channel to Pulse, then Pulse to the schedule (1000 × 625 grid). */
 const links = [
@@ -66,10 +70,7 @@ const schedule = [
             </div>
         </div>
 
-        <div class="flow-hub">
-            <div class="flow-bubble" aria-live="polite">{{ message }}</div>
-            <Mascot :mood="mood" />
-        </div>
+        <PulseBuddy class="flow-hub" :mood="mood" :message="message" :look-at="lookAt" :beat="beat" @poke="$emit('poke')" />
 
         <div class="flow-card flow-schedule">
             <header>

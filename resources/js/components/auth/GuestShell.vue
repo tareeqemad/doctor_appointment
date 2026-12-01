@@ -4,6 +4,7 @@
 
   <GuestShell title="Sign in">
       <template #art> picture on the left (optional; without it the card is centred) </template>
+      <template #buddy> Pulse above the centred card (pages without #art) </template>
       ...card content...
   </GuestShell>
 -->
@@ -89,6 +90,7 @@ function toggleTheme() {
             </section>
 
             <section class="login-panel">
+                <div v-if="$slots.buddy" class="login-buddy"><slot name="buddy" /></div>
                 <div class="login-card">
                     <div class="login-brand"><BrandLogo :name="app_name" /></div>
                     <slot />

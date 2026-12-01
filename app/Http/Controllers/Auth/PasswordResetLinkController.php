@@ -21,7 +21,8 @@ class PasswordResetLinkController extends Controller
     {
         Password::sendResetLink($request->only('email'));
 
-        // Same answer whether or not the email has an account, so the form can't be used to find staff emails.
-        return back()->with('success', 'If that email has an account, a link to set a new password is on its way.');
+        // The same answer whether or not the email has an account, so the form can't be used to find
+        // staff emails. The page itself then says "check your inbox" (pages/auth/ForgotPassword.vue).
+        return back();
     }
 }

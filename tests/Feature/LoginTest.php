@@ -84,8 +84,11 @@ class LoginTest extends TestCase
         Notification::fake();
         $user = User::factory()->create();
 
-        $this->post('/forgot-password', ['email' => $user->email])->assertSessionHas('success');
-        $this->post('/forgot-password', ['email' => 'nobody@clinic.test'])->assertSessionHas('success');
+        $known = $this->from('/forgot-password')->post('/forgot-password', ['email' => $user->email]);
+        $unknown = $this->from('/forgot-password')->post('/forgot-password', ['email' => 'nobody@clinic.test']);
+
+        $known->assertRedirect('/forgot-password')->assertSessionHasNoErrors();
+        $unknown->assertRedirect('/forgot-password')->assertSessionHasNoErrors();
 
         Notification::assertSentTo($user, ResetPassword::class);
         Notification::assertCount(1);

@@ -1,7 +1,12 @@
 <script setup>
 import { focus_first_error } from '@/autofocus';
+import AuthSubmit from '@/components/auth/AuthSubmit.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
+import PulseBuddy from '@/components/auth/PulseBuddy.vue';
+import { usePulse } from '@/composables/usePulse';
+import { danger_msg } from '@/helpers';
 import { useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     token: { type: String, required: true },
@@ -9,51 +14,103 @@ const props = defineProps({
 });
 
 const form = useForm({ token: props.token, email: props.email, password: '', password_confirmation: '' });
+const pulse = usePulse();
+const showPassword = ref(false);
+
+/** The same rules as ResetPasswordRequest, ticked off while typing. */
+const rules = computed(() => [
+    { label: 'At least 12 characters', met: form.password.length >= 12 },
+    { label: 'Upper and lower case letters', met: /[a-z]/.test(form.password) && /[A-Z]/.test(form.password) },
+    { label: 'A number', met: /\d/.test(form.password) },
+    { label: 'Both passwords match', met: form.password !== '' && form.password === form.password_confirmation },
+]);
+const allMet = computed(() => rules.value.every((rule) => rule.met));
+
+const mood = computed(() => {
+    if (pulse.poked.value || allMet.value) return 'happy';
+    if (form.hasErrors) return 'sad';
+    if (['password', 'password_confirmation'].includes(pulse.focused.value)) return showPassword.value ? 'peek' : 'shy';
+    return pulse.focused.value ? 'looking' : 'idle';
+});
+const message = computed(() => {
+    if (allMet.value) return 'Strong one! Save it and sign in.';
+    if (form.hasErrors) return 'Almost there. One more go?';
+    if (mood.value === 'shy') return "Eyes closed. Make it a strong one!";
+    return 'Pick a new password. I will tick the rules as you type.';
+});
 
 const submit = () =>
     form.post('/reset-password', {
-        onError: () => focus_first_error(),
+        onError: (errors) => {
+            danger_msg(Object.values(errors)[0]);
+            focus_first_error();
+        },
         onFinish: () => form.reset('password', 'password_confirmation'),
     });
 </script>
 
 <template>
     <GuestShell title="Set your password">
+        <template #buddy>
+            <PulseBuddy :mood="mood" :message="message" :look-at="pulse.lookAt.value" :beat="pulse.beat.value" @poke="pulse.poke" />
+        </template>
+
         <form novalidate @submit.prevent="submit">
             <h1>Set your password</h1>
-            <p class="login-sub">At least 12 characters, with upper and lower case letters and a number.</p>
+            <p class="login-sub">Choose the password you'll sign in with.</p>
 
             <label class="login-field" :class="{ 'has-error': form.errors.email }">
                 <span>Email</span>
                 <div class="login-input">
                     <i class="ti ti-mail" />
-                    <input v-model="form.email" type="email" autocomplete="username" required :aria-invalid="Boolean(form.errors.email)" />
+                    <input v-model="form.email" v-bind="pulse.field" type="email" name="email" autocomplete="username" required :aria-invalid="Boolean(form.errors.email)" />
                 </div>
-                <small v-if="form.errors.email">{{ form.errors.email }}</small>
             </label>
 
             <label class="login-field" :class="{ 'has-error': form.errors.password }">
                 <span>New password</span>
                 <div class="login-input">
                     <i class="ti ti-lock" />
-                    <input v-model="form.password" v-autofocus type="password" autocomplete="new-password" required :aria-invalid="Boolean(form.errors.password)" />
+                    <input
+                        v-model="form.password"
+                        v-autofocus
+                        v-bind="pulse.field"
+                        :type="showPassword ? 'text' : 'password'"
+                        name="password"
+                        autocomplete="new-password"
+                        required
+                        :aria-invalid="Boolean(form.errors.password)"
+                        @input="form.clearErrors('password')"
+                    />
+                    <button
+                        type="button"
+                        class="login-eye"
+                        :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                        :title="showPassword ? 'Hide password' : 'Show password'"
+                        @mousedown.prevent
+                        @click="showPassword = !showPassword"
+                    >
+                        <i class="ti" :class="showPassword ? 'ti-eye-off' : 'ti-eye'" />
+                    </button>
                 </div>
-                <small v-if="form.errors.password">{{ form.errors.password }}</small>
             </label>
 
             <label class="login-field">
                 <span>Repeat the password</span>
                 <div class="login-input">
                     <i class="ti ti-lock" />
-                    <input v-model="form.password_confirmation" type="password" autocomplete="new-password" required />
+                    <input v-model="form.password_confirmation" v-bind="pulse.field" :type="showPassword ? 'text' : 'password'" name="password_confirmation" autocomplete="new-password" required />
                 </div>
             </label>
 
-            <button type="submit" class="login-submit" :disabled="form.processing">
-                <span v-if="form.processing" class="login-spinner" />
-                <i v-else class="ti ti-check" />
-                Save password
-            </button>
+            <ul class="login-rules" aria-label="Password rules">
+                <li v-for="rule in rules" :key="rule.label" :class="{ 'is-met': rule.met }">
+                    <i class="ti" :class="rule.met ? 'ti-circle-check' : 'ti-circle'" aria-hidden="true" />
+                    {{ rule.label }}
+                </li>
+            </ul>
+
+            <AuthSubmit :state="form.processing ? 'loading' : 'idle'" :labels="{ idle: 'Save password', loading: 'Saving' }" />
         </form>
     </GuestShell>
 </template>

@@ -1,5 +1,7 @@
 <script setup>
 import GuestShell from '@/components/auth/GuestShell.vue';
+import PulseBuddy from '@/components/auth/PulseBuddy.vue';
+import { usePulse } from '@/composables/usePulse';
 import { router } from '@inertiajs/vue3';
 
 defineProps({
@@ -8,10 +10,19 @@ defineProps({
 
 const choose = (clinic) => router.post(`/clinics/${clinic.ulid}`);
 const signOut = () => router.post('/logout');
+const pulse = usePulse();
 </script>
 
 <template>
     <GuestShell title="Choose a clinic">
+        <template #buddy>
+            <PulseBuddy
+                :mood="pulse.poked.value ? 'happy' : 'idle'"
+                :message="pulse.poked.value ? 'Ready when you are!' : 'Where are we working today?'"
+                @poke="pulse.poke"
+            />
+        </template>
+
         <h1>Choose a clinic</h1>
         <p class="login-sub">You work in more than one clinic. Pick where to start; you can switch any time.</p>
 

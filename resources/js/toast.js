@@ -4,7 +4,6 @@
  |   success_msg('Appointment booked');
  |   danger_msg('Could not save', 'Error', { duration: 10000 });
  |   info_msg('Synced', '', { sound: false });
- |   set_toast_sound(false);          // staff preference, remembered in this browser
  |
  | Look: resources/css/app.css "Toasts". Hovering a toast pauses it.
  | The sound is made with the Web Audio API (no audio files). Browsers stay silent
@@ -19,7 +18,6 @@ const TYPES = {
 };
 
 const MAX_VISIBLE = 4;
-const SOUND_KEY = 'clinic-toast-sound';
 
 export function show_msg(type, message, title = '', { duration, sound = true } = {}) {
     const config = TYPES[type] ?? TYPES.info;
@@ -48,7 +46,7 @@ export function show_msg(type, message, title = '', { duration, sound = true } =
     stack.append(toast);
     [...stack.children].slice(0, -MAX_VISIBLE).forEach(close);
 
-    if (sound && sound_enabled()) {
+    if (sound) {
         play(config.notes);
     }
 
@@ -71,22 +69,6 @@ function close(toast) {
     if (toast.classList.contains('is-leaving')) return;
     toast.classList.add('is-leaving');
     toast.addEventListener('animationend', (event) => event.target === toast && toast.remove());
-}
-
-export function set_toast_sound(on) {
-    try {
-        localStorage.setItem(SOUND_KEY, on ? 'on' : 'off');
-    } catch {
-        // storage unavailable (private mode)
-    }
-}
-
-export function sound_enabled() {
-    try {
-        return localStorage.getItem(SOUND_KEY) !== 'off';
-    } catch {
-        return true;
-    }
 }
 
 let audio = null;

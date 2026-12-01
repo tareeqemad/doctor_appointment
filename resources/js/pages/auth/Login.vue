@@ -1,20 +1,24 @@
 <script setup>
 import { focus_first_error } from '@/autofocus';
+import AuthSubmit from '@/components/auth/AuthSubmit.vue';
 import BookingFlow from '@/components/auth/BookingFlow.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
+import { usePulse } from '@/composables/usePulse';
 import { danger_msg } from '@/helpers';
-import { Link, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { Link, router, useForm } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, ref } from 'vue';
 
 const form = useForm({ email: '', password: '', remember: false });
 const showPassword = ref(false);
-const focused = ref(null);
+const signedIn = ref(false);
+const pulse = usePulse();
 
-/** Pulse reacts to what the user is doing. (On success the browser loads the app, so there is no happy state here.) */
+/** Pulse reacts to what the user is doing. */
 const mood = computed(() => {
+    if (signedIn.value || pulse.poked.value) return 'happy';
     if (form.hasErrors) return 'sad';
-    if (focused.value === 'password' && !showPassword.value) return 'shy';
-    if (focused.value === 'email') return 'looking';
+    if (pulse.focused.value === 'password') return showPassword.value ? 'peek' : 'shy';
+    if (pulse.focused.value === 'email') return 'looking';
     return 'idle';
 });
 
@@ -22,13 +26,30 @@ const bubbles = {
     idle: "Hi, I'm Pulse. I book your patients' visits.",
     looking: 'Use the email your clinic invited.',
     shy: "I'm not looking, promise!",
-    sad: "That didn't work. Check and try again.",
+    peek: "Just a peek to check it. I won't remember it.",
+    sad: "Oops. Let's try that once more.",
+    happy: 'Welcome back! Opening your clinic…',
 };
+const message = computed(() => (pulse.poked.value && !signedIn.value ? "That tickles! I'm here day and night." : bubbles[mood.value]));
+
+const buttonState = computed(() => {
+    if (signedIn.value) return 'success';
+    if (form.processing) return 'loading';
+    return form.hasErrors ? 'error' : 'idle';
+});
+
+// Signing in answers with a full page load (Inertia::location), which has no onSuccess: Inertia's
+// "location" event is the moment the app starts loading.
+const stopListening = router.on('location', () => (signedIn.value = true));
+onBeforeUnmount(stopListening);
+
+/** Typing again clears the error: "wrong email or password" is about both fields (and Pulse cheers up). */
+const edited = () => form.hasErrors && form.clearErrors();
 
 function submit() {
     form.post('/login', {
         onError: (errors) => {
-            danger_msg(errors.email ?? 'Please check the highlighted fields.');
+            danger_msg(errors.email ?? errors.password ?? 'Please check the highlighted fields.');
             focus_first_error();
         },
         onFinish: () => form.reset('password'),
@@ -43,7 +64,7 @@ function submit() {
                 <h2 class="login-tagline">Your clinic, always open.</h2>
                 <p>Pulse answers calls, texts and online requests day and night, and books each visit into your schedule.</p>
             </div>
-            <BookingFlow :mood="mood" :message="bubbles[mood]" />
+            <BookingFlow :mood="mood" :message="message" :look-at="pulse.lookAt.value" :beat="pulse.beat.value" @poke="pulse.poke" />
         </template>
 
         <form novalidate @submit.prevent="submit">
@@ -57,17 +78,16 @@ function submit() {
                     <input
                         v-model="form.email"
                         v-autofocus
+                        v-bind="pulse.field"
                         type="email"
                         name="email"
                         autocomplete="username"
                         placeholder="you@clinic.com"
                         required
                         :aria-invalid="Boolean(form.errors.email)"
-                        @focus="focused = 'email'"
-                        @blur="focused = null"
+                        @input="edited"
                     />
                 </div>
-                <small v-if="form.errors.email">{{ form.errors.email }}</small>
             </label>
 
             <label class="login-field" :class="{ 'has-error': form.errors.password }">
@@ -76,20 +96,26 @@ function submit() {
                     <i class="ti ti-lock" />
                     <input
                         v-model="form.password"
+                        v-bind="pulse.field"
                         :type="showPassword ? 'text' : 'password'"
                         name="password"
                         autocomplete="current-password"
                         placeholder="••••••••"
                         required
                         :aria-invalid="Boolean(form.errors.password)"
-                        @focus="focused = 'password'"
-                        @blur="focused = null"
+                        @input="edited"
                     />
-                    <button type="button" class="login-eye" :title="showPassword ? 'Hide password' : 'Show password'" @click="showPassword = !showPassword">
+                    <button
+                        type="button"
+                        class="login-eye"
+                        :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                        :title="showPassword ? 'Hide password' : 'Show password'"
+                        @mousedown.prevent
+                        @click="showPassword = !showPassword"
+                    >
                         <i class="ti" :class="showPassword ? 'ti-eye-off' : 'ti-eye'" />
                     </button>
                 </div>
-                <small v-if="form.errors.password">{{ form.errors.password }}</small>
             </label>
 
             <div class="login-row">
@@ -101,11 +127,7 @@ function submit() {
                 <Link href="/forgot-password" class="login-link">Forgot password?</Link>
             </div>
 
-            <button type="submit" class="login-submit" :disabled="form.processing">
-                <span v-if="form.processing" class="login-spinner" />
-                {{ form.processing ? 'Signing in…' : 'Sign in' }}
-                <i v-if="!form.processing" class="ti ti-arrow-right" />
-            </button>
+            <AuthSubmit :state="buttonState" :labels="{ idle: 'Sign in', loading: 'Checking', success: 'Welcome back' }" />
 
             <div class="login-foot">
                 <span><i class="ti ti-shield-check" /> HIPAA-ready · encrypted</span>
