@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Inbox;
 
+use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Tasks\ClaimNextTask;
 use App\Actions\Tasks\RecordCallbackOutcome;
 use App\Actions\Tasks\TextOpenTimes;
+use App\Enums\AuditAction;
 use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
 use App\Enums\VisitMode;
@@ -12,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Inbox\CompleteTaskRequest;
 use App\Models\AppointmentType;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Models\Provider;
 use App\Models\Task;
 use Illuminate\Http\JsonResponse;
@@ -66,6 +69,34 @@ class TaskController extends Controller
             $task->status === TaskStatus::Done => 'Done.',
             default => 'We\'ll try again at '.$task->due_at->setTimezone(Organization::findOrFail(tenant_id())->timezone)->format('g:i A').'.',
         });
+    }
+
+    /**
+     * Say who the caller is: link the task to a chart a person at the desk recognised (from the
+     * suggestions, or found by name). Never done automatically; audited. Pulse's future calls from
+     * this person then join this task by the chart too.
+     */
+    public function linkPatient(Request $request, Task $task, RecordAuditEvent $recordAuditEvent): RedirectResponse
+    {
+        $input = $request->validate(['patient' => ['required', 'string', Rule::exists('patients', 'ulid')->where('organization_id', tenant_id())]]);
+        abort_if($task->status === TaskStatus::Done, 409, 'Already done.');
+
+        $patient = Patient::firstWhere('ulid', $input['patient']);
+        $task->update(['patient_id' => $patient->id]);
+        $recordAuditEvent->handle(AuditAction::Update, $task, ['patient_id' => $patient->id]);
+
+        return back()->with('success', "Linked to {$patient->full_name}.");
+    }
+
+    /** Not them after all: the task goes back to an unknown caller. */
+    public function unlinkPatient(Task $task, RecordAuditEvent $recordAuditEvent): RedirectResponse
+    {
+        abort_if($task->status === TaskStatus::Done, 409, 'Already done.');
+
+        $task->update(['patient_id' => null]);
+        $recordAuditEvent->handle(AuditAction::Update, $task, ['patient_id' => null]);
+
+        return back()->with('success', 'Unlinked.');
     }
 
     /** Instead of calling: text the patient a few open times to pick from (TextOpenTimes). */

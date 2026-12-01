@@ -187,6 +187,12 @@ class DemoClinicSeeder extends Seeder
         $knownCaller = $patients->first();
         $knownCaller->phones()->update(['can_receive_sms' => true]);
 
+        // the caller Pulse couldn't verify gave a name that matches a chart on the number they called
+        // from: the inbox suggests that chart for a person to confirm. The insurance caller isn't on file.
+        $likelyCaller = $patients->get(1);
+        $likelyCaller->primaryPhone->update(['number' => '+19195550160']);
+        $saidNames = ['+19195550160' => "{$likelyCaller->first_name} {$likelyCaller->last_name}", '+19195550174' => 'Morgan Ellis'];
+
         foreach ($callers as [$priority, $reason, $ruleName, $phone, $summary, $calls, $minutesAgo, $missedTries]) {
             $task = Task::create([
                 'task_type' => TaskType::AgentHandoff, 'work_queue_id' => $desk->id, 'title' => $summary,
@@ -202,7 +208,10 @@ class DemoClinicSeeder extends Seeder
             ]);
 
             foreach ($calls as $index => $lines) {
-                $conversation = AgentConversation::create(['channel' => 'voice', 'direction' => 'inbound', 'status' => 'ended', 'ended_at' => now()->subMinutes($minutesAgo - $index * 60), 'outcome' => 'handed_off', 'llm_model' => 'demo']);
+                $conversation = AgentConversation::create([
+                    'channel' => 'voice', 'direction' => 'inbound', 'status' => 'ended', 'ended_at' => now()->subMinutes($minutesAgo - $index * 60), 'outcome' => 'handed_off', 'llm_model' => 'demo',
+                    'caller_phone_hash' => BlindIndex::phone($phone), 'caller_name' => $saidNames[$phone] ?? null,
+                ]);
                 foreach ($lines as [$speaker, $content]) {
                     $conversation->messages()->create(['speaker' => $speaker, 'content' => $content]);
                 }

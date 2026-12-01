@@ -3225,11 +3225,24 @@ html[data-theme-mode='dark'] .app-toast {
     color: var(--app-heading);
     word-break: break-all;
 }
+/* a link-looking action; as a <button> it drops the button chrome */
 .plain-link {
     display: inline-flex;
     gap: 0.25rem;
     align-items: center;
     font-weight: 600;
+}
+button.plain-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: rgb(var(--primary-rgb));
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+button.plain-link:hover {
+    text-decoration: underline;
 }
 .settings-actions {
     display: flex;
@@ -5258,6 +5271,44 @@ html[data-theme-mode='dark'] .login-card {
     flex-wrap: wrap;
     gap: 0.4rem;
     justify-content: flex-end;
+}
+/* "Who is calling": the name they gave, the charts on their number, a search; a person confirms */
+.inbox-who {
+    padding: 0.8rem 0.9rem;
+    border: 1px dashed var(--default-border);
+    border-radius: 0.6rem;
+}
+.inbox-who-said {
+    margin: 0 0 0.5rem;
+    font-size: 0.88rem;
+}
+.inbox-who-tags {
+    display: flex;
+    flex: none;
+    gap: 0.4rem;
+    align-items: center;
+}
+.inbox-who-tags small,
+.patient-matches.is-inline small {
+    color: var(--text-muted);
+}
+.patient-matches.is-inline {
+    box-shadow: none;
+}
+.inbox-row-text b.is-unverified {
+    font-style: italic;
+}
+.inbox-row-text b.is-unverified::after {
+    content: ' ?';
+    color: var(--text-muted);
+}
+.inbox-unlink,
+.inbox-hint-inline {
+    margin-left: 0.4rem;
+    font-size: 0.78rem;
+}
+.inbox-hint-inline {
+    color: rgb(var(--warning-rgb));
 }
 /* "Text times" (TextOpenTimes): a short form under the outcomes, and what was sent above them */
 .inbox-offer-open {

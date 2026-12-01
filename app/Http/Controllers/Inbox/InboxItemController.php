@@ -15,6 +15,7 @@ use App\Models\Patient;
 use App\Models\SlotOffer;
 use App\Models\Task;
 use App\Models\TaskAttempt;
+use App\Services\CallerMatcher;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -23,10 +24,14 @@ use Illuminate\Http\JsonResponse;
  */
 class InboxItemController extends Controller
 {
-    public function task(Task $task, RecordAuditEvent $recordAuditEvent): JsonResponse
+    public function task(Task $task, RecordAuditEvent $recordAuditEvent, CallerMatcher $callerMatcher): JsonResponse
     {
-        $task->load('patient.primaryPhone', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link');
+        $task->load('patient.primaryPhone', 'patient.phones', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link');
         $recordAuditEvent->handle(AuditAction::View, $task->patient ?? $task);
+
+        // Who it might be, while nobody is linked: each chart shown is a chart seen (audited).
+        $candidates = $task->patient === null && $task->status !== TaskStatus::Done ? $callerMatcher->candidates($task) : collect();
+        $candidates->each(fn (array $candidate) => $recordAuditEvent->handle(AuditAction::View, $candidate['patient']));
 
         return response()->json([
             'ulid' => $task->ulid,
@@ -37,6 +42,16 @@ class InboxItemController extends Controller
             'rule' => $task->handoffs->last()?->escalationRule?->name,
             'callback_phone' => phone_format($task->callback_phone),
             'callback_tel' => $task->callback_phone,
+            'caller_name' => $task->callerName(),
+            'candidates' => $candidates->map(fn (array $candidate) => [
+                ...$this->patient($candidate['patient']),
+                'ulid' => $candidate['patient']->ulid,
+                'name_matches' => $candidate['name_matches'],
+                'on' => $candidate['on'],
+            ])->all(),
+            // a linked chart without the number we'd call: worth asking whether it's new
+            'callback_not_on_chart' => $task->patient !== null && $task->callback_phone_hash !== null
+                && ! $task->patient->phones->contains('number_hash', $task->callback_phone_hash),
             'is_callback' => $task->status !== TaskStatus::Done,
             'tries' => $task->attempts->map(fn (TaskAttempt $attempt) => [
                 'outcome' => $attempt->outcome->label(),

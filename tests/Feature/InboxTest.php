@@ -20,6 +20,7 @@ use App\Models\PatientMessage;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WorkQueue;
+use App\Support\BlindIndex;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -166,6 +167,69 @@ class InboxTest extends TestCase
 
         $this->post("/inbox/tasks/{$high->ulid}/outcome", ['outcome' => 'booked']);
         $this->postJson('/inbox/next')->assertExactJson(['ulid' => null, 'left' => 0]);
+    }
+
+    /** A Pulse callback from an unknown caller who said who they are, from a number some charts carry. */
+    private function unknownCaller(string $saidName, string $phone = '+18015550142'): Task
+    {
+        $task = $this->task(TaskPriority::High, 'Wants to move a session', ['callback_phone' => $phone, 'callback_phone_hash' => BlindIndex::phone($phone, $this->clinic->id)]);
+        $conversation = AgentConversation::create(['organization_id' => $this->clinic->id, 'channel' => 'voice', 'direction' => 'inbound', 'status' => 'ended', 'ended_at' => now(), 'llm_model' => 'x', 'caller_name' => $saidName]);
+        AgentHandoff::create(['organization_id' => $this->clinic->id, 'agent_conversation_id' => $conversation->id, 'task_id' => $task->id, 'handoff_mode' => 'callback', 'reason_code' => 'identity_failed']);
+
+        return $task;
+    }
+
+    private function patientOn(string $phone, string $first, string $last, string $status = 'active'): Patient
+    {
+        $patient = Patient::factory()->for($this->clinic)->create(['first_name' => $first, 'last_name' => $last, 'preferred_name' => null, 'status' => $status, 'deceased_on' => $status === 'deceased' ? '2026-01-01' : null]);
+        $patient->phones->each->update(['number' => $phone]);   // through the model: encrypted, and its hash set
+
+        return $patient;
+    }
+
+    public function test_an_unknown_caller_shows_the_name_they_gave_and_the_charts_on_their_number_name_match_first(): void
+    {
+        $task = $this->unknownCaller('jordan  lee');
+        $this->patientOn('+18015550142', 'Alex', 'Lee');
+        $jordan = $this->patientOn('(801) 555-0142', 'Jordan', 'Lee');
+        $this->patientOn('+18015550142', 'Pat', 'Lee', 'deceased');
+        $this->patientOn('+18015550999', 'Jordan', 'Lee');   // same name, another number: not suggested
+
+        $this->get('/inbox?tab=callbacks')->assertInertia(fn (Assert $page) => $page
+            ->where('items.data.0.who', 'jordan  lee')   // as Pulse sent it
+            ->where('items.data.0.who_is_unverified', true));
+
+        $this->postJson("/inbox/tasks/{$task->ulid}")
+            ->assertJsonPath('caller_name', 'jordan  lee')
+            ->assertJsonCount(2, 'candidates')
+            ->assertJsonPath('candidates.0.ulid', $jordan->ulid)
+            ->assertJsonPath('candidates.0.name_matches', true)
+            ->assertJsonPath('candidates.0.on', 'callback')
+            ->assertJsonPath('candidates.1.name_matches', false);
+
+        $this->assertSame(1, AuditLog::where('action', AuditAction::View)->where('subject_id', $jordan->id)->count());   // seeing a suggested chart is a chart seen
+        $this->assertNull($task->refresh()->patient_id);   // never linked by itself
+    }
+
+    public function test_a_person_links_the_chart_and_can_undo_it(): void
+    {
+        $task = $this->unknownCaller('Jordan Lee');
+        $jordan = $this->patientOn('+18015550100', 'Jordan', 'Lee');
+
+        $this->postJson("/inbox/tasks/{$task->ulid}")->assertJsonCount(0, 'candidates');   // their chart has another number
+        $this->post("/inbox/tasks/{$task->ulid}/patient", ['patient' => $jordan->ulid])->assertSessionHas('success', 'Linked to Jordan Lee.');
+
+        $this->assertSame($jordan->id, $task->refresh()->patient_id);
+        $this->assertSame(1, AuditLog::where('action', AuditAction::Update)->where('subject_id', $task->id)->count());
+        $this->postJson("/inbox/tasks/{$task->ulid}")->assertJsonPath('patient.name', 'Jordan Lee')->assertJsonPath('callback_not_on_chart', true);
+        $this->get('/inbox?tab=callbacks')->assertInertia(fn (Assert $page) => $page->where('items.data.0.who', 'Jordan Lee')->where('items.data.0.who_is_unverified', false));
+
+        $this->delete("/inbox/tasks/{$task->ulid}/patient")->assertSessionHas('success');
+        $this->assertNull($task->refresh()->patient_id);
+
+        $other = Organization::factory()->create();
+        $stranger = Patient::factory()->for($other)->create();
+        $this->post("/inbox/tasks/{$task->ulid}/patient", ['patient' => $stranger->ulid])->assertSessionHasErrors('patient');   // another clinic's chart
     }
 
     public function test_approving_requests_confirms_them_and_texts_each_patient(): void

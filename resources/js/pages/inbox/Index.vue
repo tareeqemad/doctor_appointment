@@ -112,6 +112,28 @@ const textTimes = () =>
     });
 watch(selected, () => ((offering.value = false), offerForm.clearErrors()));
 
+/** Who is calling: confirm one of the charts on their number, or find the chart by name. Never automatic. */
+const chartSearch = ref('');
+const chartMatches = ref([]);
+let chartTimer = null;
+watch(chartSearch, (search) => {
+    clearTimeout(chartTimer);
+    if (search.trim().length < 2) return (chartMatches.value = []);
+    chartTimer = setTimeout(async () => (chartMatches.value = await get_data('/patients/lookup', { search }, { loading: false })), 300);
+});
+const linkPatient = (ulid) =>
+    router.post(
+        `/inbox/tasks/${selected.value}/patient`,
+        { patient: ulid },
+        {
+            preserveScroll: true,
+            onSuccess: () => ((chartSearch.value = ''), reload(() => open({ ulid: selected.value, kind: 'task' }))),
+        },
+    );
+const unlinkPatient = () =>
+    router.delete(`/inbox/tasks/${selected.value}/patient`, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value, kind: 'task' })) });
+watch(selected, () => ((chartSearch.value = ''), (chartMatches.value = [])));
+
 const OUTCOME_ICONS = { booked: 'ti-calendar-event', resolved: 'ti-circle-check', no_answer: 'ti-phone-x', left_voicemail: 'ti-message-2' };
 
 const claim = () => router.post(`/inbox/tasks/${selected.value}/claim`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value, kind: 'task' })) });
@@ -238,7 +260,11 @@ watch(
                                         <button type="button" class="inbox-row-open" @click="open(row)">
                                             <span class="inbox-dot" aria-hidden="true"></span>
                                             <span class="inbox-row-text">
-                                                <b>{{ row.who }}</b>
+                                                <b
+                                                    :class="{ 'is-unverified': row.who_is_unverified }"
+                                                    :title="row.who_is_unverified ? 'The name the caller gave (not verified)' : null"
+                                                    >{{ row.who }}</b
+                                                >
                                                 <small>{{ row.what }}</small>
                                             </span>
                                             <span v-if="row.contacts > 1" class="inbox-count" :title="`${row.contacts} calls from this person`">×{{ row.contacts }}</span>
@@ -294,7 +320,10 @@ watch(
                             <dl v-if="detail.patient || detail.callback_phone" class="visit-facts inbox-facts">
                                 <template v-if="detail.patient">
                                     <dt>Patient</dt>
-                                    <dd>{{ detail.patient.name }}</dd>
+                                    <dd>
+                                        {{ detail.patient.name }}
+                                        <button v-if="!detail.done" type="button" class="plain-link inbox-unlink" @click="unlinkPatient">Not them?</button>
+                                    </dd>
                                     <dt>Chart</dt>
                                     <dd>{{ detail.patient.detail }}</dd>
                                 </template>
@@ -308,6 +337,7 @@ watch(
                                     <dt>Call back</dt>
                                     <dd>
                                         <a :href="`tel:${detail.callback_tel}`">{{ detail.callback_phone }}</a>
+                                        <small v-if="detail.callback_not_on_chart" class="inbox-hint-inline">not on their chart</small>
                                     </dd>
                                 </template>
                                 <template v-if="detail.claimed_by">
@@ -316,6 +346,50 @@ watch(
                                 </template>
                             </dl>
                             <p v-if="detail.note" class="inbox-note">"{{ detail.note }}"</p>
+
+                            <section v-if="!detail.patient && detail.kind === 'task' && !detail.done" class="inbox-who" aria-label="Who is calling">
+                                <p class="inbox-who-said">
+                                    <template v-if="detail.caller_name"
+                                        >Says they're <b>{{ detail.caller_name }}</b> · not verified</template
+                                    >
+                                    <template v-else>Didn't give a name.</template>
+                                </p>
+                                <template v-if="detail.candidates.length">
+                                    <p class="form-note mb-1">On file with this number. Is it one of them?</p>
+                                    <ul class="patient-matches is-inline">
+                                        <li v-for="c in detail.candidates" :key="c.ulid">
+                                            <button type="button" @click="linkPatient(c.ulid)">
+                                                <span
+                                                    ><b>{{ c.name }}</b> <small>{{ c.detail }}</small></span
+                                                >
+                                                <span class="inbox-who-tags">
+                                                    <em v-if="c.name_matches" class="status tone-success">Name matches</em>
+                                                    <small>{{ c.on === 'callback' ? 'callback number' : 'called from' }}</small>
+                                                </span>
+                                            </button>
+                                        </li>
+                                    </ul>
+                                </template>
+                                <label class="form-note mb-1 mt-2 d-block" for="chartSearch">{{ detail.candidates.length ? 'Someone else?' : 'Find their chart' }}</label>
+                                <input
+                                    id="chartSearch"
+                                    v-model="chartSearch"
+                                    type="search"
+                                    class="form-control form-control-sm"
+                                    placeholder="Name, MRN or phone"
+                                    autocomplete="off"
+                                />
+                                <ul v-if="chartMatches.length" class="patient-matches is-inline">
+                                    <li v-for="m in chartMatches" :key="m.ulid">
+                                        <button type="button" @click="linkPatient(m.ulid)">
+                                            <span
+                                                ><b>{{ m.name }}</b> <small>{{ m.detail }}</small></span
+                                            >
+                                            <small>Link</small>
+                                        </button>
+                                    </li>
+                                </ul>
+                            </section>
 
                             <ol v-if="detail.tries?.length" class="inbox-tries" aria-label="Tries so far">
                                 <li v-for="(attempt, index) in detail.tries" :key="index">

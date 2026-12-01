@@ -98,6 +98,10 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/inbox/tasks/done', [TaskController::class, 'complete'])->name('inbox.tasks.complete');
             Route::post('/inbox/next', [TaskController::class, 'next'])->name('inbox.next');
             Route::post('/inbox/tasks/{task:ulid}/text-times', [TaskController::class, 'textTimes'])->name('inbox.tasks.text-times');
+            Route::middleware('can:patients.view')->group(function () {
+                Route::post('/inbox/tasks/{task:ulid}/patient', [TaskController::class, 'linkPatient'])->name('inbox.tasks.patient.link');
+                Route::delete('/inbox/tasks/{task:ulid}/patient', [TaskController::class, 'unlinkPatient'])->name('inbox.tasks.patient.unlink');
+            });
         });
         Route::middleware('can:appointments.book')->group(function () {
             Route::post('/inbox/requests/{appointment:ulid}', [InboxItemController::class, 'request'])->whereUlid('appointment')->name('inbox.requests.show');

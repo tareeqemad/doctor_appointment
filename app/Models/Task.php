@@ -121,6 +121,12 @@ class Task extends Model
         return $this->hasMany(SlotOffer::class)->orderBy('starts_at');
     }
 
+    /** The name the caller gave Pulse most recently (not verified); null when they gave none. Needs handoffs.conversation. */
+    public function callerName(): ?string
+    {
+        return $this->handoffs->sortByDesc('id')->map(fn (AgentHandoff $handoff) => $handoff->conversation?->caller_name)->first(fn (?string $name) => filled($name));
+    }
+
     /** Tasks someone still has to finish. */
     public function scopeOpen(Builder $query): Builder
     {

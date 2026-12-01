@@ -90,7 +90,7 @@ class InboxController extends Controller
         $open = [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting];
 
         return Task::query()
-            ->with('patient', 'agentHandoff.escalationRule', 'claimedBy')
+            ->with('patient', 'agentHandoff.escalationRule', 'handoffs.conversation', 'claimedBy')
             ->withCount('handoffs', 'attempts')
             ->when($tab === 'urgent', fn ($q) => $q->whereIn('status', $open)->where('priority', TaskPriority::Stat))
             ->when($tab === 'callbacks', fn ($q) => $q->whereIn('status', $open)->where('priority', '<>', TaskPriority::Stat))
@@ -125,7 +125,9 @@ class InboxController extends Controller
         return [
             'ulid' => $task->ulid,
             'kind' => 'task',
-            'who' => $task->patient?->full_name ?? phone_format($task->callback_phone) ?? 'Unknown caller',
+            // the chart's name; else the name the caller gave (marked: not verified); else their number
+            'who' => $task->patient?->full_name ?? $task->callerName() ?? phone_format($task->callback_phone) ?? 'Unknown caller',
+            'who_is_unverified' => $task->patient === null && $task->callerName() !== null,
             // what they want, in Pulse's words; a crisis leads with the rule so it reads at a glance
             'what' => collect([$task->agentHandoff?->escalationRule?->name, $task->title])->filter()->implode(' · '),
             'priority' => $task->priority->value,
@@ -168,6 +170,7 @@ class InboxController extends Controller
             'claimed_by' => null,
             'is_mine' => false,
             'is_done' => false,
+            'who_is_unverified' => false,
             'is_waiting' => false,
             'retry_at' => null,
             'contacts' => 0,
