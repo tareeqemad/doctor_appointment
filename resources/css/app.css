@@ -3067,6 +3067,13 @@ html[data-theme-mode='light'] .login-cloud {
 .login-brand {
     margin-bottom: 1.25rem;
 }
+/* where the drawn logo is the page's title (sign in, wide screens), the card doesn't repeat it;
+   on phones and on the pages without the scene it is the only logo, so it stays */
+@media (min-width: 961px) {
+    .login-layout:not(.is-single) .login-brand {
+        display: none;
+    }
+}
 .login-brand .brand {
     color: var(--text);
 }
