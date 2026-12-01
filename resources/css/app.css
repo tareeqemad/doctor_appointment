@@ -2479,12 +2479,16 @@ html[data-theme-mode='light'] .login-star {
     transition: opacity 0.8s ease, transform 0.8s ease;
 }
 .login-sun {
+    top: -1%;
+    margin-left: -37px;
+    width: 150px;
     opacity: 0;
     transform: translateY(40px);
 }
-.login-sun-rays {
-    transform-origin: 40px 40px;
-    animation: sun-turn 60s linear infinite;
+/* the sun's glow breathes slowly */
+.login-sun-halo {
+    transform-origin: 50px 50px;
+    animation: sun-breathe 6s ease-in-out infinite;
 }
 html[data-theme-mode='light'] .login-moon {
     opacity: 0;
@@ -2516,7 +2520,7 @@ html[data-theme-mode='light'] .login-sun {
 html[data-theme-mode='light'] .login-cloud {
     opacity: 0.85;
 }
-@keyframes sun-turn { to { transform: rotate(360deg); } }
+@keyframes sun-breathe { 50% { transform: scale(0.88); opacity: 0.8; } }
 @keyframes cloud-drift { 50% { transform: translateX(60px); } }
 
 .login-tools {
@@ -3112,6 +3116,12 @@ html[data-theme-mode='light'] .login-cloud {
         right: 1.25rem;
         left: auto;
         width: 52px;
+    }
+    .login-sun {
+        top: 0;
+        right: 0.25rem;
+        width: 96px;
+        margin-left: 0;
     }
     .login-cloud.is-2 {
         display: none;

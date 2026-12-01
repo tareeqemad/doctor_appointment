@@ -57,19 +57,20 @@ function toggleTheme() {
                     <circle cx="36" cy="58" r="2.4" fill="#efdca4" />
                 </g>
             </svg>
-            <svg class="login-sun" viewBox="0 0 80 80">
+            <svg class="login-sun" viewBox="0 0 100 100">
                 <defs>
                     <radialGradient id="sun-halo">
-                        <stop offset="0.3" stop-color="#ffd56b" stop-opacity=".45" />
+                        <stop offset="0.25" stop-color="#ffd56b" stop-opacity=".9" />
+                        <stop offset="0.5" stop-color="#ffd56b" stop-opacity=".35" />
                         <stop offset="1" stop-color="#ffd56b" stop-opacity="0" />
                     </radialGradient>
+                    <radialGradient id="sun-disc" cx="0.4" cy="0.38">
+                        <stop offset="0" stop-color="#fff3c4" />
+                        <stop offset="1" stop-color="#ffc93c" />
+                    </radialGradient>
                 </defs>
-                <circle cx="40" cy="40" r="40" fill="url(#sun-halo)" />
-                <g class="login-sun-rays" stroke="#ffc53d" stroke-width="3.5" stroke-linecap="round">
-                    <path v-for="n in 8" :key="n" d="M40 6v7" :transform="`rotate(${n * 45} 40 40)`" />
-                </g>
-                <circle cx="40" cy="40" r="17" fill="#ffcf4d" />
-                <circle cx="35" cy="35" r="6" fill="#ffe08a" />
+                <circle class="login-sun-halo" cx="50" cy="50" r="50" fill="url(#sun-halo)" />
+                <circle cx="50" cy="50" r="17" fill="url(#sun-disc)" />
             </svg>
             <svg v-for="n in 2" :key="`cloud-${n}`" class="login-cloud" :class="`is-${n}`" viewBox="0 0 120 50">
                 <path d="M22 44h76a16 16 0 0 0 0-32 22 22 0 0 0-41-6 17 17 0 0 0-30 13A13 13 0 0 0 22 44z" fill="#fff" />
