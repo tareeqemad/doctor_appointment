@@ -33,6 +33,7 @@ const mood = computed(() => {
     return pulse.focused.value ? 'looking' : 'idle';
 });
 const message = computed(() => {
+    if (pulse.capsLock.value && ['password', 'password_confirmation'].includes(pulse.focused.value)) return 'Caps Lock is on!';
     if (allMet.value) return 'Strong one! Save it and sign in.';
     if (form.hasErrors) return 'Almost there. One more go?';
     if (mood.value === 'shy') return "Eyes closed. Make it a strong one!";

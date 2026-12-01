@@ -1,14 +1,20 @@
 <!--
-  Sign-in illustration: how a booking happens. A call, a text and a web visit reach Pulse,
-  and Pulse puts the visit in the doctor's schedule. Sample data only (no real patients).
+  Sign-in illustration: how a booking happens, played live (composables/useBookingStory.js). A call,
+  a text or a web request lights up, travels to Pulse, Pulse thinks, and the visit lands in the
+  schedule; a pulse then runs down the cable into the sign-in card. Sample data only.
 
-  <BookingFlow :mood="mood" :message="bubble" :look-at="caret" :beat="keys" @poke="…" />   all passed to <PulseBuddy>
+  <BookingFlow :mood :message :look-at :beat @poke @attention />
+      mood / message / look-at / beat  passed to <PulseBuddy> (the page decides what Pulse says)
+      attention  what the scene wants Pulse to look at and say: the card under the pointer first,
+                 else the story's current step; null when there is nothing to say
 
   The box keeps a 16:10 shape and its text is sized in container units, so it scales like a picture;
   the SVG behind the cards uses the same 1000 × 625 grid as the card positions.
 -->
 <script setup>
 import PulseBuddy from '@/components/auth/PulseBuddy.vue';
+import { useBookingStory } from '@/composables/useBookingStory';
+import { computed, ref, watch } from 'vue';
 
 defineProps({
     mood: { type: String, default: 'idle' },
@@ -17,41 +23,78 @@ defineProps({
     beat: { type: Number, default: 0 },
 });
 
-defineEmits(['poke']);
+const emit = defineEmits(['poke', 'attention']);
 
 /** Lines from each channel to Pulse, then Pulse to the schedule (1000 × 625 grid). */
-const links = [
-    'M300 95 C380 95 380 300 440 300',
-    'M330 312 C390 312 400 312 440 312',
-    'M300 530 C380 530 380 325 440 325',
-    'M560 312 C610 312 620 312 668 312',
-];
+const LINKS = {
+    call: 'M300 95 C380 95 380 300 440 300',
+    text: 'M330 312 C390 312 400 312 440 312',
+    web: 'M300 530 C380 530 380 325 440 325',
+    schedule: 'M560 312 C610 312 620 312 668 312',
+};
 
-/** The heartbeat cable: from the booked 10:30 visit to the sign-in card (Noor's power cable, as a pulse). */
-const cable = 'M1000 238 h12 l6 -14 l8 28 l6 -20 l5 6 h6 c34 0 8 170 52 170 h70';
+/** The heartbeat cable: from the schedule to the sign-in card (it runs on under the card). */
+const CABLE = 'M1000 238 h12 l6 -14 l8 28 l6 -20 l5 6 h6 c34 0 8 170 52 170 h70';
 
-const schedule = [
-    { time: '9:00', label: 'Follow-up', tone: 'confirmed' },
-    { time: '10:30', label: 'New patient', tone: 'new' },
-    { time: '11:15', label: 'Open', tone: 'open' },
-    { time: '1:00', label: 'Telehealth', tone: 'confirmed' },
-];
+/** What Pulse says about each card while the pointer is on it. */
+const EXPLAINS = {
+    call: 'I answer every call, day and night.',
+    text: 'I reply to texts in seconds.',
+    web: 'I turn online requests into visits.',
+    schedule: 'This is where I put every visit.',
+};
+
+const wideScreen = window.matchMedia('(min-width: 961px)').matches;
+const stillMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const story = useBookingStory({ live: () => wideScreen && !stillMotion });
+
+const cards = { call: ref(null), text: ref(null), web: ref(null), schedule: ref(null) };
+const hovered = ref(null);
+
+const activeChannel = computed(() => (['incoming', 'travel'].includes(story.state.phase) ? story.scenario.value?.channel : null));
+const activeLink = computed(() => {
+    if (story.state.phase === 'travel') return story.scenario.value.channel;
+    return story.state.phase === 'thinking' ? 'schedule' : null;
+});
+
+/** Screen point at the middle of a card, for Pulse's eyes. */
+function middleOf(name) {
+    const box = cards[name].value?.getBoundingClientRect();
+    return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null;
+}
+
+const attention = computed(() => {
+    if (hovered.value) {
+        return { lookAt: middleOf(hovered.value), message: EXPLAINS[hovered.value], mood: 'looking' };
+    }
+    if (!story.narration.value) return null;
+
+    const watching = activeChannel.value ?? 'schedule';
+    const mood = { thinking: 'thinking', booked: 'happy' }[story.state.phase] ?? 'looking';
+
+    return { lookAt: middleOf(watching), message: story.narration.value, mood };
+});
+
+watch(attention, (value) => emit('attention', value), { immediate: true });
+
+const hover = (name) => (hovered.value = name);
+const leave = () => (hovered.value = null);
 </script>
 
 <template>
     <div class="flow">
         <svg class="flow-links" viewBox="0 0 1000 625" aria-hidden="true">
-            <g v-for="(path, index) in links" :key="index">
+            <g v-for="(path, name) in LINKS" :key="name" :class="{ 'is-active': activeLink === name }">
                 <path :d="path" />
-                <circle r="5">
-                    <animateMotion :path="path" dur="2.4s" :begin="`${index * 0.5}s`" repeatCount="indefinite" />
+                <circle v-if="activeLink === name" r="6">
+                    <animateMotion :path="path" dur="0.8s" repeatCount="indefinite" />
                 </circle>
             </g>
-            <path class="flow-cable" :d="cable" />
-            <path class="flow-cable-pulse" :d="cable" pathLength="100" />
+            <path class="flow-cable" :d="CABLE" />
+            <path :key="story.state.cableShot" class="flow-cable-pulse" :d="CABLE" pathLength="100" />
         </svg>
 
-        <div class="flow-card flow-channel is-call">
+        <div :ref="cards.call" class="flow-card flow-channel is-call" :class="{ 'is-active': activeChannel === 'call' }" @mouseenter="hover('call')" @mouseleave="leave">
             <span class="flow-icon"><i class="ti ti-phone-call" /></span>
             <div>
                 <strong>Incoming call</strong>
@@ -59,34 +102,39 @@ const schedule = [
             </div>
         </div>
 
-        <div class="flow-card flow-channel is-text">
+        <div :ref="cards.text" class="flow-card flow-channel is-text" :class="{ 'is-active': activeChannel === 'text' }" @mouseenter="hover('text')" @mouseleave="leave">
             <span class="flow-icon"><i class="ti ti-message-circle" /></span>
             <div>
                 <strong>Text message</strong>
-                <span class="flow-sms">Can I come in tomorrow morning?</span>
+                <span class="flow-sms">{{ story.state.typed }}<i v-if="activeChannel === 'text'" class="flow-caret" /></span>
             </div>
         </div>
 
-        <div class="flow-card flow-channel is-web">
+        <div :ref="cards.web" class="flow-card flow-channel is-web" :class="{ 'is-active': activeChannel === 'web' }" @mouseenter="hover('web')" @mouseleave="leave">
             <span class="flow-icon"><i class="ti ti-world" /></span>
             <div>
                 <strong>Online booking</strong>
-                <span class="flow-pills"><i /><i class="is-picked" /><i /><i /></span>
+                <span class="flow-pills"><i v-for="n in 4" :key="n" :class="{ 'is-picked': story.state.picked === n - 1 }" /></span>
             </div>
         </div>
 
         <PulseBuddy class="flow-hub" :mood="mood" :message="message" :look-at="lookAt" :beat="beat" @poke="$emit('poke')" />
 
-        <div class="flow-card flow-schedule">
+        <div :ref="cards.schedule" class="flow-card flow-schedule" @mouseenter="hover('schedule')" @mouseleave="leave">
             <header>
                 <i class="ti ti-calendar-event" />
-                <strong>Today</strong>
+                <strong>{{ story.state.day }}</strong>
                 <span>Dr. Rivera</span>
             </header>
-            <div v-for="slot in schedule" :key="slot.time" class="flow-slot" :class="`is-${slot.tone}`">
+            <div
+                v-for="slot in story.state.slots"
+                :key="`${story.state.day}-${slot.time}`"
+                class="flow-slot"
+                :class="{ 'is-open': !slot.by, 'is-pulse': slot.by === 'pulse', 'is-new': slot.fresh }"
+            >
                 <time>{{ slot.time }}</time>
                 <span>{{ slot.label }}</span>
-                <em v-if="slot.tone === 'new'"><i class="ti ti-circle-check" /> Booked by Pulse</em>
+                <em v-if="slot.by === 'pulse'"><i class="ti ti-circle-check" /> Booked by Pulse</em>
             </div>
         </div>
     </div>

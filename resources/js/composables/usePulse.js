@@ -1,6 +1,7 @@
 /*
  | Links a sign-in form to Pulse: which field has the focus, where its caret is (Pulse looks at it),
- | a beat per keystroke, and a short "poked" moment when someone clicks Pulse.
+ | a beat per keystroke, whether someone is typing right now, whether Caps Lock is on, and a short
+ | "poked" moment when someone clicks Pulse.
  |
  |   const pulse = usePulse();
  |   <input name="email" v-bind="pulse.field" />
@@ -9,6 +10,8 @@
 import { ref } from 'vue';
 
 const POKE_MS = 2400;
+/** After this long without a key, the person counts as not typing any more. */
+const TYPING_MS = 2500;
 let measure;
 
 /** Screen position of the caret in a text field (password fields measure their bullets). */
@@ -30,24 +33,34 @@ export function usePulse() {
     const lookAt = ref(null);
     const beat = ref(0);
     const poked = ref(false);
+    const capsLock = ref(false);
+    const typing = ref(false);
     let pokeTimer;
+    let typingTimer;
 
     const track = (event) => {
         focused.value = event.target.name;
         lookAt.value = caretPoint(event.target);
+        // keys and clicks know the Caps Lock state; a focus event doesn't, so it keeps the last one
+        if (event.getModifierState) capsLock.value = event.getModifierState('CapsLock');
     };
 
     const field = {
         onFocus: track,
         onClick: track,
         onKeyup: track,
+        onKeydown: track,
         onInput: (event) => {
             beat.value++;
+            typing.value = true;
+            clearTimeout(typingTimer);
+            typingTimer = setTimeout(() => (typing.value = false), TYPING_MS);
             track(event);
         },
         onBlur: () => {
             focused.value = null;
             lookAt.value = null;
+            typing.value = false;
         },
     };
 
@@ -57,5 +70,5 @@ export function usePulse() {
         pokeTimer = setTimeout(() => (poked.value = false), POKE_MS);
     };
 
-    return { focused, lookAt, beat, poked, poke, field };
+    return { focused, lookAt, beat, poked, capsLock, typing, poke, field };
 }

@@ -189,7 +189,8 @@ a:hover {
     color: var(--app-heading);
 }
 html[data-theme-mode='dark'] .brand,
-html[data-theme-mode='dark'] .footer-brand {
+html[data-theme-mode='dark'] .footer-brand,
+html[data-theme-mode='dark'] .drawn-logo {
     --brand-gear: #f4f6ff;
 }
 .brand-mark {
@@ -2401,6 +2402,8 @@ html[data-theme-mode='dark'] .app-toast {
 .mascot.is-shy .mascot-hand.right { transform: translate(-21px, -48px); }
 .mascot.is-peek .mascot-hand.right { transform: translate(-21px, -34px); }
 .mascot.is-beating .mascot-beat { stroke: #fff; stroke-width: 3.2; }
+.mascot.is-thinking .mascot-eyes { animation: none; transform: translate(-2.5px, -3px); }
+.mascot.is-thinking .mascot-beat { animation-duration: 0.6s; }
 .mascot.is-happy { animation: mascot-jump 0.6s ease-in-out 2; }
 
 @keyframes mascot-bob { 50% { transform: translateY(-6px); } }
@@ -2464,6 +2467,7 @@ html[data-theme-mode='light'] .login-page {
     pointer-events: none;
 }
 .login-star {
+    translate: calc(var(--px, 0) * -5px) calc(var(--py, 0) * -3px);
     position: absolute;
     top: calc(mod(var(--i) * 37, 70) * 1%);
     left: calc(mod(var(--i) * 53, 100) * 1%);
@@ -2481,10 +2485,16 @@ html[data-theme-mode='light'] .login-star {
 .login-moon,
 .login-sun {
     position: absolute;
+    z-index: 3;
     top: 5%;
     left: 45%;
     width: 76px;
-    transition: opacity 0.8s ease, transform 0.8s ease;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    transition: opacity 0.8s ease, transform 0.8s ease, scale 0.2s ease;
+    translate: calc(var(--px, 0) * -16px) calc(var(--py, 0) * -8px);
 }
 /* single-card pages: Pulse stands in the middle, so the sky keeps to the side */
 .login-page:has(.is-single) .login-moon {
@@ -2499,6 +2509,26 @@ html[data-theme-mode='light'] .login-star {
     width: 150px;
     opacity: 0;
     transform: translateY(40px);
+}
+.login-moon svg,
+.login-sun svg {
+    display: block;
+    width: 100%;
+}
+.login-moon:hover,
+.login-sun:hover {
+    scale: 1.08;
+}
+.login-moon:focus-visible,
+.login-sun:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 50%;
+}
+/* only the one in the sky can be clicked */
+html[data-theme-mode='light'] .login-moon,
+html[data-theme-mode='dark'] .login-sun {
+    pointer-events: none;
 }
 /* the sun's glow breathes slowly */
 .login-sun-halo {
@@ -2515,6 +2545,7 @@ html[data-theme-mode='light'] .login-sun {
 }
 /* a little Pulse drone carrying a medical bag drifts in the sky */
 .login-drone {
+    translate: calc(var(--px, 0) * 22px) calc(var(--py, 0) * 12px);
     position: absolute;
     top: 23%;
     left: 47%;
@@ -2530,6 +2561,7 @@ html[data-theme-mode='light'] .login-sun {
     left: 76%;
 }
 .login-cloud {
+    translate: calc(var(--px, 0) * -12px) calc(var(--py, 0) * -5px);
     position: absolute;
     width: 120px;
     opacity: 0;
@@ -2551,7 +2583,9 @@ html[data-theme-mode='light'] .login-sun {
 html[data-theme-mode='light'] .login-cloud {
     opacity: 0.85;
 }
-@keyframes cable-pulse { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes cable-pulse { from { stroke-dashoffset: 100; opacity: 1; } 92% { stroke-dashoffset: 8; opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes caret-blink { 50% { opacity: 0; } }
+@keyframes slot-pop { from { transform: scale(0.94); opacity: 0.4; } 60% { transform: scale(1.04); } to { transform: scale(1); } }
 @keyframes drone-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(26px, -10px); } }
 @keyframes prop-spin { 50% { transform: scaleX(0.3); } }
 @keyframes sun-breathe { 50% { transform: scale(0.88); opacity: 0.8; } }
@@ -2600,16 +2634,69 @@ html[data-theme-mode='light'] .login-cloud {
 }
 .login-intro {
     max-width: 34rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: 1rem;
+    translate: calc(var(--px, 0) * -6px) calc(var(--py, 0) * -4px);
 }
 .login-tagline {
-    margin: 0 0 0.6rem;
+    margin: 0 0 0.45rem;
     color: var(--text);
-    font-size: clamp(1.8rem, 3vw, 2.6rem);
+    font-size: clamp(1.4rem, 2.2vw, 1.9rem);
     font-weight: 800;
     line-height: 1.1;
     letter-spacing: -0.025em;
 }
+/* the logo writes itself (components/auth/DrawnLogo.vue); the end state is the base style, so
+   with reduced motion it is simply there */
+.drawn-logo {
+    --brand-gear: #d5dcf3;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin: 0 0 0.9rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+}
+.drawn-logo .brand-mark {
+    width: 4.4rem;
+    height: 4.4rem;
+    transition: rotate 0.25s ease;
+    animation: logo-mark-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 2.3s backwards;
+}
+.drawn-logo:hover .brand-mark {
+    rotate: -6deg;
+}
+.drawn-logo .brand-name {
+    width: auto;
+    height: 3.4rem;
+}
+.drawn-logo .brand-word {
+    stroke-dasharray: 1;
+    animation: logo-write 0.45s ease-in-out backwards;
+    animation-delay: calc(0.15s + var(--stroke) * 0.2s);
+}
+.drawn-logo .brand-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: logo-dot 0.55s ease-out 2.45s backwards, logo-glow 3.2s ease-in-out 3.2s infinite;
+}
+.drawn-logo .brand-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: logo-blink 4.5s ease-in-out 3.1s infinite;
+}
+.drawn-logo:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 6px;
+    border-radius: 0.75rem;
+}
+@keyframes logo-write { from { stroke-dashoffset: 1; opacity: 0; } 4% { opacity: 1; } to { stroke-dashoffset: 0; } }
+@keyframes logo-dot { from { opacity: 0; transform: scale(0.2); } 60% { opacity: 1; transform: scale(1.5); } to { transform: scale(1); } }
+@keyframes logo-glow { 50% { filter: drop-shadow(0 0 4px #2ec4b6); } }
+@keyframes logo-blink { 0%, 6%, 100% { transform: scaleY(1); } 3% { transform: scaleY(0.1); } }
+@keyframes logo-mark-in { from { opacity: 0; transform: scale(0.4) rotate(-12deg); } }
 .login-intro p {
     margin: 0;
     color: var(--muted);
@@ -2619,6 +2706,7 @@ html[data-theme-mode='light'] .login-cloud {
 
 /* Booking flow illustration (components/auth/BookingFlow.vue): a 16:10 box that scales like a picture */
 .flow {
+    translate: calc(var(--px, 0) * 8px) calc(var(--py, 0) * 6px);
     position: relative;
     container-type: inline-size;
     aspect-ratio: 16 / 10;
@@ -2639,14 +2727,21 @@ html[data-theme-mode='light'] .login-cloud {
     stroke-linejoin: round;
     opacity: 0.9;
 }
+/* one pulse per booking (the story re-mounts this path each time) */
 .flow-links .flow-cable-pulse {
     stroke: #fff;
     stroke-width: 3.5;
     stroke-dasharray: 10 90;
     stroke-linecap: round;
     stroke-linejoin: round;
+    opacity: 0;
+    animation: cable-pulse 1.4s linear forwards;
+}
+.flow-links g.is-active path {
+    stroke: var(--teal);
+    stroke-width: 3;
+    stroke-dasharray: none;
     opacity: 1;
-    animation: cable-pulse 2.6s linear infinite;
 }
 .flow-links path {
     fill: none;
@@ -2666,7 +2761,16 @@ html[data-theme-mode='light'] .login-cloud {
     background: var(--card-bg);
     box-shadow: 0 1cqw 3cqw rgba(4, 8, 30, 0.18);
     font-size: 1.75cqw;
+    transition: border-color 0.3s, box-shadow 0.3s;
     animation: mascot-bob 6s ease-in-out infinite;
+}
+/* the card the story is on right now */
+.flow-card.is-active {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 0.35cqw color-mix(in srgb, var(--teal) 30%, transparent), 0 1cqw 3cqw rgba(4, 8, 30, 0.18);
+}
+.flow-channel:not(.is-active) .flow-wave i {
+    animation-play-state: paused;
 }
 .flow-channel {
     display: flex;
@@ -2711,10 +2815,20 @@ html[data-theme-mode='light'] .login-cloud {
 }
 .flow-sms {
     display: block;
+    min-height: 5.6cqw;
     padding: 0.6cqw 1cqw;
     border-radius: 1cqw 1cqw 1cqw 0.2cqw;
     background: color-mix(in srgb, var(--accent) 16%, transparent);
     color: var(--muted);
+}
+.flow-caret {
+    display: inline-block;
+    width: 0.18cqw;
+    height: 1.7cqw;
+    margin-left: 0.15cqw;
+    background: currentColor;
+    vertical-align: -0.25cqw;
+    animation: caret-blink 0.8s steps(1) infinite;
 }
 .flow-pills {
     display: flex;
@@ -2867,12 +2981,15 @@ html[data-theme-mode='light'] .login-cloud {
     border-left-style: dashed;
     color: var(--muted);
 }
+.flow-slot.is-pulse {
+    border-left-color: var(--teal);
+}
 .flow-slot.is-new {
     border: 1px solid color-mix(in srgb, var(--teal) 55%, transparent);
     border-left: 0.5cqw solid var(--teal);
     background: color-mix(in srgb, var(--teal) 16%, transparent);
     font-weight: 700;
-    animation: flow-booked 6s ease-in-out infinite;
+    animation: slot-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .flow-slot.is-new time {
     color: var(--text);
@@ -3232,7 +3349,6 @@ html[data-theme-mode='light'] .login-cloud {
 }
 
 @keyframes flow-wave { 50% { transform: scaleY(0.3); } }
-@keyframes flow-booked { 0%, 10% { transform: scale(1); } 15% { transform: scale(1.04); } 20%, 100% { transform: scale(1); } }
 @keyframes login-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 @keyframes submit-beat { from { stroke-dashoffset: 60; } to { stroke-dashoffset: -60; } }
 @keyframes sent-pop { from { opacity: 0; transform: scale(0.6); } }
