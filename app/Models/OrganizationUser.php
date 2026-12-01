@@ -41,6 +41,6 @@ class OrganizationUser extends Pivot
      */
     public function roles(): BelongsToMany
     {
-        return $this->belongsToMany(Role::class, 'organization_user_role', 'organization_user_id', 'role_id')->withPivot('location_id')->withTimestamps();
+        return $this->belongsToMany(Role::class, 'organization_user_role', 'organization_user_id', 'role_id')->using(OrganizationUserRole::class)->withPivot('location_id')->withTimestamps();
     }
 }

@@ -88,6 +88,13 @@ Deliberate exceptions, each with a reason and a guard:
 | `appointments.blocked_range` | The exclusion constraint that stops double booking needs a range column | A generated column: Postgres computes it from `starts_at`, `ends_at` and the buffers, and nothing can write it |
 | `subscriptions.status` next to `trial_ends_on` / `cancelled_at`; `trial_ends_on` copied from the plan's `trial_days` | Status also holds states no date shows (`past_due`, `paused`); the trial is fixed at sign-up even if the plan changes | CHECKs: a trial has an end, `cancelled` exactly when `cancelled_at` is set. The price is never copied: a plan's price terms are locked once a clinic subscribes (trigger `plans_lock_prices_in_use`); a new price is a new plan |
 
+### Indexes and foreign keys
+
+- **Every foreign key has an index that starts with its columns**, `(organization_id, x_id)` for tenant tables (`tenantForeignId()` adds it). Pass `index: false` only when a wider index already starts with the same columns (`patient_consents`, `patient_messages`), never two indexes where one is the prefix of the other.
+- **Except the links to `users`** (`created_by_user_id`, `approved_by_user_id` …, about 150 columns). A login is never deleted (the app role has no `DELETE` on `users`; someone who leaves loses their `organization_user` link), so nothing ever checks those keys and an index would only slow every insert. A link that screens filter on gets a composite index instead, e.g. `tasks (organization_id, assigned_to_user_id, status)`.
+- **Cascade only to rows that mean nothing alone**: pivots, template blocks, reminders, offers, outreach attempts, comments, import rows, plan features. Everything else is `RESTRICT`; records are retired with `is_active`, `deleted_at` or a status.
+- **Pivots with data or authors have a Pivot model** (`OrganizationUser`, `OrganizationUserRole`, `LocationProvider`, `PayerProvider`, `AppointmentTypeProvider`, `UserWorkQueue`) used through `->using()`, so `attach()` and `sync()` fill `organization_id` and the authors like any other row.
+
 ## 4. Domain map
 
 ```mermaid

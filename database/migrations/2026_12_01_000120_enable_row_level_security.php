@@ -95,6 +95,11 @@ return new class extends Migration
         foreach (self::PLATFORM_ONLY_TABLES as $table) {
             DB::statement("REVOKE ALL ON {$table} FROM {$role}");
         }
+
+        // A login is never deleted: someone who leaves loses their clinic link (organization_user.is_active).
+        // It keeps every "who did it" (created_by_user_id, approved_by_user_id …) pointing at a real person,
+        // and it is why those ~150 foreign keys need no index of their own: nothing ever checks them on delete.
+        DB::statement("REVOKE DELETE, TRUNCATE ON users FROM {$role}");
     }
 
     /**

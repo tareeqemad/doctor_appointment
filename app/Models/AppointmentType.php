@@ -36,7 +36,7 @@ class AppointmentType extends Model
     /** @return BelongsToMany<Provider, $this> */
     public function providers(): BelongsToMany
     {
-        return $this->belongsToMany(Provider::class)->withPivot('duration_minutes')->withTimestamps();
+        return $this->belongsToMany(Provider::class)->using(AppointmentTypeProvider::class)->withPivot('duration_minutes')->withTimestamps();
     }
 
     /** @return HasMany<VisitReason, $this> */

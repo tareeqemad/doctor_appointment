@@ -29,7 +29,7 @@ class Location extends Model
     /** @return BelongsToMany<Provider, $this> */
     public function providers(): BelongsToMany
     {
-        return $this->belongsToMany(Provider::class, 'location_provider')->withTimestamps();
+        return $this->belongsToMany(Provider::class, 'location_provider')->using(LocationProvider::class)->withTimestamps();
     }
 
     /** @return HasMany<ScheduleTemplate, $this> */

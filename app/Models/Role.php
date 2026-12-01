@@ -45,6 +45,6 @@ class Role extends Model
     /** @return BelongsToMany<OrganizationUser, $this> */
     public function memberships(): BelongsToMany
     {
-        return $this->belongsToMany(OrganizationUser::class, 'organization_user_role', 'role_id', 'organization_user_id')->withPivot('location_id')->withTimestamps();
+        return $this->belongsToMany(OrganizationUser::class, 'organization_user_role', 'role_id', 'organization_user_id')->using(OrganizationUserRole::class)->withPivot('location_id')->withTimestamps();
     }
 }

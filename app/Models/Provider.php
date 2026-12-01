@@ -44,7 +44,7 @@ class Provider extends Model
     /** @return BelongsToMany<Location, $this> */
     public function locations(): BelongsToMany
     {
-        return $this->belongsToMany(Location::class, 'location_provider')->withTimestamps();
+        return $this->belongsToMany(Location::class, 'location_provider')->using(LocationProvider::class)->withTimestamps();
     }
 
     /**
@@ -54,7 +54,7 @@ class Provider extends Model
      */
     public function appointmentTypes(): BelongsToMany
     {
-        return $this->belongsToMany(AppointmentType::class)->withPivot('duration_minutes')->withTimestamps();
+        return $this->belongsToMany(AppointmentType::class)->using(AppointmentTypeProvider::class)->withPivot('duration_minutes')->withTimestamps();
     }
 
     /**
@@ -64,7 +64,7 @@ class Provider extends Model
      */
     public function payers(): BelongsToMany
     {
-        return $this->belongsToMany(Payer::class)->withPivot('location_id', 'is_in_network', 'starts_on', 'ends_on')->withTimestamps();
+        return $this->belongsToMany(Payer::class)->using(PayerProvider::class)->withPivot('location_id', 'is_in_network', 'starts_on', 'ends_on')->withTimestamps();
     }
 
     /** @return HasMany<ScheduleTemplate, $this> */

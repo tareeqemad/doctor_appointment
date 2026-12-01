@@ -31,6 +31,7 @@ return new class extends Migration
             $table->boolean('is_in_network')->default(true);
             $table->date('starts_on')->nullable();                   // NULL = since always
             $table->date('ends_on')->nullable();                     // NULL = still valid
+            $table->auditColumns();
         });
 
         Schema::create('insurance_policies', function (Blueprint $table) {

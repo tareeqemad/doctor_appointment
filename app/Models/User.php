@@ -31,6 +31,8 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'mfa_enabled_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -124,6 +126,7 @@ class User extends Authenticatable
     public function workQueues(): BelongsToMany
     {
         return $this->belongsToMany(WorkQueue::class, 'user_work_queue')
+            ->using(UserWorkQueue::class)
             ->withPivot('can_claim', 'is_following')
             ->withTimestamps();
     }

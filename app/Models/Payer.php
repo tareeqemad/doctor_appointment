@@ -28,7 +28,7 @@ class Payer extends Model
     /** @return BelongsToMany<Provider, $this> */
     public function providers(): BelongsToMany
     {
-        return $this->belongsToMany(Provider::class)->withPivot('location_id', 'is_in_network', 'starts_on', 'ends_on')->withTimestamps();
+        return $this->belongsToMany(Provider::class)->using(PayerProvider::class)->withPivot('location_id', 'is_in_network', 'starts_on', 'ends_on')->withTimestamps();
     }
 
     /** @return HasMany<InsurancePolicy, $this> */

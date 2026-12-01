@@ -131,7 +131,7 @@ return new class extends Migration
         Schema::create('patient_consents', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->tenantForeignId('patient_id', 'patients');
+            $table->tenantForeignId('patient_id', 'patients', index: false);   // covered by (organization_id, patient_id, consent_type, decided_at)
             $table->string('consent_type', 30);                      // sms | voice_calls | call_recording | ai_communication | privacy_notice
             $table->string('purpose', 20)->nullable();               // appointment | care | billing | marketing
             $table->boolean('is_granted');                           // false = the patient said no or withdrew

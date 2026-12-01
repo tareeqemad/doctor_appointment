@@ -44,7 +44,7 @@ class ModelRelationsTest extends TestCase
                 }
 
                 try {
-                    (new $class)->{$method->name}()->exists();
+                    (new $class)->{$method->name}()->first();   // first(), not exists(): it also selects the pivot columns
                     $checked++;
                 } catch (QueryException $exception) {
                     $this->fail("{$class}::{$method->name}() does not match the database: {$exception->getMessage()}");
@@ -131,6 +131,21 @@ class ModelRelationsTest extends TestCase
         $this->assertSame($creator->id, $location->created_by_user_id);
         $this->assertSame($editor->id, $location->updated_by_user_id);
         $this->assertTrue($location->load('createdBy', 'updatedBy')->createdBy->is($creator));
+    }
+
+    public function test_attaching_a_pivot_row_records_its_clinic_and_author(): void
+    {
+        $author = User::factory()->create();
+        $provider = Provider::factory()->create();
+        app(TenantContext::class)->organizationId = $provider->organization_id;
+        $location = Location::create(['name' => 'Main Street', 'timezone' => 'America/New_York']);
+
+        $this->actingAs($author);
+        $provider->locations()->attach($location);
+
+        $link = DB::table('location_provider')->where('provider_id', $provider->id)->first();
+        $this->assertSame($provider->organization_id, $link->organization_id);
+        $this->assertSame($author->id, $link->created_by_user_id);
     }
 
     public function test_tenant_models_only_see_and_create_rows_of_the_current_organization(): void

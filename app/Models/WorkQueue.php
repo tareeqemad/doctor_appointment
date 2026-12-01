@@ -42,7 +42,7 @@ class WorkQueue extends Model
     /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'user_work_queue')->withPivot('can_claim', 'is_following')->withTimestamps();
+        return $this->belongsToMany(User::class, 'user_work_queue')->using(UserWorkQueue::class)->withPivot('can_claim', 'is_following')->withTimestamps();
     }
 
     /** @return HasMany<Task, $this> */
