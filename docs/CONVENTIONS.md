@@ -179,6 +179,8 @@ Design rules (see the header of `resources/css/app.css`):
 - Neutral greys carry the interface; the accent marks actions, focus and selection. Colour means something (status, deltas, data), never decoration.
 - Tables are the main way to read data: number columns are `{ label, numeric: true }` and their cells `class="num"` (right-aligned, tabular figures); the row's name is `cell-main`, a second line `cell-sub`. Status is `<StatusBadge>` (dot + label).
 - Headline numbers: `<div class="kpi-row">` of `<KpiTile label value delta trend hint>` (a delta always names its period). One `hero-figure` at most per page.
+- Buttons: always `<ActionButton action="…">` (search, save, restore, add, clear, cancel, close, edit, open, move-up, move-down, delete, suspend). The action fixes the colour and icon: blue = do/confirm, green = add, grey = secondary, red = remove/switch off. Need a new action? Add it to `ACTIONS` in `components/ActionButton.vue`, never a hand-made `.btn` in a page.
+- Card and modal headers: the title (and actions) only, no description; put context in the body (`<p class="form-note">`).
 - Dropdowns: a list that comes from the database and grows (plans, providers, payers, clinics) or has more than ~7 options is a `<SearchSelect>` (searchable, the select2 role; Choices.js from `public/theme/libs`). Short fixed lists (statuses, time zones) stay a plain `<select class="form-select">`.
 - Charts: `components/charts` (`ColumnChart`, `BarList`, `Meter`, `Sparkline`). Each chart has a title, a legend from two series up, a tooltip on hover/focus and a table view; series colours are `--series-1` / `--series-2` only. Two measures with different units get two charts, never two axes.
 

@@ -1,5 +1,6 @@
 <script setup>
 import { focus_first_error } from '@/autofocus';
+import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
@@ -51,7 +52,7 @@ function save() {
 <template>
     <AppPage title="Plans" subtitle="What clinics pay: a price per provider per month, with AI minutes and texts included.">
         <template #actions>
-            <button type="button" class="btn btn-primary" @click="open()"><i class="ti ti-plus"></i>New plan</button>
+            <ActionButton action="add" @click="open()">New plan</ActionButton>
         </template>
 
         <Card v-if="plans.length" flush>
@@ -64,7 +65,7 @@ function save() {
                                 <div class="plan-head">
                                     <span class="cell-main">{{ plan.name }}</span>
                                     <span v-if="!plan.is_active" class="status tone-secondary">Retired</span>
-                                    <button type="button" class="btn btn-sm btn-ghost" :aria-label="`Edit ${plan.name}`" @click="open(plan)"><i class="ti ti-pencil"></i>Edit</button>
+                                    <ActionButton action="edit" size="sm" @click="open(plan)" />
                                 </div>
                                 <span class="cell-sub plan-description">{{ plan.description }}</span>
                             </th>
@@ -109,7 +110,7 @@ function save() {
 
         <p v-else class="text-muted">No plans yet. Add the first one with New plan.</p>
 
-        <Modal v-model="isOpen" :title="title" subtitle="Included amounts are per provider per month." size="lg">
+        <Modal v-model="isOpen" :title="title" size="lg">
             <form id="planForm" class="form-grid" novalidate @submit.prevent="save">
                 <FilterField label="Name" for="planName" :error="form.errors.name">
                     <input id="planName" v-model="form.name" v-autofocus class="form-control" :class="{ 'is-invalid': form.errors.name }" maxlength="100" />
@@ -161,8 +162,8 @@ function save() {
             </form>
 
             <template #footer>
-                <button type="button" class="btn btn-light" @click="isOpen = false">Cancel</button>
-                <button type="submit" form="planForm" class="btn btn-primary" :disabled="form.processing"><i class="ti ti-check me-1"></i>Save plan</button>
+                <ActionButton action="cancel" @click="isOpen = false" />
+                <ActionButton action="save" type="submit" form="planForm" :disabled="form.processing">Save plan</ActionButton>
             </template>
         </Modal>
     </AppPage>

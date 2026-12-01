@@ -30,12 +30,12 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
 
         <div class="row g-3 mb-3">
             <div class="col-xl-8">
-                <Card title="Visits per day" subtitle="Two weeks back, one week ahead" class="mb-0">
+                <Card title="Visits per day: two weeks back, one week ahead" class="mb-0">
                     <ColumnChart :labels="visits.labels" :series="visits.series" title="Visits per weekday, booked by staff and by Pulse" :height="280" />
                 </Card>
             </div>
             <div class="col-xl-4">
-                <Card title="Coming up, booked by Pulse" subtitle="The AI agent's next visits" class="mb-0" flush>
+                <Card title="Coming up, booked by Pulse" class="mb-0" flush>
                     <ul class="activity-feed">
                         <li v-for="booking in pulse_bookings" :key="`${booking.when}${booking.patient}`">
                             <span class="activity-icon" :class="booking.needs_approval ? 'tone-warning' : 'tone-primary'">
@@ -55,7 +55,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
             </div>
         </div>
 
-        <Card title="Today's schedule" :subtitle="`${rows.length} ${rows.length === 1 ? 'appointment' : 'appointments'}`" flush>
+        <Card :title="`Today's schedule (${rows.length})`" flush>
             <template #actions>
                 <label class="visually-hidden-label" for="scheduleProvider">Provider</label>
                 <SearchSelect id="scheduleProvider" v-model="provider" :options="providers" empty-label="All providers" class="schedule-provider" />

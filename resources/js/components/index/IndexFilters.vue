@@ -7,6 +7,8 @@
     filters → the object returned by useIndexFilters()
 -->
 <script setup>
+import ActionButton from '@/components/ActionButton.vue';
+
 defineProps({
     filters: { type: Object, required: true },
 });
@@ -18,12 +20,8 @@ defineProps({
             <slot />
         </div>
         <div class="filter-actions">
-            <button type="submit" class="btn btn-primary" :disabled="filters.form.processing">
-                <i class="ti ti-search" aria-hidden="true"></i> Search
-            </button>
-            <button type="button" class="btn btn-light" :disabled="filters.isEmpty || filters.form.processing" @click="filters.clear">
-                <i class="ti ti-eraser" aria-hidden="true"></i> Clear
-            </button>
+            <ActionButton action="search" type="submit" :disabled="filters.form.processing" />
+            <ActionButton action="clear" :disabled="filters.isEmpty || filters.form.processing" @click="filters.clear" />
         </div>
     </form>
     <hr class="index-divider" />

@@ -1,5 +1,6 @@
 <script setup>
 import { focus_first_error } from '@/autofocus';
+import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
@@ -61,7 +62,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
     <AppPage title="Clinics" trail>
         <Card class="index-card" title="Clinics" flush>
             <template #actions>
-                <button type="button" class="btn btn-primary" @click="isCreating = true"><i class="ti ti-plus"></i>New clinic</button>
+                <ActionButton action="add" @click="isCreating = true">New clinic</ActionButton>
             </template>
 
             <IndexFilters :filters="filters">
@@ -119,8 +120,9 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
             </IndexTable>
         </Card>
 
-        <Modal v-model="isCreating" title="New clinic" subtitle="Starts on a free trial; the admin gets an email to set a password." size="lg" @closed="forgetDraft">
+        <Modal v-model="isCreating" title="New clinic" size="lg" @closed="forgetDraft">
             <form id="newClinicForm" class="form-grid" novalidate @submit.prevent="create">
+                <p class="form-note is-wide">The clinic starts on a free trial. The admin gets an email to set a password.</p>
                 <h3 class="form-section-title">Clinic</h3>
                 <FilterField label="Clinic name" for="clinicName" :error="form.errors.name" class="is-wide">
                     <input id="clinicName" v-model="form.name" v-autofocus class="form-control" :class="{ 'is-invalid': form.errors.name }" maxlength="150" />
@@ -153,10 +155,8 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
             </form>
 
             <template #footer>
-                <button type="button" class="btn btn-light" @click="isCreating = false">Cancel</button>
-                <button type="submit" form="newClinicForm" class="btn btn-primary" :disabled="form.processing">
-                    <i class="ti ti-check me-1"></i>Create clinic
-                </button>
+                <ActionButton action="cancel" @click="isCreating = false" />
+                <ActionButton action="add" type="submit" form="newClinicForm" :disabled="form.processing">Create clinic</ActionButton>
             </template>
         </Modal>
     </AppPage>

@@ -1,4 +1,5 @@
 <script setup>
+import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import { focus_first_error } from '@/autofocus';
 import Card from '@/components/Card.vue';
@@ -158,28 +159,21 @@ const add = () =>
             >
                 <template #row="{ row }">
                     <td>
-                        <div class="fw-semibold">{{ row.name }}</div>
-                        <code class="constant-code">{{ row.code }}</code>
+                        <span class="cell-main">{{ row.name }}</span>
+                        <span class="cell-sub"><code class="constant-code">{{ row.code }}</code></span>
                     </td>
                     <td class="text-nowrap">
-                        <span class="badge badge-status bg-success-transparent text-success">{{ activeCount(row) }} active</span>
-                        <span
-                            v-if="row.values.length > activeCount(row)"
-                            class="badge badge-status bg-warning-transparent text-warning ms-1"
-                        >
-                            {{ row.values.length - activeCount(row) }} off
-                        </span>
+                        <span class="status tone-success">{{ activeCount(row) }} active</span>
+                        <span v-if="row.values.length > activeCount(row)" class="status tone-warning ms-1">{{ row.values.length - activeCount(row) }} off</span>
                     </td>
                     <td>
-                        <span v-for="value in row.values.filter((v) => v.is_active).slice(0, 4)" :key="value.code" class="constant-chip">
+                        <span v-for="value in row.values.filter((v) => v.is_active).slice(0, 4)" :key="value.code" class="chip">
                             {{ value.name }}
                         </span>
                         <span v-if="activeCount(row) > 4" class="text-muted fs-12">+{{ activeCount(row) - 4 }} more</span>
                     </td>
                     <td class="text-end text-nowrap">
-                        <button type="button" class="btn btn-sm btn-primary-light" @click.stop="openList(row)">
-                            <i class="ti ti-list-check"></i> Manage values
-                        </button>
+                        <ActionButton action="open" size="sm" @click.stop="openList(row)">Manage values</ActionButton>
                     </td>
                 </template>
             </IndexTable>
@@ -188,15 +182,13 @@ const add = () =>
         <Modal
             v-model="isOpen"
             :title="list?.name ?? ''"
-            :subtitle="list ? `${activeCount(list)} active of ${list.values.length} values · ${list.code}` : ''"
-            icon="ti ti-adjustments-horizontal"
             size="xl"
             @opened="onOpened"
             @closed="onClosed"
         >
             <template #toolbar>
-                <div class="constant-toolbar-search">
-                    <i class="ti ti-search"></i>
+                <div class="toolbar-search">
+                    <i class="ti ti-search" aria-hidden="true"></i>
                     <input
                         v-model="valueSearch"
                         type="search"
@@ -205,33 +197,34 @@ const add = () =>
                         aria-label="Search values"
                     />
                 </div>
-                <div class="btn-group constant-state-tabs" role="group" aria-label="Show values">
+                <div class="segmented ms-auto" role="group" aria-label="Show values">
                     <button
                         v-for="tab in stateTabs"
                         :key="tab.value"
                         type="button"
-                        class="btn btn-sm"
-                        :class="valueState === tab.value ? 'btn-primary' : 'btn-light'"
+                        :class="{ 'is-active': valueState === tab.value }"
+                        :aria-pressed="valueState === tab.value"
                         @click="valueState = tab.value"
                     >
-                        {{ tab.label }} <span class="constant-tab-count">{{ tab.count }}</span>
+                        {{ tab.label }} <span class="segmented-count">{{ tab.count }}</span>
                     </button>
                 </div>
             </template>
 
-            <table v-if="list" class="table align-middle mb-0 constant-values-table">
+            <div v-if="list" class="table-box">
+            <table class="data-table constant-values-table">
                 <thead>
                     <tr>
-                        <th style="width: 3rem">#</th>
+                        <th class="num">#</th>
                         <th>Name</th>
-                        <th style="width: 14rem">Code</th>
-                        <th style="width: 6rem" class="text-center">Active</th>
-                        <th style="width: 9rem" class="text-end">Order</th>
+                        <th>Code</th>
+                        <th class="text-center">Active</th>
+                        <th class="text-end">Order</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr v-for="value in shownValues" :key="value.code" :class="{ 'is-retired': !value.is_active }">
-                        <td class="text-muted">{{ list.values.indexOf(value) + 1 }}</td>
+                        <td class="num text-muted">{{ list.values.indexOf(value) + 1 }}</td>
                         <td>
                             <form class="d-flex gap-2" @submit.prevent="isChanged(value) && rename(value)">
                                 <input
@@ -242,9 +235,7 @@ const add = () =>
                                     maxlength="150"
                                     :aria-label="`Name of ${value.code}`"
                                 />
-                                <button v-if="isChanged(value)" type="submit" class="btn btn-icon btn-sm btn-success" title="Save (Enter)">
-                                    <i class="ti ti-check"></i>
-                                </button>
+                                <ActionButton v-if="isChanged(value)" action="save" type="submit" size="sm" icon-only label="Save (Enter)" />
                             </form>
                             <small v-if="errors[value.code]" class="invalid-feedback d-block">{{ errors[value.code] }}</small>
                         </td>
@@ -265,24 +256,20 @@ const add = () =>
                         </td>
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
-                                <button
-                                    type="button"
-                                    class="btn btn-icon btn-sm btn-light"
+                                <ActionButton
+                                    action="move-up"
+                                    size="sm"
+                                    icon-only
                                     :disabled="isFiltered || list.values.indexOf(value) === 0"
-                                    title="Move up"
                                     @click="move(value, 'up')"
-                                >
-                                    <i class="ti ti-arrow-up"></i>
-                                </button>
-                                <button
-                                    type="button"
-                                    class="btn btn-icon btn-sm btn-light"
+                                />
+                                <ActionButton
+                                    action="move-down"
+                                    size="sm"
+                                    icon-only
                                     :disabled="isFiltered || list.values.indexOf(value) === list.values.length - 1"
-                                    title="Move down"
                                     @click="move(value, 'down')"
-                                >
-                                    <i class="ti ti-arrow-down"></i>
-                                </button>
+                                />
                             </div>
                         </td>
                     </tr>
@@ -296,10 +283,10 @@ const add = () =>
                     </tr>
                 </tbody>
             </table>
+            </div>
 
             <template #footer>
                 <form class="constant-add" @submit.prevent="add">
-                    <span class="constant-add-icon"><i class="ti ti-plus"></i></span>
                     <div class="flex-grow-1">
                         <input
                             v-model="addForm.name"
@@ -313,9 +300,9 @@ const add = () =>
                         />
                         <small v-if="addForm.errors.name" class="invalid-feedback d-block">{{ addForm.errors.name }}</small>
                     </div>
-                    <button type="submit" class="btn btn-primary" :disabled="addForm.processing || !addForm.name.trim()">Add value</button>
+                    <ActionButton action="add" type="submit" :disabled="addForm.processing || !addForm.name.trim()">Add value</ActionButton>
                 </form>
-                <button type="button" class="btn btn-light" @click="isOpen = false">Close</button>
+                <ActionButton action="close" @click="isOpen = false" />
             </template>
         </Modal>
     </AppPage>

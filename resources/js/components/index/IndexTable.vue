@@ -13,6 +13,7 @@
     clickable → rows look clickable and emit @row-click(row).
 -->
 <script setup>
+import ActionButton from '@/components/ActionButton.vue';
 import { InfiniteScroll } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -58,7 +59,7 @@ const bodyId = `${props.data}Rows`;
                             <div v-if="filtered" class="index-empty">
                                 <span class="index-empty-icon"><i class="ti ti-search-off" aria-hidden="true"></i></span>
                                 <p>No results match your filters.</p>
-                                <button type="button" class="btn btn-light" @click="$emit('clear')">Clear filters</button>
+                                <ActionButton action="clear" label="Clear filters" @click="$emit('clear')" />
                             </div>
                             <div v-else class="index-empty">
                                 <span class="index-empty-icon"><i :class="emptyIcon" aria-hidden="true"></i></span>

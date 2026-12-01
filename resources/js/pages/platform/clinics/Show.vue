@@ -1,5 +1,6 @@
 <script setup>
 import { focus_first_error } from '@/autofocus';
+import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import DateInput from '@/components/DateInput.vue';
@@ -58,10 +59,7 @@ function toggleSuspension() {
         :breadcrumbs="[{ label: 'Clinics', url: '/platform/clinics' }]"
     >
         <template #actions>
-            <button type="button" class="btn" :class="clinic.is_active ? 'btn-danger-light' : 'btn-primary'" @click="toggleSuspension">
-                <i class="ti" :class="clinic.is_active ? 'ti-player-pause' : 'ti-player-play'" aria-hidden="true"></i>
-                {{ clinic.is_active ? 'Suspend clinic' : 'Reactivate clinic' }}
-            </button>
+            <ActionButton :action="clinic.is_active ? 'suspend' : 'restore'" @click="toggleSuspension">{{ clinic.is_active ? 'Suspend clinic' : 'Reactivate clinic' }}</ActionButton>
         </template>
 
         <div class="kpi-row">
@@ -85,11 +83,12 @@ function toggleSuspension() {
 
         <div class="row g-3">
             <div class="col-xl-7">
-                <Card
-                    title="Subscription"
-                    :subtitle="online_payments ? 'Paid by card through Stripe; changes here apply from the next renewal' : 'Online payments are off: the clinic stays on its trial until you change it here'"
-                >
+                <Card title="Subscription">
                     <form class="form-grid" novalidate @submit.prevent="save">
+                        <p class="form-note is-wide">
+                            <i class="ti ti-info-circle" aria-hidden="true"></i>
+                            {{ online_payments ? 'Paid by card through Stripe; changes here apply from the next renewal.' : 'Online payments are off: the clinic stays on its trial until you change it here.' }}
+                        </p>
                         <FilterField label="Plan" for="subPlan" :error="form.errors.plan_id">
                             <SearchSelect id="subPlan" v-model="form.plan_id" :options="plans" :invalid="Boolean(form.errors.plan_id)" />
                         </FilterField>
@@ -115,14 +114,14 @@ function toggleSuspension() {
                     <template #footer>
                         <div class="d-flex flex-wrap align-items-center gap-3">
                             <span class="text-muted me-auto">At this plan and seats: <b>{{ money(monthlyPrice) }}</b> a month</span>
-                            <button type="button" class="btn btn-primary" :disabled="form.processing || !form.isDirty" @click="save">Save changes</button>
+                            <ActionButton action="save" :disabled="form.processing || !form.isDirty" @click="save">Save changes</ActionButton>
                         </div>
                     </template>
                 </Card>
             </div>
 
             <div class="col-xl-5">
-                <Card title="Usage" subtitle="Metered per month" flush>
+                <Card title="Usage per month" flush>
                     <table class="data-table">
                         <thead>
                             <tr>

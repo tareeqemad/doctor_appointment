@@ -1,0 +1,59 @@
+<!--
+    Every action button in the app. The action decides the colour and the icon, so the same action
+    looks the same on every screen (FrontendConventionsTest fails on a hand-made .btn in a page).
+
+    <ActionButton action="search" type="submit" />                 → blue, magnifier, "Search"
+    <ActionButton action="add" @click="open()">New clinic</ActionButton>   → green, plus, your label
+    <ActionButton action="edit" size="sm" icon-only :label="`Edit ${plan.name}`" />
+
+    Colours by role:   blue   search · save · restore      (do / confirm)
+                       green  add                            (create something new)
+                       grey   clear · cancel · close · edit · open · move-up · move-down
+                       red    delete · suspend               (remove or switch off)
+-->
+<script>
+/** Each action's label, icon and colour role (module scope: the props validator reads it). */
+const ACTIONS = {
+    search: { label: 'Search', icon: 'ti-search', tone: 'primary' },
+    save: { label: 'Save', icon: 'ti-check', tone: 'primary' },
+    restore: { label: 'Reactivate', icon: 'ti-player-play', tone: 'primary' },
+    add: { label: 'Add', icon: 'ti-plus', tone: 'add' },
+    clear: { label: 'Clear', icon: 'ti-eraser', tone: 'neutral' },
+    cancel: { label: 'Cancel', icon: null, tone: 'neutral' },
+    close: { label: 'Close', icon: null, tone: 'neutral' },
+    edit: { label: 'Edit', icon: 'ti-pencil', tone: 'neutral' },
+    open: { label: 'Open', icon: 'ti-list-check', tone: 'neutral' },
+    'move-up': { label: 'Move up', icon: 'ti-arrow-up', tone: 'neutral' },
+    'move-down': { label: 'Move down', icon: 'ti-arrow-down', tone: 'neutral' },
+    delete: { label: 'Delete', icon: 'ti-trash', tone: 'danger' },
+    suspend: { label: 'Suspend', icon: 'ti-player-pause', tone: 'danger' },
+};
+</script>
+
+<script setup>
+import { computed } from 'vue';
+
+const props = defineProps({
+    action: { type: String, required: true, validator: (value) => value in ACTIONS },
+    type: { type: String, default: 'button' },
+    size: { type: String, default: '' },
+    iconOnly: Boolean,
+    label: String,
+});
+
+const config = computed(() => ACTIONS[props.action]);
+const text = computed(() => props.label ?? config.value.label);
+</script>
+
+<template>
+    <button
+        :type="type"
+        class="btn"
+        :class="[`btn-${config.tone}`, size && `btn-${size}`, { 'btn-icon': iconOnly }]"
+        :aria-label="iconOnly ? text : null"
+        :title="iconOnly ? text : null"
+    >
+        <i v-if="config.icon" class="ti" :class="config.icon" aria-hidden="true"></i>
+        <template v-if="!iconOnly"><slot>{{ text }}</slot></template>
+    </button>
+</template>

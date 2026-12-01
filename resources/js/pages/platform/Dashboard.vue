@@ -42,7 +42,7 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
             </div>
         </div>
 
-        <Card title="Needs attention" subtitle="Trials ending this week and payments failing" flush>
+        <Card title="Needs attention: trials ending this week, payments failing" flush>
             <div class="data-table-wrap">
                 <table class="data-table">
                     <thead>
@@ -78,12 +78,12 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
 
         <div class="row g-3">
             <div class="col-lg-6">
-                <Card title="AI call minutes" subtitle="All clinics, per month" class="mb-0">
+                <Card title="AI call minutes per month" class="mb-0">
                     <ColumnChart :labels="usage.months" :series="[usage.series.ai_minutes]" title="AI call minutes per month, all clinics" :format="count" />
                 </Card>
             </div>
             <div class="col-lg-6">
-                <Card title="Text messages" subtitle="All clinics, per month" class="mb-0">
+                <Card title="Text messages per month" class="mb-0">
                     <ColumnChart :labels="usage.months" :series="[usage.series.sms_segments]" title="Text messages per month, all clinics" :format="count" />
                 </Card>
             </div>

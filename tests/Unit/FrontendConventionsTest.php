@@ -16,6 +16,23 @@ class FrontendConventionsTest extends TestCase
         $this->assertSame([], $this->filesContaining('/type="(date|datetime-local)"/'), 'Use <DateInput> (flatpickr) for dates.');
     }
 
+    public function test_action_buttons_come_from_the_action_button_component(): void
+    {
+        // The sign-in pages have their own look (login-* classes); everything else uses <ActionButton>.
+        $handMade = array_filter(
+            $this->filesContaining('/class="btn\b/'),
+            fn (string $file) => ! str_starts_with($file, 'components/auth/') && ! str_starts_with($file, 'pages/auth/')
+                && $file !== 'components/ActionButton.vue' && $file !== 'components/charts/ColumnChart.vue',
+        );
+
+        $this->assertSame([], array_values($handMade), 'Use <ActionButton action="…"> so the same action has the same colour everywhere.');
+    }
+
+    public function test_card_and_modal_headers_have_no_description(): void
+    {
+        $this->assertSame([], $this->filesContaining('/<(Card|Modal)\b[^>]*\bsubtitle=/s'), 'Card and modal headers carry only the title (and actions).');
+    }
+
     public function test_every_page_starts_with_app_page_or_the_guest_shell(): void
     {
         $pages = (new Finder)->files()->in(dirname(__DIR__, 2).'/resources/js/pages')->name('*.vue');

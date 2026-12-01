@@ -1,8 +1,9 @@
 <!--
-    A surface with a title row.
+    A surface with a tinted title row: the title on one side, the actions on the other.
+    No description under the title (FrontendConventionsTest checks it): context goes in the body.
 
-    <Card title="Today's schedule" subtitle="Monday, December 1" flush>
-        <template #actions> <a class="btn btn-sm btn-light">Calendar</a> </template>
+    <Card title="Today's schedule" flush>
+        <template #actions> <ActionButton action="open" size="sm">Calendar</ActionButton> </template>
         ...body...
         <template #footer> ... </template>
     </Card>
@@ -12,7 +13,6 @@
 <script setup>
 defineProps({
     title: String,
-    subtitle: String,
     flush: Boolean,
 });
 </script>
@@ -22,7 +22,6 @@ defineProps({
         <div v-if="title || $slots.actions" class="card-header">
             <div class="card-head-main">
                 <h2 class="card-title">{{ title }}</h2>
-                <span v-if="subtitle" class="card-subtitle">{{ subtitle }}</span>
             </div>
             <div v-if="$slots.actions" class="card-head-actions"><slot name="actions" /></div>
         </div>

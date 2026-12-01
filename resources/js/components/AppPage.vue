@@ -4,7 +4,7 @@
 
     Full header (dashboards, detail pages): title, one line of context, actions on the right.
         <AppPage title="Overview" subtitle="Tuesday, December 1">
-            <template #actions> <button class="btn btn-primary">…</button> </template>
+            <template #actions> <ActionButton action="add">New …</ActionButton> </template>
         </AppPage>
 
     Trail (index pages, whose card carries the title and the actions):
