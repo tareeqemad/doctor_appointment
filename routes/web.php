@@ -8,6 +8,7 @@ use App\Http\Controllers\Appointments\CalendarController;
 use App\Http\Controllers\Appointments\ChangeAppointmentStatusController;
 use App\Http\Controllers\Appointments\FindOpenSlotsController;
 use App\Http\Controllers\Appointments\LookUpPatientsController;
+use App\Http\Controllers\Appointments\MoveVisitController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ClinicChoiceController;
 use App\Http\Controllers\Auth\NewPasswordController;
@@ -70,6 +71,8 @@ Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link:appoi
     Route::get('/', [VisitLinkController::class, 'show'])->name('show');
     Route::post('confirm', [VisitLinkController::class, 'confirm'])->name('confirm');
     Route::post('cancel', [VisitLinkController::class, 'cancel'])->name('cancel');
+    Route::post('slots', [VisitLinkController::class, 'slots'])->name('slots');
+    Route::post('move', [VisitLinkController::class, 'move'])->name('move');
 });
 
 Route::prefix('t/{token}')->name('times-link.')->middleware(['patient-link:slot_offer', 'throttle:times-link'])->group(function () {
@@ -131,6 +134,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
             Route::post('/appointments/slots', FindOpenSlotsController::class)->name('appointments.slots');
             Route::patch('/appointments/{appointment:ulid}/status', ChangeAppointmentStatusController::class)->name('appointments.status');
+            Route::patch('/appointments/{appointment:ulid}/move', MoveVisitController::class)->name('appointments.move');
             Route::post('/patients/lookup', LookUpPatientsController::class)->middleware('can:patients.view')->name('patients.lookup');
         });
 

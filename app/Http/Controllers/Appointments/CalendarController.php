@@ -103,6 +103,10 @@ class CalendarController extends Controller
                 'status' => badge($appointment->status),
                 'is_active' => in_array($appointment->status, AppointmentStatus::blocking(), true) || $appointment->status === AppointmentStatus::Completed,
                 'next' => collect($appointment->status->nextStatuses())->map(fn (AppointmentStatus $s) => ['value' => $s->value, 'label' => $s->label()]),
+                // what "Move" starts from: the same visit, another time (MoveAppointment)
+                'type_code' => $appointment->appointmentType->code,
+                'visit_mode_value' => $appointment->visit_mode->value,
+                'can_move' => in_array($appointment->status, [AppointmentStatus::Confirmed, AppointmentStatus::Requested], true) && $appointment->starts_at->isFuture(),
             ]),
             'types' => fn () => AppointmentType::query()->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (AppointmentType $type) => [

@@ -2,8 +2,10 @@
 import AuthSubmit from '@/components/auth/AuthSubmit.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
 import PulseBuddy from '@/components/auth/PulseBuddy.vue';
+import DateInput from '@/components/DateInput.vue';
+import { get_data } from '@/helpers';
 import { useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps({
     token: String,
@@ -20,11 +22,24 @@ const message = computed(() => {
     if (props.visit.status === 'requested') return isCancelling.value ? 'No problem. Shall I withdraw it?' : 'The clinic is still reviewing your request. I’ll text you their answer.';
     if (!isOpen.value) return 'This visit has already happened.';
     if (isCancelling.value) return 'Sorry you can’t make it. Shall I cancel it?';
+    if (isMoving.value) return 'Pick a day, then a time that suits you better.';
     if (props.visit.is_confirmed_by_patient) return 'You’re all set. See you then!';
     return `Hi ${props.visit.first_name}! Can you make it?`;
 });
 
 const confirm = () => form.post(`/v/${props.token}/confirm`, { preserveScroll: true });
+
+// ── A new time: a day, its open times with the same provider, one picked ──
+const isMoving = ref(false);
+const moveDay = ref('');
+const moveSlots = ref(null);
+const moveForm = useForm({ starts_at: '' });
+watch(moveDay, async (day) => {
+    moveSlots.value = null;
+    moveForm.starts_at = '';
+    if (day) moveSlots.value = await get_data(`/v/${props.token}/slots`, { date: day }, { loading: false });
+});
+const move = () => moveForm.post(`/v/${props.token}/move`);
 const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: true, onSuccess: () => (isCancelling.value = false) });
 </script>
 
@@ -64,12 +79,31 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                 </dd>
             </dl>
 
-            <template v-if="isOpen && !isCancelling">
+            <template v-if="isOpen && !isCancelling && !isMoving">
                 <form v-if="!visit.is_confirmed_by_patient" class="w-100" @submit.prevent="confirm">
                     <AuthSubmit :state="form.processing ? 'loading' : 'idle'" :labels="{ idle: 'Yes, I’ll be there', loading: 'Confirming' }" />
                 </form>
+                <button v-if="visit.can_move" type="button" class="login-link login-text-button mt-3" @click="isMoving = true">Change the time</button>
                 <button type="button" class="login-link login-text-button mt-3" @click="isCancelling = true">I can’t make it</button>
             </template>
+
+            <form v-if="isMoving" class="w-100" novalidate @submit.prevent="move">
+                <label class="login-field">
+                    <span>Day</span>
+                    <div class="login-input booking-date"><DateInput v-model="moveDay" :min-date="visit.location_today" /></div>
+                </label>
+                <p v-if="moveDay && moveSlots === null" class="booking-hint">Looking for open times…</p>
+                <p v-else-if="moveSlots && !moveSlots.length" class="booking-hint">Nothing open with them that day. Try another.</p>
+                <div v-else-if="moveSlots" class="booking-times" role="radiogroup" aria-label="Open times">
+                    <label v-for="slot in moveSlots" :key="slot.starts_at" class="booking-time" :class="{ 'is-picked': moveForm.starts_at === slot.starts_at }">
+                        <input v-model="moveForm.starts_at" type="radio" name="starts_at" :value="slot.starts_at" />
+                        {{ slot.time }}
+                    </label>
+                </div>
+                <p v-if="moveForm.errors.starts_at" class="booking-hint is-error">{{ moveForm.errors.starts_at }}</p>
+                <AuthSubmit v-if="moveForm.starts_at" :state="moveForm.processing ? 'loading' : 'idle'" :labels="{ idle: 'Move my visit', loading: 'Moving' }" />
+                <button type="button" class="login-link login-text-button mt-3" @click="isMoving = false">Keep my time</button>
+            </form>
 
             <button v-if="visit.status === 'requested' && !isCancelling" type="button" class="login-link login-text-button mt-3" @click="isCancelling = true">I don’t need it any more</button>
 

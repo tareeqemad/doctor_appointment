@@ -15,6 +15,7 @@ use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
+use App\Models\ScheduleTemplateBlock;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -93,6 +94,42 @@ class VisitTextsTest extends TestCase
 
         $this->assertTrue(AppointmentReminder::sole()->scheduled_at->equalTo(CarbonImmutable::parse('2027-03-02 21:00', 'America/Denver')));
         $this->assertTrue($visit->starts_at->isAfter(AppointmentReminder::sole()->scheduled_at));
+    }
+
+    public function test_the_front_desk_moves_a_visit_and_the_patient_gets_the_new_time(): void
+    {
+        $visit = $this->book();
+
+        $this->patch("/appointments/{$visit->ulid}/move", ['starts_at' => CarbonImmutable::parse('2027-03-03 11:00', 'America/Denver')->toIso8601String(), 'provider' => $this->provider->ulid])
+            ->assertSessionHas('success', 'Moved to Wed, Mar 3 at 11:00 AM. The patient gets a text with the new time.');
+
+        $moved = Appointment::latest('id')->first();
+        $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);
+        $this->assertSame($visit->id, $moved->rescheduled_from_appointment_id);
+        $this->assertSame(AppointmentStatus::Confirmed, $moved->status);
+        $this->assertStringContainsString("you're booked for Wed, Mar 3 at 11:00 AM", PatientMessage::latest('id')->first()->body);
+        $this->patch("/appointments/{$visit->ulid}/move", ['starts_at' => CarbonImmutable::parse('2027-03-03 13:00', 'America/Denver')->toIso8601String(), 'provider' => $this->provider->ulid])->assertStatus(409);
+    }
+
+    public function test_a_patient_moves_their_visit_from_its_link_when_the_clinic_books_it_online(): void
+    {
+        $visit = $this->book();
+        $link = $this->linkIn(PatientMessage::sole());
+        $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.can_move', false));   // not a type booked online
+        $this->post("{$link}/slots", ['date' => '2027-03-04'])->assertStatus(409);
+
+        $visit->appointmentType->update(['can_patient_book' => true]);
+        ScheduleTemplateBlock::query()->update(['can_patient_book' => true]);
+        $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.can_move', true));
+        $times = $this->post("{$link}/slots", ['date' => '2027-03-04'])->assertOk()->json();
+        $this->assertSame('9:00 AM', $times[0]['time']);
+
+        $this->post("{$link}/move", ['starts_at' => $times[0]['starts_at']])->assertSessionHas('success', 'Moved. See you then!');
+
+        $moved = Appointment::latest('id')->first();
+        $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);
+        $this->assertSame(AppointmentStatus::Confirmed, $moved->status);   // same provider and visit: it keeps its approval
+        $this->assertTrue($moved->starts_at->equalTo(CarbonImmutable::parse('2027-03-04 09:00', 'America/Denver')));
     }
 
     public function test_a_patient_who_did_not_allow_texts_gets_none(): void

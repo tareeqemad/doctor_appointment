@@ -177,6 +177,30 @@ const slotGroups = computed(() => {
     return Object.entries(groups);
 });
 
+// ── Moving a visit: the booking picker with its patient and type fixed ──
+const moving = ref(null); // the visit being moved
+function openMove(visitToMove) {
+    form.reset();
+    form.clearErrors();
+    Object.assign(form, { type: visitToMove.type_code, provider: visitToMove.provider, location: props.location.ulid, visit_mode: visitToMove.visit_mode_value, patient: 'moving' });
+    pickedPatient.value = { name: visitToMove.patient, detail: visitToMove.patient_detail };
+    bookingDate.value = props.day.date;
+    wantedTime.value = null;
+    moving.value = visitToMove;
+    visit.value = null;
+    isBooking.value = true;
+    loadSlots();
+}
+watch(isBooking, (open) => open || (moving.value = null));
+const move = () =>
+    form
+        .transform((data) => ({ starts_at: data.starts_at, provider: data.provider }))
+        .patch(`/appointments/${moving.value.ulid}/move`, {
+            preserveScroll: true,
+            onSuccess: () => (isBooking.value = false),
+            onError: (errors) => (errors.starts_at ? loadSlots() : focus_first_error()),
+        });
+
 const book = () =>
     form
         .transform((data) => (data.repeat_every_weeks ? data : { ...data, repeat_every_weeks: null, visits: null }))
@@ -324,15 +348,16 @@ function setStatus(status) {
         </Card>
 
         <!-- Book a visit -->
-        <Modal v-model="isBooking" title="Book a visit" size="lg">
-            <form id="bookingForm" class="form-grid" novalidate @submit.prevent="book">
+        <Modal v-model="isBooking" :title="moving ? `Move ${moving.patient}'s visit` : 'Book a visit'" size="lg">
+            <form id="bookingForm" class="form-grid" novalidate @submit.prevent="moving ? move() : book()">
+                <p v-if="moving" class="form-note is-wide">Now {{ day.label }}, {{ moving.time }}. Pick the new time: the patient gets a text with it, and the old time frees up.</p>
                 <FilterField label="Patient" for="bookingPatient" :error="form.errors.patient" class="is-wide">
                     <div v-if="pickedPatient" class="picked-patient">
                         <div>
                             <strong>{{ pickedPatient.name }}</strong>
                             <small>{{ pickedPatient.detail }}</small>
                         </div>
-                        <ActionButton action="edit" size="sm" @click="((pickedPatient = null), (form.patient = ''))">Change</ActionButton>
+                        <ActionButton v-if="!moving" action="edit" size="sm" @click="((pickedPatient = null), (form.patient = ''))">Change</ActionButton>
                     </div>
                     <div v-else class="patient-lookup">
                         <input
@@ -358,14 +383,14 @@ function setStatus(status) {
                 </FilterField>
 
                 <FilterField label="Visit type" for="bookingType" :error="form.errors.type">
-                    <select id="bookingType" v-model="form.type" class="form-select" :class="{ 'is-invalid': form.errors.type }">
+                    <select id="bookingType" v-model="form.type" class="form-select" :class="{ 'is-invalid': form.errors.type }" :disabled="Boolean(moving)">
                         <option v-for="t in types" :key="t.value" :value="t.value">
                             {{ t.label }}
                         </option>
                     </select>
                 </FilterField>
                 <FilterField label="How" for="bookingMode" :error="form.errors.visit_mode">
-                    <select id="bookingMode" v-model="form.visit_mode" class="form-select" :disabled="(type?.modes.length ?? 0) < 2">
+                    <select id="bookingMode" v-model="form.visit_mode" class="form-select" :disabled="moving || (type?.modes.length ?? 0) < 2">
                         <option v-for="mode in type?.modes ?? []" :key="mode.value" :value="mode.value">
                             {{ mode.label }}
                         </option>
@@ -406,7 +431,7 @@ function setStatus(status) {
                     </div>
                 </FilterField>
 
-                <FilterField label="Repeat" for="bookingRepeat" :error="form.errors.repeat_every_weeks">
+                <FilterField v-if="!moving" label="Repeat" for="bookingRepeat" :error="form.errors.repeat_every_weeks">
                     <select id="bookingRepeat" v-model="form.repeat_every_weeks" class="form-select">
                         <option value="">Doesn't repeat</option>
                         <option :value="1">Every week</option>
@@ -422,7 +447,7 @@ function setStatus(status) {
                     Same time and provider each time. A date that isn't free is skipped and listed, so you can place it by hand.
                 </p>
 
-                <FilterField label="Note from the patient (optional)" for="bookingNote" :error="form.errors.patient_note" class="is-wide">
+                <FilterField v-if="!moving" label="Note from the patient (optional)" for="bookingNote" :error="form.errors.patient_note" class="is-wide">
                     <textarea
                         id="bookingNote"
                         v-model="form.patient_note"
@@ -436,7 +461,8 @@ function setStatus(status) {
 
             <template #footer>
                 <ActionButton action="cancel" @click="isBooking = false" />
-                <ActionButton action="add" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at || !form.patient">Book visit</ActionButton>
+                <ActionButton v-if="moving" action="save" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at">Move visit</ActionButton>
+                <ActionButton v-else action="add" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at || !form.patient">Book visit</ActionButton>
             </template>
         </Modal>
 
@@ -512,6 +538,7 @@ function setStatus(status) {
 
             <template #footer>
                 <ActionButton action="close" @click="isVisitOpen = false" />
+                <ActionButton v-if="canBook && visit?.can_move" action="edit" @click="openMove(visit)">Move</ActionButton>
                 <template v-if="canBook && visit">
                     <ActionButton
                         v-for="next in visit.next"

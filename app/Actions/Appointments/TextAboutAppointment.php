@@ -62,8 +62,8 @@ class TextAboutAppointment
         return $this->textPatient->handle($appointment->patient, $body, politely: $politely, mustReach: in_array($kind, self::MUST_REACH, true) || $answersARequest, timezone: $appointment->location->timezone);
     }
 
-    /** A new link for this visit; only its hash is stored. */
-    private function link(Appointment $appointment): string
+    /** A new link for this visit (see it, confirm, cancel, move); only its hash is stored. */
+    public function link(Appointment $appointment): string
     {
         $token = Str::random(40);
 
@@ -73,7 +73,7 @@ class TextAboutAppointment
             'purpose' => TokenPurpose::AppointmentAction,
             'patient_id' => $appointment->patient_id,
             'appointment_id' => $appointment->id,
-            'scopes' => ['confirm', 'cancel'],
+            'scopes' => ['confirm', 'cancel', 'move'],
             'created_by_type' => Actor::System,
             'expires_at' => $appointment->starts_at,
         ]);
