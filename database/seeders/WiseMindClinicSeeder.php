@@ -63,7 +63,7 @@ use Illuminate\Support\Str;
  * consultation length (the site says 15 and 20 minutes), and every client: all fictional.
  *
  * Her sign-in: WISE_MIND_EMAIL (the clinic's published address by default) and WISE_MIND_PASSWORD,
- * or a new random password printed once.
+ * or a new random password printed once. WISE_MIND_PHONE: her mobile, for crisis and request alerts.
  */
 class WiseMindClinicSeeder extends Seeder
 {
@@ -96,7 +96,10 @@ class WiseMindClinicSeeder extends Seeder
         $membership = OrganizationUser::create(['organization_id' => $clinic->id, 'user_id' => $danielleUser->id, 'is_active' => true, 'joined_at' => now()]);
         $membership->roles()->attach(Role::whereNull('organization_id')->where('slug', InstallSystemRoles::CLINIC_ADMIN)->value('id'), ['organization_id' => $clinic->id]);
 
+        $mobile = env('WISE_MIND_PHONE') ? BlindIndex::normalizePhone(env('WISE_MIND_PHONE')) : null;   // her own phone: never in the code
         ClinicSettings::current()->update([
+            'urgent_alert_phone' => $mobile,    // a crisis: texted at once
+            'request_alert_phone' => $mobile,   // requests about to run out of time
             'late_cancel_hours' => 24,
             'late_cancel_policy' => 'Cancelling with less than 24 hours\' notice, or not logging in within 15 minutes of the start, is charged 100% of the session fee.',
             'text_reply' => 'Thanks for your text. We typically respond within one business day. This is not a crisis service: if you are in danger, call 911, or call or text 988.',
