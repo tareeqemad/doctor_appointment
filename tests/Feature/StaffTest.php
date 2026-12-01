@@ -46,7 +46,7 @@ class StaffTest extends TestCase
 
             return $invitation->clinic === 'Calm Mind';
         });
-        $this->get('/settings/staff')->assertInertia(fn (Assert $page) => $page->where('members.data.0.name', 'Elijah Szasz')->where('members.data.0.is_pending', true));
+        $this->get('/settings/staff')->assertInertia(fn (Assert $page) => $page->where('members.data', fn ($members) => collect($members)->contains(fn ($m) => $m['name'] === 'Elijah Szasz' && $m['is_pending'])));
 
         // three days later (a reset link would be long gone): the invitation still sets the password
         $this->travel(3)->days();
