@@ -41,7 +41,7 @@
                         <b>{{ $user->name }}</b>
                         <small>{{ $user->email }}</small>
                     </li>
-                    <li><a class="dropdown-item" href="#"><i class="ti ti-user-circle" aria-hidden="true"></i>Profile</a></li>
+                    <li><a class="dropdown-item" href="{{ route($inPlatform ? 'platform.account.security' : 'account.security') }}"><i class="ti ti-lock" aria-hidden="true"></i>Sign-in security</a></li>
                     @if ($canSwitchClinic)
                         <li><a class="dropdown-item" href="{{ route('clinics.choose') }}"><i class="ti ti-switch-horizontal" aria-hidden="true"></i>Switch clinic</a></li>
                     @endif

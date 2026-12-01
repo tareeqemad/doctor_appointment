@@ -46,7 +46,7 @@ return new class extends Migration
 
         $this->hashChain();
 
-        Constraint::in('audit_logs', 'action', ['view', 'search', 'create', 'update', 'delete', 'export', 'login', 'login_failed', 'lockout']);
+        Constraint::in('audit_logs', 'action', ['view', 'search', 'create', 'update', 'delete', 'export', 'login', 'login_failed', 'lockout', 'mfa_enabled', 'mfa_disabled', 'mfa_failed', 'recovery_code_used']);
     }
 
     /**

@@ -6,10 +6,10 @@
     <ActionButton action="add" @click="open()">New clinic</ActionButton>   → green, plus, your label
     <ActionButton action="edit" size="sm" icon-only :label="`Edit ${plan.name}`" />
 
-    Colours by role:   blue   search · save · restore      (do / confirm)
-                       green  add                            (create something new)
-                       grey   clear · cancel · close · edit · open · copy · move-up · move-down
-                       red    delete · suspend               (remove or switch off)
+    Colours by role:   blue   search · save · restore · enable      (do / confirm)
+                       green  add                                     (create something new)
+                       grey   clear · cancel · close · edit · open · copy · download · renew · move-up · move-down
+                       red    delete · suspend · disable              (remove or switch off)
 -->
 <script>
 /** Each action's label, icon and colour role (module scope: the props validator reads it). */
@@ -17,6 +17,7 @@ const ACTIONS = {
     search: { label: 'Search', icon: 'ti-search', tone: 'primary' },
     save: { label: 'Save', icon: 'ti-check', tone: 'primary' },
     restore: { label: 'Reactivate', icon: 'ti-player-play', tone: 'primary' },
+    enable: { label: 'Turn on', icon: 'ti-shield-check', tone: 'primary' },
     add: { label: 'Add', icon: 'ti-plus', tone: 'add' },
     clear: { label: 'Clear', icon: 'ti-eraser', tone: 'neutral' },
     cancel: { label: 'Cancel', icon: null, tone: 'neutral' },
@@ -24,10 +25,13 @@ const ACTIONS = {
     edit: { label: 'Edit', icon: 'ti-pencil', tone: 'neutral' },
     open: { label: 'Open', icon: 'ti-list-check', tone: 'neutral' },
     copy: { label: 'Copy', icon: 'ti-copy', tone: 'neutral' },
+    download: { label: 'Download', icon: 'ti-download', tone: 'neutral' },
+    renew: { label: 'New recovery codes', icon: 'ti-refresh', tone: 'neutral' },
     'move-up': { label: 'Move up', icon: 'ti-arrow-up', tone: 'neutral' },
     'move-down': { label: 'Move down', icon: 'ti-arrow-down', tone: 'neutral' },
     delete: { label: 'Delete', icon: 'ti-trash', tone: 'danger' },
     suspend: { label: 'Suspend', icon: 'ti-player-pause', tone: 'danger' },
+    disable: { label: 'Turn off', icon: 'ti-shield-off', tone: 'danger' },
 };
 </script>
 

@@ -1,9 +1,13 @@
 <?php
 
+use App\Http\Controllers\Account\RecoveryCodeController;
+use App\Http\Controllers\Account\SecurityController;
+use App\Http\Controllers\Account\TwoFactorController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ClinicChoiceController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\Platform;
@@ -12,9 +16,22 @@ use App\Http\Controllers\Settings\ConstantDetailController;
 use App\Http\Controllers\Settings\MoveConstantDetailController;
 use Illuminate\Support\Facades\Route;
 
+/** The person's own sign-in security: in the clinic app (account.*) and the platform console (platform.account.*). */
+$accountRoutes = function (): void {
+    Route::prefix('account')->name('account.')->group(function () {
+        Route::get('security', [SecurityController::class, 'show'])->name('security');
+        Route::post('two-factor', [TwoFactorController::class, 'store'])->name('two-factor.store');
+        Route::put('two-factor', [TwoFactorController::class, 'update'])->middleware('throttle:6,1')->name('two-factor.update');
+        Route::delete('two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1')->name('two-factor.destroy');
+        Route::post('recovery-codes', [RecoveryCodeController::class, 'store'])->middleware('throttle:6,1')->name('recovery-codes.store');
+    });
+};
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
+    Route::get('/two-factor-challenge', [TwoFactorChallengeController::class, 'create'])->name('two-factor.challenge');
+    Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->name('two-factor.verify');
 
     Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:6,1')->name('password.email');
@@ -22,16 +39,17 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:6,1')->name('password.store');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware('auth')->group(function () use ($accountRoutes) {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
     Route::get('/clinics', [ClinicChoiceController::class, 'index'])->name('clinics.choose');
     Route::post('/clinics/{ulid}', [ClinicChoiceController::class, 'store'])->name('clinics.switch');
 
     // Clinic workspace: every route below runs inside one clinic (see ResolveOrganization).
-    Route::middleware('tenant')->group(function () {
+    Route::middleware('tenant')->group(function () use ($accountRoutes) {
         Route::redirect('/', '/dashboard');
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
+        $accountRoutes();
 
         Route::middleware('can:patients.view')->group(function () {
             Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
@@ -48,8 +66,9 @@ Route::middleware('auth')->group(function () {
     });
 
     // Platform console: the business that runs Vistora. No clinic, no patient data.
-    Route::prefix('platform')->name('platform.')->middleware('platform')->group(function () {
+    Route::prefix('platform')->name('platform.')->middleware('platform')->group(function () use ($accountRoutes) {
         Route::get('/', Platform\DashboardController::class)->name('dashboard');
+        $accountRoutes();
 
         Route::get('clinics', [Platform\ClinicController::class, 'index'])->name('clinics.index');
         Route::post('clinics/filter', [Platform\ClinicController::class, 'filter'])->name('clinics.filter');

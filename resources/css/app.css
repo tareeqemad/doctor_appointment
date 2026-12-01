@@ -2414,6 +2414,185 @@ html[data-theme-mode='dark'] .app-toast {
 @keyframes mascot-glow { 50% { transform: scaleX(0.75); opacity: 0.2; } }
 @keyframes fade-pulse { 50% { opacity: 0.35; } }
 
+/* ======================================================================
+   One-time code boxes (components/OtpInput.vue): app tokens, the sign-in
+   page's own tokens when it sits there
+   ====================================================================== */
+.otp {
+    --otp-fill: var(--app-surface-muted);
+    --otp-border: var(--default-border);
+    --otp-focus: rgb(var(--primary-rgb));
+    --otp-text: var(--app-heading);
+    --otp-error: rgb(var(--danger-rgb));
+
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 3rem));
+    gap: 0.5rem;
+}
+.otp-box {
+    width: 100%;
+    aspect-ratio: 5 / 6;
+    padding: 0;
+    border: 1.5px solid var(--otp-border);
+    border-radius: 0.75rem;
+    outline: 0;
+    background: var(--otp-fill);
+    color: var(--otp-text);
+    font: 600 1.4rem/1 inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    caret-color: var(--otp-focus);
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+/* a small gap after the third box: codes are read as two groups of three */
+.otp-box:nth-child(3) {
+    margin-right: 0.5rem;
+}
+.otp-box.is-filled {
+    border-color: color-mix(in srgb, var(--otp-focus) 45%, var(--otp-border));
+}
+.otp-box:focus {
+    border-color: var(--otp-focus);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--otp-focus) 16%, transparent);
+    transform: translateY(-1px);
+}
+.otp.is-invalid .otp-box {
+    border-color: var(--otp-error);
+}
+.otp.is-invalid {
+    animation: login-shake 0.4s;
+}
+
+/* ======================================================================
+   Account → Sign-in security (pages/account/Security.vue)
+   ====================================================================== */
+.security-page {
+    max-width: 46rem;
+}
+.security-state {
+    display: flex;
+    gap: 1.5rem;
+    align-items: flex-start;
+}
+.security-mascot {
+    flex: none;
+    width: 5.5rem;
+}
+.security-lead {
+    margin: 0.4rem 0 0.35rem;
+    color: var(--app-heading);
+    font-size: 1rem;
+    font-weight: 600;
+}
+.security-note {
+    margin: 0 0 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+.security-facts {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0.75rem 0 1.1rem;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+}
+.security-facts i {
+    margin-right: 0.45rem;
+    color: rgb(var(--primary-rgb));
+}
+.security-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+.security-setup {
+    display: grid;
+    gap: 1.75rem;
+}
+.security-step {
+    display: flex;
+    gap: 1rem;
+}
+.security-step h3,
+.recovery-codes h3 {
+    margin: 0.2rem 0 0.35rem;
+    color: var(--app-heading);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+.security-step-no {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: rgba(var(--primary-rgb), 0.1);
+    color: rgb(var(--primary-rgb));
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+/* the QR code stays black on white in dark mode too: phones scan that best */
+.security-qr {
+    display: block;
+    margin: 0.25rem 0 1rem;
+    padding: 0.6rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius);
+    background: #fff;
+}
+.security-key {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.security-key code,
+.recovery-code-list code {
+    padding: 0.3rem 0.55rem;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface-muted);
+    color: var(--app-heading);
+    font-size: 0.85rem;
+    letter-spacing: 0.06em;
+}
+.recovery-codes {
+    margin-bottom: 1.5rem;
+    padding: 1rem 1.1rem;
+    border: 1px dashed rgba(var(--warning-rgb), 0.55);
+    border-radius: var(--app-radius);
+    background: rgba(var(--warning-rgb), 0.05);
+}
+.recovery-codes h3 i {
+    margin-right: 0.4rem;
+    color: rgb(var(--warning-rgb));
+}
+.recovery-code-list {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 0.5rem 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.recovery-code-list code {
+    display: block;
+    font-size: 0.9rem;
+}
+@media (max-width: 575.98px) {
+    .security-state {
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+    .security-mascot {
+        width: 4.5rem;
+    }
+    .recovery-code-list {
+        grid-template-columns: max-content;
+    }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────
    Sign-in page (resources/js/pages/auth/Login.vue). Follows the app's light/dark
    mode (html[data-theme-mode]); guest.blade.php starts it dark. One calm sky, solid cards,
@@ -3222,6 +3401,24 @@ html[data-theme-mode='dark'] .login-card {
 }
 .login-link:hover {
     text-decoration: underline;
+}
+/* The two-step code on the sign-in card: the page's own tokens, boxes as wide as the card */
+.login-otp {
+    --otp-fill: var(--field-fill);
+    --otp-border: transparent;
+    --otp-focus: var(--accent);
+    --otp-text: var(--text);
+    --otp-error: var(--rose);
+
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    margin: 0.4rem 0 1.1rem;
+}
+.login-otp .otp-box:hover {
+    border-color: var(--field-border);
+}
+.login-otp .otp-box:focus {
+    border-color: var(--otp-focus);
+    background: var(--card-bg);
 }
 
 /* Submit (components/auth/AuthSubmit.vue): the label centred, an icon chip at the end.

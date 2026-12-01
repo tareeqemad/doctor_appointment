@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\Auth\CompleteSignIn;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Services\TwoFactorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,19 +20,18 @@ class AuthenticatedSessionController extends Controller
         return Inertia::render('auth/Login');
     }
 
-    /** A full page load into the app: the app has a different root view (the Blade shell) than sign-in. */
-    public function store(LoginRequest $request): HttpResponse
+    /** The password is right: sign in, or first ask for the two-step code (unless this device is trusted). */
+    public function store(LoginRequest $request, TwoFactorService $twoFactor, CompleteSignIn $completeSignIn): HttpResponse
     {
-        $request->authenticate();
-        $request->session()->regenerate();
+        $user = $request->authenticate();
 
-        $user = $request->user();
-        $user->forceFill(['last_login_at' => now()])->save();
+        if ($user->hasTwoFactor() && ! $twoFactor->trusts($request, $user)) {
+            $twoFactor->awaitCode($request, $user, $request->boolean('remember'));
 
-        // Platform staff without a clinic go to the console; clinic staff to their clinic (the 'tenant' middleware picks it).
-        $home = $user->isPlatformStaff() && $user->clinics()->isEmpty() ? route('platform.dashboard') : route('dashboard');
+            return to_route('two-factor.challenge');
+        }
 
-        return Inertia::location(redirect()->intended($home)->getTargetUrl());
+        return $completeSignIn->handle($request, $user, $request->boolean('remember'));
     }
 
     public function destroy(Request $request): RedirectResponse

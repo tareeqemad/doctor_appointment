@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
 
 /**
  * @extends Factory<User>
@@ -30,7 +31,19 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'mfa_enabled_at' => null,
+            'mfa_secret' => null,
+            'mfa_recovery_codes' => null,
         ];
+    }
+
+    /** Two-step verification is on (the key is a real one: tests make codes with Google2FA). */
+    public function withTwoFactor(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'mfa_secret' => (new Google2FA)->generateSecretKey(32),
+            'mfa_enabled_at' => now(),
+        ]);
     }
 
     /**

@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -46,15 +48,20 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Sign the user in, or fail with one message that doesn't reveal whether the email exists.
+     * Check the email and password and return their user, or fail with one message that doesn't
+     * reveal whether the email exists. Doesn't sign in: a two-step code may still be needed.
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function authenticate(): User
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $credentials = $this->only('email', 'password');
+
+        if (! Auth::validate($credentials)) {
+            event(new Failed('web', Auth::getLastAttempted(), $credentials));
+
             foreach ($this->throttleKeys() as $limit => $key) {
                 RateLimiter::hit($key, self::LIMITS[$limit]['seconds']);
             }
@@ -65,6 +72,11 @@ class LoginRequest extends FormRequest
         // A device keeps its count: signing in to one's own account must not reset an attack on others.
         RateLimiter::clear($this->throttleKeys()['account-device']);
         RateLimiter::clear($this->throttleKeys()['account']);
+
+        $user = Auth::getLastAttempted();
+        Auth::getProvider()->rehashPasswordIfRequired($user, $credentials);
+
+        return $user;
     }
 
     /** @throws ValidationException */

@@ -20,6 +20,9 @@ return new class extends Migration
             $table->string('password');
             $table->rememberToken();
             $table->timestampTz('mfa_enabled_at')->nullable();
+            $table->text('mfa_secret')->nullable();                  // encrypted; the authenticator app's key
+            $table->text('mfa_recovery_codes')->nullable();          // JSON: SHA-256 of each unused recovery code
+            $table->bigInteger('mfa_last_used_step')->nullable();    // last accepted 30-second step: a code works once
             $table->timestampTz('last_login_at')->nullable();
             $table->auditColumns();
         });
