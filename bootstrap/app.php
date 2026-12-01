@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\AssignRequestId;
+use App\Http\Middleware\EnforceIdempotency;
 use App\Http\Middleware\EnsurePlatformStaff;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveApiClient;
@@ -7,10 +9,13 @@ use App\Http\Middleware\ResolveBookingClinic;
 use App\Http\Middleware\ResolveOrganization;
 use App\Http\Middleware\ResolvePatientLink;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Responses\ApiError;
+use App\Services\Pulse\ToolDenied;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 
@@ -27,12 +32,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'booking' => ResolveBookingClinic::class,
             'patient-link' => ResolvePatientLink::class,
             'api-client' => ResolveApiClient::class,
+            'idempotent' => EnforceIdempotency::class,
             'platform' => EnsurePlatformStaff::class,
         ]);
 
         // The clinic must be known before route-model binding and permission checks run.
         $middleware->appendToPriorityList(AuthenticatesRequests::class, ResolveOrganization::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveApiClient::class);
+
+        $middleware->api(prepend: [AssignRequestId::class]);
 
         $middleware->web(append: [
             SecurityHeaders::class,
@@ -45,4 +53,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // A rule saying no to Pulse is an answer, not a fault: not logged as an error.
+        $exceptions->dontReport([ToolDenied::class]);
+        // Every API error in one shape (ApiError); a response a handler already built goes out as it is.
+        $exceptions->render(fn (Throwable $error, Request $request) => $request->is('api/*') && ! $error instanceof HttpResponseException
+            ? ApiError::response($error, $request)
+            : null);
     })->create();

@@ -3,6 +3,7 @@
 use App\Actions\Appointments\SendDueReminders;
 use App\Enums\AppointmentStatus;
 use App\Models\ApiClient;
+use App\Models\ApiIdempotencyKey;
 use App\Models\Appointment;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Inspiring;
@@ -50,6 +51,24 @@ Artisan::command('appointments:expire-holds', function (TenantContext $tenant) {
 })->purpose('Free the times Pulse held that were never confirmed');
 
 Schedule::command('appointments:expire-holds')->everyMinute()->withoutOverlapping();
+
+/*
+ | Idempotency keys are kept a day (EnforceIdempotency): after that a retry is a new request, and
+ | the stored answers (encrypted) are deleted.
+ */
+Artisan::command('api:prune-idempotency-keys', function (TenantContext $tenant) {
+    $clinics = DB::connection(config('database.platform') ?: null)->table('organizations')->pluck('id');
+
+    $pruned = $clinics->sum(function (int $clinicId) use ($tenant) {
+        $tenant->enter($clinicId);
+
+        return ApiIdempotencyKey::where('expires_at', '<=', now())->delete();
+    });
+
+    $this->info("Idempotency keys pruned: {$pruned}");
+})->purpose('Delete idempotency keys (and their stored answers) that have expired');
+
+Schedule::command('api:prune-idempotency-keys')->dailyAt('03:17')->withoutOverlapping();
 
 /*
  | A token for Pulse to call the API as one clinic. Shown once; only its hash is kept.

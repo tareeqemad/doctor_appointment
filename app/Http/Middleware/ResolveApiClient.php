@@ -27,7 +27,10 @@ class ResolveApiClient extends ResolveOrganization
         $client = ApiClient::where('token_hash', $hash)->firstOrFail();
         abort_unless(in_array($scope, $client->scopes, true), 403, "This token has no '{$scope}' scope.");
 
-        $client->forceFill(['last_used_at' => now()])->saveQuietly();
+        // Recorded at most once a minute: knowing a token is in use doesn't need a write per request.
+        if ($client->last_used_at === null || $client->last_used_at->lt(now()->subMinute())) {
+            $client->forceFill(['last_used_at' => now()])->saveQuietly();
+        }
         $request->attributes->set('api_client', $client);
 
         return $next($request);

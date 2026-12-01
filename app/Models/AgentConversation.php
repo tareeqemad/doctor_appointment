@@ -31,6 +31,7 @@ class AgentConversation extends Model
             'status' => ConversationStatus::class,
             'outcome' => ConversationOutcome::class,
             'summary' => 'encrypted',
+            'caller_name' => 'encrypted',
             'ended_at' => 'datetime',
         ];
     }

@@ -12,6 +12,8 @@ use App\Models\Provider;
 use App\Models\Task;
 use App\Services\SmsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Mockery;
 use Tests\TestCase;
@@ -48,6 +50,14 @@ class PulseSafetyTest extends TestCase
             'is_active' => true,
             ...$overrides,
         ];
+    }
+
+    /** A request from Pulse: its token and a fresh Idempotency-Key. */
+    private function pulse(string $uri, array $body = []): TestResponse
+    {
+        $this->flushHeaders();
+
+        return $this->withToken('vst_calm')->withHeader('Idempotency-Key', (string) Str::uuid())->postJson($uri, $body);
     }
 
     private function becomeClinician(): void
@@ -103,20 +113,20 @@ class PulseSafetyTest extends TestCase
         $this->put('/settings/clinic', ['slot_step_minutes' => 15, 'late_cancel_hours' => 0, 'reminder_hours' => 24, 'urgent_alert_phone' => '(801) 555-0199'])->assertSessionHasNoErrors();
 
         ApiClient::create(['organization_id' => $this->clinic->id, 'name' => 'Pulse', 'token_hash' => hash('sha256', 'vst_calm'), 'scopes' => ['agent']]);
-        $conversation = $this->withToken('vst_calm')->postJson('/api/v1/agent/conversations', ['channel' => 'voice', 'llm_model' => 'x'])->json('conversation');
+        $conversation = $this->pulse('/api/v1/agent/conversations', ['channel' => 'voice', 'llm_model' => 'x'])->json('data.id');
 
-        $this->withToken('vst_calm')->postJson("/api/v1/agent/conversations/{$conversation}/tools/clinic_info")
-            ->assertJsonPath('result.safety_ready', false) // three crisis rules still wait
-            ->assertJsonCount(1, 'result.safety_rules')
-            ->assertJsonPath('result.safety_rules.0.name', 'Suicide or self-harm');
+        $this->pulse("/api/v1/agent/conversations/{$conversation}/tools/clinic_info")
+            ->assertJsonPath('data.safety_ready', false) // three crisis rules still wait
+            ->assertJsonCount(1, 'data.safety_rules')
+            ->assertJsonPath('data.safety_rules.0.name', 'Suicide or self-harm');
 
         $this->mock(SmsService::class)->shouldReceive('send')->once()
             ->with('+18015550199', Mockery::on(fn (string $text) => str_contains($text, 'URGENT · Calm Mind: Pulse took a call about Suicide or self-harm') && str_contains($text, 'Call back: (801) 555-0142.')))
             ->andReturn('sms-1');
 
-        $this->withToken('vst_calm')->postJson("/api/v1/agent/conversations/{$conversation}/tools/handoff", [
+        $this->pulse("/api/v1/agent/conversations/{$conversation}/tools/handoff", [
             'reason' => 'red_flag', 'rule' => $this->crisisRule()->ulid, 'callback_phone' => '801-555-0142', 'summary' => 'Crisis script read; caller safe for now.',
-        ])->assertOk()->assertJsonPath('result.clinician_alerted', true);
+        ])->assertOk()->assertJsonPath('data.clinician_alerted', true);
 
         $task = Task::sole();
         $this->assertSame('Crisis script read; caller safe for now.', $task->title);
@@ -127,8 +137,8 @@ class PulseSafetyTest extends TestCase
     {
         ApiClient::create(['organization_id' => $this->clinic->id, 'name' => 'Pulse', 'token_hash' => hash('sha256', 'vst_calm'), 'scopes' => ['agent']]);
         $handoff = function (string $reason, string $summary): void {
-            $conversation = $this->withToken('vst_calm')->postJson('/api/v1/agent/conversations', ['channel' => 'voice', 'llm_model' => 'x'])->json('conversation');
-            $this->withToken('vst_calm')->postJson("/api/v1/agent/conversations/{$conversation}/tools/handoff", ['reason' => $reason, 'callback_phone' => '(801) 555-0142', 'summary' => $summary])->assertOk();
+            $conversation = $this->pulse('/api/v1/agent/conversations', ['channel' => 'voice', 'llm_model' => 'x'])->json('data.id');
+            $this->pulse("/api/v1/agent/conversations/{$conversation}/tools/handoff", ['reason' => $reason, 'callback_phone' => '(801) 555-0142', 'summary' => $summary])->assertOk();
         };
 
         $handoff('patient_request', 'Wants to move Friday.');

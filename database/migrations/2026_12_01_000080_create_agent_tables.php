@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AgentTool;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -38,6 +39,7 @@ return new class extends Migration
             $table->string('channel', 10);                           // voice | sms | web
             $table->string('direction', 10);                         // inbound | outbound
             $table->char('caller_phone_hash', 64)->nullable();
+            $table->text('caller_name')->nullable();                 // encrypted: the name the caller gave (not verified)
             $table->string('external_call_id', 100)->nullable();     // telephony vendor id
             $table->string('status', 15);                            // active | ended
             $table->string('outcome', 15)->nullable();               // booked | rescheduled | cancelled | answered | handed_off | abandoned
@@ -67,7 +69,7 @@ return new class extends Migration
             $table->tenant();
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations');
             $table->tenantForeignId('api_client_id', 'api_clients');
-            $table->string('tool_name', 50);                         // clinic_info | find_patient | verify_identity | list_visits | find_slots | hold_slot | book | cancel | reschedule | handoff
+            $table->string('tool_name', 50);                         // AgentTool: clinic_info | find_patient | verify_identity | list_visits | find_slots | hold_slot | confirm_hold | book | cancel | reschedule | handoff
             $table->text('arguments');                               // encrypted JSON
             $table->text('result')->nullable();                      // encrypted JSON
             $table->string('status', 10)->nullable();                // ok | error | denied (NULL while the call runs)
@@ -150,7 +152,7 @@ return new class extends Migration
         Constraint::check('agent_conversations', 'ended_has_time', "status <> 'ended' OR ended_at IS NOT NULL");
         Constraint::check('clinic_phone_numbers', 'valid_number', "number ~ '^\\+[1-9][0-9]{7,14}$'");
         Constraint::in('agent_messages', 'speaker', ['patient', 'agent', 'staff', 'system']);
-        Constraint::in('agent_tool_calls', 'tool_name', ['clinic_info', 'find_patient', 'verify_identity', 'list_visits', 'find_slots', 'hold_slot', 'book', 'cancel', 'reschedule', 'handoff']);
+        Constraint::in('agent_tool_calls', 'tool_name', array_column(AgentTool::cases(), 'value'));
         Constraint::in('agent_tool_calls', 'status', ['ok', 'error', 'denied']);
         Constraint::in('agent_escalation_rules', 'rule_type', ['red_flag', 'never_automate', 'needs_approval']);
         Constraint::in('agent_escalation_rules', 'action', ['stop_and_911', 'warm_transfer', 'callback', 'request_approval']);

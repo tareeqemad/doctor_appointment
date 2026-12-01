@@ -29,6 +29,12 @@ class Organization extends Model
         'is_active',
     ];
 
+    /** The clinic the request is working in (TenantContext). */
+    public static function current(): self
+    {
+        return self::findOrFail(tenant_id());
+    }
+
     /** Clinic settings (organizations.settings) and their defaults; Settings → Clinic edits them. */
     public const SETTINGS = [
         'slot_step_minutes' => 15,      // booking times start every n minutes

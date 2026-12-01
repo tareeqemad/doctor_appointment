@@ -8,10 +8,13 @@ use App\Models\User;
 use App\Support\Tenancy\TenantBlueprint;
 use App\Support\Tenancy\TenantContext;
 use App\View\Composers\ShellComposer;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -23,9 +26,17 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(TenantContext::class);
     }
 
+    /** Requests a minute for one Pulse token (one clinic); each clinic has its own allowance. */
+    public const PULSE_REQUESTS_PER_MINUTE = 240;
+
     public function boot(): void
     {
         Blueprint::mixin(new TenantBlueprint);
+
+        // Keyed by the token itself (its hash), not by IP: every clinic's Pulse calls come from the
+        // same servers, and one busy clinic must not use up another's allowance.
+        RateLimiter::for('pulse', fn (Request $request) => Limit::perMinute(self::PULSE_REQUESTS_PER_MINUTE)
+            ->by('pulse:'.hash('sha256', (string) ($request->bearerToken() ?? $request->ip()))));
 
         // One password policy (Password::defaults()): long, mixed case, a number, and not in a known
         // data breach. The breach check sends only the first 5 characters of the password's SHA-1

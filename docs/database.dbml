@@ -873,6 +873,7 @@ Table agent_conversations {
   channel varchar(10) [not null, note: 'voice | sms | web']
   direction varchar(10) [not null, note: 'inbound | outbound']
   caller_phone_hash char(64)
+  caller_name text [note: 'encrypted; the name the caller gave, not verified']
   external_call_id varchar(100) [note: 'telephony vendor id']
   status varchar(15) [not null, note: 'active | ended (handed off is the outcome)']
   outcome varchar(15) [note: 'booked | rescheduled | cancelled | answered | handed_off | abandoned']
