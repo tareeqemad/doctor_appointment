@@ -229,6 +229,24 @@
     color: var(--text-muted);
     font-size: 0.78rem;
 }
+/* the context line: one or two facts to act on without opening the item; a warning leads */
+.inbox-row-context {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.inbox-row-context > span + span::before {
+    content: ' · ';
+}
+.inbox-row-context .is-warning {
+    color: rgb(var(--warning-rgb));
+    font-weight: 600;
+}
+.inbox-row-context .ti {
+    margin-right: 0.2rem;
+}
 .inbox-count,
 .inbox-retry,
 .inbox-claimed {

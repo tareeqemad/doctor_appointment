@@ -16,6 +16,7 @@ use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Provider;
 use App\Models\Task;
+use App\Support\Inbox\InboxContext;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -44,6 +45,8 @@ class InboxController extends Controller
     private ?string $timezone = null;
 
     private ?bool $showCallerNames = null;
+
+    private ?InboxContext $context = null;
 
     public function index(Request $request): Response
     {
@@ -92,8 +95,8 @@ class InboxController extends Controller
     {
         $open = [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting];
 
-        return Task::query()
-            ->with('patient', 'agentHandoff.escalationRule', 'handoffs.conversation', 'claimedBy', 'latestSlotOffer.link')
+        return InboxContext::withVisitFacts(Task::query()->select('tasks.*'), 'tasks')
+            ->with('patient', 'agentHandoff.escalationRule', 'handoffs.conversation', 'claimedBy', 'latestSlotOffer.link', 'latestAttempt')
             ->withExists(['slotOffers as picked_texted_time' => fn ($q) => $q->whereNotNull('appointment_id')])
             ->withCount('handoffs', 'attempts')
             ->when($tab === 'urgent', fn ($q) => $q->whereIn('status', $open)->where('priority', TaskPriority::Stat))
@@ -114,8 +117,8 @@ class InboxController extends Controller
     /** @return Builder<Appointment> visits waiting for approval, soonest first */
     private function requests(?string $search): Builder
     {
-        return Appointment::query()
-            ->with('patient', 'appointmentType', 'provider', 'location')
+        return InboxContext::withVisitFacts(Appointment::query()->select('appointments.*'), 'appointments')
+            ->with('patient', 'appointmentType', 'provider', 'location', 'agentConversation.identityVerifications')
             ->where('status', AppointmentStatus::Requested)
             ->where('starts_at', '>', now())
             ->when($search, fn ($q, $term) => $q->whereHas('patient', fn ($p) => $p->whereLike('first_name', "%{$term}%")->orWhereLike('last_name', "%{$term}%")))
@@ -135,6 +138,7 @@ class InboxController extends Controller
             'texted' => $this->textedState($task),
             // what they want, in Pulse's words; a crisis leads with the rule so it reads at a glance
             'what' => collect([$task->agentHandoff?->escalationRule?->name, $task->title])->filter()->implode(' · '),
+            'context' => $this->context()->forTask($task),
             'priority' => $task->priority->value,
             'waiting_minutes' => (int) $task->created_at->diffInMinutes(now()),
             'due_in_minutes' => $task->due_at ? (int) now()->diffInMinutes($task->due_at, false) : null,
@@ -148,7 +152,11 @@ class InboxController extends Controller
         ];
     }
 
-    /** The clinic's first location's time zone, for times shown in the list. */
+    private function context(): InboxContext
+    {
+        return $this->context ??= new InboxContext($this->timezone());
+    }
+
     /** The name the caller gave, when the clinic shows unverified names (Settings → Clinic). */
     private function statedName(Task $task): ?string
     {
@@ -179,6 +187,7 @@ class InboxController extends Controller
         return $local?->format($local->isSameDay(now($this->timezone())) ? 'g:i A' : 'D g:i A');
     }
 
+    /** The clinic's first location's time zone, for times shown in the list. */
     private function timezone(): string
     {
         return $this->timezone ??= Location::where('is_active', true)->orderBy('id')->value('timezone') ?? 'America/New_York';
@@ -191,6 +200,7 @@ class InboxController extends Controller
             'kind' => 'request',
             'who' => $visit->patient->full_name,
             'what' => $visit->appointmentType->name.' · '.$visit->starts_at->setTimezone($visit->location->timezone)->format('D, M j g:i A'),
+            'context' => $this->context()->forRequest($visit),
             'priority' => 'normal',
             'waiting_minutes' => (int) $visit->created_at->diffInMinutes(now()),
             'due_in_minutes' => $visit->hold_expires_at ? (int) now()->diffInMinutes($visit->hold_expires_at, false) : null,

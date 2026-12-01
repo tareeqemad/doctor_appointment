@@ -9,6 +9,7 @@ use App\Enums\CancellationParty;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Enums\VerificationMethod;
 use App\Models\AgentConversation;
 use App\Models\AgentHandoff;
 use App\Models\Appointment;
@@ -273,6 +274,50 @@ class InboxTest extends TestCase
             ->assertJsonPath('candidates', [])
             ->assertJsonPath('charts_on_number', 1);
         $this->assertSame(0, AuditLog::where('action', AuditAction::View)->where('subject_id', $jordan->id)->count());   // no chart was shown
+    }
+
+    public function test_a_request_says_whether_the_caller_was_confirmed_and_whether_the_patient_is_new(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 16:00', 'UTC'));
+        $visit = $this->requested();
+        $call = AgentConversation::factory()->create(['organization_id' => $this->clinic->id]);
+        $visit->update(['booked_by_type' => Actor::Agent, 'agent_conversation_id' => $call->id]);
+        $context = fn () => $this->get('/inbox?tab=approvals')->assertOk()->inertiaProps('items.data.0.context');
+
+        // booked on a call for a chart the caller's details matched, never proved: the warning leads
+        $this->assertSame([
+            ['text' => "Caller's details matched this chart; who they are wasn't confirmed", 'tone' => 'warning'],
+            ['text' => 'New patient', 'tone' => null],
+        ], $context());
+
+        Appointment::factory()->create([
+            'organization_id' => $this->clinic->id, 'patient_id' => $visit->patient_id, 'status' => AppointmentStatus::Completed,
+            'starts_at' => CarbonImmutable::parse('2026-11-03 17:00', 'UTC'), 'ends_at' => CarbonImmutable::parse('2026-11-03 17:50', 'UTC'),
+            'completed_at' => CarbonImmutable::parse('2026-11-03 17:50', 'UTC'),
+        ]);
+        $call->identityVerifications()->create(['organization_id' => $this->clinic->id, 'patient_id' => $visit->patient_id, 'method' => VerificationMethod::SmsCode, 'is_successful' => true, 'risk_signals' => []]);
+
+        $this->assertSame([
+            ['text' => 'Returning · last visit Nov 3', 'tone' => null],
+            ['text' => 'Confirmed by texted code', 'tone' => null],
+        ], $context());
+    }
+
+    public function test_a_callback_says_how_the_last_try_went_and_when_the_patient_is_next_seen(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 16:00', 'UTC'));
+        $visit = $this->requested();   // the clinic's location (Denver) and a visit on Friday
+        $visit->update(['status' => AppointmentStatus::Confirmed]);
+        $task = $this->task(TaskPriority::High, 'Wants to move sessions', ['patient_id' => $visit->patient_id]);
+        $this->post("/inbox/tasks/{$task->ulid}/outcome", ['outcome' => 'no_answer']);
+        $this->unknownCaller('Sam');
+
+        $this->get('/inbox?tab=callbacks')->assertInertia(fn (Assert $page) => $page
+            ->where('items.data.0.context', [['text' => 'Not on file', 'tone' => null]])
+            ->where('items.data.1.context', [
+                ['text' => 'No answer 9:00 AM', 'tone' => null],
+                ['text' => 'Next visit Fri 9:00 AM', 'tone' => null],
+            ]));
     }
 
     public function test_approving_requests_confirms_them_and_texts_each_patient(): void

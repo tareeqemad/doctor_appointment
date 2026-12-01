@@ -124,6 +124,12 @@ class Task extends Model
         return $this->hasMany(TaskAttempt::class)->orderBy('id');
     }
 
+    /** @return HasOne<TaskAttempt, $this> the most recent try at reaching the person */
+    public function latestAttempt(): HasOne
+    {
+        return $this->hasOne(TaskAttempt::class)->latestOfMany();
+    }
+
     /** @return HasMany<IdentityVerification, $this> checks the front desk made on this callback (texted codes) */
     public function identityVerifications(): HasMany
     {

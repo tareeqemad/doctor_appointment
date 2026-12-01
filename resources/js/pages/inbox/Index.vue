@@ -312,6 +312,11 @@ watch(
                                                     >{{ row.who }}</b
                                                 >
                                                 <small>{{ row.what }}</small>
+                                                <span v-if="row.context.length" class="inbox-row-context">
+                                                    <span v-for="fact in row.context" :key="fact.text" :class="{ 'is-warning': fact.tone === 'warning' }"
+                                                        ><i v-if="fact.tone === 'warning'" class="ti ti-alert-triangle" aria-hidden="true"></i>{{ fact.text }}</span
+                                                    >
+                                                </span>
                                             </span>
                                             <span v-if="row.contacts > 1" class="inbox-count" :title="`${row.contacts} calls from this person`">×{{ row.contacts }}</span>
                                             <span
