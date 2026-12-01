@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Actions\Access\InstallSystemRoles;
 use App\Actions\Settings\InstallDefaultConstants;
+use App\Actions\Settings\InstallDefaultEscalationRules;
 use App\Enums\Actor;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
@@ -81,6 +82,7 @@ class DemoClinicSeeder extends Seeder
         ]);
         app(TenantContext::class)->organizationId = $clinic->id;
         (new InstallDefaultConstants)->handle($clinic);
+        (new InstallDefaultEscalationRules)->handle($clinic);
 
         $main = Location::create(['name' => 'Main office', 'address_line1' => '120 Sunrise Ave', 'city' => 'Raleigh', 'state' => 'NC', 'postal_code' => '27601', 'phone' => '(919) 555-0100', 'timezone' => self::TIMEZONE]);
         $westside = Location::create(['name' => 'Westside', 'address_line1' => '48 Oak Park Dr', 'city' => 'Raleigh', 'state' => 'NC', 'postal_code' => '27607', 'phone' => '(919) 555-0140', 'timezone' => self::TIMEZONE]);

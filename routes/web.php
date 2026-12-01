@@ -24,6 +24,7 @@ use App\Http\Controllers\Settings\AppointmentTypeController;
 use App\Http\Controllers\Settings\ClinicSettingsController;
 use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
+use App\Http\Controllers\Settings\EscalationRuleController;
 use App\Http\Controllers\Settings\LocationController;
 use App\Http\Controllers\Settings\MoveConstantDetailController;
 use Illuminate\Support\Facades\Route;
@@ -107,6 +108,12 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
 
         Route::get('/settings/clinic', [ClinicSettingsController::class, 'edit'])->middleware('can:settings.manage')->name('settings.clinic.edit');
         Route::put('/settings/clinic', [ClinicSettingsController::class, 'update'])->middleware('can:settings.manage')->name('settings.clinic.update');
+
+        Route::prefix('settings/pulse-safety')->name('settings.pulse-safety.')->middleware('can:settings.manage')->group(function () {
+            Route::get('/', [EscalationRuleController::class, 'index'])->name('index');
+            Route::put('{rule:ulid}', [EscalationRuleController::class, 'update'])->name('update');
+            Route::post('{rule:ulid}/approve', [EscalationRuleController::class, 'approve'])->name('approve');
+        });
 
         Route::prefix('settings/locations')->name('settings.locations.')->middleware('can:settings.manage')->group(function () {
             Route::get('/', [LocationController::class, 'index'])->name('index');

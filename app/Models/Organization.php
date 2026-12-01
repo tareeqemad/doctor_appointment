@@ -35,6 +35,7 @@ class Organization extends Model
         'late_cancel_hours' => 0,       // a patient cancelling closer than this is a late cancellation (0 = no policy)
         'late_cancel_policy' => null,   // what applies then, as the clinic words it ("$75 fee")
         'reminder_hours' => 24,         // a text this long before each visit (0 = none)
+        'urgent_alert_phone' => null,   // a clinician's mobile (E.164): texted at once when Pulse takes a crisis call
     ];
 
     public function setting(string $key): mixed

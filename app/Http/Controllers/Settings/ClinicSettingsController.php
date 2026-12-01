@@ -17,7 +17,7 @@ class ClinicSettingsController extends Controller
         $clinic = Organization::findOrFail(tenant_id());
 
         return Inertia::render('settings/Clinic', [
-            'settings' => collect(Organization::SETTINGS)->keys()->mapWithKeys(fn (string $key) => [$key => $clinic->setting($key)]),
+            'settings' => collect(Organization::SETTINGS)->keys()->mapWithKeys(fn (string $key) => [$key => $clinic->setting($key)])->put('urgent_alert_phone', phone_format($clinic->setting('urgent_alert_phone'))),
             'slotSteps' => UpdateClinicSettingsRequest::SLOT_STEPS,
             'bookingUrl' => route('booking.show', $clinic->ulid),
         ]);
@@ -26,7 +26,7 @@ class ClinicSettingsController extends Controller
     public function update(UpdateClinicSettingsRequest $request): RedirectResponse
     {
         $clinic = Organization::findOrFail(tenant_id());
-        $clinic->update(['settings' => [...($clinic->settings ?? []), ...$request->validated(), 'late_cancel_policy' => $request->input('late_cancel_policy') ?: null]]);
+        $clinic->update(['settings' => [...($clinic->settings ?? []), ...$request->validated(), 'late_cancel_policy' => $request->input('late_cancel_policy') ?: null, 'urgent_alert_phone' => $request->input('urgent_alert_phone')]]);
 
         return back()->with('success', 'Clinic settings saved.');
     }

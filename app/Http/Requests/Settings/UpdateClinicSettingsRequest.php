@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Support\BlindIndex;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,13 +25,22 @@ class UpdateClinicSettingsRequest extends FormRequest
             'slot_step_minutes' => ['required', 'integer', Rule::in(self::SLOT_STEPS)],
             'late_cancel_hours' => ['required', 'integer', 'between:0,168'],
             'reminder_hours' => ['required', 'integer', 'between:0,168'],
+            'urgent_alert_phone' => ['nullable', 'string', 'regex:/^\+1\d{10}$/'],
             'late_cancel_policy' => ['nullable', 'required_unless:late_cancel_hours,0', 'string', 'max:200'],
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $phone = trim((string) $this->input('urgent_alert_phone'));
+
+        $this->merge(['urgent_alert_phone' => $phone === '' ? null : BlindIndex::normalizePhone($phone)]);
     }
 
     public function messages(): array
     {
         return [
+            'urgent_alert_phone.regex' => 'Enter a 10-digit US mobile number.',
             'late_cancel_policy.required_unless' => 'Say what applies to a late cancellation (e.g. "$75 fee").',
         ];
     }

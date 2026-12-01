@@ -2,6 +2,7 @@
 
 namespace App\Services\Pulse;
 
+use App\Actions\Agent\AlertClinician;
 use App\Actions\Appointments\BookAppointment;
 use App\Actions\Appointments\ChangeAppointmentStatus;
 use App\Actions\Appointments\TextAboutAppointment;
@@ -19,6 +20,7 @@ use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Enums\VisitMode;
 use App\Models\AgentConversation;
+use App\Models\AgentEscalationRule;
 use App\Models\AgentHandoff;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
@@ -56,6 +58,7 @@ class PulseToolbox
         private ChangeAppointmentStatus $changeStatus,
         private FindOrRegisterPatient $findOrRegister,
         private TextAboutAppointment $textAbout,
+        private AlertClinician $alertClinician,
     ) {}
 
     /**
@@ -97,6 +100,12 @@ class PulseToolbox
                 'needs_staff_approval' => $t->is_staff_approval_required,
             ])->all(),
             'late_cancellation' => $clinic->setting('late_cancel_hours') > 0 ? ['hours' => $clinic->setting('late_cancel_hours'), 'policy' => $clinic->setting('late_cancel_policy')] : null,
+            // Pulse takes no live calls until a clinician approved every crisis rule (Settings → Pulse safety).
+            'safety_ready' => AgentEscalationRule::crisisRulesApproved(),
+            'safety_rules' => AgentEscalationRule::where('is_active', true)->whereNotNull('approved_at')->orderBy('id')->get()->map(fn (AgentEscalationRule $rule) => [
+                'rule' => $rule->ulid, 'name' => $rule->name, 'kind' => $rule->rule_type->value, 'action' => $rule->action->value,
+                'when' => $rule->match_definition['description'] ?? '', 'examples' => $rule->match_definition['examples'] ?? [], 'script' => $rule->script_text,
+            ])->all(),
         ];
     }
 
@@ -292,15 +301,18 @@ class PulseToolbox
         $input = $this->validate($arguments, [
             'reason' => ['required', Rule::enum(HandoffReason::class)],
             'summary' => ['required', 'string', 'max:500'],
-            'callback_phone' => ['nullable', 'string'],
+            'callback_phone' => ['nullable', 'string', 'max:20'],
+            'rule' => ['nullable', 'string'],
         ]);
         $reason = HandoffReason::from($input['reason']);
+        $rule = isset($input['rule']) ? AgentEscalationRule::firstWhere('ulid', $input['rule']) : null;
+        $callback = isset($input['callback_phone']) ? BlindIndex::normalizePhone($input['callback_phone']) : null;
 
         $task = Task::create([
             'task_type' => TaskType::AgentHandoff,
             'work_queue_id' => WorkQueue::frontDesk()->id,
             'patient_id' => $conversation->patient_id,
-            'title' => Str::limit($input['summary'], 200),
+            'title' => Str::limit(($callback ? 'Call back '.phone_format($callback).': ' : '').$input['summary'], 200),
             'status' => TaskStatus::Open,
             'priority' => $reason === HandoffReason::RedFlag ? TaskPriority::Stat : TaskPriority::High,
             'due_at' => $reason === HandoffReason::RedFlag ? now() : now()->addHours(4),
@@ -312,9 +324,14 @@ class PulseToolbox
             'task_id' => $task->id,
             'handoff_mode' => HandoffMode::Callback,
             'reason_code' => $reason,
+            'agent_escalation_rule_id' => $rule?->id,
         ]);
 
-        return ['task' => $task->ulid, 'mode' => HandoffMode::Callback->value];
+        $alerted = $reason === HandoffReason::RedFlag && $this->alertClinician->handle(
+            Organization::findOrFail(tenant_id()), $rule, $callback, $conversation->location?->timezone ?? Location::where('is_active', true)->value('timezone') ?? 'America/New_York',
+        );
+
+        return ['task' => $task->ulid, 'mode' => HandoffMode::Callback->value, 'clinician_alerted' => $alerted];
     }
 
     private function verifiedPatient(AgentConversation $conversation): Patient

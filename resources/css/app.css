@@ -4589,3 +4589,73 @@ html[data-theme-mode='dark'] .login-card {
     margin: 0;
     font-weight: 600;
 }
+
+/* Settings → Pulse safety (pages/settings/PulseSafety.vue) */
+.safety-page {
+    max-width: 60rem;
+}
+.safety-status {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    margin: 0;
+    padding: 0.9rem 1.1rem;
+    border-radius: var(--app-radius);
+    font-size: 0.9rem;
+}
+.safety-status i {
+    font-size: 1.5rem;
+}
+.safety-status.is-ready {
+    background: rgba(var(--success-rgb), 0.1);
+    color: rgb(var(--success-rgb));
+}
+.safety-status.is-blocked {
+    background: rgba(var(--warning-rgb), 0.1);
+    color: rgb(var(--warning-rgb));
+}
+.safety-rule + .safety-rule {
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--default-border);
+}
+.safety-rule.is-off {
+    opacity: 0.6;
+}
+.safety-rule header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+}
+.safety-rule h3 {
+    margin: 0;
+    color: var(--app-heading);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+.safety-version {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+.safety-when,
+.safety-action {
+    margin: 0.4rem 0 0;
+    font-size: 0.85rem;
+}
+.safety-action {
+    color: var(--text-muted);
+}
+.safety-script {
+    margin: 0.6rem 0 0;
+    padding: 0.7rem 0.9rem;
+    border-left: 3px solid rgb(var(--primary-rgb));
+    border-radius: 0 var(--app-radius-sm) var(--app-radius-sm) 0;
+    background: var(--app-surface-muted);
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+.safety-examples {
+    margin-top: 0.6rem;
+}

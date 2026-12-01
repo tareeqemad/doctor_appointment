@@ -13,7 +13,7 @@ const props = defineProps({
     bookingUrl: String,
 });
 
-const form = useForm({ ...props.settings, late_cancel_policy: props.settings.late_cancel_policy ?? '' });
+const form = useForm({ ...props.settings, late_cancel_policy: props.settings.late_cancel_policy ?? '', urgent_alert_phone: props.settings.urgent_alert_phone ?? '' });
 
 const copyLink = async () => {
     await navigator.clipboard.writeText(props.bookingUrl);
@@ -62,6 +62,24 @@ const save = () => form.put('/settings/clinic', { preserveScroll: true, onError:
                         />
                     </FilterField>
                     <p class="form-note align-self-end">Patients also get a text when they are booked. Both have a link to confirm or cancel. 0 turns reminders off.</p>
+                </div>
+            </Card>
+
+            <Card title="Urgent alerts">
+                <div class="form-grid">
+                    <FilterField label="Text urgent alerts to (a clinician's mobile)" for="settingAlertPhone" :error="form.errors.urgent_alert_phone">
+                        <input
+                            id="settingAlertPhone"
+                            v-model="form.urgent_alert_phone"
+                            type="tel"
+                            class="form-control"
+                            :class="{ 'is-invalid': form.errors.urgent_alert_phone }"
+                            placeholder="(555) 010-1234"
+                        />
+                    </FilterField>
+                    <p class="form-note align-self-end">
+                        When Pulse takes a crisis call, this phone gets a text at once with the number to call back. No name, nothing the caller said.
+                    </p>
                 </div>
             </Card>
 

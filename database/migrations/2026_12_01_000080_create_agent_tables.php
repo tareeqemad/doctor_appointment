@@ -80,8 +80,10 @@ return new class extends Migration
         Schema::create('agent_escalation_rules', function (Blueprint $table) {
             $table->id();
             $table->tenant();
+            $table->ulid('ulid')->unique();
+            $table->string('name', 100);                             // Suicide or self-harm
             $table->string('rule_type', 20);                         // red_flag | never_automate | needs_approval
-            $table->jsonb('match_definition');
+            $table->jsonb('match_definition');                       // {"description": …, "examples": [what callers say]}
             $table->tenantForeignId('appointment_type_id', 'appointment_types')->nullable();
             $table->string('action', 20);                            // stop_and_911 | warm_transfer | callback | request_approval
             $table->text('script_text')->nullable();

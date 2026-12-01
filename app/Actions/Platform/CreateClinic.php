@@ -4,6 +4,7 @@ namespace App\Actions\Platform;
 
 use App\Actions\Access\InstallSystemRoles;
 use App\Actions\Settings\InstallDefaultConstants;
+use App\Actions\Settings\InstallDefaultEscalationRules;
 use App\Enums\SubscriptionStatus;
 use App\Models\Location;
 use App\Models\Organization;
@@ -26,6 +27,7 @@ class CreateClinic
     public function __construct(
         private InstallSystemRoles $installSystemRoles,
         private InstallDefaultConstants $installDefaultConstants,
+        private InstallDefaultEscalationRules $installDefaultEscalationRules,
     ) {}
 
     /**
@@ -46,6 +48,7 @@ class CreateClinic
 
             $this->installSystemRoles->handle();
             $this->installDefaultConstants->handle($organization);
+            $this->installDefaultEscalationRules->handle($organization);
 
             $admin = User::firstOrCreate(
                 ['email' => Str::lower($data['admin_email'])],
