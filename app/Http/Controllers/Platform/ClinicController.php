@@ -15,6 +15,7 @@ use App\Models\UsageRecord;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Number;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -91,6 +92,7 @@ class ClinicController extends Controller
             'usage' => $this->usageByMonth($organization),
             'plans' => $this->planOptions(),
             'statuses' => enum_options(SubscriptionStatus::class),
+            'online_payments' => config('services.stripe.enabled'),
         ]);
     }
 
@@ -102,11 +104,16 @@ class ClinicController extends Controller
         return back()->with('success', $organization->is_active ? "{$organization->name} is active again." : "{$organization->name} is suspended.");
     }
 
-    /** @return list<array{value: int, label: string}> */
+    /** @return list<array{value: int, label: string, detail: string, price_cents: int}> plans offered to new clinics */
     private function planOptions(): array
     {
         return Plan::where('is_active', true)->orderBy('sort_order')->get()
-            ->map(fn (Plan $plan) => ['value' => $plan->id, 'label' => $plan->name, 'price_cents' => $plan->price_per_provider_cents])
+            ->map(fn (Plan $plan) => [
+                'value' => $plan->id,
+                'label' => $plan->name,
+                'detail' => Number::currency($plan->price_per_provider_cents / 100, 'USD').' per provider',
+                'price_cents' => $plan->price_per_provider_cents,
+            ])
             ->all();
     }
 

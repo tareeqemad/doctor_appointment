@@ -14,6 +14,7 @@
 <link href="{{ asset('theme/icon-fonts/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
 <link href="{{ asset('theme/libs/node-waves/waves.min.css') }}" rel="stylesheet">
 <link href="{{ asset('theme/libs/simplebar/simplebar.min.css') }}" rel="stylesheet">
+<link href="{{ asset('theme/libs/choices.js/choices.min.css') }}" rel="stylesheet">
 
 {{-- Our code (Vite): the Vue app --}}
 @vite(['resources/css/app.css', 'resources/js/app.js'])

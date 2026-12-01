@@ -146,6 +146,16 @@ class PlatformConsoleTest extends TestCase
         $this->assertFalse($plan->fresh()->load('features')->includes(Feature::VoiceAgent));
     }
 
+    public function test_online_payments_are_off_unless_turned_on(): void
+    {
+        $clinic = Subscription::factory()->trialing()->create()->organization;
+
+        $this->get("/platform/clinics/{$clinic->ulid}")->assertInertia(fn (Assert $page) => $page->where('online_payments', false));
+
+        config(['services.stripe.enabled' => true]);
+        $this->get("/platform/clinics/{$clinic->ulid}")->assertInertia(fn (Assert $page) => $page->where('online_payments', true));
+    }
+
     public function test_clinic_staff_cannot_open_the_console(): void
     {
         $this->signInToClinic(null, InstallSystemRoles::CLINIC_ADMIN);

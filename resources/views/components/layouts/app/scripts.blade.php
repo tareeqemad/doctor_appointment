@@ -5,3 +5,5 @@
 <script src="{{ asset('theme/libs/node-waves/waves.min.js') }}"></script>
 <script src="{{ asset('theme/js/sticky.js') }}"></script>
 <script src="{{ asset('theme/libs/simplebar/simplebar.min.js') }}"></script>
+{{-- Searchable dropdowns (<SearchSelect>, the select2 role) --}}
+<script src="{{ asset('theme/libs/choices.js/choices.min.js') }}"></script>

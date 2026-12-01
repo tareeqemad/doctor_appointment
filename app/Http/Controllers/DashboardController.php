@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\Organization;
 use Carbon\CarbonImmutable;
@@ -177,7 +178,7 @@ class DashboardController extends Controller
                 'initials' => $appointment->patient->initials,
                 'mrn' => $appointment->patient->mrn,
                 'type' => $appointment->appointmentType->name,
-                'is_telehealth' => $appointment->visit_mode->value === 'telehealth',
+                'is_telehealth' => $appointment->visit_mode === VisitMode::Telehealth,
                 'provider' => $appointment->provider->display_name,
                 'provider_color' => $appointment->provider->color,
                 'by_pulse' => $appointment->booked_by_type === Actor::Agent,

@@ -4,6 +4,7 @@ import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import SearchSelect from '@/components/SearchSelect.vue';
 import Meter from '@/components/charts/Meter.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import IndexFigures from '@/components/index/IndexFigures.vue';
@@ -23,6 +24,9 @@ const props = defineProps({
     timezones: Object,
     figures: Array,
 });
+
+/** The filter lists plans by name only; the sign-up form also shows each price. */
+const planNames = computed(() => props.plans.map(({ value, label }) => ({ value, label })));
 
 const filters = useIndexFilters('/platform/clinics/filter', props.filters, ['search', 'status', 'plan']);
 const hasFilters = computed(() => Object.keys(props.filters).length > 0);
@@ -80,10 +84,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                     </select>
                 </FilterField>
                 <FilterField label="Plan" for="filterPlan" :error="filters.form.errors.plan">
-                    <select id="filterPlan" v-model="filters.form.plan" class="form-select">
-                        <option value="">Any plan</option>
-                        <option v-for="plan in plans" :key="plan.value" :value="plan.value">{{ plan.label }}</option>
-                    </select>
+                    <SearchSelect id="filterPlan" v-model="filters.form.plan" :options="planNames" empty-label="Any plan" />
                 </FilterField>
             </IndexFilters>
 
@@ -143,9 +144,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
 
                 <h3 class="form-section-title">Subscription</h3>
                 <FilterField label="Plan" for="clinicPlan" :error="form.errors.plan_id">
-                    <select id="clinicPlan" v-model="form.plan_id" class="form-select" :class="{ 'is-invalid': form.errors.plan_id }">
-                        <option v-for="plan in plans" :key="plan.value" :value="plan.value">{{ plan.label }} · {{ money(plan.price_cents) }} per provider</option>
-                    </select>
+                    <SearchSelect id="clinicPlan" v-model="form.plan_id" :options="plans" :invalid="Boolean(form.errors.plan_id)" />
                 </FilterField>
                 <FilterField label="Provider seats" for="clinicSeats" :error="form.errors.provider_seats">
                     <input id="clinicSeats" v-model.number="form.provider_seats" type="number" min="1" max="500" class="form-control" :class="{ 'is-invalid': form.errors.provider_seats }" />

@@ -3,6 +3,7 @@ import { focus_first_error } from '@/autofocus';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import KpiTile from '@/components/KpiTile.vue';
+import SearchSelect from '@/components/SearchSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import Meter from '@/components/charts/Meter.vue';
 import FilterField from '@/components/index/FilterField.vue';
@@ -16,6 +17,7 @@ const props = defineProps({
     usage: Array,
     plans: Array,
     statuses: Array,
+    online_payments: Boolean,
 });
 
 const url = `/platform/clinics/${props.clinic.ulid}`;
@@ -82,15 +84,16 @@ function toggleSuspension() {
 
         <div class="row g-3">
             <div class="col-xl-7">
-                <Card title="Subscription" subtitle="Changed by hand until Stripe Billing is connected">
+                <Card
+                    title="Subscription"
+                    :subtitle="online_payments ? 'Paid by card through Stripe; changes here apply from the next renewal' : 'Online payments are off: the clinic stays on its trial until you change it here'"
+                >
                     <form class="form-grid" novalidate @submit.prevent="save">
                         <FilterField label="Plan" for="subPlan" :error="form.errors.plan_id">
-                            <select id="subPlan" v-model="form.plan_id" v-autofocus class="form-select" :class="{ 'is-invalid': form.errors.plan_id }">
-                                <option v-for="plan in plans" :key="plan.value" :value="plan.value">{{ plan.label }} · {{ money(plan.price_cents) }} per provider</option>
-                            </select>
+                            <SearchSelect id="subPlan" v-model="form.plan_id" :options="plans" :invalid="Boolean(form.errors.plan_id)" />
                         </FilterField>
                         <FilterField label="Status" for="subStatus" :error="form.errors.status">
-                            <select id="subStatus" v-model="form.status" class="form-select" :class="{ 'is-invalid': form.errors.status }">
+                            <select id="subStatus" v-model="form.status" v-autofocus class="form-select" :class="{ 'is-invalid': form.errors.status }">
                                 <option v-for="status in statuses" :key="status.value" :value="status.value">{{ status.label }}</option>
                             </select>
                         </FilterField>

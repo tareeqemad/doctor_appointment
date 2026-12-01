@@ -165,8 +165,8 @@ Every list screen is built from the same pieces. Reference implementation: Patie
 ```
 <AppPage title subtitle>                 main action (New …) in #actions
   <Card class="index-card">
-    <IndexFilters :filters>              one toolbar row: search first, then filters; applies on change (useIndexFilters)
-      <FilterField label for :error> …   label is read by screen readers, hidden in the toolbar
+    <IndexFilters :filters>              filter panel: labelled fields, then Search and Clear (useIndexFilters)
+      <FilterField label for :error> …   one labelled field each; nothing applies until Search / Enter
     <IndexFigures :items>                optional one-line summary ("200 patients · 133 active")
     <IndexTable data="patients" :rows :total noun :columns :filtered @clear>
       <template #row="{ row }"> <td>…</td> </template>
@@ -178,6 +178,7 @@ Design rules (see the header of `resources/css/app.css`):
 - Neutral greys carry the interface; the accent marks actions, focus and selection. Colour means something (status, deltas, data), never decoration.
 - Tables are the main way to read data: number columns are `{ label, numeric: true }` and their cells `class="num"` (right-aligned, tabular figures); the row's name is `cell-main`, a second line `cell-sub`. Status is `<StatusBadge>` (dot + label).
 - Headline numbers: `<div class="kpi-row">` of `<KpiTile label value delta trend hint>` (a delta always names its period). One `hero-figure` at most per page.
+- Dropdowns: a list that comes from the database and grows (plans, providers, payers, clinics) or has more than ~7 options is a `<SearchSelect>` (searchable, the select2 role; Choices.js from `public/theme/libs`). Short fixed lists (statuses, time zones) stay a plain `<select class="form-select">`.
 - Charts: `components/charts` (`ColumnChart`, `BarList`, `Meter`, `Sparkline`). Each chart has a title, a legend from two series up, a tooltip on hover/focus and a table view; series colours are `--series-1` / `--series-2` only. Two measures with different units get two charts, never two axes.
 
 Backend rules:

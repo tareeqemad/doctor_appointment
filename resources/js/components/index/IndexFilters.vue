@@ -1,7 +1,6 @@
 <!--
-    Toolbar above an index table: search first, then filters. A filter applies as soon as it
-    changes (a select or a date) or when Enter is pressed in the search; "Clear" shows only
-    while something is filtered.
+    The filter panel of an index page: labelled fields, then Search and Clear.
+    Nothing is applied until Search (or Enter); Clear empties every field and shows everything again.
 
     <IndexFilters :filters="filters"> <FilterField ...> ... </FilterField> </IndexFilters>
     filters → the object returned by useIndexFilters()
@@ -13,15 +12,17 @@ defineProps({
 </script>
 
 <template>
-    <form class="index-filters" role="search" @submit.prevent="filters.submit" @change="filters.submit">
+    <form class="index-filters" role="search" @submit.prevent="filters.submit">
         <div class="filter-fields">
             <slot />
         </div>
         <div class="filter-actions">
-            <button v-if="!filters.isEmpty" type="button" class="btn btn-ghost" :disabled="filters.form.processing" @click="filters.clear">
-                <i class="ti ti-x" aria-hidden="true"></i> Clear
+            <button type="submit" class="btn btn-primary" :disabled="filters.form.processing">
+                <i class="ti ti-search" aria-hidden="true"></i> Search
             </button>
-            <slot name="actions" />
+            <button type="button" class="btn btn-light" :disabled="filters.isEmpty || filters.form.processing" @click="filters.clear">
+                <i class="ti ti-eraser" aria-hidden="true"></i> Clear
+            </button>
         </div>
     </form>
 </template>

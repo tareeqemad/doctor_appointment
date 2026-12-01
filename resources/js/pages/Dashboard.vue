@@ -3,6 +3,7 @@ import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import KpiTile from '@/components/KpiTile.vue';
 import PatientCell from '@/components/PatientCell.vue';
+import SearchSelect from '@/components/SearchSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import ColumnChart from '@/components/charts/ColumnChart.vue';
 import { computed, ref } from 'vue';
@@ -17,7 +18,7 @@ const props = defineProps({
 
 /** Today's schedule can be narrowed to one provider (in the page, no reload). */
 const provider = ref('');
-const providers = computed(() => [...new Set(props.schedule.map((row) => row.provider))]);
+const providers = computed(() => [...new Set(props.schedule.map((row) => row.provider))].map((name) => ({ value: name, label: name })));
 const rows = computed(() => (provider.value ? props.schedule.filter((row) => row.provider === provider.value) : props.schedule));
 </script>
 
@@ -57,10 +58,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
         <Card title="Today's schedule" :subtitle="`${rows.length} ${rows.length === 1 ? 'appointment' : 'appointments'}`" flush>
             <template #actions>
                 <label class="visually-hidden-label" for="scheduleProvider">Provider</label>
-                <select id="scheduleProvider" v-model="provider" class="form-select form-select-sm">
-                    <option value="">All providers</option>
-                    <option v-for="name in providers" :key="name" :value="name">{{ name }}</option>
-                </select>
+                <SearchSelect id="scheduleProvider" v-model="provider" :options="providers" empty-label="All providers" class="schedule-provider" />
             </template>
 
             <div class="data-table-wrap">
