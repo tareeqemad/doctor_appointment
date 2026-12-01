@@ -3675,6 +3675,12 @@ html[data-theme-mode='light'] .login-cloud {
     padding: 4.5rem 2rem 3rem;
     box-sizing: border-box;
 }
+/* a laptop screen: less air above and below so nothing scrolls */
+@media (min-width: 961px) and (max-height: 860px) {
+    .login-layout {
+        padding-block: 2.5rem 1.5rem;
+    }
+}
 .login-art {
     min-width: 0;
 }
@@ -3793,12 +3799,16 @@ html[data-theme-mode='light'] .login-cloud {
     line-height: 1.55;
 }
 
-/* Booking flow illustration (components/auth/BookingFlow.vue): a 16:10 box that scales like a picture */
+/* Booking flow illustration (components/auth/BookingFlow.vue): a 16:10 box that scales like a picture.
+   Its width is also capped by the screen height, so a 1366×768 or 1280×720 laptop sees the whole page
+   without scrolling; it stays against the card so the heartbeat cable still reaches it. */
 .flow {
     translate: calc(var(--px, 0) * 8px) calc(var(--py, 0) * 6px);
     position: relative;
     container-type: inline-size;
     aspect-ratio: 16 / 10;
+    width: min(100%, calc((100svh - 17.5rem) * 1.6));
+    margin-left: auto;
 }
 .flow-links {
     position: absolute;
@@ -4594,6 +4604,8 @@ html[data-theme-mode='dark'] .login-card {
         padding: 4.5rem 1rem 1.5rem;
     }
     .flow {
+        width: auto;
+        margin-left: 0;
         aspect-ratio: auto;
         container-type: normal;
         display: flex;
