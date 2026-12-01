@@ -463,8 +463,9 @@ class PulseApiTest extends TestCase
         $this->assertSame('2 visits ahead already: with 2 or more, a person approves', $checks['under_upcoming_limit']['label']);
         $this->assertTrue($checks['seen_recently']['passed']);
 
-        // a crisis on a call three days ago: nothing at once for 14 days, even on a calm call
+        // a crisis three days ago from Jordan's phone, by a caller who gave no name: nothing at once for 14 days, even on a calm call
         $this->setClinicSettings($this->clinic, ['auto_approve_upcoming_limit' => 10]);
+        $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142']);
         $this->tool('handoff', ['reason' => 'red_flag', 'summary' => 'Said they feel unsafe; 988 script read.', 'callback_phone' => '801.555.0142']);
         $this->travel(3)->days();
         $confirmedCall();

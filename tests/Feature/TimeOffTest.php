@@ -81,6 +81,15 @@ class TimeOffTest extends TestCase
         $this->post('/time-off/holidays', ['year' => 2027, 'holidays' => ['not_a_holiday']])->assertSessionHasErrors('holidays.0');
     }
 
+    public function test_from_october_next_years_holidays_are_offered_as_this_years(): void
+    {
+        $this->post('/time-off/holidays', ['year' => 2027, 'holidays' => ['thanksgiving', 'christmas']]);
+        $this->get('/time-off')->assertInertia(fn (Assert $page) => $page->where('rollover', ['year' => 2028, 'holidays' => ['thanksgiving', 'christmas']]));
+
+        $this->post('/time-off/holidays', ['year' => 2028, 'holidays' => ['thanksgiving']]);   // next year started
+        $this->get('/time-off')->assertInertia(fn (Assert $page) => $page->where('rollover', null));
+    }
+
     public function test_part_of_a_day_off_is_kept_in_the_clinics_time(): void
     {
         $provider = Provider::factory()->for($this->clinic)->create();

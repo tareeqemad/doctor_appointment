@@ -20,6 +20,7 @@ const props = defineProps({
     typesWithApproval: Array,
     returningWindows: Array,
     crisisPauses: Array,
+    alertLeads: Array,
     typesForNewPatients: Array,
     bookingUrl: String,
     onlineTypes: Array,
@@ -111,11 +112,16 @@ const show = (field, value) =>
                 </FilterField>
             </div>
             <div class="form-grid">
-                <FilterField label="Text this number when requests are about to run out (optional)" for="bookingAlertPhone" :error="form.errors.request_alert_phone" class="is-wide">
+                <FilterField label="Raise a request this long before it runs out" for="bookingAlertLead" :error="form.errors.request_alert_minutes">
+                    <select id="bookingAlertLead" v-model.number="form.request_alert_minutes" class="form-select">
+                        <option v-for="minutes in alertLeads" :key="minutes" :value="minutes">{{ minutes < 60 ? `${minutes} minutes` : minutes === 60 ? '1 hour' : `${minutes / 60} hours` }}</option>
+                    </select>
+                </FilterField>
+                <FilterField label="And text this number (optional)" for="bookingAlertPhone" :error="form.errors.request_alert_phone">
                     <input id="bookingAlertPhone" v-model="form.request_alert_phone" type="tel" class="form-control" :class="{ 'is-invalid': form.errors.request_alert_phone }" placeholder="(555) 010-1234" autocomplete="off" />
                 </FilterField>
             </div>
-            <p class="settings-hint">An hour before a request runs out of time it moves up in the inbox; this number also gets a text with how many (never names or times).</p>
+            <p class="settings-hint">Then it moves up in the inbox, and this number gets a text with how many (never names or times).</p>
             <p v-if="typesWithApproval.length" class="settings-hint">Waiting for approval: {{ typesWithApproval.join(', ') }}.</p>
             <p v-else class="settings-hint">No visit type asks for approval: every booking is confirmed at once.</p>
         </SettingsSection>

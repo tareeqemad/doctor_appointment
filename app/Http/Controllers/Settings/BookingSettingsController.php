@@ -28,6 +28,7 @@ class BookingSettingsController extends Controller
         'auto_approve_upcoming_limit' => 'Booked at once with fewer visits ahead than',
         'online_request_limit' => 'Requests waiting per number (online)',
         'request_alert_phone' => 'Text when requests run out of time',
+        'request_alert_minutes' => 'Raise requests before their deadline (min)',
         'late_cancel_hours' => 'Late within (hours)',
         'late_cancel_policy' => 'What applies',
     ];
@@ -40,6 +41,7 @@ class BookingSettingsController extends Controller
             'unansweredChoices' => enum_options(UnansweredRequest::class),
             'returningWindows' => ClinicSettings::RETURNING_WINDOWS,
             'crisisPauses' => ClinicSettings::CRISIS_PAUSES,
+            'alertLeads' => ClinicSettings::REQUEST_ALERT_LEADS,
             'typesForNewPatients' => AppointmentType::where('is_active', true)->where('approval_policy', ApprovalPolicy::NewPatients)->orderBy('name')->pluck('name'),
             'typesWithApproval' => AppointmentType::where('is_active', true)->where('approval_policy', '<>', ApprovalPolicy::Never)->orderBy('name')->pluck('name'),
             'bookingUrl' => route('booking.show', Organization::current()->ulid),

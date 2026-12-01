@@ -26,6 +26,7 @@ use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\ProviderAbsence;
 use App\Models\ScheduleTemplate;
+use App\Models\SlotOffer;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WorkQueue;
@@ -471,6 +472,12 @@ class InboxTest extends TestCase
         $this->assertCount(1, $texts);
         $this->assertSame('+18015550111', $texts[0]['to']);
         $this->assertSame('Calm Mind: a visit request needs an answer within the hour. Open the inbox (Approvals).', $texts[0]['body']);   // nothing about the patient
+
+        $this->setClinicSettings($this->clinic, ['request_alert_minutes' => 120]);   // the clinic's own lead time
+        $later = $this->requested();
+        $this->requestTask($later)->update(['due_at' => now()->addMinutes(100)]);
+        $this->artisan('appointments:escalate-requests')->assertSuccessful();
+        $this->assertSame('Calm Mind: a visit request needs an answer within 2 hours. Open the inbox (Approvals).', $texts[1]['body']);
     }
 
     public function test_a_patient_withdraws_a_request_from_its_text_and_it_leaves_the_inbox(): void
@@ -503,6 +510,25 @@ class InboxTest extends TestCase
 
         $this->assertSame(AppointmentStatus::Confirmed, $visit->fresh()->status);
         $this->assertSame('Approved', $this->requestTask($visit)->resolution);
+    }
+
+    public function test_other_times_are_shown_first_and_only_the_kept_ones_are_texted(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 18:00', 'UTC'));
+        $visit = $this->requested();
+
+        $preview = $this->postJson("/inbox/requests/{$visit->ulid}/offer-times/preview")->assertOk()->json();
+        $this->assertGreaterThanOrEqual(2, count($preview['times']));
+        $this->assertStringContainsString('Tap to pick one', $preview['message']);
+        $this->assertSame(0, PatientMessage::count());   // nothing sent yet
+
+        $kept = array_slice($preview['times'], 0, 2);
+        $this->post("/inbox/requests/{$visit->ulid}/offer-times", ['times' => $kept])->assertSessionHas('success');
+
+        $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);
+        $this->assertSame(2, SlotOffer::count());
+        $this->assertSame(array_column($kept, 'starts_at'), SlotOffer::orderBy('starts_at')->get()->map(fn ($offer) => $offer->starts_at->toIso8601String())->all());   // exactly the kept ones
+        $this->assertStringContainsString('Tap to pick one', PatientMessage::sole()->body);
     }
 
     public function test_what_the_clinics_rules_approved_is_listed_and_can_still_be_turned_down(): void

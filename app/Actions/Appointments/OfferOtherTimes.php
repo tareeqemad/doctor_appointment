@@ -10,9 +10,13 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Appointment;
+use App\Models\Location;
+use App\Models\Provider;
 use App\Models\Task;
 use App\Models\WorkQueue;
 use App\Services\TimesToOffer;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -34,8 +38,25 @@ class OfferOtherTimes
         private AnswerVisitRequest $answer,
     ) {}
 
-    /** @return bool true when times were texted, false when it was declined instead */
-    public function handle(Appointment $visit, bool $unanswered = false): bool
+    /**
+     * The times it would offer: open times for the same visit, with the same provider when they
+     * have any, else anyone who offers it. Shown to the front desk before anything is sent.
+     *
+     * @return Collection<int, array{provider: Provider, location: Location, starts_at: CarbonImmutable}>
+     */
+    public function suggestions(Appointment $visit, ?Task $for = null): Collection
+    {
+        $visit->loadMissing('appointmentType', 'provider');
+        $slots = $this->timesToOffer->suggest($visit->appointmentType, $visit->provider, $for);
+
+        return TextOpenTimes::resolve($slots->isNotEmpty() ? $slots : $this->timesToOffer->suggest($visit->appointmentType, null, $for));
+    }
+
+    /**
+     * @param  Collection<int, array{provider: Provider, location: Location, starts_at: CarbonImmutable}>|null  $times  the ones the front desk kept from the suggestions; null: the suggestions (the clinic's rule, on its own)
+     * @return bool true when times were texted, false when it was declined instead
+     */
+    public function handle(Appointment $visit, bool $unanswered = false, ?Collection $times = null): bool
     {
         $visit->loadMissing('patient', 'appointmentType', 'provider', 'location', 'rescheduledFrom');
         $isMove = $visit->rescheduledFrom?->status === AppointmentStatus::Confirmed;
@@ -45,7 +66,7 @@ class OfferOtherTimes
             return false;
         }
 
-        return DB::transaction(function () use ($visit, $unanswered) {
+        return DB::transaction(function () use ($visit, $unanswered, $times) {
             $task = Task::create([
                 'organization_id' => $visit->organization_id,
                 'task_type' => TaskType::Callback,
@@ -58,18 +79,15 @@ class OfferOtherTimes
                 'created_by_type' => $unanswered ? Actor::System : Actor::Staff,
             ]);
 
-            $slots = $this->timesToOffer->suggest($visit->appointmentType, $visit->provider, $task);
-            if ($slots->isEmpty()) {
-                $slots = $this->timesToOffer->suggest($visit->appointmentType, null, $task);
-            }
-            if ($slots->isEmpty()) {
+            $times ??= $this->suggestions($visit, $task);
+            if ($times->isEmpty()) {
                 $task->delete();
                 $this->answer->decline($visit, $unanswered);
 
                 return false;
             }
 
-            $this->textOpenTimes->handle($task, $visit->appointmentType, $visit->visit_mode, TextOpenTimes::resolve($slots), politely: $unanswered);
+            $this->textOpenTimes->handle($task, $visit->appointmentType, $visit->visit_mode, $times, politely: $unanswered);
             $this->requestTask->close($visit, ($unanswered ? 'No one answered in time: ' : '').'other times texted to pick from');
             $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
 

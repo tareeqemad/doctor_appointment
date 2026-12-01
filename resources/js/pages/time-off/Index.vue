@@ -17,6 +17,7 @@ const props = defineProps({
     providers: Array,
     locations: Array,
     timezone: String,
+    rollover: Object,
 });
 
 const toMove = computed(() => props.visits.filter((visit) => !visit.asked).length);
@@ -58,6 +59,8 @@ const years = computed(() => Object.keys(props.holidays));
 const holidaysOpen = ref(false);
 const holidayForm = useForm({ year: years.value[0], holidays: [] });
 const openHolidays = () => (holidayForm.reset(), holidayForm.clearErrors(), (holidaysOpen.value = true));
+/** Next year: the holidays closed this year, picked already. */
+const rollOver = () => (openHolidays(), (holidayForm.year = String(props.rollover.year)), (holidayForm.holidays = [...props.rollover.holidays]));
 const addHolidays = () => holidayForm.post('/time-off/holidays', { preserveScroll: true, onSuccess: () => (holidaysOpen.value = false) });
 const pickYear = (year) => ((holidayForm.year = year), (holidayForm.holidays = []));
 
@@ -120,6 +123,11 @@ const removeAbsence = () =>
                     </li>
                 </ul>
             </Card>
+
+            <p v-if="rollover" class="timeoff-rollover">
+                <i class="ti ti-calendar-plus" aria-hidden="true"></i> {{ rollover.year }} has no closures yet. Close the same holidays as this year?
+                <button type="button" class="plain-link" @click="rollOver">Pick {{ rollover.year }}'s holidays</button>
+            </p>
 
             <div class="timeoff-grid">
                 <Card title="Clinic closed">

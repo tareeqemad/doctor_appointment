@@ -132,19 +132,24 @@ class DecideApproval
         return ['key' => $check->value, 'label' => $result[1], 'passed' => $result[0]];
     }
 
-    /** A crisis handoff on this call, or about this patient in the last `$days` days (by their chart, or on a call where they were identified). */
+    /**
+     * A crisis handoff on this call, or about this patient in the last `$days` days: on a call where
+     * they were identified, on a task linked to their chart, or from one of their phones (a crisis
+     * caller often gives no name: the number they called from, or asked to be called back on).
+     */
     private function hadCrisisLately(Patient $patient, ?AgentConversation $conversation, int $days): bool
     {
         if ($conversation?->hadCrisis()) {
             return true;
         }
+        $phones = $patient->phones()->pluck('number_hash');
 
         return $days > 0 && AgentHandoff::query()
             ->where('reason_code', HandoffReason::RedFlag)
             ->where('created_at', '>=', now()->subDays($days))
             ->where(fn (Builder $q) => $q
-                ->whereHas('conversation', fn (Builder $call) => $call->where('patient_id', $patient->id))
-                ->orWhereHas('task', fn (Builder $task) => $task->where('patient_id', $patient->id)))
+                ->whereHas('conversation', fn (Builder $call) => $call->where('patient_id', $patient->id)->orWhereIn('caller_phone_hash', $phones))
+                ->orWhereHas('task', fn (Builder $task) => $task->where('patient_id', $patient->id)->orWhereIn('callback_phone_hash', $phones)))
             ->exists();
     }
 }

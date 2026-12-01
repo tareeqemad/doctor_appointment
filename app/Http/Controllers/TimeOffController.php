@@ -13,6 +13,7 @@ use App\Models\Provider;
 use App\Models\ProviderAbsence;
 use App\Models\Task;
 use App\Support\Scheduling\UsHolidays;
+use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -69,6 +70,7 @@ class TimeOffController extends Controller
             'providers' => Provider::where('is_active', true)->orderBy('last_name')->get()->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => "{$provider->first_name} {$provider->last_name}", 'timezone' => $provider->timezone()]),
             'locations' => Location::where('is_active', true)->orderBy('name')->get()->map(fn (Location $location) => ['value' => $location->ulid, 'label' => $location->name]),
             'timezone' => $zone,
+            'rollover' => $this->rollover($year, now($zone)),
         ]);
     }
 
@@ -140,6 +142,26 @@ class TimeOffController extends Controller
         $asked = $visitsInTimeOff->askToMove($visitsInTimeOff->upcoming());
 
         return back()->with('success', $asked === 1 ? 'One visit is in the inbox to move.' : "{$asked} visits are in the inbox to move (Call back).");
+    }
+
+    /**
+     * From October, while next year has no closures yet: the holidays the clinic closed this year, to
+     * close again next year in one step (their dates move: Thanksgiving, Memorial Day).
+     *
+     * @return array{year: int, holidays: list<string>}|null
+     */
+    private function rollover(int $year, CarbonInterface $today): ?array
+    {
+        $nextYearClosed = LocationClosure::whereNull('location_id')->whereBetween('starts_on', [($year + 1).'-01-01', ($year + 1).'-12-31'])->exists();
+        if ($today->month < 10 || $nextYearClosed) {
+            return null;
+        }
+
+        $closedThisYear = LocationClosure::whereNull('location_id')->whereBetween('starts_on', ["{$year}-01-01", "{$year}-12-31"])->get()
+            ->map(fn (LocationClosure $closure) => $closure->starts_on->toDateString().'|'.$closure->name);
+        $keys = collect(UsHolidays::for($year))->filter(fn (array $day) => $closedThisYear->contains("{$day['date']}|{$day['name']}"))->pluck('key')->values();
+
+        return $keys->isEmpty() ? null : ['year' => $year + 1, 'holidays' => $keys->all()];
     }
 
     /** "Thu, Nov 26", or "Mon, Dec 22 – Fri, Jan 2" */

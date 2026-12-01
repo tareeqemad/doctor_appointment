@@ -35,6 +35,7 @@ use RuntimeException;
  * @property int $auto_approve_upcoming_limit
  * @property int $online_request_limit
  * @property ?string $request_alert_phone E.164
+ * @property int $request_alert_minutes
  */
 class ClinicSettings extends Model
 {
@@ -51,6 +52,9 @@ class ClinicSettings extends Model
 
     /** No booking at once this many days after a crisis call (0: only the call itself); the database allows the same. */
     public const CRISIS_PAUSES = [0, 7, 14, 30, 90];
+
+    /** How long before its deadline a request is raised (minutes); the database allows the same. */
+    public const REQUEST_ALERT_LEADS = [30, 60, 120, 240];
 
     protected $guarded = ['id'];
 
@@ -85,6 +89,7 @@ class ClinicSettings extends Model
             'crisis_pause_days' => 'integer',
             'auto_approve_upcoming_limit' => 'integer',
             'online_request_limit' => 'integer',
+            'request_alert_minutes' => 'integer',
         ];
     }
 

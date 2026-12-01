@@ -4,11 +4,18 @@ namespace App\Http\Controllers\Inbox;
 
 use App\Actions\Appointments\AnswerVisitRequest;
 use App\Actions\Appointments\OfferOtherTimes;
+use App\Actions\Tasks\TextOpenTimes;
 use App\Enums\AppointmentStatus;
 use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\Location;
+use App\Models\Organization;
+use App\Models\Provider;
 use App\Models\Task;
+use App\Services\TimesToOffer;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,13 +69,41 @@ class VisitRequestController extends Controller
         return back()->with($approved && ! $cantKeep ? 'success' : 'warning', $message);
     }
 
-    /** Answer with other times to pick from instead of "please call" (OfferOtherTimes; declined when there's nothing to offer). */
-    public function offerTimes(Appointment $appointment, OfferOtherTimes $offerOtherTimes): RedirectResponse
+    /** The times "Offer other times" would text and the very message, as JSON (nothing is sent). */
+    public function previewTimes(Appointment $appointment, OfferOtherTimes $offerOtherTimes): JsonResponse
     {
-        $offered = DB::transaction(function () use ($appointment, $offerOtherTimes) {
+        abort_unless($appointment->status === AppointmentStatus::Requested, 409);
+        $times = $offerOtherTimes->suggestions($appointment);
+
+        return response()->json([
+            'times' => $times->map(fn (array $time) => [
+                'starts_at' => $time['starts_at']->toIso8601String(),
+                'provider' => $time['provider']->ulid,
+                'location' => $time['location']->ulid,
+                'when' => $time['starts_at']->setTimezone($time['location']->timezone)->format('D, M j g:i A'),
+                'with' => "{$time['provider']->first_name} {$time['provider']->last_name}",
+            ])->values(),
+            'message' => $times->isEmpty() ? null : TextOpenTimes::message(Organization::current()->name, $times, '[link]'),
+        ]);
+    }
+
+    /** Answer with the times the front desk kept from the preview instead of "please call" (OfferOtherTimes; declined when there's nothing to offer). */
+    public function offerTimes(Request $request, Appointment $appointment, OfferOtherTimes $offerOtherTimes): RedirectResponse
+    {
+        $input = $request->validate([
+            'times' => ['required', 'array', 'min:1', 'max:'.TimesToOffer::COUNT],
+            'times.*.provider' => ['required', 'string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())],
+            'times.*.location' => ['required', 'string', Rule::exists('locations', 'ulid')->where('organization_id', tenant_id())],
+            'times.*.starts_at' => ['required', 'date'],
+        ]);
+        $providers = Provider::whereIn('ulid', collect($input['times'])->pluck('provider'))->get()->keyBy('ulid');
+        $locations = Location::whereIn('ulid', collect($input['times'])->pluck('location'))->get()->keyBy('ulid');
+        $times = collect($input['times'])->map(fn (array $time) => ['provider' => $providers[$time['provider']], 'location' => $locations[$time['location']], 'starts_at' => CarbonImmutable::parse($time['starts_at'])->utc()]);
+
+        $offered = DB::transaction(function () use ($appointment, $offerOtherTimes, $times) {
             $visit = Appointment::whereKey($appointment->id)->lockForUpdate()->first();
 
-            return $visit->status === AppointmentStatus::Requested ? $offerOtherTimes->handle($visit) : null;
+            return $visit->status === AppointmentStatus::Requested ? $offerOtherTimes->handle($visit, times: $times) : null;
         });
 
         return match ($offered) {

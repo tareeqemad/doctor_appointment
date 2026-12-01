@@ -125,6 +125,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         Route::middleware('can:appointments.book')->group(function () {
             Route::post('/inbox/requests/approve', [VisitRequestController::class, 'approve'])->name('inbox.requests.approve');
             Route::post('/inbox/requests/{appointment:ulid}/decline', [VisitRequestController::class, 'decline'])->name('inbox.requests.decline');
+            Route::post('/inbox/requests/{appointment:ulid}/offer-times/preview', [VisitRequestController::class, 'previewTimes'])->name('inbox.requests.offer-times.preview');
             Route::post('/inbox/requests/{appointment:ulid}/offer-times', [VisitRequestController::class, 'offerTimes'])->name('inbox.requests.offer-times');
             Route::post('/inbox/requests/{appointment:ulid}/withdraw', [VisitRequestController::class, 'withdraw'])->name('inbox.requests.withdraw');
         });

@@ -185,8 +185,19 @@ const textTimesToMany = () => router.post('/inbox/tasks/text-times', { tasks: pi
 const visitOf = (taskUlids) => taskUlids.map((ulid) => rows.value.find((row) => row.ulid === ulid)?.appointment).filter(Boolean);
 const approve = (appointments) => router.post('/inbox/requests/approve', { appointments }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload(openNext)) });
 const decline = () => router.post(`/inbox/requests/${detail.value.request.appointment}/decline`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
-/** Close the request and text other times to pick from (declined instead when there's nothing to offer). */
-const offerTimes = () => router.post(`/inbox/requests/${detail.value.request.appointment}/offer-times`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
+/** Other times for a request: the suggestions and the very text first; the ones kept are sent, the request closes. */
+const requestOffer = ref(null); // { times, message, kept }
+async function previewRequestTimes() {
+    const preview = await get_data(`/inbox/requests/${detail.value.request.appointment}/offer-times/preview`, {}, { loading: false });
+    requestOffer.value = { ...preview, kept: preview.times.map((time) => time.starts_at + time.provider) };
+}
+const offerTimes = () =>
+    router.post(
+        `/inbox/requests/${detail.value.request.appointment}/offer-times`,
+        { times: requestOffer.value.times.filter((time) => requestOffer.value.kept.includes(time.starts_at + time.provider)) },
+        { preserveScroll: true, onSuccess: () => ((requestOffer.value = null), reload(openNext)) },
+    );
+watch(selected, () => (requestOffer.value = null));
 /** Turn down a visit the clinic's rules approved: cancelled, the patient texted to call. */
 const withdraw = () =>
     router.post(`/inbox/requests/${detail.value.request.appointment}/withdraw`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
@@ -569,9 +580,21 @@ watch(
                             <p v-if="detail.done" class="form-note">Done by {{ detail.done.by }} {{ detail.done.at }}: {{ detail.done.resolution }}</p>
 
                             <p v-if="detail.request?.status_label" class="form-note">This visit is {{ detail.request.status_label.toLowerCase() }}.</p>
+                            <section v-if="isWaitingRequest && requestOffer" class="inbox-offer-preview" aria-label="Times to offer">
+                                <p v-if="!requestOffer.times.length" class="form-note">No open times for this visit in the next weeks: decline, and they're asked to call.</p>
+                                <template v-else>
+                                    <h3>Texted to pick from</h3>
+                                    <label v-for="time in requestOffer.times" :key="time.starts_at + time.provider" class="form-check">
+                                        <input v-model="requestOffer.kept" class="form-check-input" type="checkbox" :value="time.starts_at + time.provider" />
+                                        <span class="form-check-label">{{ time.when }} · {{ time.with }}</span>
+                                    </label>
+                                    <blockquote class="inbox-offer-text">{{ requestOffer.message }}</blockquote>
+                                </template>
+                            </section>
                             <footer v-if="isWaitingRequest" class="inbox-detail-actions">
                                 <ActionButton action="cancel-visit" size="sm" title="Cancel it and text them to call" @click="decline">Decline</ActionButton>
-                                <ActionButton action="text-times" size="sm" title="Cancel it and text them a few open times to pick from" @click="offerTimes">Offer other times</ActionButton>
+                                <ActionButton v-if="!requestOffer" action="text-times" size="sm" title="See a few open times to text them instead" @click="previewRequestTimes">Offer other times</ActionButton>
+                                <ActionButton v-else action="text-times" size="sm" :disabled="!requestOffer.kept.length" @click="offerTimes">Text {{ requestOffer.kept.length }} times</ActionButton>
                                 <ActionButton action="confirm" size="sm" :disabled="Boolean(detail.request.cant_keep)" @click="approve([detail.request.appointment])">Approve</ActionButton>
                             </footer>
                             <footer v-else-if="detail.request?.can_withdraw" class="inbox-detail-actions">
