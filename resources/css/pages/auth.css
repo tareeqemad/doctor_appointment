@@ -797,6 +797,7 @@ html[data-theme-mode='dark'] .login-card {
     opacity: 0;
 }
 .login-switch-track {
+    flex: none; /* never squeezed by a long label */
     position: relative;
     width: 2.3rem;
     height: 1.3rem;

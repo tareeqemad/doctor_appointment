@@ -282,7 +282,7 @@ const book = () =>
                 <label class="login-switch booking-consent">
                     <input v-model="form.sms_consent" type="checkbox" />
                     <span class="login-switch-track" />
-                    Text me about this visit (confirmation and reminders). Message and data rates may apply; reply STOP to opt out.
+                    <span>Text me about this visit (confirmation and reminders). Message and data rates may apply; reply STOP to opt out.</span>
                 </label>
 
                 <div v-if="codeSentTo" class="booking-code" role="group" aria-label="Confirm your number">

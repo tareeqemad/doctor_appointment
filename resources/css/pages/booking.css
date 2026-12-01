@@ -207,6 +207,7 @@
     height: 1px;
 }
 .booking-consent {
+    align-items: flex-start; /* a label of several lines starts beside the switch */
     margin: 0.5rem 0 1.25rem;
     font-size: 0.78rem;
     line-height: 1.4;
