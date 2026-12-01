@@ -7,8 +7,10 @@
             <template #actions> <ActionButton action="add">New …</ActionButton> </template>
         </AppPage>
 
-    Trail only (index pages, whose card carries the title and the actions):
+    Trail (index pages and dashboards): the breadcrumb bar, with the subtitle (e.g. today's date)
+    and the actions on its right; the page's cards carry their own titles.
         <AppPage title="Clinics" trail> <Card class="index-card" title="Clinics"> … </Card> </AppPage>
+        <AppPage title="Dashboard" :subtitle="today" trail> … </AppPage>
 
     breadcrumbs → the pages above this one: [{ label: 'Clinics', url: '/platform/clinics' }] or a section
                   without url ({ label: 'Settings' }). Shown as <Breadcrumbs> on trail pages, and above
@@ -32,7 +34,14 @@ useFlashToasts();
 <template>
     <Head :title="title" />
 
-    <Breadcrumbs v-if="trail || breadcrumbs.length" :items="breadcrumbs" :current="title" />
+    <div v-if="trail" class="page-bar">
+        <Breadcrumbs :items="breadcrumbs" :current="title" />
+        <div v-if="subtitle || $slots.actions" class="page-bar-aside">
+            <span v-if="subtitle" class="page-bar-note"><i class="ti ti-calendar" aria-hidden="true"></i>{{ subtitle }}</span>
+            <slot name="actions" />
+        </div>
+    </div>
+    <Breadcrumbs v-else-if="breadcrumbs.length" :items="breadcrumbs" :current="title" />
 
     <header v-if="!trail" class="page-head">
         <div class="min-w-0">

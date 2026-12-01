@@ -7,7 +7,7 @@
 const THEME_KEY = 'clinic-theme-mode';
 const html = document.documentElement;
 
-// The sidebar stays dark in both modes (data-menu-styles="dark" is fixed in the layout).
+/** Light or dark for the whole app (the sign-in pages use the same preference). */
 export function setThemeMode(mode) {
     html.setAttribute('data-theme-mode', mode);
     html.setAttribute('data-header-styles', mode);
@@ -18,28 +18,11 @@ export function setThemeMode(mode) {
     }
 }
 
-function initThemeToggle() {
-    document.querySelectorAll('[data-theme-toggle]').forEach((el) =>
-        el.addEventListener('click', (e) => {
-            e.preventDefault();
-            setThemeMode(html.getAttribute('data-theme-mode') === 'dark' ? 'light' : 'dark');
-        }),
+// Header switch: <button data-theme-set="light"> / <button data-theme-set="dark">; CSS marks the current one.
+function initThemeSwitch() {
+    document.querySelectorAll('[data-theme-set]').forEach((button) =>
+        button.addEventListener('click', () => setThemeMode(button.dataset.themeSet)),
     );
-}
-
-function initFullscreen() {
-    document.querySelectorAll('[data-fullscreen-toggle]').forEach((el) =>
-        el.addEventListener('click', (e) => {
-            e.preventDefault();
-            document.fullscreenElement ? document.exitFullscreen() : html.requestFullscreen();
-        }),
-    );
-
-    document.addEventListener('fullscreenchange', () => {
-        const on = Boolean(document.fullscreenElement);
-        document.querySelectorAll('.full-screen-open').forEach((i) => i.classList.toggle('d-none', on));
-        document.querySelectorAll('.full-screen-close').forEach((i) => i.classList.toggle('d-none', !on));
-    });
 }
 
 function initScrollToTop() {
@@ -85,8 +68,7 @@ function hideLoader() {
     document.getElementById('loader')?.classList.add('d-none');
 }
 
-initThemeToggle();
-initFullscreen();
+initThemeSwitch();
 initScrollToTop();
 initBootstrapPlugins();
 initScrollAreas();

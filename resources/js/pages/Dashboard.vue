@@ -23,7 +23,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
 </script>
 
 <template>
-    <AppPage title="Dashboard" :subtitle="today">
+    <AppPage title="Dashboard" :subtitle="today" trail>
         <div class="kpi-row">
             <KpiTile v-for="kpi in kpis" :key="kpi.label" v-bind="kpi" />
         </div>

@@ -143,7 +143,7 @@ Use `get_data` for small JSON calls inside a page (a look-up, options for a sele
 - Shared props (every page): `errors`, `flash`. Keep the list short; it ships with every response.
 - Theme files in `public/theme` are untouched; all overrides go in `resources/css/app.css` via CSS variables.
 - Imports use the `@` alias for `resources/js` (`import Card from '@/components/Card.vue'`).
-- Icons: Tabler only (`ti ti-*`). Check the name exists in `public/theme/icon-fonts/tabler-icons/tabler-icons.min.css`.
+- Icons: Tabler (`ti ti-*`) in pages; check the name exists in `public/theme/icon-fonts/tabler-icons/tabler-icons.min.css`. The shell (header) uses the line icons of `<x-icon name="…">` (one stroke weight, crisp at any size); add a new one there.
 - Colours: use Bootstrap contextual classes (`primary`, `success`, …) or `tone-*` so they follow the design tokens.
 - Focus: every page and form puts `v-autofocus` on the field people use first (the search on index pages, the first field of a form). Never the HTML `autofocus` attribute: it only works on a full page load. Skipped on touch screens. After a failed submit, move focus to the first field with an error.
 - Modals: always `<Modal v-model title subtitle icon size>` (`sm` | `md` | `lg` | `xl`; full screen on phones). Slots: `#toolbar` (search / tabs that stay visible), body, `#footer`, `#actions`. Esc, × and a click outside close it; `v-autofocus` picks the field that gets focus (else the first field).

@@ -1,20 +1,12 @@
+{{-- Shell data ($user, $inPlatform, $homeRoute, $workspaceName, $roleLabel, $canSwitchClinic) comes from ShellComposer. --}}
 @php
-    $user = auth()->user();
-    $inPlatform = request()->routeIs('platform.*');
-    $clinic = $inPlatform ? null : App\Models\Organization::find(tenant_id());
-    $canSwitchClinic = ! $inPlatform && $user?->clinics()->count() > 1;
     $menu = App\Support\Navigation::visible($inPlatform ? 'platform' : 'clinic');
-
-    $workspace = $inPlatform ? config('app.name') : $clinic?->name;
-    $initials = collect(preg_split('/\s+/', (string) $workspace))->take(2)->map(fn ($word) => mb_substr($word, 0, 1))->implode('');
-    $role = $inPlatform
-        ? $user?->platformStaff?->role->label()
-        : implode(', ', $user && $clinic ? $user->roleNamesIn($clinic->id) : []);
+    $initials = collect(preg_split('/\s+/', (string) $workspaceName))->take(2)->map(fn ($word) => mb_substr($word, 0, 1))->implode('');
 @endphp
 
 <aside class="app-sidebar sticky" id="sidebar">
     <div class="main-sidebar-header">
-        <a href="{{ route($inPlatform ? 'platform.dashboard' : 'dashboard') }}" class="header-logo">
+        <a href="{{ route($homeRoute) }}" class="header-logo">
             <x-brand-logo />
         </a>
     </div>
@@ -35,7 +27,7 @@
                     @endif
                 </span>
                 <span class="workspace-text">
-                    <b>{{ $workspace }}</b>
+                    <b>{{ $workspaceName }}</b>
                     <small>{{ $inPlatform ? 'Platform console' : 'Clinic workspace' }}</small>
                 </span>
                 @if ($canSwitchClinic)
@@ -61,7 +53,7 @@
             <x-avatar :user="$user" />
             <span class="sidebar-user-text">
                 <b>{{ $user->name }}</b>
-                <small>{{ $role ?: $user->email }}</small>
+                <small>{{ $roleLabel ?: $user->email }}</small>
             </span>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
