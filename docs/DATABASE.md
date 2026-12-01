@@ -67,9 +67,9 @@ Disk encryption and RLS protect every column. On top of that, field encryption (
 
 ### Normal form: where we stand
 
-The schema is in **third normal form**: every column depends on its table's key, the whole key and nothing else, and a fact lives in one place. The review removed the copies that used to break this: a follow-up linked from both sides, columns repeating the row's author or time (`booked_by_user_id`, `uploaded_by_user_id`, `reviewed_at`, `attempted_at`, `sent_at` …), `appointment_status_changes` (the audit log and the status times already hold it), the current visit stage on the appointment (it is the latest stage change), `is_new_patient_only`, `is_accepting_new_patients`, `is_contained`, `identity_verified_at`, and the patient's own name copied into their insurance policy.
+The schema is in **third normal form**: every column depends on its table's key, the whole key and nothing else, and a fact lives in one place. The review removed the copies that used to break this: a follow-up linked from both sides, columns repeating the row's author or time (`booked_by_user_id`, `uploaded_by_user_id`, `reviewed_at`, `attempted_at`, `sent_at` …), `appointment_status_changes` (the audit log and the status times already hold it), the current visit stage on the appointment (it is the latest stage change), `is_new_patient_only`, `is_accepting_new_patients`, `is_contained`, `identity_verified_at`, and the patient's own name copied into their insurance policy. A second pass removed three values that other rows already give: a reminder's `sent_at` (its message holds it), an import's `total_rows` / `imported_rows` / `failed_rows` (counted from `data_import_rows` by status) and a conversation's `duration_seconds` (`ended_at` minus `created_at`).
 
-Where two columns could still contradict each other, a composite foreign key makes them agree: a rescheduled appointment, a follow-up, a waitlist entry, a task, a patient link or a form must name the same patient as the appointment they point at; a visit reason must belong to the booked appointment type.
+Where two columns could still contradict each other, a composite foreign key makes them agree: a rescheduled appointment, a follow-up, a waitlist entry, a task, a patient link or a form must name the same patient as the appointment they point at; a visit reason must belong to the booked appointment type. A reminder or an outreach attempt sent as a message has that message's channel, and a sent reminder must name its message. An override that names a scheduling rule is a `max_per_period` override.
 
 Deliberate exceptions, each with a reason and a guard:
 
@@ -82,6 +82,10 @@ Deliberate exceptions, each with a reason and a guard:
 | `jsonb` sets: `roles.permissions`, `api_clients.scopes`, `patient_access_tokens.scopes`, `schedule_template_blocks.appointment_categories`, `waitlist_entries.preferred_days` | Small sets of code-defined values, always read as a whole | CHECK on the allowed values where they drive scheduling |
 | `providers.first_name` / `last_name` next to `users.name` | The legal clinician name (claims, NPI) is not the login display name | — |
 | Per-clinic copies of the default lookup values | Each clinic edits its own list | — |
+| `agent_conversations.location_id` next to `clinic_phone_number_id` | A number can serve the whole clinic (no location), and web chats have no number; the location is the one the caller picked | Set by the agent from the number when the number has one |
+| Lookup hashes: `patient_emails.email_hash`, `patient_phones.number_hash`, `patient_identifiers.value_hash`, `agent_conversations.caller_phone_hash` | The value is encrypted, so equality search needs a keyed hash | Written by the model from the value, never by hand |
+| `appointments.blocked_range` | The exclusion constraint that stops double booking needs a range column | Filled by a trigger from `starts_at`, `ends_at` and the buffers |
+| `subscriptions.status` next to `trial_ends_on` / `canceled_at`; `trial_ends_on` copied from the plan's `trial_days` | Status also holds states no date shows (`past_due`, `paused`); the trial is fixed at sign-up even if the plan changes | CHECKs: a trial has an end, `canceled` exactly when `canceled_at` is set |
 
 ## 4. Domain map
 

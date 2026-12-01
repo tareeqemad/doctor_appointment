@@ -174,6 +174,7 @@ return new class extends Migration
         $this->sameAs('waitlist_entries', ['current_appointment_id', 'patient_id'], 'appointments', ['id', 'patient_id']);
 
         Constraint::in('appointment_rule_overrides', 'rule_code', ['block_kind', 'max_per_period', 'min_notice', 'overbook', 'payer_not_accepted']);
+        Constraint::check('appointment_rule_overrides', 'rule_names_its_code', "scheduling_rule_id IS NULL OR rule_code = 'max_per_period'");
         Constraint::in('waitlist_entries', 'status', ['waiting', 'offered', 'booked', 'removed']);
         Constraint::check('waitlist_entries', 'dates_in_order', 'latest_on IS NULL OR latest_on >= earliest_on');
         Constraint::check('waitlist_entries', 'times_in_order', 'preferred_end_time IS NULL OR preferred_start_time IS NULL OR preferred_end_time > preferred_start_time');

@@ -322,6 +322,26 @@ class DatabaseConstraintsTest extends TestCase
         $this->assertSame(1, $updated);
     }
 
+    public function test_a_sent_reminder_names_its_message_and_shares_its_channel(): void
+    {
+        $appointmentId = $this->book('2026-12-07 09:00', '2026-12-07 09:30');
+        $messageId = DB::table('patient_messages')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'patient_id' => $this->clinic['patient_id'],
+            'direction' => 'outbound', 'channel' => 'sms', 'author_type' => 'system', 'body' => 'x', 'status' => 'sent',
+        ]);
+        $reminder = fn (array $overrides) => DB::table('appointment_reminders')->insert([
+            'organization_id' => $this->clinic['organization_id'], 'appointment_id' => $appointmentId,
+            'channel' => 'sms', 'scheduled_at' => '2026-12-06 09:00', 'status' => 'sent', 'patient_message_id' => $messageId,
+            ...$overrides,
+        ]);
+
+        $this->assertRejected('23514', fn () => $reminder(['patient_message_id' => null]));
+        $this->assertRejected('23503', fn () => $reminder(['channel' => 'email']));
+        $reminder([]);
+
+        $this->assertSame(1, DB::table('appointment_reminders')->count());
+    }
+
     public function test_a_clinic_number_finds_its_clinic_before_any_clinic_is_chosen(): void
     {
         DB::table('clinic_phone_numbers')->insert([

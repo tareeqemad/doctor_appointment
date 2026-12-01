@@ -44,7 +44,6 @@ return new class extends Migration
             $table->string('llm_model', 100);
             $table->foreignId('ai_prompt_id')->nullable()->index()->constrained()->restrictOnDelete();
             $table->text('recording_path')->nullable();              // only with call_recording consent
-            $table->integer('duration_seconds')->nullable();
             $table->integer('cost_cents')->nullable();
             $table->timestampTz('ended_at')->nullable();
             $table->auditColumns();

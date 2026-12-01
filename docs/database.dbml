@@ -41,6 +41,64 @@ Table organizations {
   Note: 'P1. The tenant: one clinic or clinic group.'
 }
 
+Table platform_staff {
+  id bigint [pk]
+  user_id bigint [not null, unique, ref: > users.id]
+  role varchar(20) [not null, note: 'owner | billing | support']
+  is_active boolean [not null, default: true]
+  Note: 'P1. Who can open the platform console. Clinic roles never reach this table.'
+}
+
+Table plans {
+  id bigint [pk]
+  code varchar(50) [not null, unique]
+  name varchar(100) [not null]
+  description varchar(300)
+  price_per_provider_cents integer [not null, note: 'per provider per month']
+  included_ai_minutes integer [not null, note: 'per provider per month']
+  included_sms_segments integer [not null, note: 'per provider per month']
+  ai_minute_overage_cents integer [not null]
+  sms_segment_overage_cents integer [not null]
+  trial_days smallint [not null, default: 14]
+  sort_order smallint [not null, default: 0]
+  is_active boolean [not null, default: true]
+  stripe_price_id varchar(100) [unique]
+  Note: 'P1. What we sell. Clinics read it, never change it.'
+}
+
+Table plan_features {
+  id bigint [pk]
+  plan_id bigint [not null, ref: > plans.id]
+  feature varchar(30) [not null, note: 'voice_agent | sms_agent | web_booking | data_import | api_access']
+  indexes { (plan_id, feature) [unique] }
+  Note: 'P1. One row per feature a plan unlocks.'
+}
+
+Table subscriptions {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  plan_id bigint [not null, ref: > plans.id]
+  status varchar(20) [not null, note: 'trialing | active | past_due | paused | canceled']
+  provider_seats smallint [not null]
+  trial_ends_on date [note: 'fixed at sign-up; the plan's trial_days may change later']
+  current_period_starts_on date [not null]
+  current_period_ends_on date [not null]
+  canceled_at timestamptz [note: 'set exactly when status = canceled']
+  cancellation_reason varchar(300)
+  stripe_subscription_id varchar(100) [unique]
+  Note: 'P1. One not-canceled row per clinic. The monthly price is computed (plan price x seats), never stored.'
+}
+
+Table usage_records {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  metric varchar(20) [not null, note: 'ai_minutes | sms_segments']
+  month_starts_on date [not null]
+  quantity integer [not null, default: 0]
+  indexes { (organization_id, metric, month_starts_on) [unique] }
+  Note: 'P1. Metered usage per clinic and month.'
+}
+
 // ───────────────────────────── Organization & access
 
 Table locations {
@@ -635,9 +693,8 @@ Table appointment_reminders {
   appointment_id bigint [not null, ref: > appointments.id]
   channel varchar(10) [not null, note: 'sms | voice | email']
   scheduled_at timestamptz [not null]
-  sent_at timestamptz
   status varchar(15) [not null, note: 'scheduled | sent | failed | skipped']
-  patient_message_id bigint [ref: > patient_messages.id]
+  patient_message_id bigint [ref: > patient_messages.id, note: 'required once sent; the message holds sent_at and the same channel']
   Note: 'P1.'
 }
 
@@ -797,10 +854,9 @@ Table agent_conversations {
   llm_model varchar(100) [not null]
   ai_prompt_id bigint [ref: > ai_prompts.id]
   recording_path text [note: 'only with call_recording consent']
-  duration_seconds integer
   cost_cents integer [note: 'speech + model + telephony']
   ended_at timestamptz
-  Note: 'P1.'
+  Note: 'P1. created_at is when it started; the length is ended_at minus created_at.'
 }
 
 Table agent_messages {
@@ -1095,12 +1151,9 @@ Table data_imports {
   entity varchar(30) [not null, note: 'patients | appointments | insurance_policies | providers']
   file_path text [not null]
   status varchar(15) [not null, note: 'uploaded | mapping | validating | importing | done | failed']
-  total_rows integer
-  imported_rows integer [not null, default: 0]
-  failed_rows integer [not null, default: 0]
   started_at timestamptz
   finished_at timestamptz
-  Note: 'P1.'
+  Note: 'P1. Row counts are read from data_import_rows by status, never stored.'
 }
 
 Table data_import_rows {

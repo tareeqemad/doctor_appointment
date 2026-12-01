@@ -19,9 +19,6 @@ return new class extends Migration
             $table->string('entity', 30);                            // patients | appointments | insurance_policies | providers
             $table->text('file_path');
             $table->string('status', 15);                            // uploaded | mapping | validating | importing | done | failed
-            $table->integer('total_rows')->nullable();
-            $table->integer('imported_rows')->default(0);
-            $table->integer('failed_rows')->default(0);
             $table->timestampTz('started_at')->nullable();
             $table->timestampTz('finished_at')->nullable();
             $table->auditColumns();

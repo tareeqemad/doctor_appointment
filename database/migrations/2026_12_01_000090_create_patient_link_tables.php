@@ -63,6 +63,7 @@ return new class extends Migration
             $table->auditColumns();
 
             $table->index(['organization_id', 'patient_id', 'created_at']);
+            $table->unique(['organization_id', 'id', 'channel']);    // lets reminders and outreach check they name the message's channel
         });
 
         Schema::create('appointment_reminders', function (Blueprint $table) {
@@ -71,11 +72,11 @@ return new class extends Migration
             $table->tenantForeignId('appointment_id', 'appointments', 'cascade');
             $table->string('channel', 10);                           // sms | voice | email
             $table->timestampTz('scheduled_at');
-            $table->timestampTz('sent_at')->nullable();
             $table->string('status', 15);                            // scheduled | sent | failed | skipped
-            $table->tenantForeignId('patient_message_id', 'patient_messages')->nullable();
+            $table->unsignedBigInteger('patient_message_id')->nullable();   // the message sent; its sent_at is when
             $table->auditColumns();
 
+            $table->index(['organization_id', 'patient_message_id']);
         });
 
         // The reminder job only looks at reminders still to send.
@@ -86,10 +87,13 @@ return new class extends Migration
                 ->references(['organization_id', 'id'])->on('patient_messages')->restrictOnDelete();
         });
 
-        Schema::table('follow_up_outreach_attempts', function (Blueprint $table) {
-            $table->foreign(['organization_id', 'patient_message_id'])
-                ->references(['organization_id', 'id'])->on('patient_messages')->restrictOnDelete();
-        });
+        // A reminder or an outreach attempt that went out as a message has the message's channel.
+        foreach (['appointment_reminders', 'follow_up_outreach_attempts'] as $table) {
+            Schema::table($table, function (Blueprint $blueprint) use ($table) {
+                $blueprint->foreign(['organization_id', 'patient_message_id', 'channel'], $table.'_patient_message_id_agrees')
+                    ->references(['organization_id', 'id', 'channel'])->on('patient_messages')->restrictOnDelete();
+            });
+        }
 
         Schema::table('identity_verifications', function (Blueprint $table) {
             $table->foreign(['organization_id', 'patient_access_token_id'])
@@ -113,6 +117,7 @@ return new class extends Migration
         Constraint::in('patient_messages', 'status', ['queued', 'sent', 'delivered', 'failed', 'received']);
         Constraint::in('appointment_reminders', 'channel', ['voice', 'sms', 'email', 'web']);
         Constraint::in('appointment_reminders', 'status', ['scheduled', 'sent', 'failed', 'skipped']);
+        Constraint::check('appointment_reminders', 'sent_has_message', "status <> 'sent' OR patient_message_id IS NOT NULL");
     }
 
     public function down(): void

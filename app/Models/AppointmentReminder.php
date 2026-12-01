@@ -21,7 +21,6 @@ class AppointmentReminder extends Model
             'status' => ReminderStatus::class,
             'channel' => Channel::class,
             'scheduled_at' => 'datetime',
-            'sent_at' => 'datetime',
         ];
     }
 
