@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\AppointmentTypeFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class AppointmentType extends Model
 {
     /** @use HasFactory<AppointmentTypeFactory> */
-    use BelongsToOrganization, HasFactory, RecordsAuthors;
+    use BelongsToOrganization, Filterable, HasFactory, RecordsAuthors;
 
     protected $guarded = ['id'];
 

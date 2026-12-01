@@ -37,7 +37,7 @@ class ProviderRequest extends FormRequest
                 fn (string $attribute, mixed $value, Closure $fail) => Npi::isValid((string) $value) || $fail('That NPI is not valid. Check the 10 digits.'),
                 Rule::unique('providers')->where('organization_id', tenant_id())->ignore($provider instanceof Provider ? $provider->id : null),
             ],
-            'color' => ['required', Rule::in(config('ui.provider_colors'))],
+            'color' => ['required', Rule::in(config('ui.calendar_colors'))],
             'new_patient_policy' => ['required', Rule::enum(NewPatientPolicy::class)],
             'target_panel_size' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'is_bookable' => ['boolean'],

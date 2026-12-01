@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\Platform;
 use App\Http\Controllers\ProviderController;
+use App\Http\Controllers\Settings\AppointmentTypeController;
 use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
 use App\Http\Controllers\Settings\LocationController;
@@ -70,6 +71,13 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('filter', [LocationController::class, 'filter'])->name('filter');
             Route::post('/', [LocationController::class, 'store'])->name('store');
             Route::put('{location:ulid}', [LocationController::class, 'update'])->name('update');
+        });
+
+        Route::prefix('settings/visit-types')->name('settings.visit-types.')->middleware('can:settings.manage')->group(function () {
+            Route::get('/', [AppointmentTypeController::class, 'index'])->name('index');
+            Route::post('filter', [AppointmentTypeController::class, 'filter'])->name('filter');
+            Route::post('/', [AppointmentTypeController::class, 'store'])->name('store');
+            Route::put('{appointmentType:code}', [AppointmentTypeController::class, 'update'])->name('update');
         });
 
         Route::prefix('settings/constants')->name('settings.constants.')->middleware('can:settings.manage')->group(function () {

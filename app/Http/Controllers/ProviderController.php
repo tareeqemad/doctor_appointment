@@ -41,7 +41,7 @@ class ProviderController extends Controller
             'credentials' => fn () => constants('provider_credentials'),
             'specialties' => fn () => constants('specialties'),
             'policies' => enum_options(NewPatientPolicy::class),
-            'colors' => config('ui.provider_colors'),
+            'colors' => config('ui.calendar_colors'),
             'figures' => fn () => [
                 ['label' => 'Providers', 'value' => Provider::count()],
                 ['label' => 'Active', 'value' => Provider::where('is_active', true)->count(), 'tone' => 'success'],

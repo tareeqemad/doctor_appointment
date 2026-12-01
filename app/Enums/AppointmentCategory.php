@@ -10,4 +10,15 @@ enum AppointmentCategory: string
     case Procedure = 'procedure';
     case Annual = 'annual';
     case SameDay = 'same_day';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::NewPatient => 'New patient',
+            self::FollowUp => 'Follow-up',
+            self::Procedure => 'Procedure',
+            self::Annual => 'Annual / wellness',
+            self::SameDay => 'Same day / sick',
+        };
+    }
 }

@@ -24,8 +24,8 @@ return [
         'Pacific/Honolulu' => 'Hawaii',
     ],
 
-    // Calendar colours a provider can pick (one per provider, so a day view reads at a glance).
-    'provider_colors' => ['#2EC4B6', '#3B82F6', '#7C5CFF', '#FF6B81', '#F59E0B', '#10B981', '#EC4899', '#64748B'],
+    // Calendar colours for providers and visit types (a day view reads at a glance).
+    'calendar_colors' => ['#2EC4B6', '#3B82F6', '#7C5CFF', '#FF6B81', '#F59E0B', '#10B981', '#EC4899', '#64748B'],
 
     // US states and territories for addresses (USPS code => name).
     'us_states' => [

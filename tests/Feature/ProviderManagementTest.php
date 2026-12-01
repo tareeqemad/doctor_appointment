@@ -38,7 +38,7 @@ class ProviderManagementTest extends TestCase
             'credential_suffix' => 'MD',
             'specialty' => 'pediatrics',
             'npi' => '1234567893',
-            'color' => config('ui.provider_colors')[0],
+            'color' => config('ui.calendar_colors')[0],
             'new_patient_policy' => 'anyone',
             'is_bookable' => true,
             'locations' => [$this->main->ulid],

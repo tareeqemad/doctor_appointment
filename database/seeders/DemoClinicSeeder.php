@@ -107,14 +107,19 @@ class DemoClinicSeeder extends Seeder
         });
 
         $types = collect([
-            ['New patient visit', 'NEW', AppointmentCategory::NewPatient, AllowedVisitMode::InPerson],
-            ['Follow-up', 'FU', AppointmentCategory::FollowUp, AllowedVisitMode::Either],
-            ['Annual physical', 'PE', AppointmentCategory::Annual, AllowedVisitMode::InPerson],
-            ['Same-day sick visit', 'SICK', AppointmentCategory::SameDay, AllowedVisitMode::Either],
-        ])->map(fn (array $type) => AppointmentType::create([
-            'name' => $type[0], 'code' => $type[1], 'category' => $type[2], 'allowed_visit_mode' => $type[3],
-            'default_duration_minutes' => self::SLOT_MINUTES,
-        ]));
+            ['New patient visit', 'NEW', AppointmentCategory::NewPatient, AllowedVisitMode::InPerson, '#3B82F6'],
+            ['Follow-up', 'FU', AppointmentCategory::FollowUp, AllowedVisitMode::Either, '#2EC4B6'],
+            ['Annual physical', 'PE', AppointmentCategory::Annual, AllowedVisitMode::InPerson, '#7C5CFF'],
+            ['Same-day sick visit', 'SICK', AppointmentCategory::SameDay, AllowedVisitMode::Either, '#F59E0B'],
+        ])->map(function (array $row) use ($clinic, $providers) {
+            $type = AppointmentType::create([
+                'name' => $row[0], 'code' => $row[1], 'category' => $row[2], 'allowed_visit_mode' => $row[3], 'color' => $row[4],
+                'default_duration_minutes' => self::SLOT_MINUTES,
+            ]);
+            $type->providers()->attach($providers->pluck('id')->mapWithKeys(fn (int $id) => [$id => ['organization_id' => $clinic->id]]));
+
+            return $type;
+        });
 
         $patients = Patient::factory(200)->for($clinic)->create()->where('status', '!=', 'deceased')->values();
 

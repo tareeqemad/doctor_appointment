@@ -1035,6 +1035,7 @@ a.crumb:hover {
 }
 .chip {
     display: inline-flex;
+    gap: 0.25rem;
     align-items: center;
     margin: 0 0.25rem 0.25rem 0;
     padding: 0.1rem 0.5rem;
@@ -2436,6 +2437,35 @@ html[data-theme-mode='dark'] .app-toast {
     font-size: 0.72rem;
     font-weight: 700;
 }
+/* Visit types: a colour bar for the type, the providers who offer it as overlapping dots */
+.type-swatch {
+    flex: none;
+    width: 0.35rem;
+    height: 2rem;
+    border-radius: 99px;
+    background: var(--provider-color, var(--default-border));
+}
+.provider-stack {
+    display: inline-flex;
+    vertical-align: middle;
+}
+.provider-dot {
+    width: 1.1rem;
+    height: 1.1rem;
+    border: 2px solid var(--app-surface);
+    border-radius: 50%;
+    background: var(--provider-color);
+}
+.provider-dot + .provider-dot {
+    margin-left: -0.35rem;
+}
+/* Two short fields side by side in one form-grid column */
+.form-grid-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.75rem;
+}
+
 .color-swatches {
     display: flex;
     flex-wrap: wrap;
