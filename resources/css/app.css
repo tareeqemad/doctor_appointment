@@ -526,8 +526,10 @@ a.sidebar-workspace:not([aria-disabled]):hover {
     gap: 0.75rem;
     min-height: 3rem;
     padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--default-border);
-    background: none;
+    border-bottom: 1px solid rgba(var(--primary-rgb), 0.12);
+    border-radius: var(--app-radius) var(--app-radius) 0 0;
+    /* the one tint in a card: it marks where the card starts (!important: the theme forces a white header) */
+    background-color: color-mix(in srgb, rgb(var(--primary-rgb)) 7%, var(--app-surface)) !important;
 }
 .app-card .card-head-main {
     min-width: 0;

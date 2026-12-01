@@ -116,7 +116,7 @@ const add = () =>
 
 <template>
     <AppPage title="Lookup lists" trail>
-        <Card class="index-card" title="Lookup lists" subtitle="The choices staff and the AI agent pick from. Each clinic keeps its own values." flush>
+        <Card class="index-card" title="Lookup lists" flush>
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input

@@ -2,6 +2,7 @@
 import { focus_first_error } from '@/autofocus';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
+import DateInput from '@/components/DateInput.vue';
 import KpiTile from '@/components/KpiTile.vue';
 import SearchSelect from '@/components/SearchSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -101,10 +102,10 @@ function toggleSuspension() {
                             <input id="subSeats" v-model.number="form.provider_seats" type="number" min="1" max="500" class="form-control" :class="{ 'is-invalid': form.errors.provider_seats }" />
                         </FilterField>
                         <FilterField label="Renews on" for="subRenews" :error="form.errors.current_period_ends_on">
-                            <input id="subRenews" v-model="form.current_period_ends_on" type="date" class="form-control" :class="{ 'is-invalid': form.errors.current_period_ends_on }" />
+                            <DateInput id="subRenews" v-model="form.current_period_ends_on" min-date="today" />
                         </FilterField>
                         <FilterField v-if="form.status === 'trialing'" label="Trial ends on" for="subTrial" :error="form.errors.trial_ends_on">
-                            <input id="subTrial" v-model="form.trial_ends_on" type="date" class="form-control" :class="{ 'is-invalid': form.errors.trial_ends_on }" />
+                            <DateInput id="subTrial" v-model="form.trial_ends_on" min-date="today" />
                         </FilterField>
                         <FilterField v-if="form.status === 'canceled'" label="Why did they cancel?" for="subReason" :error="form.errors.cancellation_reason" class="is-wide">
                             <input id="subReason" v-model="form.cancellation_reason" class="form-control" :class="{ 'is-invalid': form.errors.cancellation_reason }" maxlength="300" />

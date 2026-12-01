@@ -59,7 +59,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
 
 <template>
     <AppPage title="Clinics" trail>
-        <Card class="index-card" title="Clinics" subtitle="Every clinic on the platform, its plan and its subscription." flush>
+        <Card class="index-card" title="Clinics" flush>
             <template #actions>
                 <button type="button" class="btn btn-primary" @click="isCreating = true"><i class="ti ti-plus"></i>New clinic</button>
             </template>
