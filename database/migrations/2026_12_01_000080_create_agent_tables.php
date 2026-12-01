@@ -38,6 +38,7 @@ return new class extends Migration
             $table->string('channel', 10);                           // voice | sms | web
             $table->string('direction', 10);                         // inbound | outbound
             $table->char('caller_phone_hash', 64)->nullable();
+            $table->text('reply_to')->nullable();                    // encrypted E.164: a text conversation, the number Pulse answers
             $table->text('caller_name')->nullable();                 // encrypted: the name the caller gave (not verified)
             $table->char('caller_attestation', 1)->nullable();       // STIR/SHAKEN from the phone company: A (number confirmed) | B | C; NULL = none
             $table->string('external_call_id', 100)->nullable();     // telephony vendor id
@@ -59,8 +60,9 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations');
-            $table->string('speaker', 10);                           // patient | agent | staff | system
-            $table->text('content');                                 // encrypted
+            $table->string('speaker', 10);                           // patient | agent | staff | system (Pulse's tool results)
+            $table->text('content');                                 // encrypted: what was said ('' for a turn that only used tools)
+            $table->text('blocks')->nullable();                      // encrypted JSON: Pulse in Vistora (texts): the model's turn as sent, replayed unchanged (TextWithPulse)
             $table->auditColumns();
         });
 
@@ -68,7 +70,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations');
-            $table->tenantForeignId('api_client_id', 'api_clients');
+            $table->tenantForeignId('api_client_id', 'api_clients')->nullable();   // NULL: Pulse inside Vistora (texts), no API token
             $table->string('tool_name', 50);                         // AgentTool: clinic_info | find_patient | verify_identity | list_visits | find_slots | hold_slot | confirm_hold | book | cancel | reschedule | handoff
             $table->text('arguments');                               // encrypted JSON
             $table->text('result')->nullable();                      // encrypted JSON

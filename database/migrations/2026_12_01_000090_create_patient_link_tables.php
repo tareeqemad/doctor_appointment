@@ -72,6 +72,7 @@ return new class extends Migration
             $table->ulid('ulid')->unique();                          // how Pulse names a text it reads (TriageText)
             $table->tenantForeignId('patient_id', 'patients', index: false)->nullable();   // covered by (organization_id, patient_id, created_at)
             $table->tenantForeignId('task_id', 'tasks')->nullable();   // an inbound text: the inbox task it went to (ReceiveText)
+            $table->tenantForeignId('agent_conversation_id', 'agent_conversations')->nullable();   // an inbound text Pulse answers: its conversation (TextWithPulse)
             $table->string('direction', 10);                         // inbound | outbound
             $table->string('channel', 10);                           // sms | email | voice
             $table->string('author_type', 15);                       // patient | staff | agent | system
@@ -81,7 +82,7 @@ return new class extends Migration
             $table->boolean('must_reach')->default(false);           // a decline, a cancellation: if it can't be sent, a person calls instead (TextPatient)
             $table->string('external_message_id', 100)->nullable();
             $table->timestampTz('sent_at')->nullable();
-            $table->timestampTz('triaged_at')->nullable();           // an inbound text: Pulse read it for a crisis (a STOP / START / HELP needs no reading: set at once)
+            $table->timestampTz('triaged_at')->nullable();           // an inbound text: Pulse read it (in its conversation, or for a crisis); a STOP / START / HELP needs no reading: set at once
             $table->auditColumns();
 
             $table->index(['organization_id', 'patient_id', 'created_at']);
@@ -90,7 +91,7 @@ return new class extends Migration
         });
         // The queued-texts sender (messages:send-queued) looks only at texts still waiting.
         DB::statement("CREATE INDEX patient_messages_waiting ON patient_messages (organization_id, send_after) WHERE status = 'queued'");
-        // Texts Pulse hasn't read yet (GET /api/v1/agent/texts), oldest first.
+        // Texts Pulse hasn't read yet, oldest first.
         DB::statement("CREATE INDEX patient_messages_to_triage ON patient_messages (organization_id, created_at) WHERE direction = 'inbound' AND triaged_at IS NULL");
 
         Schema::create('appointment_reminders', function (Blueprint $table) {

@@ -3,6 +3,7 @@
 namespace App\Actions\Messages;
 
 use App\Actions\Agent\HandOffToClinic;
+use App\Actions\Agent\TextWithPulse;
 use App\Enums\Actor;
 use App\Enums\Channel;
 use App\Enums\ConsentPurpose;
@@ -14,6 +15,8 @@ use App\Enums\MessageStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Jobs\AnswerTextWithPulse;
+use App\Jobs\ReadTextForCrisis;
 use App\Models\ClinicPhoneNumber;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
@@ -37,7 +40,9 @@ use Illuminate\Support\Str;
  *    chart it is on, each with a recorded consent withdrawal; one confirmation.
  *  - START / UNSTOP: texts again, recorded as consent given by text (START_DISCLOSURE).
  *  - HELP / INFO: who is texting and how to reach a person.
- *  - Anything else: to the front-desk inbox. One person, one open task: added to the open call-back
+ *  - Anything else, when Pulse answers the clinic's texts (TextWithPulse::isOn): into the number's
+ *    conversation with Pulse, answered off the webhook (AnswerTextWithPulse).
+ *  - Otherwise: to the front-desk inbox. One person, one open task: added to the open call-back
  *    of the same chart or number (as HandOffToClinic does for calls), else a new call-back due within
  *    ANSWER_WITHIN_HOURS working hours at the number's location, and the clinic's reply (Settings → Patient texts: when to expect an answer, and 988 for a crisis).
  *
@@ -59,7 +64,7 @@ class ReceiveText
     /** The wording a patient agrees to by texting START: the confirmation they get (start()). */
     public const START_DISCLOSURE = 'sms-start-2026-12';
 
-    public function __construct(private SmsService $sms, private BusinessClock $clock) {}
+    public function __construct(private SmsService $sms, private BusinessClock $clock, private TextWithPulse $pulse) {}
 
     public function handle(InboundText $text): PatientMessage
     {
@@ -78,11 +83,13 @@ class ReceiveText
 
             $word = self::keyword($text->body);
             $isKeyword = in_array($word, [...self::STOP_WORDS, ...self::START_WORDS, ...self::HELP_WORDS], true);
-            $task = $isKeyword ? null : $this->toInbox($text, $numberHash, $patientId);
+            $conversation = ! $isKeyword && $this->pulse->isOn() ? $this->pulse->conversationFor($text, $numberHash) : null;
+            $task = $isKeyword || $conversation !== null ? null : $this->toInbox($text, $numberHash, $patientId);
 
             $message = PatientMessage::create([
                 'patient_id' => $patientId,
                 'task_id' => $task?->id,
+                'agent_conversation_id' => $conversation?->id,
                 'direction' => Direction::Inbound,
                 'channel' => Channel::Sms,
                 'author_type' => MessageAuthor::Patient,
@@ -99,6 +106,11 @@ class ReceiveText
                 in_array($word, self::HELP_WORDS, true) => $this->answerKeyword($text, $this->helpText($text)),
                 default => null,
             };
+            if ($conversation !== null) {
+                AnswerTextWithPulse::dispatch(tenant_id(), $conversation->id);   // once this is saved
+            } elseif ($task !== null) {
+                ReadTextForCrisis::dispatch(tenant_id(), $message->id);   // in the inbox: still read for a crisis
+            }
 
             return $message;
         });

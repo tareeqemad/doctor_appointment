@@ -5,6 +5,7 @@ import SettingsHistory from '@/components/settings/SettingsHistory.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import SettingsSection from '@/components/settings/SettingsSection.vue';
 import { useSettingsForm } from '@/composables/useSettingsForm';
+import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -13,6 +14,8 @@ const props = defineProps({
     history: Array,
     clinic: String,
     suggestedReply: String,
+    pulseNotReady: String,
+    pulseNeedsRules: Boolean,
     keywords: Object,
 });
 
@@ -22,6 +25,7 @@ const clock = (time) => new Date(`2000-01-01T${time}`).toLocaleTimeString('en-US
 const show = (field, value) => {
     if (field === 'reminder_hours') return value ? `${value} hours` : 'off';
     if (field === 'text_reply') return value || 'no reply';
+    if (field === 'pulse_answers_texts') return value ? 'on' : 'off';
     return clock(value);
 };
 const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar 2 at 9:00 AM with Dana Hart. Confirm or cancel: [link]`);
@@ -75,8 +79,24 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
         </SettingsSection>
 
         <SettingsSection
+            title="Pulse answers texts"
+            description="Pulse texts back with patients who text the clinic's number: it checks who they are, finds times, books and moves visits, with the same rules as on a call. What it can't do, or when they ask for a person, goes to the inbox. A crisis goes to the on-call clinician at once."
+            effect="Every conversation is kept: the inbox shows it on the call-back."
+        >
+            <label class="form-check form-switch">
+                <input v-model="form.pulse_answers_texts" class="form-check-input" type="checkbox" role="switch" :disabled="!!pulseNotReady && !form.pulse_answers_texts" />
+                <span class="form-check-label">Pulse answers patients' texts</span>
+            </label>
+            <p v-if="form.errors.pulse_answers_texts" class="invalid-feedback d-block">{{ form.errors.pulse_answers_texts }}</p>
+            <p v-if="pulseNotReady" class="settings-warning">
+                <i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ pulseNotReady }}
+                <Link v-if="pulseNeedsRules" href="/settings/pulse-safety" class="plain-link">Pulse safety</Link>
+            </p>
+        </SettingsSection>
+
+        <SettingsSection
             title="When a patient texts"
-            description="A text to the clinic's number goes to the inbox as a call-back (added to the one already open for that patient or number). The first one gets this reply."
+            description="When Pulse isn't answering, a text to the clinic's number goes to the inbox as a call-back (added to the one already open for that patient or number), and is still read for a crisis. The first one gets this reply; so does a patient Pulse hands to a person."
             effect="Leave it empty to send no reply. Mental health clinics usually say the number isn't watched for emergencies."
         >
             <FilterField label="Reply" for="textsReply" :error="form.errors.text_reply">

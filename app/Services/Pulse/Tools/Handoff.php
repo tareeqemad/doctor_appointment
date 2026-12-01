@@ -26,7 +26,7 @@ class Handoff extends Tool
         return [
             Param::oneOf('reason', HandoffReason::class)->required(),
             Param::string('summary')->required()->max(500)->describe('What they need, in a sentence or two, for the person calling back.'),
-            Param::phone('callback_phone')->describe('The number to call back, as the caller confirmed it.'),
+            Param::phone('callback_phone')->describe('The number to call back, as the caller confirmed it. By text, leave it out to use the number they text from.'),
             Param::string('caller_name')->max(200)->describe('The name the caller gave, even if not verified.'),
             Param::id('rule')->describe('The safety rule that applied (from clinic_info).'),
         ];
@@ -46,7 +46,7 @@ class Handoff extends Tool
             $conversation->update(['caller_name' => Str::squish($input['caller_name'])]);
         }
 
-        $result = $this->handOff->handle($conversation, HandoffReason::from($input['reason']), $input['summary'], $input['callback_phone'] ?? null, $rule);
+        $result = $this->handOff->handle($conversation, HandoffReason::from($input['reason']), $input['summary'], $input['callback_phone'] ?? $conversation->reply_to, $rule);   // a text conversation: the number they text from
 
         return ['task' => $result['task']->ulid, 'mode' => HandoffMode::Callback->value, 'clinician_alerted' => $result['clinician_alerted']];
     }

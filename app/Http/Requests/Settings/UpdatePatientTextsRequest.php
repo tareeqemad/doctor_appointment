@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Http\Controllers\Settings\PatientTextsController;
+
 /** Settings → Patient texts. */
 class UpdatePatientTextsRequest extends SettingsPageRequest
 {
-    public const FIELDS = ['reminder_hours', 'texts_from', 'texts_until', 'text_reply'];
+    public const FIELDS = ['reminder_hours', 'texts_from', 'texts_until', 'pulse_answers_texts', 'text_reply'];
 
     protected function fieldRules(): array
     {
@@ -13,6 +15,11 @@ class UpdatePatientTextsRequest extends SettingsPageRequest
             'reminder_hours' => ['required', 'integer', 'between:0,168'],
             'texts_from' => ['required', 'date_format:H:i:s'],
             'texts_until' => ['required', 'date_format:H:i:s', 'after:texts_from'],
+            'pulse_answers_texts' => ['required', 'boolean', function (string $attribute, mixed $value, \Closure $fail) {
+                if ($value && ($reason = PatientTextsController::pulseNotReady()) !== null) {
+                    $fail($reason);
+                }
+            }],
             'text_reply' => ['nullable', 'string', 'max:300'],
         ];
     }

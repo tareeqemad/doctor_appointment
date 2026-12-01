@@ -6,6 +6,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Tasks\RecordCallbackOutcome;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
+use App\Enums\Speaker;
 use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -164,7 +165,11 @@ class InboxItemController extends Controller
             'channel' => $conversation->channel->value,
             'started' => $conversation->created_at->diffForHumans(),
             'summary' => $conversation->summary,
-            'messages' => $conversation->messages->map(fn (AgentMessage $message) => ['speaker' => $message->speaker->value, 'content' => $message->content]),
+            // what was said: Pulse's tool turns (by text) are in the log, not the transcript
+            'messages' => $conversation->messages
+                ->filter(fn (AgentMessage $message) => in_array($message->speaker, [Speaker::Patient, Speaker::Agent, Speaker::Staff], true) && $message->content !== '')
+                ->map(fn (AgentMessage $message) => ['speaker' => $message->speaker->value, 'content' => $message->content])
+                ->values(),
         ] : null;
     }
 }

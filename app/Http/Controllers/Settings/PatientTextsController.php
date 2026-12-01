@@ -6,8 +6,10 @@ use App\Actions\Messages\ReceiveText;
 use App\Actions\Settings\SaveSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdatePatientTextsRequest;
+use App\Models\AgentEscalationRule;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Services\Pulse\PulseModel;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Response;
 
@@ -18,9 +20,11 @@ class PatientTextsController extends Controller
 
     public function show(): Response
     {
-        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'text_reply' => 'Reply to a patient\'s text'], [
+        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a patient\'s text'], [
             'clinic' => Organization::current()->name,
             'suggestedReply' => ClinicSettings::DEFAULT_TEXT_REPLY,
+            'pulseNotReady' => self::pulseNotReady(),
+            'pulseNeedsRules' => ! AgentEscalationRule::crisisRulesApproved(),
             'keywords' => ['stop' => ReceiveText::STOP_WORDS[0], 'start' => ReceiveText::START_WORDS[0], 'help' => ReceiveText::HELP_WORDS[0]],
         ]);
     }
@@ -30,5 +34,15 @@ class PatientTextsController extends Controller
         $save->handle(ClinicSettings::current(), $request->values(), $request->input('version'));
 
         return back()->with('success', 'Saved. Visits booked from now on get reminders this way.');
+    }
+
+    /** Why Pulse can't answer texts yet (the first thing missing), or null when it can. */
+    public static function pulseNotReady(): ?string
+    {
+        return match (true) {
+            ! app(PulseModel::class)->isConfigured() => "Pulse's model isn't connected yet (ANTHROPIC_API_KEY).",
+            ! AgentEscalationRule::crisisRulesApproved() => 'A clinician must approve every crisis rule first (Pulse safety).',
+            default => null,
+        };
     }
 }

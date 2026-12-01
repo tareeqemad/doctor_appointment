@@ -47,7 +47,13 @@ class PatientMessage extends Model
         return $this->belongsTo(Task::class);
     }
 
-    /** Inbound texts Pulse hasn't read for a crisis yet. */
+    /** @return BelongsTo<AgentConversation, $this> an inbound text Pulse answers: its conversation */
+    public function agentConversation(): BelongsTo
+    {
+        return $this->belongsTo(AgentConversation::class);
+    }
+
+    /** Inbound texts Pulse hasn't read yet. */
     public function scopeToTriage(Builder $query): Builder
     {
         return $query->where('direction', Direction::Inbound)->whereNull('triaged_at');

@@ -20,6 +20,7 @@ class AgentMessage extends Model
         return [
             'speaker' => Speaker::class,
             'content' => 'encrypted',
+            'blocks' => 'encrypted:array',
         ];
     }
 

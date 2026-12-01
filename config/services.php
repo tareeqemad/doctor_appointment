@@ -38,6 +38,13 @@ return [
     | gone out, without its words or the full number (no PHI in logs). Switch to the provider once
     | its account and BAA are in place.
     */
+    // The model behind Pulse inside Vistora (texts). Patient data goes to it: the account needs a BAA.
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('PULSE_MODEL', 'claude-opus-5-5'),
+        'effort' => env('PULSE_EFFORT', 'medium'),
+    ],
+
     'sms' => [
         'driver' => env('SMS_DRIVER', 'log'),
         // signs what the provider posts to /api/sms/* (SignedJsonWebhooks; a provider's own class may use its own key)

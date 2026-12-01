@@ -28,6 +28,7 @@ use RuntimeException;
  * @property int $approval_window_hours
  * @property string $texts_from 'HH:MM:SS', clinic time
  * @property string $texts_until
+ * @property bool $pulse_answers_texts Pulse converses with patients who text (TextWithPulse)
  * @property ?string $text_reply sent when a patient's text opens a call-back; null = no reply
  * @property UnansweredRequest $unanswered_request
  * @property int $returning_within_months
@@ -93,6 +94,7 @@ class ClinicSettings extends Model
             'unanswered_request' => UnansweredRequest::class,
             'returning_within_months' => 'integer',
             'returning_same_provider' => 'boolean',
+            'pulse_answers_texts' => 'boolean',
             'crisis_pause_days' => 'integer',
             'auto_approve_upcoming_limit' => 'integer',
             'online_request_limit' => 'integer',

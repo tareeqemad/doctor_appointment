@@ -5,15 +5,9 @@ namespace Tests\Feature;
 use App\Actions\Messages\ReceiveText;
 use App\Actions\Messages\TextPatient;
 use App\Enums\ConsentSource;
-use App\Enums\EscalationAction;
-use App\Enums\EscalationRuleType;
-use App\Enums\HandoffReason;
 use App\Enums\MessageStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskType;
-use App\Models\AgentEscalationRule;
-use App\Models\AgentHandoff;
-use App\Models\ApiClient;
 use App\Models\ClinicPhoneNumber;
 use App\Models\Location;
 use App\Models\Organization;
@@ -187,37 +181,5 @@ class SmsWebhookTest extends TestCase
         $task = Task::where('task_type', TaskType::Callback)->sole();
         $this->assertSame(TaskPriority::High, $task->priority);
         $this->assertTrue($task->due_at->equalTo(CarbonImmutable::parse('2027-03-02 11:00', 'America/Denver')));   // two working hours into Tuesday
-    }
-
-    public function test_pulse_reads_each_text_once_and_a_crisis_becomes_urgent_and_alerts_the_clinician(): void
-    {
-        $token = 'pulse-test-token';
-        ApiClient::create(['organization_id' => $this->clinic->id, 'name' => 'Pulse', 'token_hash' => hash('sha256', $token), 'scopes' => ['agent']]);
-        $rule = AgentEscalationRule::create([
-            'organization_id' => $this->clinic->id, 'name' => 'Suicide or self-harm', 'rule_type' => EscalationRuleType::RedFlag, 'action' => EscalationAction::StopAnd911,
-            'match_definition' => ['description' => 'Talks about ending their life', 'examples' => ['I want to die']], 'approved_at' => now(),
-        ]);
-        $this->setClinicSettings($this->clinic, ['urgent_alert_phone' => '+18015550111']);
-        $pulse = fn (string $method, string $uri, array $body = []) => $this->withToken($token)->withHeaders(['Idempotency-Key' => (string) str()->uuid()])->json($method, "/api/v1/agent/{$uri}", $body);
-
-        $this->text('STOP', id: 'in-0');   // a keyword: nothing to read
-        $this->text('START', id: 'in-1');
-        $this->text("I don't want to be here anymore", id: 'in-2');
-        $this->text('Also, is parking free?', id: 'in-3');
-
-        $waiting = $pulse('GET', 'texts')->assertOk()->assertJsonPath('meta.red_flag_rules.0.rule', $rule->ulid)->json('data');
-        $this->assertSame(["I don't want to be here anymore", 'Also, is parking free?'], array_column($waiting, 'body'));
-
-        $pulse('POST', "texts/{$waiting[1]['id']}/triage", ['crisis' => false, 'llm_model' => 'test-model'])->assertOk()->assertJson(['crisis' => false]);
-        $pulse('POST', "texts/{$waiting[0]['id']}/triage", ['crisis' => true, 'llm_model' => 'test-model'])->assertUnprocessable();   // a crisis names its rule
-        $pulse('POST', "texts/{$waiting[0]['id']}/triage", ['crisis' => true, 'rule' => $rule->ulid, 'summary' => 'Says they do not want to be here', 'llm_model' => 'test-model'])
-            ->assertOk()->assertJson(['crisis' => true, 'clinician_alerted' => true]);
-        $pulse('POST', "texts/{$waiting[0]['id']}/triage", ['crisis' => false, 'llm_model' => 'test-model'])->assertStatus(409);   // read once
-
-        $task = Task::where('task_type', TaskType::Callback)->sole();   // both texts went to one task
-        $this->assertSame(TaskPriority::Stat, $task->priority);
-        $this->assertSame(HandoffReason::RedFlag, AgentHandoff::where('task_id', $task->id)->sole()->reason_code);
-        $this->assertSame('+18015550111', collect($this->texts)->last()['to']);   // the on-call clinician
-        $this->assertSame([], $pulse('GET', 'texts')->json('data'));
     }
 }

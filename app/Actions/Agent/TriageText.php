@@ -10,7 +10,6 @@ use App\Enums\HandoffMode;
 use App\Enums\HandoffReason;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
-use App\Http\Responses\ApiProblem;
 use App\Models\AgentConversation;
 use App\Models\AgentEscalationRule;
 use App\Models\AgentHandoff;
@@ -19,7 +18,8 @@ use App\Models\PatientMessage;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Pulse read a patient's text (GET /api/v1/agent/texts) against the clinic's red-flag rules. Read once.
+ * Pulse read a patient's text against the clinic's red-flag rules (ReadTextForCrisis). Read once: a
+ * text already read changes nothing.
  *
  * A crisis goes the way a crisis call does: an SMS conversation handed off with a red flag on the
  * inbox task the text went to, which becomes urgent and due now; the on-call clinician is texted
@@ -36,7 +36,7 @@ class TriageText
         $task = DB::transaction(function () use ($text, $isCrisis, $rule, $summary, $llmModel) {
             $text = PatientMessage::query()->with('task')->lockForUpdate()->findOrFail($text->id);
             if ($text->triaged_at !== null) {
-                throw new ApiProblem(409, 'already_triaged', 'This text was already read.');
+                return null;
             }
             $text->update(['triaged_at' => now()]);
             if (! $isCrisis || $text->task === null) {

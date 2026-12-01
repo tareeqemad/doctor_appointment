@@ -7,8 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * One of the clinic's approved safety rules, as Pulse reads it on a call (ClinicInfo) and in a text
- * (AgentTextController): when it applies, examples, what to do.
+ * One of the clinic's approved safety rules, as Pulse reads it (ClinicInfo, ReadTextForCrisis): when it
+ * applies, examples, what to do.
  *
  * @mixin AgentEscalationRule
  */
