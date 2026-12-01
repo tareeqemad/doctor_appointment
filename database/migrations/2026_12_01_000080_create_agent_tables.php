@@ -146,6 +146,8 @@ return new class extends Migration
 
             $table->index(['organization_id', 'phone_hash', 'created_at']);   // codes per number per hour (SendBookingCode)
         });
+        // the booking page's codes per clinic per hour and day (SendBookingCode)
+        DB::statement('CREATE INDEX verification_codes_online_by_time ON verification_codes (organization_id, created_at) WHERE phone_hash IS NOT NULL');
 
         Schema::create('agent_conversation_reviews', function (Blueprint $table) {
             $table->id();

@@ -34,10 +34,14 @@ class AppServiceProvider extends ServiceProvider
      * its own count, per signed-in user or else per IP: browsing open times must never use up the
      * allowance for booking one (a bare throttle:5,1 shares one count across every route of an IP).
      */
+    /** Codes one address may ask the booking page for, a minute and a day (a family booking for several people stays under it). */
+    public const BOOKING_CODES_PER_ADDRESS_PER_MINUTE = 5;
+
+    public const BOOKING_CODES_PER_ADDRESS_PER_DAY = 15;
+
     public const RATE_LIMITS = [
         'booking-slots' => 30,
         'booking-book' => 5,
-        'booking-code' => 5,
         'booking-code-check' => 10,
         'visit-link' => 30,
         'times-link' => 30,
@@ -60,6 +64,11 @@ class AppServiceProvider extends ServiceProvider
         foreach (self::RATE_LIMITS as $purpose => $perMinute) {
             RateLimiter::for($purpose, fn (Request $request) => Limit::perMinute($perMinute)->by("{$purpose}:".($request->user()?->getAuthIdentifier() ?? $request->ip())));
         }
+        // texted codes cost the clinic: an address also gets only a few a day (SendBookingCode limits each clinic too)
+        RateLimiter::for('booking-code', fn (Request $request) => [
+            Limit::perMinute(self::BOOKING_CODES_PER_ADDRESS_PER_MINUTE)->by('booking-code:'.$request->ip()),
+            Limit::perDay(self::BOOKING_CODES_PER_ADDRESS_PER_DAY)->by('booking-code-day:'.$request->ip()),
+        ]);
 
         // One password policy (Password::defaults()): long, mixed case, a number, and not in a known
         // data breach. The breach check sends only the first 5 characters of the password's SHA-1

@@ -9,6 +9,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Support\BlindIndex;
+use App\Support\UsPhone;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -44,7 +45,7 @@ class BookOnlineRequest extends FormRequest
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'date_of_birth' => ['required', 'date_format:Y-m-d', 'before:today', 'after:1900-01-01'],
-            'phone' => ['required', 'string', 'regex:/^\+1\d{10}$/'],
+            'phone' => ['required', 'string', 'regex:/^\+1\d{10}$/', fn (string $attribute, mixed $value, \Closure $fail) => UsPhone::canBePersonal((string) $value) || $fail("That number can't get texts. Enter a US mobile number.")],
             'email' => ['nullable', 'email', 'max:255'],
             'state' => ['nullable', 'required_if:visit_mode,telehealth', Rule::in(array_keys(config('ui.us_states')))],
             'patient_note' => ['nullable', 'string', 'max:500'],

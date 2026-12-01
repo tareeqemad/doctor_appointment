@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Identity\SendBookingCode;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
@@ -17,7 +18,9 @@ use App\Models\Patient;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
 use App\Models\Task;
+use App\Models\VerificationCode;
 use App\Services\SmsService;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -219,6 +222,22 @@ class OnlineBookingTest extends TestCase
         $this->book(['starts_at' => CarbonImmutable::parse('2027-03-03 09:00', 'America/Denver')->toIso8601String()])
             ->assertSessionHasErrors(['phone' => "This number already has 1 request waiting for the clinic. We'll text you once they're answered, or call us."]);
         $this->assertSame(1, Appointment::count());
+    }
+
+    public function test_codes_go_only_to_personal_numbers_and_a_clinic_sends_a_bounded_number(): void
+    {
+        $this->postJson($this->url('/code'), ['phone' => '(800) 555-0142'])->assertStatus(422)->assertJsonPath('errors.code.0', "That number can't get texts. Enter a US mobile number.");
+        $this->postJson($this->url('/code'), ['phone' => '(900) 555-0142'])->assertStatus(422);
+        $this->assertCount(0, $this->texts);   // nothing was sent
+
+        // a script cycling numbers: the page stops at the clinic's limit and asks people to call
+        app(TenantContext::class)->enter($this->clinic->id);
+        foreach (range(1, SendBookingCode::CLINIC_CODES_PER_HOUR) as $n) {
+            VerificationCode::create(['phone_hash' => hash('sha256', "number-{$n}"), 'code_hash' => str_repeat('0', 64), 'expires_at' => now()->addMinutes(10)]);
+        }
+        app(TenantContext::class)->organizationId = null;
+        $this->postJson($this->url('/code'), ['phone' => '(801) 555-0142'])->assertStatus(422)->assertJsonPath('errors.code.0', "We can't text a code right now. Please call The Calm Mind Group to book.");
+        $this->assertCount(0, $this->texts);
     }
 
     public function test_bots_and_staff_only_hours_are_turned_away(): void
