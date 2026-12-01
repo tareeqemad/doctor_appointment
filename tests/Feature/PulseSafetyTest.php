@@ -40,6 +40,7 @@ class PulseSafetyTest extends TestCase
         return [
             'description' => $rule->match_definition['description'],
             'examples' => $rule->match_definition['examples'],
+            'guidance' => $rule->match_definition['guidance'],
             'script_text' => $rule->script_text,
             'action' => $rule->action->value,
             'is_active' => true,

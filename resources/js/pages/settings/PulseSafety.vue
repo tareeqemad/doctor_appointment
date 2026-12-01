@@ -26,19 +26,33 @@ const approve = (rule) => router.post(`/settings/pulse-safety/${rule.ulid}/appro
 const editing = ref(null);
 const isOpen = computed({ get: () => editing.value !== null, set: (open) => open || (editing.value = null) });
 const isCrisis = computed(() => editing.value?.rule_type === 'red_flag');
-const form = useForm({ description: '', examples: '', script_text: '', action: '', is_active: true });
+const form = useForm({ description: '', examples: '', guidance: '', script_text: '', action: '', is_active: true });
 
 function edit(rule) {
-    form.defaults({ description: rule.description, examples: rule.examples.join('\n'), script_text: rule.script_text ?? '', action: rule.action, is_active: rule.is_active });
+    form.defaults({
+        description: rule.description,
+        examples: rule.examples.join('\n'),
+        guidance: rule.guidance.join('\n'),
+        script_text: rule.script_text ?? '',
+        action: rule.action,
+        is_active: rule.is_active,
+    });
     form.reset();
     form.clearErrors();
     editing.value = rule;
 }
 
+const lines = (text) =>
+    text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+
 const save = () =>
     form
         .transform((data) => ({
             ...data,
+            guidance: lines(data.guidance),
             examples: data.examples
                 .split('\n')
                 .map((line) => line.trim())
@@ -69,6 +83,9 @@ const save = () =>
                     <p class="safety-when">{{ rule.description }}</p>
                     <p class="safety-action"><i class="ti ti-arrow-right" aria-hidden="true"></i> {{ rule.action_label }}</p>
                     <blockquote v-if="rule.script_text" class="safety-script">{{ rule.script_text }}</blockquote>
+                    <ul v-if="rule.guidance.length" class="safety-guidance" aria-label="How Pulse behaves">
+                        <li v-for="line in rule.guidance" :key="line">{{ line }}</li>
+                    </ul>
                     <div class="safety-examples">
                         <span v-for="example in rule.examples" :key="example" class="chip">"{{ example }}"</span>
                     </div>
@@ -85,6 +102,9 @@ const save = () =>
                 <p class="form-note is-wide">Saving sends the rule back for a clinician's approval. Pulse keeps following nothing new until then.</p>
                 <FilterField label="When it applies" for="ruleDescription" :error="form.errors.description" class="is-wide">
                     <textarea id="ruleDescription" v-model="form.description" v-autofocus class="form-control" rows="2" maxlength="500"></textarea>
+                </FilterField>
+                <FilterField label="How Pulse behaves (one per line, not said aloud)" for="ruleGuidance" :error="form.errors.guidance || form.errors['guidance.0']" class="is-wide">
+                    <textarea id="ruleGuidance" v-model="form.guidance" class="form-control" rows="5"></textarea>
                 </FilterField>
                 <FilterField label="What callers might say (one per line)" for="ruleExamples" :error="form.errors.examples || form.errors['examples.0']" class="is-wide">
                     <textarea id="ruleExamples" v-model="form.examples" class="form-control" rows="4"></textarea>

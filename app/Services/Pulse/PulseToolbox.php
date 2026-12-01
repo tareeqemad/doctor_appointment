@@ -104,7 +104,7 @@ class PulseToolbox
             'safety_ready' => AgentEscalationRule::crisisRulesApproved(),
             'safety_rules' => AgentEscalationRule::where('is_active', true)->whereNotNull('approved_at')->orderBy('id')->get()->map(fn (AgentEscalationRule $rule) => [
                 'rule' => $rule->ulid, 'name' => $rule->name, 'kind' => $rule->rule_type->value, 'action' => $rule->action->value,
-                'when' => $rule->match_definition['description'] ?? '', 'examples' => $rule->match_definition['examples'] ?? [], 'script' => $rule->script_text,
+                'when' => $rule->match_definition['description'] ?? '', 'examples' => $rule->match_definition['examples'] ?? [], 'guidance' => $rule->match_definition['guidance'] ?? [], 'script' => $rule->script_text,
             ])->all(),
         ];
     }

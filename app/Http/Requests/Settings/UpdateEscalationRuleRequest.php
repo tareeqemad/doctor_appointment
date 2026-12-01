@@ -27,6 +27,8 @@ class UpdateEscalationRuleRequest extends FormRequest
             'description' => ['required', 'string', 'max:500'],
             'examples' => ['required', 'array', 'min:1', 'max:20'],
             'examples.*' => ['required', 'string', 'max:200'],
+            'guidance' => ['nullable', 'array', 'max:20'],
+            'guidance.*' => ['required', 'string', 'max:300'],
             'script_text' => [$isCrisis ? 'required' : 'nullable', 'string', 'max:1500'],
             // A crisis rule always stops the call and points to 988/911, and can't be switched off.
             'action' => ['required', Rule::enum(EscalationAction::class), $isCrisis ? Rule::in([EscalationAction::StopAnd911->value]) : Rule::notIn([EscalationAction::StopAnd911->value])],

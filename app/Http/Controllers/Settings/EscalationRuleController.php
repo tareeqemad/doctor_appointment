@@ -33,6 +33,7 @@ class EscalationRuleController extends Controller
                 'action_label' => $rule->action->label(),
                 'description' => $rule->match_definition['description'] ?? '',
                 'examples' => $rule->match_definition['examples'] ?? [],
+                'guidance' => $rule->match_definition['guidance'] ?? [],
                 'script_text' => $rule->script_text,
                 'version' => $rule->version,
                 'is_active' => $rule->is_active,
@@ -47,7 +48,7 @@ class EscalationRuleController extends Controller
     public function update(UpdateEscalationRuleRequest $request, AgentEscalationRule $rule): RedirectResponse
     {
         $rule->update([
-            'match_definition' => ['description' => $request->input('description'), 'examples' => array_values($request->input('examples'))],
+            'match_definition' => ['description' => $request->input('description'), 'examples' => array_values($request->input('examples')), 'guidance' => array_values($request->input('guidance', []))],
             'script_text' => $request->input('script_text'),
             'action' => $request->input('action'),
             'is_active' => $request->boolean('is_active', true),
