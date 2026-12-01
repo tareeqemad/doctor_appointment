@@ -7,6 +7,7 @@ use App\Enums\ConsentSource;
 use App\Enums\ConsentType;
 use App\Models\Patient;
 use App\Support\BlindIndex;
+use App\Support\Patients\Mrn;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -60,7 +61,7 @@ class FindOrRegisterPatient
     private function register(array $person): Patient
     {
         $patient = Patient::create([
-            'mrn' => $this->nextMrn(),
+            'mrn' => Mrn::next(),
             'first_name' => $person['first_name'],
             'last_name' => $person['last_name'],
             'date_of_birth' => $person['date_of_birth'],
@@ -76,13 +77,5 @@ class FindOrRegisterPatient
         }
 
         return $patient;
-    }
-
-    /** MRN-000123: one more than the clinic's highest number (unique per clinic in the database). */
-    private function nextMrn(): string
-    {
-        $highest = Patient::withTrashed()->where('mrn', '~', '^MRN-[0-9]+$')->max(DB::raw('CAST(substr(mrn, 5) AS integer)'));
-
-        return 'MRN-'.str_pad((string) ((int) $highest + 1), 6, '0', STR_PAD_LEFT);
     }
 }

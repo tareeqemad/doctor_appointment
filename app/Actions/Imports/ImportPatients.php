@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Actions\Imports;
+
+use App\Actions\Audit\RecordAuditEvent;
+use App\Enums\AuditAction;
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentSource;
+use App\Enums\ConsentType;
+use App\Enums\IdentifierType;
+use App\Enums\ImportEntity;
+use App\Enums\ImportRowStatus;
+use App\Enums\ImportStatus;
+use App\Models\DataImport;
+use App\Models\DataImportRow;
+use App\Models\ImportColumnMapping;
+use App\Models\Patient;
+use App\Models\PatientIdentifier;
+use App\Support\BlindIndex;
+use App\Support\Imports\PatientImportFields;
+use App\Support\Patients\Mrn;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The checked rows become charts (CheckPatientImport left them Pending), in batches, each batch in
+ * its own transaction: a failure keeps what was imported and the rest can be run again. Every chart
+ * keeps its id in the old system (a patient identifier), and so does a client who was already on file.
+ *
+ * Texts are allowed only where the list says the client agreed (TCPA: consent isn't assumed), and
+ * only on a number that can get texts; the consent is recorded as from the import.
+ */
+class ImportPatients
+{
+    private const BATCH = 200;
+
+    /** The consent wording an imported "agreed to texts" stands for: the clinic's earlier system. */
+    public const CONSENT_VERSION = 'import';
+
+    public function __construct(private RecordAuditEvent $audit) {}
+
+    public function handle(DataImport $import): int
+    {
+        $mapping = ImportColumnMapping::query()->where('source_system_name', $import->source_system_name)->where('entity', ImportEntity::Patients)
+            ->pluck('target_field', 'source_column')->all();
+        $import->update(['status' => ImportStatus::Importing, 'started_at' => $import->started_at ?? now()]);
+
+        $imported = 0;
+        DataImportRow::query()->where('data_import_id', $import->id)->where('status', ImportRowStatus::Pending)
+            ->chunkById(self::BATCH, function ($rows) use ($import, $mapping, &$imported) {
+                DB::transaction(function () use ($rows, $import, $mapping, &$imported) {
+                    DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['mrn:'.tenant_id()]);   // chart numbers: one writer at a time
+                    $number = Mrn::highest();
+                    foreach ($rows as $row) {
+                        $person = PatientImportFields::read($row->raw_data, $mapping)['person'];
+                        $patient = $this->chart($person, Mrn::format(++$number), $import);
+                        $row->update(['status' => ImportRowStatus::Imported, 'record_type' => 'patient', 'record_id' => $patient->id]);
+                        $imported++;
+                    }
+                });
+            });
+
+        // a client already on file keeps the old system's id too, so later lists match them
+        DataImportRow::query()->where('data_import_id', $import->id)->where('status', ImportRowStatus::Skipped)->whereNotNull('record_id')
+            ->chunkById(self::BATCH, fn ($rows) => $rows->each(function (DataImportRow $row) use ($import, $mapping) {
+                $externalId = PatientImportFields::read($row->raw_data, $mapping)['person']['external_id'] ?? null;
+                $externalId && $this->reference($row->record_id, $externalId, $import);
+            }));
+
+        $import->update(['status' => ImportStatus::Done, 'finished_at' => now()]);
+        $this->audit->handle(AuditAction::Create, $import, changes: ['charts' => $imported]);
+
+        return $imported;
+    }
+
+    /** @param  array<string, mixed>  $person */
+    private function chart(array $person, string $mrn, DataImport $import): Patient
+    {
+        $patient = Patient::create([
+            'mrn' => $mrn,
+            'first_name' => $person['first_name'],
+            'last_name' => $person['last_name'],
+            'date_of_birth' => $person['date_of_birth'],
+            'sex_at_birth' => $person['sex'],
+            'preferred_contact_channel' => $person['phone'] ? 'sms' : null,
+        ]);
+        $takesTexts = $person['texts_allowed'] && $person['phone_is_mobile'];
+        if ($person['phone']) {
+            $patient->phones()->create(['phone_type' => $person['phone_is_mobile'] ? 'mobile' : 'home', 'number' => $person['phone'], 'is_primary' => true, 'can_receive_sms' => $takesTexts]);
+        }
+        if ($person['email']) {
+            $patient->emails()->create(['email' => $person['email'], 'is_primary' => true]);
+        }
+        if ($person['state']) {
+            $patient->addresses()->create(['address_type' => 'home', 'state' => $person['state'], 'is_primary' => true]);
+        }
+        if ($takesTexts) {
+            $patient->consents()->create([
+                'consent_type' => ConsentType::Sms, 'purpose' => ConsentPurpose::Appointment, 'is_granted' => true,
+                'disclosure_version' => self::CONSENT_VERSION, 'source' => ConsentSource::Import, 'decided_at' => now(),
+            ]);
+        }
+        if ($person['external_id']) {
+            $this->reference($patient->id, $person['external_id'], $import);
+        }
+
+        return $patient;
+    }
+
+    /** The client's id in the old system, kept (encrypted, searchable by its blind index) on their chart; an id already on a chart stays where it is. */
+    private function reference(int $patientId, string $externalId, DataImport $import): void
+    {
+        $externalId = mb_substr(trim($externalId), 0, 100);
+        $hash = BlindIndex::value($externalId, tenant_id());
+        if (PatientIdentifier::query()->where('identifier_type', IdentifierType::ExternalSystemId)->where('source_system', $import->source_system_name)->where('value_hash', $hash)->exists()) {
+            return;
+        }
+        PatientIdentifier::create([
+            'organization_id' => tenant_id(),
+            'patient_id' => $patientId,
+            'identifier_type' => IdentifierType::ExternalSystemId,
+            'source_system' => $import->source_system_name,
+            'value' => $externalId,
+        ]);
+    }
+}

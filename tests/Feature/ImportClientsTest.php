@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\ImportStatus;
+use App\Models\DataImport;
+use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\PatientConsent;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+/** Settings → Import clients: a list from another system, matched, checked, then imported. */
+class ImportClientsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Organization $clinic;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->clinic = Organization::factory()->create();
+        $this->signInToClinic($this->clinic);
+    }
+
+    private function upload(string $csv): DataImport
+    {
+        $this->post('/settings/import', ['source_system' => 'SessionsHealth', 'file' => UploadedFile::fake()->createWithContent('clients.csv', $csv)])->assertRedirect();
+
+        return DataImport::latest('id')->firstOrFail();
+    }
+
+    public function test_a_list_is_matched_checked_and_imported_with_texts_only_where_the_client_agreed(): void
+    {
+        $known = Patient::factory()->for($this->clinic)->create(['first_name' => 'Avery', 'last_name' => 'Collins', 'date_of_birth' => '1988-06-14']);
+        $import = $this->upload(implode("\n", [
+            "\u{FEFF}Client ID,First Name,Last Name,DOB,Mobile,Email,State,SMS Consent",
+            'C-1,jordan,reyes,03/21/1987,(801) 555-0177,Jordan@Example.com,Utah,Yes',
+            'C-2,Sam,Lee,1990-02-30,(801) 555-0178,,UT,yes',           // no such date
+            'C-3,Avery,Collins,6/14/1988,(801) 555-0179,,UT,no',       // already on file
+            'C-4,Jordan,Reyes,03/21/1987,(801) 555-0177,,UT,yes',      // twice in the list
+            'C-5,Morgan,Ellis,11/02/75,(800) 555-0100,not-an-email,CA,yes',   // a toll-free number can't take texts
+            '',
+        ]));
+
+        // the columns are recognised from their names
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('current.columns.0.field', 'external_id')
+            ->where('current.columns.3.field', 'date_of_birth')
+            ->where('current.columns.7.field', 'texts_allowed'));
+
+        $mapping = ['Client ID' => 'external_id', 'First Name' => 'first_name', 'Last Name' => 'last_name', 'DOB' => 'date_of_birth', 'Mobile' => 'phone', 'Email' => 'email', 'State' => 'state', 'SMS Consent' => 'texts_allowed'];
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => $mapping])->assertSessionHas('success', '2 ready to import, 3 left out (see why below).');
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('current.problems.0', ['line' => 3, 'status' => 'failed', 'why' => 'Can\'t read the date of birth "1990-02-30"'])
+            ->where('current.problems.1.why', "Already on file ({$known->mrn})")
+            ->where('current.problems.2.why', 'Same client as line 2'));
+
+        $this->post("/settings/import/{$import->id}/run")->assertSessionHas('success');
+
+        $this->assertSame(ImportStatus::Done, $import->fresh()->status);
+        $jordan = Patient::where('last_name', 'Reyes')->sole();
+        $this->assertSame('Jordan', $jordan->first_name);
+        $this->assertSame('1987-03-21', $jordan->date_of_birth->toDateString());
+        $this->assertTrue($jordan->phones()->sole()->can_receive_sms);
+        $this->assertSame('jordan@example.com', $jordan->emails()->sole()->email);
+        $morgan = Patient::where('last_name', 'Ellis')->sole();
+        $this->assertSame('1975-11-02', $morgan->date_of_birth->toDateString());
+        $this->assertFalse($morgan->phones()->sole()->can_receive_sms);   // agreed, but the number can't take texts
+        $this->assertSame(0, $morgan->emails()->count());
+        $this->assertSame(1, PatientConsent::where('source', 'import')->count());
+        $this->assertNotSame($jordan->mrn, $morgan->mrn);
+        $this->assertSame('C-3', $known->identifiers()->sole()->value);   // already on file: linked to the old id
+        $this->assertSame('C-1', $jordan->identifiers()->sole()->value);
+
+        // the next list from the same system remembers the matching
+        $next = $this->upload("Client ID,First Name,Last Name,DOB\nC-9,Riley,Stone,01/01/1980");
+        $this->get("/settings/import/{$next->id}")->assertInertia(fn (Assert $page) => $page->where('current.columns.0.field', 'external_id'));
+    }
+
+    public function test_a_list_needs_a_name_and_a_date_of_birth(): void
+    {
+        $import = $this->upload("Name,Phone\nJordan Reyes,8015550177");
+
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => ['Name' => 'full_name', 'Phone' => 'phone']])
+            ->assertSessionHasErrors(['mapping' => 'Choose the column with the date of birth.']);
+    }
+
+    public function test_only_an_admin_imports(): void
+    {
+        $this->signInToClinic($this->clinic, 'front_desk');
+
+        $this->get('/settings/import')->assertForbidden();
+    }
+}

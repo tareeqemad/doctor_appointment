@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Http\Controllers\Settings;
+
+use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Imports\CheckPatientImport;
+use App\Actions\Imports\ReadImportFile;
+use App\Enums\AuditAction;
+use App\Enums\ImportEntity;
+use App\Enums\ImportRowStatus;
+use App\Enums\ImportStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\CheckImportRequest;
+use App\Http\Requests\Settings\UploadImportRequest;
+use App\Jobs\RunPatientImport;
+use App\Models\DataImport;
+use App\Models\DataImportRow;
+use App\Models\ImportColumnMapping;
+use App\Support\Imports\PatientImportFields;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Settings → Import: a client list from another system, in three steps: upload it, match its
+ * columns (remembered per system), check every row, then import in the background. Showing an
+ * import shows client data, so it is audited.
+ */
+class ImportController extends Controller
+{
+    /** Problem rows listed on the page (the counts cover all). */
+    private const PROBLEMS_SHOWN = 100;
+
+    public function index(): Response
+    {
+        return Inertia::render('settings/Import', [
+            'imports' => DataImport::query()->latest('id')->limit(20)->get()->map(fn (DataImport $import) => [
+                'id' => $import->id,
+                'file' => $import->file_path,
+                'source' => $import->source_system_name,
+                'status' => $import->status->value,
+                'when' => $import->created_at->format('M j, Y g:i A'),
+                'counts' => CheckPatientImport::counts($import),
+            ]),
+            'sources' => ImportColumnMapping::query()->distinct()->orderBy('source_system_name')->pluck('source_system_name'),
+            'current' => null,
+        ]);
+    }
+
+    public function store(UploadImportRequest $request, ReadImportFile $read): RedirectResponse
+    {
+        $import = $read->handle($request->file('file'), $request->input('source_system'));
+
+        return to_route('settings.import.show', $import);
+    }
+
+    public function show(DataImport $import, RecordAuditEvent $audit): Response
+    {
+        $audit->handle(AuditAction::View, $import);
+        $samples = $import->rows()->limit(3)->get()->pluck('raw_data');
+        $headers = array_keys($samples->first() ?? []);
+        $saved = ImportColumnMapping::query()->where('source_system_name', $import->source_system_name)->where('entity', ImportEntity::Patients)->pluck('target_field', 'source_column');
+
+        return Inertia::render('settings/Import', [
+            'imports' => [],
+            'sources' => [],
+            'current' => [
+                'id' => $import->id,
+                'file' => $import->file_path,
+                'source' => $import->source_system_name,
+                'status' => $import->status->value,
+                'columns' => collect($headers)->map(fn (string $header) => [
+                    'header' => $header,
+                    'samples' => $samples->pluck($header)->filter()->take(3)->values(),
+                    'field' => $saved[$header] ?? PatientImportFields::guess($header),
+                ]),
+                'counts' => CheckPatientImport::counts($import),
+                'checked' => $import->rows()->where(fn ($q) => $q->whereNotNull('error_message')->orWhereNotNull('record_id'))->exists() || $import->status !== ImportStatus::Mapping,
+                'problems' => $import->rows()->whereIn('status', [ImportRowStatus::Failed, ImportRowStatus::Skipped])->limit(self::PROBLEMS_SHOWN)->get()
+                    ->map(fn (DataImportRow $row) => ['line' => $row->source_row_number, 'status' => $row->status->value, 'why' => $row->error_message]),
+            ],
+            'fields' => collect(PatientImportFields::FIELDS)->map(fn ($label, $value) => compact('value', 'label'))->values(),
+        ]);
+    }
+
+    public function check(CheckImportRequest $request, DataImport $import, CheckPatientImport $check): RedirectResponse
+    {
+        abort_unless($import->status === ImportStatus::Mapping, 409, 'This list was already imported.');
+        $check->handle($import, $request->input('mapping'));
+
+        $counts = CheckPatientImport::counts($import);
+
+        return back()->with('success', ($counts['pending'] ?? 0).' ready to import, '.(($counts['failed'] ?? 0) + ($counts['skipped'] ?? 0)).' left out (see why below).');
+    }
+
+    public function run(DataImport $import): RedirectResponse
+    {
+        abort_unless($import->status === ImportStatus::Mapping, 409, 'This list was already imported.');
+        abort_unless($import->rows()->where('status', ImportRowStatus::Pending)->exists(), 422, 'Nothing is ready to import.');
+
+        $import->update(['status' => ImportStatus::Importing, 'started_at' => now()]);   // at once: the page follows it, and a second click can't run it twice
+        RunPatientImport::dispatch(tenant_id(), $import->id);
+
+        return back()->with('success', 'Importing: it runs in the background, and this page shows when it is done.');
+    }
+
+    public function destroy(DataImport $import): RedirectResponse
+    {
+        abort_if($import->status === ImportStatus::Importing, 409, 'Wait until the import finishes.');
+        $import->delete();   // its rows (the copy of the list) go with it; imported charts stay
+
+        return to_route('settings.import.index')->with('success', 'Removed the list. Charts it created stay.');
+    }
+}

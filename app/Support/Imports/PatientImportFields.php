@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Support\Imports;
+
+use App\Enums\SexAtBirth;
+use App\Support\BlindIndex;
+use App\Support\UsPhone;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * What a row of a client list can fill on a chart, how a column is recognised by its header, and how
+ * each value is read (the formats other systems export). A row either reads cleanly into a person or
+ * says, in plain words, what is wrong with it.
+ */
+final class PatientImportFields
+{
+    /** Field => label shown when matching columns. */
+    public const FIELDS = [
+        'full_name' => 'Full name',
+        'first_name' => 'First name',
+        'last_name' => 'Last name',
+        'date_of_birth' => 'Date of birth',
+        'phone' => 'Mobile phone',
+        'email' => 'Email',
+        'state' => 'State',
+        'sex' => 'Sex',
+        'external_id' => 'ID in the old system',
+        'texts_allowed' => 'Agreed to texts (yes / no)',
+    ];
+
+    /** Header words that mean a field (lower case, letters only). */
+    private const ALIASES = [
+        'full_name' => ['name', 'fullname', 'clientname', 'patientname', 'client', 'patient'],
+        'first_name' => ['firstname', 'first', 'givenname', 'fname'],
+        'last_name' => ['lastname', 'last', 'surname', 'familyname', 'lname'],
+        'date_of_birth' => ['dateofbirth', 'dob', 'birthdate', 'birthday', 'born'],
+        'phone' => ['phone', 'mobile', 'mobilephone', 'cell', 'cellphone', 'phonenumber', 'primaryphone'],
+        'email' => ['email', 'emailaddress', 'mail'],
+        'state' => ['state', 'stateprovince', 'region'],
+        'sex' => ['sex', 'gender', 'sexatbirth'],
+        'external_id' => ['id', 'clientid', 'patientid', 'recordid', 'mrn', 'chartnumber'],
+        'texts_allowed' => ['smsconsent', 'textconsent', 'okaytotext', 'oktotext', 'textsallowed', 'allowtexts', 'sms'],
+    ];
+
+    /** The field a header most likely means, or null. */
+    public static function guess(string $header): ?string
+    {
+        $key = preg_replace('/[^a-z]/', '', Str::lower($header));
+        foreach (self::ALIASES as $field => $aliases) {
+            if (in_array($key, $aliases, true)) {
+                return $field;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * One row read through the column matching: a person, or what's wrong.
+     *
+     * @param  array<string, string>  $row  header => value
+     * @param  array<string, string>  $mapping  header => field
+     * @return array{person: ?array<string, mixed>, error: ?string}
+     */
+    public static function read(array $row, array $mapping): array
+    {
+        $value = fn (string $field) => trim((string) ($row[array_search($field, $mapping, true)] ?? ''));
+        [$first, $last] = [$value('first_name'), $value('last_name')];
+        if (($first === '' || $last === '') && $value('full_name') !== '') {
+            [$first, $last] = self::splitName($value('full_name'));
+        }
+        if ($first === '' || $last === '') {
+            return ['person' => null, 'error' => 'No first and last name'];
+        }
+
+        $born = self::date($value('date_of_birth'));
+        if ($born === null) {
+            return ['person' => null, 'error' => $value('date_of_birth') === '' ? 'No date of birth' : "Can't read the date of birth \"{$value('date_of_birth')}\""];
+        }
+
+        $phone = $value('phone') === '' ? null : BlindIndex::normalizePhone($value('phone'));
+        if ($phone !== null && ! preg_match('/^\+1\d{10}$/', $phone)) {
+            return ['person' => null, 'error' => "Can't read the phone \"{$value('phone')}\" as a US number"];
+        }
+
+        $email = Str::lower($value('email'));
+
+        return ['person' => [
+            'first_name' => Str::title(Str::squish($first)),
+            'last_name' => Str::title(Str::squish($last)),
+            'date_of_birth' => $born,
+            'phone' => $phone,
+            'phone_is_mobile' => $phone !== null && UsPhone::canBePersonal($phone),
+            'email' => filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null,   // a bad email is left out, not a reason to skip the client
+            'state' => self::state($value('state')),
+            'sex' => self::sex($value('sex')),
+            'external_id' => $value('external_id') ?: null,
+            'texts_allowed' => in_array(Str::lower($value('texts_allowed')), ['yes', 'y', 'true', '1', 'x', 'opt in', 'opted in'], true),
+        ], 'error' => null];
+    }
+
+    /** "Lee, Jordan" or "Jordan Lee" (the last word is the last name). */
+    private static function splitName(string $name): array
+    {
+        $name = Str::squish($name);
+        if (str_contains($name, ',')) {
+            [$last, $first] = array_map('trim', explode(',', $name, 2));
+
+            return [$first, $last];
+        }
+        $parts = explode(' ', $name);
+
+        return count($parts) < 2 ? [$name, ''] : [implode(' ', array_slice($parts, 0, -1)), end($parts)];
+    }
+
+    /** A past date in the US formats exports use (03/21/1987, 3/21/87, 1987-03-21), as Y-m-d. */
+    private static function date(string $text): ?string
+    {
+        foreach (['m/d/Y', 'n/j/Y', 'm/d/y', 'n/j/y', 'Y-m-d', 'm-d-Y'] as $format) {
+            try {
+                $date = CarbonImmutable::createFromFormat("!{$format}", $text);
+            } catch (Throwable) {
+                continue;
+            }
+            if ($date !== false && $date->format($format) === $text) {
+                $date = $date->year > now()->year ? $date->subCentury() : $date;   // 3/21/87, not 2087
+
+                return $date->isPast() && $date->year >= 1900 ? $date->toDateString() : null;
+            }
+        }
+
+        return null;
+    }
+
+    private static function state(string $text): ?string
+    {
+        $states = config('ui.us_states');
+        $code = Str::upper($text);
+
+        return isset($states[$code]) ? $code : (array_search(Str::title($text), $states, true) ?: null);
+    }
+
+    private static function sex(string $text): SexAtBirth
+    {
+        return match (Str::lower(substr($text, 0, 1))) {
+            'f' => SexAtBirth::Female,
+            'm' => SexAtBirth::Male,
+            default => SexAtBirth::Unknown,
+        };
+    }
+}

@@ -39,6 +39,7 @@ use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
 use App\Http\Controllers\Settings\CrisisAlertsController;
 use App\Http\Controllers\Settings\EscalationRuleController;
+use App\Http\Controllers\Settings\ImportController;
 use App\Http\Controllers\Settings\LocationController;
 use App\Http\Controllers\Settings\MoveConstantDetailController;
 use App\Http\Controllers\Settings\PatientTextsController;
@@ -206,6 +207,16 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::get('/', [EscalationRuleController::class, 'index'])->name('index');
             Route::put('{rule:ulid}', [EscalationRuleController::class, 'update'])->name('update');
             Route::post('{rule:ulid}/approve', [EscalationRuleController::class, 'approve'])->name('approve');
+        });
+
+        // Settings → Import: client lists from another system (an import by its id: no patient data in the URL)
+        Route::prefix('settings/import')->name('settings.import.')->middleware('can:settings.manage')->group(function () {
+            Route::get('/', [ImportController::class, 'index'])->name('index');
+            Route::post('/', [ImportController::class, 'store'])->name('store');
+            Route::get('{import}', [ImportController::class, 'show'])->whereNumber('import')->name('show');
+            Route::post('{import}/check', [ImportController::class, 'check'])->whereNumber('import')->name('check');
+            Route::post('{import}/run', [ImportController::class, 'run'])->whereNumber('import')->name('run');
+            Route::delete('{import}', [ImportController::class, 'destroy'])->whereNumber('import')->name('destroy');
         });
 
         // Settings → Staff & roles: members by their membership id (a number in a staff-only URL: no patient data)
