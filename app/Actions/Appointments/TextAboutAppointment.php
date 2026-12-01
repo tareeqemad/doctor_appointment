@@ -24,6 +24,8 @@ class TextAboutAppointment
 
     public const REMINDER = 'reminder';
 
+    public const DECLINED = 'declined';
+
     public function __construct(private TextPatient $textPatient) {}
 
     public function handle(Appointment $appointment, string $kind): ?PatientMessage
@@ -32,6 +34,10 @@ class TextAboutAppointment
         $clinic = Organization::findOrFail($appointment->organization_id);
         $when = $appointment->starts_at->setTimezone($appointment->location->timezone)->format('D, M j \a\t g:i A');
         $with = "{$appointment->provider->first_name} {$appointment->provider->last_name}";
+
+        if ($kind === self::DECLINED) {
+            return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we're sorry, we couldn't confirm your request for {$when}. Please call us to find another time.");
+        }
 
         if ($appointment->status === AppointmentStatus::Requested) {
             return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we got your request for {$when} with {$with}. We'll text you once it's confirmed. Reply STOP to opt out.");

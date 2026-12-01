@@ -13,10 +13,17 @@ use App\Enums\BlockType;
 use App\Enums\CancellationParty;
 use App\Enums\CheckInMethod;
 use App\Enums\ConfirmationMethod;
+use App\Enums\HandoffMode;
+use App\Enums\HandoffReason;
 use App\Enums\SubscriptionStatus;
+use App\Enums\TaskPriority;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Enums\UsageMetric;
 use App\Enums\VisitMode;
 use App\Models\AgentConversation;
+use App\Models\AgentEscalationRule;
+use App\Models\AgentHandoff;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Location;
@@ -28,8 +35,10 @@ use App\Models\Provider;
 use App\Models\Role;
 use App\Models\ScheduleTemplate;
 use App\Models\Subscription;
+use App\Models\Task;
 use App\Models\UsageRecord;
 use App\Models\User;
+use App\Models\WorkQueue;
 use App\Support\Npi;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -131,10 +140,46 @@ class DemoClinicSeeder extends Seeder
 
         $this->appointments($clinic, $providers, $types, $patients, $frontDesk);
 
+        $this->inbox($patients);
+
         $this->subscribe($clinic, 'growth', SubscriptionStatus::Active, seats: 4);
         $this->usageHistory($clinic);
 
         app(TenantContext::class)->organizationId = null;
+    }
+
+    /**
+     * What a morning's inbox looks like: a crisis call Pulse handed over, a caller who asked for a
+     * person, and a visit someone requested online.
+     *
+     * @param  Collection<int, Patient>  $patients
+     */
+    private function inbox(Collection $patients): void
+    {
+        $desk = WorkQueue::frontDesk();
+        $calls = [
+            [TaskPriority::Stat, HandoffReason::RedFlag, 'Suicide or self-harm', 'Call back (919) 555-0188: caller said they did not want to be here anymore. 988 script read; caller said they would text 988.', [
+                ['patient', "I just don't want to be here anymore."],
+                ['agent', "Thank you for telling me. I'm really glad you reached out, and I want you to get support right now. Please call or text 988, the Suicide and Crisis Lifeline. I'm letting the clinic know right away. What's the best number to reach you?"],
+                ['patient', 'This number. I will text 988.'],
+            ]],
+            [TaskPriority::High, HandoffReason::PatientRequest, null, 'Call back (919) 555-0123: wants to talk with Dr. Rivera about switching session times.', [
+                ['patient', 'Can I talk to Dr. Rivera about moving my sessions?'],
+                ['agent', "I'll ask the clinic to call you back today."],
+            ]],
+        ];
+
+        foreach ($calls as [$priority, $reason, $ruleName, $title, $lines]) {
+            $conversation = AgentConversation::create(['channel' => 'voice', 'direction' => 'inbound', 'status' => 'ended', 'ended_at' => now()->subMinutes(40), 'outcome' => 'handed_off', 'llm_model' => 'demo']);
+            foreach ($lines as [$speaker, $content]) {
+                $conversation->messages()->create(['speaker' => $speaker, 'content' => $content]);
+            }
+            $task = Task::create(['task_type' => TaskType::AgentHandoff, 'work_queue_id' => $desk->id, 'title' => $title, 'status' => TaskStatus::Open, 'priority' => $priority, 'due_at' => $priority === TaskPriority::Stat ? now()->subMinutes(30) : now()->addHours(3), 'created_by_type' => Actor::Agent]);
+            AgentHandoff::create(['agent_conversation_id' => $conversation->id, 'task_id' => $task->id, 'handoff_mode' => HandoffMode::Callback, 'reason_code' => $reason, 'agent_escalation_rule_id' => $ruleName ? AgentEscalationRule::where('name', $ruleName)->value('id') : null]);
+        }
+
+        Appointment::where('status', AppointmentStatus::Confirmed)->where('starts_at', '>', now()->addDays(2))->orderBy('starts_at')->first()
+            ?->update(['status' => AppointmentStatus::Requested, 'booked_by_type' => Actor::PatientLink, 'hold_expires_at' => now()->addDay(), 'confirmed_at' => null, 'confirmation_method' => null, 'patient_note' => 'First time in therapy, a bit nervous.']);
     }
 
     /**
@@ -223,7 +268,7 @@ class DemoClinicSeeder extends Seeder
     private function statusFor(CarbonImmutable $startsAt, CarbonImmutable $now): AppointmentStatus
     {
         if ($startsAt->isAfter($now)) {
-            return fake()->randomElement([...array_fill(0, 12, AppointmentStatus::Confirmed), AppointmentStatus::Requested, AppointmentStatus::Cancelled]);
+            return fake()->randomElement([...array_fill(0, 12, AppointmentStatus::Confirmed), AppointmentStatus::Cancelled]); // staff bookings are confirmed; requests come from Pulse or online
         }
 
         if ($startsAt->isSameDay($now) && $startsAt->diffInMinutes($now) < 60) {

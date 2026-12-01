@@ -15,6 +15,10 @@ use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Booking\BookingController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Inbox\ConversationTranscriptController;
+use App\Http\Controllers\Inbox\InboxController;
+use App\Http\Controllers\Inbox\TaskController;
+use App\Http\Controllers\Inbox\VisitRequestController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Platform;
@@ -78,6 +82,16 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         Route::redirect('/', '/dashboard');
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
         $accountRoutes();
+
+        Route::middleware('can:tasks.work')->group(function () {
+            Route::get('/inbox', InboxController::class)->name('inbox');
+            Route::patch('/inbox/tasks/{task:ulid}', [TaskController::class, 'update'])->name('inbox.tasks.update');
+            Route::post('/inbox/conversations/{conversation:ulid}', ConversationTranscriptController::class)->name('inbox.conversations.show');
+        });
+        Route::middleware('can:appointments.book')->group(function () {
+            Route::post('/inbox/requests/{appointment:ulid}/approve', [VisitRequestController::class, 'approve'])->name('inbox.requests.approve');
+            Route::post('/inbox/requests/{appointment:ulid}/decline', [VisitRequestController::class, 'decline'])->name('inbox.requests.decline');
+        });
 
         Route::get('/appointments/calendar', CalendarController::class)->middleware('can:appointments.view')->name('appointments.calendar');
         Route::middleware('can:appointments.book')->group(function () {

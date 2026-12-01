@@ -11,4 +11,16 @@ enum TaskType: string
     case WaitlistOffer = 'waitlist_offer';
     case FollowUpOutreach = 'follow_up_outreach';
     case ImportReview = 'import_review';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::AgentHandoff => 'From Pulse',
+            self::BookingApproval => 'Booking approval',
+            self::Callback => 'Call back',
+            self::WaitlistOffer => 'Waitlist offer',
+            self::FollowUpOutreach => 'Follow-up',
+            self::ImportReview => 'Import review',
+        };
+    }
 }

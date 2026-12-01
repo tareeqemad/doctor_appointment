@@ -4666,3 +4666,105 @@ html[data-theme-mode='dark'] .login-card {
     font-size: 0.8rem;
     line-height: 1.55;
 }
+
+/* Inbox (pages/inbox/Index.vue): a crisis is red on the left edge, today amber, the rest quiet */
+.inbox {
+    display: grid;
+    gap: 1rem;
+    max-width: 60rem;
+}
+.inbox-empty {
+    margin: 0;
+    color: var(--text-muted);
+}
+.inbox-item {
+    display: grid;
+    grid-template-columns: 4px minmax(0, 1fr) auto;
+    gap: 0.9rem;
+    align-items: start;
+}
+.inbox-item + .inbox-item {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--default-border);
+}
+.inbox-flag {
+    align-self: stretch;
+    border-radius: 99px;
+    background: var(--default-border);
+}
+.inbox-item.is-stat .inbox-flag {
+    background: rgb(var(--danger-rgb));
+}
+.inbox-item.is-high .inbox-flag {
+    background: rgb(var(--warning-rgb));
+}
+.inbox-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    margin: 0 0 0.3rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+.inbox-body h3 {
+    margin: 0;
+    color: var(--app-heading);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+.inbox-from,
+.inbox-note {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+.inbox-note {
+    font-style: italic;
+}
+.inbox-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: flex-end;
+}
+.inbox-summary {
+    margin: 0 0 1rem;
+    padding: 0.7rem 0.9rem;
+    border-left: 3px solid rgb(var(--primary-rgb));
+    background: var(--app-surface-muted);
+}
+.transcript {
+    display: grid;
+    gap: 0.5rem;
+    max-height: 26rem;
+    overflow: auto;
+}
+.transcript-line {
+    max-width: 85%;
+    margin: 0;
+    padding: 0.55rem 0.8rem;
+    border-radius: 0.9rem;
+    background: var(--app-surface-muted);
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+.transcript-line b {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+}
+.transcript-line.is-agent {
+    justify-self: end;
+    background: rgba(var(--primary-rgb), 0.08);
+}
+@media (max-width: 575.98px) {
+    .inbox-item {
+        grid-template-columns: 4px minmax(0, 1fr);
+    }
+    .inbox-actions {
+        grid-column: 2;
+        justify-content: flex-start;
+    }
+}

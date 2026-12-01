@@ -21,6 +21,7 @@ return [
     'clinic' => [
         ['category' => 'Main'],
         ['label' => 'Dashboard', 'icon' => 'ti ti-layout-dashboard', 'route' => 'dashboard'],
+        ['label' => 'Inbox', 'icon' => 'ti ti-inbox', 'route' => 'inbox', 'can' => 'tasks.work'],
 
         ['category' => 'Clinical'],
         [

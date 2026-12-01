@@ -56,7 +56,7 @@ class CalendarTest extends TestCase
             $week->blocks()->create(['organization_id' => $this->clinic->id, 'day_of_week' => $day, 'start_time' => '08:00', 'end_time' => '12:00', 'block_type' => BlockType::Open]);
         }
 
-        $this->patient = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jane', 'last_name' => 'Doe']);
+        $this->patient = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jane', 'last_name' => 'Doe', 'status' => 'active']); // the factory's status is random; deceased patients are never offered
     }
 
     private function nyTime(string $local): string
