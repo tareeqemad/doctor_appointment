@@ -150,7 +150,7 @@ class VisitTextsTest extends TestCase
         $cancelled->update(['status' => AppointmentStatus::Cancelled, 'cancelled_at' => now(), 'cancelled_by_party' => 'patient', 'cancellation_reason' => 'other']);
 
         $this->travelTo(CarbonImmutable::parse('2027-03-02 22:00', 'UTC')); // both reminders due
-        $this->artisan('appointments:send-reminders')->expectsOutput('Reminders handled: 2')->assertSuccessful();
+        $this->artisan('appointments:send-reminders')->assertSuccessful();   // each clinic on its own job
 
         $this->assertSame(ReminderStatus::Sent, $kept->reminders()->sole()->status);
         $this->assertStringContainsString('reminder of your visit Wed, Mar 3 at 10:00 AM', $kept->reminders()->sole()->message->body);

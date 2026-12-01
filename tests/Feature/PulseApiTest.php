@@ -168,7 +168,7 @@ class PulseApiTest extends TestCase
         $this->travel(6)->minutes();
         $this->tool('confirm_hold', ['appointment' => $hold])->assertStatus(422)->assertJsonPath('error.code', 'hold_expired');
 
-        $this->artisan('appointments:expire-holds')->expectsOutput('Holds expired: 1');
+        $this->artisan('appointments:expire-holds')->assertSuccessful();
         $this->assertSame(AppointmentStatus::Expired, Appointment::sole()->status);
     }
 

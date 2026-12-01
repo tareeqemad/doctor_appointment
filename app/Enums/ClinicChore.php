@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Enums;
+
+use App\Actions\Agent\PruneIdempotencyKeys;
+use App\Actions\Appointments\AnswerOverdueRequests;
+use App\Actions\Appointments\EscalateRequests;
+use App\Actions\Appointments\ExpireHolds;
+use App\Actions\Appointments\SendDueReminders;
+use App\Actions\Messages\SendQueuedTexts;
+use Illuminate\Console\Scheduling\Event;
+
+/**
+ * Work every clinic needs done on a schedule. Each run queues one job per clinic (RunClinicChore):
+ * clinics run side by side, inside their own tenant, and one clinic's failure never holds up another.
+ */
+enum ClinicChore: string
+{
+    case SendReminders = 'send_reminders';
+    case SendQueuedTexts = 'send_queued_texts';
+    case ExpireHolds = 'expire_holds';
+    case AnswerOverdueRequests = 'answer_overdue_requests';
+    case EscalateRequests = 'escalate_requests';
+    case PruneIdempotencyKeys = 'prune_idempotency_keys';
+
+    /** The artisan command that queues it for every clinic. */
+    public function command(): string
+    {
+        return match ($this) {
+            self::SendReminders => 'appointments:send-reminders',
+            self::SendQueuedTexts => 'messages:send-queued',
+            self::ExpireHolds => 'appointments:expire-holds',
+            self::AnswerOverdueRequests => 'appointments:answer-overdue-requests',
+            self::EscalateRequests => 'appointments:escalate-requests',
+            self::PruneIdempotencyKeys => 'api:prune-idempotency-keys',
+        };
+    }
+
+    public function purpose(): string
+    {
+        return match ($this) {
+            self::SendReminders => 'Text patients the reminders that are due',
+            self::SendQueuedTexts => "Send the texts that waited for each clinic's texting hours",
+            self::ExpireHolds => 'Free the times Pulse held that were never confirmed',
+            self::AnswerOverdueRequests => 'Answer the visit requests no one answered in time, as each clinic chose',
+            self::EscalateRequests => 'Raise the visit requests about to run out of time, and tell the clinic',
+            self::PruneIdempotencyKeys => 'Delete idempotency keys (and their stored answers) that have expired',
+        };
+    }
+
+    /** How often it runs. */
+    public function schedule(Event $event): Event
+    {
+        return match ($this) {
+            self::SendReminders, self::EscalateRequests => $event->everyFiveMinutes(),
+            self::SendQueuedTexts, self::ExpireHolds, self::AnswerOverdueRequests => $event->everyMinute(),
+            self::PruneIdempotencyKeys => $event->dailyAt('03:17'),
+        };
+    }
+
+    /** A suspended clinic still has its old keys cleaned up; it gets no texts or answers. */
+    public function onlyActiveClinics(): bool
+    {
+        return $this !== self::PruneIdempotencyKeys;
+    }
+
+    /** Does the work for the current clinic; returns how many things it handled. */
+    public function run(): int
+    {
+        return app(match ($this) {
+            self::SendReminders => SendDueReminders::class,
+            self::SendQueuedTexts => SendQueuedTexts::class,
+            self::ExpireHolds => ExpireHolds::class,
+            self::AnswerOverdueRequests => AnswerOverdueRequests::class,
+            self::EscalateRequests => EscalateRequests::class,
+            self::PruneIdempotencyKeys => PruneIdempotencyKeys::class,
+        })->handle();
+    }
+}
