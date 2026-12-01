@@ -7,14 +7,16 @@ use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Every SMS / email to or from a patient. Never edited. */
 class PatientMessage extends Model
 {
-    use BelongsToOrganization, RecordsAuthors;
+    use BelongsToOrganization, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 
@@ -28,6 +30,7 @@ class PatientMessage extends Model
             'body' => 'encrypted',
             'sent_at' => 'datetime',
             'send_after' => 'datetime',
+            'triaged_at' => 'datetime',
             'must_reach' => 'boolean',
         ];
     }
@@ -36,5 +39,17 @@ class PatientMessage extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class);
+    }
+
+    /** @return BelongsTo<Task, $this> an inbound text: the inbox task it went to */
+    public function task(): BelongsTo
+    {
+        return $this->belongsTo(Task::class);
+    }
+
+    /** Inbound texts Pulse hasn't read for a crisis yet. */
+    public function scopeToTriage(Builder $query): Builder
+    {
+        return $query->where('direction', Direction::Inbound)->whereNull('triaged_at');
     }
 }

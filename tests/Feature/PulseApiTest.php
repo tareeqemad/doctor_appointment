@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Actions\Agent\AlertClinician;
 use App\Actions\Agent\HandOffToClinic;
 use App\Enums\AgentTool;
 use App\Enums\AppointmentStatus;
@@ -395,7 +394,7 @@ class PulseApiTest extends TestCase
 
     public function test_a_server_error_is_not_kept_so_a_retry_can_succeed_and_says_nothing_internal(): void
     {
-        $real = new HandOffToClinic(app(AlertClinician::class));
+        $real = app(HandOffToClinic::class);   // the real one, before it is mocked
         $this->mock(HandOffToClinic::class)->shouldReceive('handle')
             ->andThrow(new RuntimeException('SQLSTATE[XX000] secret internals'))->once()
             ->shouldReceive('handle')->andReturnUsing(fn (...$arguments) => $real->handle(...$arguments));

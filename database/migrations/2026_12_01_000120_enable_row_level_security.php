@@ -19,7 +19,7 @@ return new class extends Migration
         'appointment_stage_changes' => [],
         'patient_consents' => [],
         'agent_messages' => [],
-        'patient_messages' => ['status', 'sent_at', 'send_after', 'external_message_id', 'updated_by_user_id', 'updated_at'],
+        'patient_messages' => ['status', 'sent_at', 'send_after', 'external_message_id', 'triaged_at', 'updated_by_user_id', 'updated_at'],
         'agent_tool_calls' => ['status', 'result', 'appointment_id', 'duration_ms', 'updated_by_user_id', 'updated_at'],
     ];
 

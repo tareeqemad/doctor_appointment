@@ -21,6 +21,18 @@ class BusinessClock
     /** How far ahead it looks for working time before falling back to plain hours. */
     private const HORIZON_DAYS = 120;
 
+    /**
+     * When something a person should answer "within `$hours`" is due, from now: in working time at
+     * `$location`, or at the clinic's first location when it isn't tied to one. A text sent at 11 PM
+     * is due late next morning, not at 3 AM. A clinic with no location counts plain hours.
+     */
+    public function dueWithin(int $hours, ?Location $location = null): CarbonImmutable
+    {
+        $location ??= Location::query()->where('is_active', true)->orderBy('id')->first();
+
+        return $location ? $this->addWorkingHours(now(), $hours, $location) : CarbonImmutable::now()->addHours($hours);
+    }
+
     /** The moment `$hours` of working time after `$from` have passed, in UTC. */
     public function addWorkingHours(CarbonInterface $from, int $hours, Location $location): CarbonImmutable
     {

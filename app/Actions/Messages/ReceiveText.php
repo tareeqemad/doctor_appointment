@@ -21,6 +21,7 @@ use App\Models\PatientMessage;
 use App\Models\PatientPhone;
 use App\Models\Task;
 use App\Models\WorkQueue;
+use App\Services\BusinessClock;
 use App\Services\Sms\InboundText;
 use App\Services\SmsService;
 use App\Support\BlindIndex;
@@ -37,8 +38,8 @@ use Illuminate\Support\Str;
  *  - START / UNSTOP: texts again, recorded as consent given by text (START_DISCLOSURE).
  *  - HELP / INFO: who is texting and how to reach a person.
  *  - Anything else: to the front-desk inbox. One person, one open task: added to the open call-back
- *    of the same chart or number (as HandOffToClinic does for calls), else a new call-back, and the
- *    clinic's reply (Settings → Patient texts: when to expect an answer, and 988 for a crisis).
+ *    of the same chart or number (as HandOffToClinic does for calls), else a new call-back due within
+ *    ANSWER_WITHIN_HOURS working hours at the number's location, and the clinic's reply (Settings → Patient texts: when to expect an answer, and 988 for a crisis).
  *
  * Only a text that is just the word counts (the industry rule: "Stop." yes, "can't stop by Monday" no).
  * When the provider answers the words itself (services.sms.provider_answers_keywords) we record the
@@ -52,10 +53,13 @@ class ReceiveText
 
     public const HELP_WORDS = ['HELP', 'INFO'];
 
+    /** A patient's text is answered within this many working hours (BusinessClock: a text at night waits for the morning). */
+    public const ANSWER_WITHIN_HOURS = 2;
+
     /** The wording a patient agrees to by texting START: the confirmation they get (start()). */
     public const START_DISCLOSURE = 'sms-start-2026-12';
 
-    public function __construct(private SmsService $sms) {}
+    public function __construct(private SmsService $sms, private BusinessClock $clock) {}
 
     public function handle(InboundText $text): PatientMessage
     {
@@ -70,8 +74,15 @@ class ReceiveText
 
             $phones = PatientPhone::query()->where('number_hash', $numberHash)->whereHas('patient')->with('patient')->get();
             $patientIds = $phones->pluck('patient_id')->unique();
+            $patientId = $patientIds->count() === 1 ? $patientIds->first() : null;
+
+            $word = self::keyword($text->body);
+            $isKeyword = in_array($word, [...self::STOP_WORDS, ...self::START_WORDS, ...self::HELP_WORDS], true);
+            $task = $isKeyword ? null : $this->toInbox($text, $numberHash, $patientId);
+
             $message = PatientMessage::create([
-                'patient_id' => $patientIds->count() === 1 ? $patientIds->first() : null,
+                'patient_id' => $patientId,
+                'task_id' => $task?->id,
                 'direction' => Direction::Inbound,
                 'channel' => Channel::Sms,
                 'author_type' => MessageAuthor::Patient,
@@ -79,14 +90,14 @@ class ReceiveText
                 'status' => MessageStatus::Received,
                 'external_message_id' => $text->providerId,
                 'sent_at' => now(),
+                'triaged_at' => $isKeyword ? now() : null,   // a keyword: nothing for Pulse to read
             ]);
 
-            $word = self::keyword($text->body);
             match (true) {
                 in_array($word, self::STOP_WORDS, true) => $this->stop($text, $phones, $message),
                 in_array($word, self::START_WORDS, true) => $this->start($text, $phones, $message),
                 in_array($word, self::HELP_WORDS, true) => $this->answerKeyword($text, $this->helpText($text)),
-                default => $this->toInbox($text, $numberHash, $message),
+                default => null,
             };
 
             return $message;
@@ -157,7 +168,7 @@ class ReceiveText
     }
 
     /** One person, one open task: the text joins their open call-back, or starts one (and gets the clinic's reply). */
-    private function toInbox(InboundText $text, string $numberHash, PatientMessage $message): void
+    private function toInbox(InboundText $text, string $numberHash, ?int $patientId): Task
     {
         $task = Task::query()
             ->whereIn('task_type', [TaskType::Callback, TaskType::AgentHandoff])
@@ -165,7 +176,7 @@ class ReceiveText
             ->where('created_at', '>=', now()->subDays(HandOffToClinic::SAME_CALLER_DAYS))
             ->where(fn ($q) => $q
                 ->where('callback_phone_hash', $numberHash)
-                ->when($message->patient_id, fn ($q, $id) => $q->orWhere('patient_id', $id)))
+                ->when($patientId, fn ($q, $id) => $q->orWhere('patient_id', $id)))
             ->orderByDesc('id')
             ->first();
 
@@ -177,19 +188,19 @@ class ReceiveText
             ]));
             $task->comments()->create(['body' => "Texted: {$text->body}"]);
 
-            return;
+            return $task;
         }
 
         $task = Task::create([
             'task_type' => TaskType::Callback,
             'work_queue_id' => WorkQueue::frontDesk()->id,
-            'patient_id' => $message->patient_id,
+            'patient_id' => $patientId,
             'title' => 'Texted the clinic',
             'callback_phone' => $text->from,
             'callback_phone_hash' => $numberHash,
             'status' => TaskStatus::Open,
-            'priority' => TaskPriority::Normal,
-            'due_at' => now()->addHours(HandOffToClinic::CALLBACK_WITHIN_HOURS),
+            'priority' => TaskPriority::High,
+            'due_at' => $this->clock->dueWithin(self::ANSWER_WITHIN_HOURS, ClinicPhoneNumber::query()->with('location')->where('number', $text->to)->first()?->location),
             'created_by_type' => Actor::System,
         ]);
         $task->comments()->create(['body' => "Texted: {$text->body}"]);
@@ -198,6 +209,8 @@ class ReceiveText
         if ($reply !== null && $reply !== '') {
             $this->reply($text, "{$this->clinicName()}: {$reply}");
         }
+
+        return $task;
     }
 
     /** Sent to the number that texted (nothing about a patient in it); a failed reply never loses the text. */

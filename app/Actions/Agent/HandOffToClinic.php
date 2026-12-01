@@ -14,6 +14,7 @@ use App\Models\AgentHandoff;
 use App\Models\Organization;
 use App\Models\Task;
 use App\Models\WorkQueue;
+use App\Services\BusinessClock;
 use App\Support\BlindIndex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -29,10 +30,10 @@ class HandOffToClinic
     /** How far back an open task of the same caller is joined instead of starting another. */
     public const SAME_CALLER_DAYS = 7;
 
-    /** When a non-urgent callback is due. */
+    /** When a non-urgent callback is due: working hours where they called (BusinessClock). */
     public const CALLBACK_WITHIN_HOURS = 4;
 
-    public function __construct(private AlertClinician $alertClinician) {}
+    public function __construct(private AlertClinician $alertClinician, private BusinessClock $clock) {}
 
     /** @return array{task: Task, clinician_alerted: bool} */
     public function handle(AgentConversation $conversation, HandoffReason $reason, string $summary, ?string $callbackPhone, ?AgentEscalationRule $rule): array
@@ -66,7 +67,7 @@ class HandOffToClinic
                     'callback_phone_hash' => $callbackHash,
                     'status' => TaskStatus::Open,
                     'priority' => $isCrisis ? TaskPriority::Stat : TaskPriority::High,
-                    'due_at' => $isCrisis ? now() : now()->addHours(self::CALLBACK_WITHIN_HOURS),
+                    'due_at' => $isCrisis ? now() : $this->clock->dueWithin(self::CALLBACK_WITHIN_HOURS, $conversation->location),
                     'created_by_type' => Actor::Agent,
                 ]);
             }

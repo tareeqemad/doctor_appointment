@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AgentConversationController;
+use App\Http\Controllers\Api\V1\AgentTextController;
 use App\Http\Controllers\Api\V1\AgentToolController;
 use App\Http\Controllers\Sms\SmsWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -13,11 +14,13 @@ use Illuminate\Support\Facades\Route;
  */
 Route::prefix('v1/agent')->name('api.v1.agent.')->middleware(['api-client:agent', 'throttle:pulse'])->group(function () {
     Route::get('tools', [AgentToolController::class, 'index'])->name('tools');
+    Route::get('texts', [AgentTextController::class, 'index'])->name('texts');
 
     Route::middleware('idempotent')->group(function () {
         Route::post('conversations', [AgentConversationController::class, 'store'])->name('conversations.store');
         Route::post('conversations/{conversation:ulid}/messages', [AgentConversationController::class, 'messages'])->name('conversations.messages');
         Route::post('conversations/{conversation:ulid}/tools/{tool}', [AgentToolController::class, 'run'])->name('tools.run');
+        Route::post('texts/{text:ulid}/triage', [AgentTextController::class, 'triage'])->name('texts.triage');
     });
     Route::post('conversations/{conversation:ulid}/end', [AgentConversationController::class, 'end'])->name('conversations.end');
 });

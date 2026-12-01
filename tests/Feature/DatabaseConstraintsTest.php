@@ -310,7 +310,7 @@ class DatabaseConstraintsTest extends TestCase
     public function test_a_message_delivery_status_can_change_but_its_text_cannot(): void
     {
         $messageId = DB::table('patient_messages')->insertGetId([
-            'organization_id' => $this->clinic['organization_id'], 'patient_id' => $this->clinic['patient_id'],
+            'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(), 'patient_id' => $this->clinic['patient_id'],
             'direction' => 'outbound', 'channel' => 'sms', 'author_type' => 'system', 'body' => 'x', 'status' => 'queued',
         ]);
 
@@ -326,7 +326,7 @@ class DatabaseConstraintsTest extends TestCase
     {
         $appointmentId = $this->book('2026-12-07 09:00', '2026-12-07 09:30');
         $messageId = DB::table('patient_messages')->insertGetId([
-            'organization_id' => $this->clinic['organization_id'], 'patient_id' => $this->clinic['patient_id'],
+            'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(), 'patient_id' => $this->clinic['patient_id'],
             'direction' => 'outbound', 'channel' => 'sms', 'author_type' => 'system', 'body' => 'x', 'status' => 'sent',
         ]);
         $reminder = fn (array $overrides) => DB::table('appointment_reminders')->insert([
