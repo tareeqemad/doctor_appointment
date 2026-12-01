@@ -57,6 +57,7 @@ const toForm = (type = {}) => ({
     is_referral_required: type.is_referral_required ?? false,
     is_prior_auth_required: type.is_prior_auth_required ?? false,
     approval_policy: type.approval_policy ?? 'new_patients',
+    approve_waiting: true,
     can_agent_book: type.can_agent_book ?? true,
     can_patient_book: type.can_patient_book ?? false,
     is_active: type.is_active ?? true,
@@ -339,6 +340,12 @@ const save = () => {
                     </select>
                     <small class="form-note">{{ approvalPolicies.find((p) => p.value === form.approval_policy)?.description }}</small>
                 </FilterField>
+                <label v-if="editing?.waiting_requests && form.approval_policy === 'never' && editing.approval_policy !== 'never'" class="form-check is-wide">
+                    <input v-model="form.approve_waiting" class="form-check-input" type="checkbox" />
+                    <span class="form-check-label"
+                        >Also approve the {{ editing.waiting_requests }} {{ editing.waiting_requests === 1 ? 'request' : 'requests' }} waiting for this type (each patient gets a text)</span
+                    >
+                </label>
                 <div class="is-wide form-checks">
                     <label class="form-check form-switch">
                         <input v-model="form.can_agent_book" class="form-check-input" type="checkbox" role="switch" />

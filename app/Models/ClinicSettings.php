@@ -34,6 +34,7 @@ use RuntimeException;
  * @property int $crisis_pause_days
  * @property int $auto_approve_upcoming_limit
  * @property int $online_request_limit
+ * @property ?string $request_alert_phone E.164
  */
 class ClinicSettings extends Model
 {

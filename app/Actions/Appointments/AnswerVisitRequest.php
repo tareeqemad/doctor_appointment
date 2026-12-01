@@ -41,12 +41,12 @@ class AnswerVisitRequest
 
         return DB::transaction(function () use ($visit, $because) {
             $visit->auto_approved_because = $because;
+            $this->requestTask->close($visit, $because ? "Approved by the clinic's rules: {$because->label()}" : 'Approved');
             $this->changeStatus->handle($visit, AppointmentStatus::Confirmed);
             $this->bookAppointment->scheduleReminder($visit);
             if (($old = $this->movedFrom($visit)) !== null) {
                 $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);
             }
-            $this->requestTask->close($visit, $because ? "Approved by the clinic's rules: {$because->label()}" : 'Approved');
             // answered by the rules, on their own: the text waits for the texting hours
             DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED, politely: $because !== null));
 
@@ -58,9 +58,9 @@ class AnswerVisitRequest
     public function decline(Appointment $visit, bool $unanswered = false): Appointment
     {
         return DB::transaction(function () use ($visit, $unanswered) {
-            $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
             $old = $this->movedFrom($visit);
             $this->requestTask->close($visit, ($unanswered ? 'Declined: no one answered in time' : 'Declined').($old ? ' (their first time stands)' : ''));
+            $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
             DB::afterCommit(fn () => $old
                 ? $this->textAbout->handle($old, TextAboutAppointment::MOVE_DECLINED, politely: $unanswered)
                 : $this->textAbout->handle($visit, TextAboutAppointment::DECLINED, politely: $unanswered));

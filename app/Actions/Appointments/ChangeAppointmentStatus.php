@@ -13,9 +13,15 @@ use Illuminate\Validation\ValidationException;
  * Moves a visit along its lifecycle (AppointmentStatus::nextStatuses) from the front desk: confirm,
  * check in, complete, no-show or cancel, stamping when and how. The change is audited like any edit
  * of an appointment (RecordsAuditTrail).
+ *
+ * A visit that leaves "requested" any way (the patient withdraws it by link, Pulse or the front desk
+ * cancels it) closes its request task, so nothing waits in the inbox for a visit that's gone. An
+ * answer with its own wording (AnswerVisitRequest, OfferOtherTimes) closes the task first.
  */
 class ChangeAppointmentStatus
 {
+    public function __construct(private VisitRequestTask $requestTask) {}
+
     /** @throws ValidationException when the visit can't go there from where it is */
     public function handle(Appointment $appointment, AppointmentStatus $next, ?string $cancellationReason = null, ?CancellationParty $cancelledBy = null): Appointment
     {
@@ -43,7 +49,15 @@ class ChangeAppointmentStatus
             default => null,
         };
 
+        $wasRequested = $appointment->getOriginal('status') === AppointmentStatus::Requested;
         $appointment->save();
+
+        if ($wasRequested) {
+            $this->requestTask->close($appointment, match (true) {
+                $next === AppointmentStatus::Cancelled && $appointment->cancelled_by_party === CancellationParty::Patient => 'Withdrawn by the patient',
+                default => "The visit was {$next->label()}",
+            });
+        }
 
         return $appointment;
     }

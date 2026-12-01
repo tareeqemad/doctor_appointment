@@ -70,8 +70,8 @@ class OfferOtherTimes
             }
 
             $this->textOpenTimes->handle($task, $visit->appointmentType, $visit->visit_mode, TextOpenTimes::resolve($slots), politely: $unanswered);
-            $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
             $this->requestTask->close($visit, ($unanswered ? 'No one answered in time: ' : '').'other times texted to pick from');
+            $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
 
             return true;
         });

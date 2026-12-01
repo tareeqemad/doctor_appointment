@@ -44,6 +44,7 @@ class Task extends Model
             'priority' => TaskPriority::class,
             'created_by_type' => Actor::class,
             'due_at' => 'datetime',
+            'escalated_at' => 'datetime',
             'claimed_at' => 'datetime',
             'completed_at' => 'datetime',
             'callback_phone' => 'encrypted',

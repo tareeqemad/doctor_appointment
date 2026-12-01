@@ -54,7 +54,7 @@ class TextAboutAppointment
             $kind === self::DECLINED => "{$clinic->name}: we're sorry, we couldn't confirm your request for {$when}. Please call us to find another time.",
             $kind === self::MOVE_DECLINED => "{$clinic->name}: we couldn't move your visit, so your time stays {$when} with {$with}. Call us if that doesn't work.",
             $kind === self::WITHDRAWN => "{$clinic->name}: we're sorry, we have to cancel your visit {$when}. Please call us to find another time.",
-            $appointment->status === AppointmentStatus::Requested => "{$clinic->name}: we got your request for {$when} with {$with}. We'll text you once it's confirmed. Reply STOP to opt out.",
+            $appointment->status === AppointmentStatus::Requested => "{$clinic->name}: we got your request for {$when} with {$with}. We'll text you once it's confirmed. See or withdraw it: {$this->link($appointment)} Reply STOP to opt out.",
             $kind === self::BOOKED => "{$clinic->name}: you're booked for {$when} with {$with}. Confirm or cancel: {$this->link($appointment)} Reply STOP to opt out.",
             $kind === self::REMINDER => "{$clinic->name}: reminder of your visit {$when} with {$with}.{$video} Confirm or cancel: {$this->link($appointment)}",
         };

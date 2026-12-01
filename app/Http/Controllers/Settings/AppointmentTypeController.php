@@ -2,18 +2,22 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\Appointments\AnswerVisitRequest;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
+use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
 use App\Filters\AppointmentTypeFilter;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\AppointmentTypeRequest;
 use App\Http\Resources\Settings\AppointmentTypeResource;
+use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Provider;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -26,6 +30,8 @@ class AppointmentTypeController extends Controller
 
         $query = AppointmentType::query()
             ->with(['providers' => fn ($providers) => $providers->orderBy('last_name')])
+            // what a looser approval policy could approve at once (offered when the policy changes)
+            ->withCount(['appointments as waiting_requests' => fn ($visits) => $visits->where('status', AppointmentStatus::Requested)->where('starts_at', '>', now())])
             ->filter($filters)
             ->orderByDesc('is_active')
             ->orderBy('name')
@@ -67,11 +73,34 @@ class AppointmentTypeController extends Controller
         return back()->with('success', "{$type->name} added.");
     }
 
-    public function update(AppointmentTypeRequest $request, AppointmentType $appointmentType): RedirectResponse
+    public function update(AppointmentTypeRequest $request, AppointmentType $appointmentType, AnswerVisitRequest $answer): RedirectResponse
     {
         $this->save($appointmentType, $request);
 
-        return back()->with('success', "{$appointmentType->name} saved.");
+        // now "no approval": the requests already waiting can be approved with it, when the clinic says so
+        if ($appointmentType->approval_policy !== ApprovalPolicy::Never || ! $request->boolean('approve_waiting')) {
+            return back()->with('success', "{$appointmentType->name} saved.");
+        }
+
+        $approved = 0;
+        $kept = 0;
+        $appointmentType->appointments()->where('status', AppointmentStatus::Requested)->where('starts_at', '>', now())->pluck('id')
+            ->each(function (int $id) use ($answer, &$approved, &$kept) {
+                DB::transaction(function () use ($id, $answer, &$approved, &$kept) {
+                    $visit = Appointment::whereKey($id)->lockForUpdate()->first();
+                    if ($visit->status !== AppointmentStatus::Requested) {
+                        return;
+                    }
+                    try {
+                        $answer->approve($visit);
+                        $approved++;
+                    } catch (ValidationException) {
+                        $kept++;   // its time can't be kept any more: it stays in Approvals for a person
+                    }
+                });
+            });
+
+        return back()->with('success', "{$appointmentType->name} saved. {$approved} waiting ".($approved === 1 ? 'request' : 'requests').' approved'.($kept ? "; {$kept} stay in Approvals (their time can't be kept)." : '.'));
     }
 
     private function save(AppointmentType $type, AppointmentTypeRequest $request): AppointmentType

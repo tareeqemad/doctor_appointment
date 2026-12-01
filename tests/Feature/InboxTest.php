@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Appointments\TextAboutAppointment;
 use App\Actions\Appointments\VisitRequestTask;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\ApprovalPolicy;
 use App\Enums\AuditAction;
 use App\Enums\AutoApprovalReason;
 use App\Enums\BlockType;
@@ -442,6 +444,58 @@ class InboxTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-02 08:00', 'America/Denver'));
         $this->artisan('messages:send-queued')->assertSuccessful();
         $this->assertSame(MessageStatus::Sent, $waiting->fresh()->status);
+    }
+
+    public function test_a_request_about_to_run_out_is_raised_and_the_clinic_texted_once(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 18:00', 'UTC'));   // 11 AM in Denver
+        $this->setClinicSettings($this->clinic, ['request_alert_phone' => '+18015550111']);
+        $visit = $this->requested();
+        $this->requestTask($visit)->update(['due_at' => now()->addMinutes(40)]);
+        $texts = new \ArrayObject;
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (string $to, string $body) => ($texts[] = compact('to', 'body')) ? 'sms' : '');
+
+        $this->artisan('appointments:escalate-requests')->assertSuccessful();
+        $this->artisan('appointments:escalate-requests')->assertSuccessful();   // once each
+
+        $task = $this->requestTask($visit);
+        $this->assertSame(TaskPriority::High, $task->priority);
+        $this->assertNotNull($task->escalated_at);
+        $this->assertCount(1, $texts);
+        $this->assertSame('+18015550111', $texts[0]['to']);
+        $this->assertSame('Calm Mind: a visit request needs an answer within the hour. Open the inbox (Approvals).', $texts[0]['body']);   // nothing about the patient
+    }
+
+    public function test_a_patient_withdraws_a_request_from_its_text_and_it_leaves_the_inbox(): void
+    {
+        $visit = $this->requested();
+        $text = app(TextAboutAppointment::class)->handle($visit, TextAboutAppointment::BOOKED);
+        $this->assertStringContainsString("We'll text you once it's confirmed. See or withdraw it:", $text->body);
+        preg_match('#/v/([A-Za-z0-9]{40})#', $text->body, $link);
+
+        $this->get("/v/{$link[1]}")->assertInertia(fn (Assert $page) => $page->where('visit.status', 'requested')->where('visit.late_cancel', null));
+        $this->post("/v/{$link[1]}/cancel")->assertSessionHas('success', 'Your request is withdrawn. Call or book again any time.');
+
+        $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);
+        $this->assertSame('Withdrawn by the patient', $this->requestTask($visit)->resolution);
+        $this->get('/inbox?tab=approvals')->assertInertia(fn (Assert $page) => $page->has('items.data', 0));
+    }
+
+    public function test_a_type_switched_to_no_approval_can_approve_what_waits_for_it(): void
+    {
+        $visit = $this->requested();
+        $type = $visit->appointmentType;
+        $type->update(['approval_policy' => ApprovalPolicy::Always]);
+
+        $this->get('/settings/visit-types')->assertInertia(fn (Assert $page) => $page->where('types.data.0.waiting_requests', 1));
+        $this->put("/settings/visit-types/{$type->code}", [
+            ...$type->only('name', 'code', 'default_duration_minutes', 'buffer_before_minutes', 'buffer_after_minutes', 'max_days_ahead', 'color'),
+            'category' => $type->category->value, 'allowed_visit_mode' => $type->allowed_visit_mode->value, 'min_notice_hours' => 0,
+            'color' => config('ui.calendar_colors')[0], 'approval_policy' => 'never', 'approve_waiting' => true, 'providers' => [$visit->provider->ulid],
+        ])->assertSessionHas('success', "{$type->name} saved. 1 waiting request approved.");
+
+        $this->assertSame(AppointmentStatus::Confirmed, $visit->fresh()->status);
+        $this->assertSame('Approved', $this->requestTask($visit)->resolution);
     }
 
     public function test_what_the_clinics_rules_approved_is_listed_and_can_still_be_turned_down(): void

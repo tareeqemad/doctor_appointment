@@ -54,6 +54,7 @@ return new class extends Migration
             $table->string('status', 15);                            // open | claimed | waiting | done | cancelled
             $table->string('priority', 10)->default('normal');       // stat | high | normal | low
             $table->timestampTz('due_at')->nullable();
+            $table->timestampTz('escalated_at')->nullable();         // raised as its due time came close (a visit request: EscalateRequests), once
             $table->foreignId('claimed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampTz('claimed_at')->nullable();
             $table->foreignId('completed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();

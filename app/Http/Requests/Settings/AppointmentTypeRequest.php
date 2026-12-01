@@ -40,6 +40,7 @@ class AppointmentTypeRequest extends FormRequest
             'is_referral_required' => ['boolean'],
             'is_prior_auth_required' => ['boolean'],
             'approval_policy' => ['required', Rule::enum(ApprovalPolicy::class)],
+            'approve_waiting' => ['boolean'],   // with "no approval": approve the requests already waiting too
             'can_agent_book' => ['boolean'],
             'can_patient_book' => ['boolean'],
             'is_active' => ['boolean'],
@@ -67,7 +68,7 @@ class AppointmentTypeRequest extends FormRequest
         $flags = ['is_referral_required', 'is_prior_auth_required', 'can_agent_book', 'can_patient_book', 'is_active'];
 
         return [
-            ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours']),
+            ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours', 'approve_waiting']),
             ...collect($flags)->mapWithKeys(fn (string $flag) => [$flag => $this->boolean($flag, in_array($flag, ['can_agent_book', 'is_active'], true))])->all(),
             'min_notice_minutes' => (int) $this->input('min_notice_hours') * 60,
         ];

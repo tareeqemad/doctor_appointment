@@ -44,6 +44,7 @@ return new class extends Migration
             $table->smallInteger('crisis_pause_days')->default(14);           // and no crisis call in this many days
             $table->smallInteger('auto_approve_upcoming_limit')->default(3);  // and fewer visits ahead than this
             $table->smallInteger('online_request_limit')->default(2);         // requests waiting at once per phone number, from the booking page
+            $table->string('request_alert_phone', 16)->nullable();            // E.164: texted (no patient details) when requests are about to run out of time
             $table->auditColumns();
         });
 
@@ -159,6 +160,7 @@ return new class extends Migration
         Constraint::check('clinic_settings', 'valid_crisis_pause', 'crisis_pause_days IN (0, 7, 14, 30, 90)');
         Constraint::check('clinic_settings', 'valid_upcoming_limit', 'auto_approve_upcoming_limit BETWEEN 1 AND 10');
         Constraint::check('clinic_settings', 'valid_online_request_limit', 'online_request_limit BETWEEN 1 AND 10');
+        Constraint::check('clinic_settings', 'valid_request_alert_phone', "request_alert_phone IS NULL OR request_alert_phone ~ '^\\+1[0-9]{10}$'");
         Constraint::check('provider_licenses', 'valid_state', "state ~ '^[A-Z]{2}$'");
         Constraint::check('providers', 'valid_telehealth_url', "telehealth_url IS NULL OR telehealth_url ~ '^https://'");
         Constraint::check('locations', 'valid_state', "state IS NULL OR state ~ '^[A-Z]{2}$'");

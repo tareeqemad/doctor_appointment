@@ -17,7 +17,7 @@ const isCancelling = ref(false);
 const isOpen = computed(() => ['confirmed', 'pending'].includes(props.visit.status));
 const message = computed(() => {
     if (props.visit.status === 'cancelled') return 'This visit is cancelled. Call the clinic for a new time.';
-    if (props.visit.status === 'requested') return 'The clinic is still reviewing your request.';
+    if (props.visit.status === 'requested') return isCancelling.value ? 'No problem. Shall I withdraw it?' : 'The clinic is still reviewing your request. I’ll text you their answer.';
     if (!isOpen.value) return 'This visit has already happened.';
     if (isCancelling.value) return 'Sorry you can’t make it. Shall I cancel it?';
     if (props.visit.is_confirmed_by_patient) return 'You’re all set. See you then!';
@@ -71,12 +71,17 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                 <button type="button" class="login-link login-text-button mt-3" @click="isCancelling = true">I can’t make it</button>
             </template>
 
+            <button v-if="visit.status === 'requested' && !isCancelling" type="button" class="login-link login-text-button mt-3" @click="isCancelling = true">I don’t need it any more</button>
+
             <template v-if="isCancelling">
                 <p v-if="visit.late_cancel" class="booking-hint">This is close to the visit: {{ visit.late_cancel }}</p>
                 <form class="w-100" @submit.prevent="cancel">
-                    <AuthSubmit :state="form.processing ? 'loading' : 'idle'" :labels="{ idle: 'Cancel my visit', loading: 'Cancelling' }" />
+                    <AuthSubmit
+                        :state="form.processing ? 'loading' : 'idle'"
+                        :labels="visit.status === 'requested' ? { idle: 'Withdraw my request', loading: 'Withdrawing' } : { idle: 'Cancel my visit', loading: 'Cancelling' }"
+                    />
                 </form>
-                <button type="button" class="login-link login-text-button mt-3" @click="isCancelling = false">Keep my visit</button>
+                <button type="button" class="login-link login-text-button mt-3" @click="isCancelling = false">{{ visit.status === 'requested' ? 'Keep my request' : 'Keep my visit' }}</button>
             </template>
         </div>
     </GuestShell>

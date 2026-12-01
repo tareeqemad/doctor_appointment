@@ -38,7 +38,8 @@ class VisitLinkController extends Controller
                 'video_url' => $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,
                 'status' => $visit->status->value,
                 'is_confirmed_by_patient' => $visit->confirmation_method === ConfirmationMethod::Link,
-                'late_cancel' => ClinicSettings::current()->isLateCancellation($visit->starts_at) ? ClinicSettings::current()->late_cancel_policy : null,
+                // a request was never confirmed: withdrawing it is never a late cancellation
+                'late_cancel' => $visit->status !== AppointmentStatus::Requested && ClinicSettings::current()->isLateCancellation($visit->starts_at) ? ClinicSettings::current()->late_cancel_policy : null,
             ],
         ]);
     }
@@ -61,10 +62,11 @@ class VisitLinkController extends Controller
     {
         $visit = $this->link($request)->appointment;
         abort_unless($visit->status->canBecome(AppointmentStatus::Cancelled), 409);
+        $wasRequest = $visit->status === AppointmentStatus::Requested;
 
-        $changeStatus->handle($visit, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);
+        $changeStatus->handle($visit, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);   // a request's inbox task closes with it
 
-        return back()->with('success', 'Your visit is cancelled. Call the clinic to find a new time.');
+        return back()->with('success', $wasRequest ? 'Your request is withdrawn. Call or book again any time.' : 'Your visit is cancelled. Call the clinic to find a new time.');
     }
 
     /** The link, counted as used. */

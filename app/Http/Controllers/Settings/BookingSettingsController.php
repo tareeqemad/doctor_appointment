@@ -27,6 +27,7 @@ class BookingSettingsController extends Controller
         'crisis_pause_days' => 'No booking at once after a crisis (days)',
         'auto_approve_upcoming_limit' => 'Booked at once with fewer visits ahead than',
         'online_request_limit' => 'Requests waiting per number (online)',
+        'request_alert_phone' => 'Text when requests run out of time',
         'late_cancel_hours' => 'Late within (hours)',
         'late_cancel_policy' => 'What applies',
     ];

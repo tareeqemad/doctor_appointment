@@ -26,6 +26,7 @@ class AppointmentTypeResource extends JsonResource
             'allowed_visit_mode_label' => $this->allowed_visit_mode->label(),
             'approval_policy' => $this->approval_policy->value,
             'approval_policy_label' => $this->approval_policy->label(),
+            'waiting_requests' => $this->waiting_requests ?? 0,
             'min_notice_hours' => intdiv($this->min_notice_minutes, 60),
             'providers' => $this->providers->map(fn (Provider $provider) => [
                 'ulid' => $provider->ulid,

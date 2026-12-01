@@ -2,6 +2,7 @@
 
 use App\Actions\Agent\IssuePulseToken;
 use App\Actions\Appointments\AnswerOverdueRequests;
+use App\Actions\Appointments\EscalateRequests;
 use App\Actions\Appointments\SendDueReminders;
 use App\Actions\Messages\SendQueuedTexts;
 use App\Enums\AppointmentStatus;
@@ -88,6 +89,24 @@ Artisan::command('appointments:answer-overdue-requests', function (AnswerOverdue
 })->purpose('Answer the visit requests no one answered in time, as each clinic chose');
 
 Schedule::command('appointments:answer-overdue-requests')->everyMinute()->withoutOverlapping();
+
+/*
+ | Visit requests about to run out of time: raised in the inbox, and the clinic texted (no patient
+ | details) when it gave a number for it, so someone answers before the clinic's rule does.
+ */
+Artisan::command('appointments:escalate-requests', function (EscalateRequests $escalate, TenantContext $tenant) {
+    $clinics = DB::connection(config('database.platform') ?: null)->table('organizations')->where('is_active', true)->pluck('id');
+
+    $raised = $clinics->sum(function (int $clinicId) use ($escalate, $tenant) {
+        $tenant->enter($clinicId);
+
+        return $escalate->handle();
+    });
+
+    $this->info("Requests raised: {$raised}");
+})->purpose('Raise the visit requests about to run out of time, and tell the clinic');
+
+Schedule::command('appointments:escalate-requests')->everyFiveMinutes()->withoutOverlapping();
 
 /*
  | Idempotency keys are kept a day (EnforceIdempotency): after that a retry is a new request, and

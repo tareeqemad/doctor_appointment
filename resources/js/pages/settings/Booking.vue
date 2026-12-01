@@ -110,6 +110,12 @@ const show = (field, value) =>
                     </select>
                 </FilterField>
             </div>
+            <div class="form-grid">
+                <FilterField label="Text this number when requests are about to run out (optional)" for="bookingAlertPhone" :error="form.errors.request_alert_phone" class="is-wide">
+                    <input id="bookingAlertPhone" v-model="form.request_alert_phone" type="tel" class="form-control" :class="{ 'is-invalid': form.errors.request_alert_phone }" placeholder="(555) 010-1234" autocomplete="off" />
+                </FilterField>
+            </div>
+            <p class="settings-hint">An hour before a request runs out of time it moves up in the inbox; this number also gets a text with how many (never names or times).</p>
             <p v-if="typesWithApproval.length" class="settings-hint">Waiting for approval: {{ typesWithApproval.join(', ') }}.</p>
             <p v-else class="settings-hint">No visit type asks for approval: every booking is confirmed at once.</p>
         </SettingsSection>
