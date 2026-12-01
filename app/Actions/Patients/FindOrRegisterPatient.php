@@ -25,14 +25,7 @@ class FindOrRegisterPatient
     public function handle(array $person, ConsentSource $source): Patient
     {
         return DB::transaction(function () use ($person, $source) {
-            $patient = Patient::query()
-                ->whereDate('date_of_birth', $person['date_of_birth'])
-                ->whereRaw('lower(last_name) = ?', [Str::lower($person['last_name'])])
-                ->whereRaw('lower(first_name) = ?', [Str::lower($person['first_name'])])
-                ->whereHas('phones', fn ($q) => $q->where('number_hash', BlindIndex::phone($person['phone'])))
-                ->first();
-
-            $patient ??= $this->register($person);
+            $patient = $this->find($person) ?? $this->register($person);
 
             if ($person['sms_consent']) {
                 $patient->consents()->create([
@@ -47,6 +40,21 @@ class FindOrRegisterPatient
 
             return $patient;
         });
+    }
+
+    /**
+     * The chart whose name, date of birth and phone all match, if there is one.
+     *
+     * @param  array{first_name: string, last_name: string, date_of_birth: string, phone: string}  $person
+     */
+    public function find(array $person): ?Patient
+    {
+        return Patient::query()
+            ->whereDate('date_of_birth', $person['date_of_birth'])
+            ->whereRaw('lower(last_name) = ?', [Str::lower($person['last_name'])])
+            ->whereRaw('lower(first_name) = ?', [Str::lower($person['first_name'])])
+            ->whereHas('phones', fn ($q) => $q->where('number_hash', BlindIndex::phone($person['phone'])))
+            ->first();
     }
 
     private function register(array $person): Patient

@@ -6,6 +6,7 @@ use App\Actions\Settings\SaveSettings;
 use App\Enums\ApprovalPolicy;
 use App\Enums\UnansweredRequest;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Booking\BookOnlineRequest;
 use App\Http\Requests\Settings\UpdateBookingSettingsRequest;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
@@ -26,7 +27,7 @@ class BookingSettingsController extends Controller
         'returning_same_provider' => 'Returning: by the same provider',
         'crisis_pause_days' => 'No booking at once after a crisis (days)',
         'auto_approve_upcoming_limit' => 'Booked at once with fewer visits ahead than',
-        'online_request_limit' => 'Requests waiting per number (online)',
+        'online_request_limit' => 'Requests waiting per person (online)',
         'request_alert_phone' => 'Text when requests run out of time',
         'request_alert_minutes' => 'Raise requests before their deadline (min)',
         'late_cancel_hours' => 'Late within (hours)',
@@ -42,6 +43,7 @@ class BookingSettingsController extends Controller
             'returningWindows' => ClinicSettings::RETURNING_WINDOWS,
             'crisisPauses' => ClinicSettings::CRISIS_PAUSES,
             'alertLeads' => ClinicSettings::REQUEST_ALERT_LEADS,
+            'peoplePerNumber' => BookOnlineRequest::PEOPLE_PER_NUMBER,
             'typesForNewPatients' => AppointmentType::where('is_active', true)->where('approval_policy', ApprovalPolicy::NewPatients)->orderBy('name')->pluck('name'),
             'typesWithApproval' => AppointmentType::where('is_active', true)->where('approval_policy', '<>', ApprovalPolicy::Never)->orderBy('name')->pluck('name'),
             'bookingUrl' => route('booking.show', Organization::current()->ulid),

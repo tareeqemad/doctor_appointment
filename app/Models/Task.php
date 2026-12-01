@@ -45,6 +45,7 @@ class Task extends Model
             'created_by_type' => Actor::class,
             'due_at' => 'datetime',
             'escalated_at' => 'datetime',
+            'escalation_texted_at' => 'datetime',
             'claimed_at' => 'datetime',
             'completed_at' => 'datetime',
             'callback_phone' => 'encrypted',

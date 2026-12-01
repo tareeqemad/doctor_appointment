@@ -21,6 +21,7 @@ const props = defineProps({
     returningWindows: Array,
     crisisPauses: Array,
     alertLeads: Array,
+    peoplePerNumber: Number,
     typesForNewPatients: Array,
     bookingUrl: String,
     onlineTypes: Array,
@@ -88,10 +89,11 @@ const show = (field, value) =>
             </p>
             <p class="settings-hint">Before booking, the page texts a code to the number the patient gives: whoever books holds that phone. A returning patient booking from the phone on their chart can then be booked at once, like a caller Pulse confirmed.</p>
             <div class="form-grid">
-                <FilterField label="Requests waiting at once, per number" for="bookingOnlineLimit" :error="form.errors.online_request_limit">
+                <FilterField label="Requests waiting at once, per person" for="bookingOnlineLimit" :error="form.errors.online_request_limit">
                     <input id="bookingOnlineLimit" v-model.number="form.online_request_limit" type="number" min="1" max="10" class="form-control" :class="{ 'is-invalid': form.errors.online_request_limit }" />
                 </FilterField>
             </div>
+            <p class="settings-hint">A family can share one phone: one number holds up to {{ form.online_request_limit * peoplePerNumber }} waiting requests in all.</p>
         </SettingsSection>
 
         <SettingsSection

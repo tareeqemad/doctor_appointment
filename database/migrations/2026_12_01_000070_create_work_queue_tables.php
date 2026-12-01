@@ -55,6 +55,7 @@ return new class extends Migration
             $table->string('priority', 10)->default('normal');       // stat | high | normal | low
             $table->timestampTz('due_at')->nullable();
             $table->timestampTz('escalated_at')->nullable();         // raised as its due time came close (a visit request: EscalateRequests), once
+            $table->timestampTz('escalation_texted_at')->nullable(); // the clinic's alert number was told (within texting hours: may come later than escalated_at)
             $table->foreignId('claimed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestampTz('claimed_at')->nullable();
             $table->foreignId('completed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();

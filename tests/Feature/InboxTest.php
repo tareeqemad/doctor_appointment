@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\Appointments\TextAboutAppointment;
 use App\Actions\Appointments\VisitRequestTask;
+use App\Actions\Messages\CallInstead;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
@@ -478,6 +479,46 @@ class InboxTest extends TestCase
         $this->requestTask($later)->update(['due_at' => now()->addMinutes(100)]);
         $this->artisan('appointments:escalate-requests')->assertSuccessful();
         $this->assertSame('Calm Mind: a visit request needs an answer within 2 hours. Open the inbox (Approvals).', $texts[1]['body']);
+    }
+
+    public function test_a_request_raised_at_night_is_texted_to_the_clinic_when_texting_hours_start(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 05:00', 'UTC'));   // 10 PM in Denver
+        $this->setClinicSettings($this->clinic, ['request_alert_phone' => '+18015550111']);
+        $overdue = $this->requested();
+        $soon = $this->requested();
+        $this->requestTask($overdue)->update(['due_at' => CarbonImmutable::parse('2026-12-02 07:30', 'America/Denver')->utc()]);
+        $this->requestTask($soon)->update(['due_at' => CarbonImmutable::parse('2026-12-02 08:30', 'America/Denver')->utc()]);
+        $texts = new \ArrayObject;
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (string $to, string $body) => ($texts[] = $body) ? 'sms' : '');
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 07:00', 'America/Denver'));
+        $this->artisan('appointments:escalate-requests')->assertSuccessful();
+        $this->assertSame(TaskPriority::High, $this->requestTask($overdue)->priority);   // raised at once, at any hour
+        $this->assertCount(0, $texts);   // nobody is texted before 8 AM
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 08:00', 'America/Denver'));
+        $this->artisan('appointments:escalate-requests')->assertSuccessful();
+        $this->artisan('appointments:escalate-requests')->assertSuccessful();
+        $this->assertSame(['Calm Mind: 2 visit requests need an answer soon: 1 past due. Open the inbox (Approvals).'], $texts->getArrayCopy());   // once, both together
+        $this->assertNotNull($this->requestTask($soon)->escalation_texted_at);
+    }
+
+    public function test_texts_that_cant_reach_a_patient_add_up_on_one_call(): void
+    {
+        $patient = $this->textablePatient();
+        $earlier = Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => WorkQueue::frontDesk($this->clinic->id)->id, 'patient_id' => $patient->id, 'task_type' => TaskType::Callback, 'title' => 'Wants to ask about billing', 'status' => TaskStatus::Open, 'priority' => TaskPriority::Normal, 'due_at' => now()->addDay()]);
+
+        $call = app(CallInstead::class)->handle($patient, 'Your visit is cancelled.', 'no number takes texts');
+        app(CallInstead::class)->handle($patient, 'Your request was declined.', 'the text failed');
+
+        $this->assertTrue($call->is($earlier));
+        $this->assertSame(1, Task::where('task_type', TaskType::Callback)->where('patient_id', $patient->id)->count());
+        $call->refresh();
+        $this->assertSame("Wants to ask about billing · also tell them what a text couldn't", $call->title);
+        $this->assertSame(TaskPriority::High, $call->priority);
+        $this->assertFalse($call->due_at->isFuture());   // due now
+        $this->assertSame(2, $call->comments()->count());
     }
 
     public function test_a_patient_withdraws_a_request_from_its_text_and_it_leaves_the_inbox(): void

@@ -10,6 +10,7 @@ use App\Enums\AutoApprovalReason;
 use App\Enums\BlockType;
 use App\Enums\ConsentType;
 use App\Enums\TaskType;
+use App\Http\Requests\Booking\BookOnlineRequest;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Location;
@@ -213,15 +214,30 @@ class OnlineBookingTest extends TestCase
         $this->assertSame('Booked online from the phone on their chart (confirmed with a code)', collect($second->approval_checks)->firstWhere('key', 'confirmed_caller')['label']);
     }
 
-    public function test_a_number_can_only_have_a_few_requests_waiting(): void
+    public function test_a_person_can_only_have_a_few_requests_waiting_and_a_shared_number_a_familys_worth(): void
     {
         $this->consult->update(['approval_policy' => ApprovalPolicy::Always]);
         $this->setClinicSettings($this->clinic, ['online_request_limit' => 1]);
+        $at = fn (string $time, string $day = '2027-03-02') => CarbonImmutable::parse("{$day} {$time}", 'America/Denver')->toIso8601String();
+        $this->confirmNumber();
+        $proof = session(BookOnlineRequest::SESSION_KEY);   // one browser: the number stays confirmed for a while
+        $book = function (array $overrides) use ($proof) {
+            $this->travel(1)->minutes();   // under the page's per-minute limit
 
-        $this->book()->assertSessionHasNoErrors();
-        $this->book(['starts_at' => CarbonImmutable::parse('2027-03-03 09:00', 'America/Denver')->toIso8601String()])
-            ->assertSessionHasErrors(['phone' => "This number already has 1 request waiting for the clinic. We'll text you once they're answered, or call us."]);
-        $this->assertSame(1, Appointment::count());
+            return $this->withSession([BookOnlineRequest::SESSION_KEY => $proof])->post($this->url(), $this->booking($overrides));
+        };
+
+        $book([])->assertSessionHasNoErrors();
+        $book(['starts_at' => $at('09:15')])
+            ->assertSessionHasErrors(['phone' => "You already have 1 request waiting for the clinic. We'll text you once they're answered, or call us."]);
+
+        // their family books from the same phone, up to the per-person limit times PEOPLE_PER_NUMBER
+        foreach (['Sam' => '09:15', 'Alex' => '09:30', 'Riley' => '09:45'] as $name => $time) {
+            $book(['first_name' => $name, 'starts_at' => $at($time)])->assertSessionHasNoErrors();
+        }
+        $book(['first_name' => 'Casey', 'starts_at' => $at('09:00', '2027-03-03')])
+            ->assertSessionHasErrors(['phone' => "This number already has 4 requests waiting for the clinic. We'll text you once they're answered, or call us."]);
+        $this->assertSame(1 * BookOnlineRequest::PEOPLE_PER_NUMBER, Appointment::count());
     }
 
     public function test_codes_go_only_to_personal_numbers_and_a_clinic_sends_a_bounded_number(): void

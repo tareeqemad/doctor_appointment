@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Booking;
 
+use App\Actions\Patients\FindOrRegisterPatient;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentStatus;
 use App\Enums\VisitMode;
@@ -18,7 +19,8 @@ use Illuminate\Validation\Validator;
 /**
  * A patient booking themselves on the clinic's page: the time they picked and who they are. The
  * number must have been confirmed with a code on this page (BookingCodeController, kept in the
- * session for a while), and a number can only have a few requests waiting at once.
+ * session for a while). A person can only have a few requests waiting at once (online_request_limit),
+ * and a number a few people's worth: a family shares one phone, a script hoarding times doesn't get far.
  */
 class BookOnlineRequest extends FormRequest
 {
@@ -27,6 +29,9 @@ class BookOnlineRequest extends FormRequest
 
     /** Where the page keeps the number it confirmed (its blind index, and when). */
     public const SESSION_KEY = 'booking.proven_phone';
+
+    /** How many people's requests one number can hold (a family on one phone): the per-person limit times this. */
+    public const PEOPLE_PER_NUMBER = 4;
 
     public function authorize(): bool
     {
@@ -76,7 +81,7 @@ class BookOnlineRequest extends FormRequest
         ]);
     }
 
-    /** @return array<int, callable(Validator): void> the visit mode is one the type allows; the number is confirmed and not over its limit */
+    /** @return array<int, callable(Validator): void> the visit mode is one the type allows; the number is confirmed; the person and the number are under their limits */
     public function after(): array
     {
         return [function (Validator $validator): void {
@@ -94,11 +99,18 @@ class BookOnlineRequest extends FormRequest
                 return;
             }
             $limit = ClinicSettings::current()->online_request_limit;
-            $waiting = Appointment::where('status', AppointmentStatus::Requested)->where('starts_at', '>', now())
-                ->whereHas('patient.phones', fn ($phones) => $phones->where('number_hash', $this->provenPhoneHash()))
-                ->count();
-            if ($waiting >= $limit) {
-                $validator->errors()->add('phone', "This number already has {$waiting} ".($waiting === 1 ? 'request' : 'requests')." waiting for the clinic. We'll text you once they're answered, or call us.");
+            $waiting = fn (callable $whose) => Appointment::where('status', AppointmentStatus::Requested)->where('starts_at', '>', now())->whereHas('patient', $whose)->count();
+
+            $patient = app(FindOrRegisterPatient::class)->find($this->person());
+            $theirs = $patient ? $waiting(fn ($q) => $q->whereKey($patient->id)) : 0;
+            if ($theirs >= $limit) {
+                $validator->errors()->add('phone', "You already have {$theirs} ".($theirs === 1 ? 'request' : 'requests')." waiting for the clinic. We'll text you once they're answered, or call us.");
+
+                return;
+            }
+            $onNumber = $waiting(fn ($q) => $q->whereHas('phones', fn ($phones) => $phones->where('number_hash', $this->provenPhoneHash())));
+            if ($onNumber >= $limit * self::PEOPLE_PER_NUMBER) {
+                $validator->errors()->add('phone', "This number already has {$onNumber} requests waiting for the clinic. We'll text you once they're answered, or call us.");
             }
         }];
     }
