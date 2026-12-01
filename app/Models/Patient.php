@@ -37,7 +37,14 @@ class Patient extends Model
             'sex_at_birth' => SexAtBirth::class,
             'status' => PatientStatus::class,
             'deceased_on' => 'date',
+            'merged_at' => 'datetime',
         ];
+    }
+
+    /** @return BelongsTo<Patient, $this> the chart this one was merged into (MergePatients), when it was a duplicate */
+    public function mergedInto(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class, 'merged_into_patient_id');
     }
 
     /** @return HasMany<PatientPhone, $this> */

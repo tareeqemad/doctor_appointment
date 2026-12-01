@@ -148,12 +148,22 @@ class DemoClinicSeeder extends Seeder
         $this->appointments($clinic, $providers, $types, $patients, $frontDesk);
 
         $this->timeOff($providers);   // first: the visit left waiting for approval is one that can be kept
+        $this->duplicateChart($patients->first());
         $this->inbox($patients);
 
         $this->subscribe($clinic, 'growth', SubscriptionStatus::Active, seats: 4);
         $this->usageHistory($clinic);
 
         app(TenantContext::class)->organizationId = null;
+    }
+
+    /** A patient who booked again with a typo in their first name: one possible duplicate to look at (Patients). */
+    private function duplicateChart(Patient $patient): void
+    {
+        $twin = Patient::factory()->create([
+            'organization_id' => $patient->organization_id, 'first_name' => $patient->first_name.'e', 'last_name' => $patient->last_name, 'date_of_birth' => $patient->date_of_birth,
+        ]);
+        $twin->phones->each->update(['number' => $patient->phones->first()->number]);
     }
 
     /**

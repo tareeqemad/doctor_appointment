@@ -30,6 +30,8 @@ return new class extends Migration
             $table->tenantForeignId('primary_provider_id', 'providers')->nullable();
             $table->string('status', 20)->default('active');
             $table->date('deceased_on')->nullable();
+            $table->unsignedBigInteger('merged_into_patient_id')->nullable();   // a duplicate chart merged into another (MergePatients): kept for its history, hidden from lists
+            $table->timestampTz('merged_at')->nullable();
             $table->auditColumns();
             $table->softDeletesTz();                                 // clinical records are never hard-deleted
 
@@ -160,6 +162,23 @@ return new class extends Migration
         Constraint::uniqueWhere('patient_phones', 'one_primary', 'patient_id', 'is_primary');
         Constraint::uniqueWhere('patient_emails', 'one_primary', 'patient_id', 'is_primary');
         Constraint::uniqueWhere('patient_addresses', 'one_primary', 'patient_id', 'is_primary');
+        Schema::table('patients', function (Blueprint $table) {
+            $table->foreign(['organization_id', 'merged_into_patient_id'])->references(['organization_id', 'id'])->on('patients')->restrictOnDelete();
+        });
+        Constraint::check('patients', 'merged_with_time', '(merged_into_patient_id IS NULL) = (merged_at IS NULL)');
+        Constraint::check('patients', 'not_merged_into_itself', 'merged_into_patient_id IS NULL OR merged_into_patient_id <> id');
+
+        // Two charts someone looked at and said are different people: not suggested as duplicates again.
+        Schema::create('patient_duplicate_dismissals', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('patient_id', 'patients', 'cascade', index: false);   // the lower id of the two
+            $table->tenantForeignId('other_patient_id', 'patients', 'cascade');
+            $table->auditColumns();
+
+            $table->unique(['patient_id', 'other_patient_id']);
+        });
+        Constraint::check('patient_duplicate_dismissals', 'pair_in_order', 'patient_id < other_patient_id');
         Constraint::check('patient_addresses', 'dates_in_order', 'ends_on IS NULL OR starts_on IS NULL OR ends_on >= starts_on');
     }
 
@@ -172,6 +191,7 @@ return new class extends Migration
         Schema::dropIfExists('patient_emails');
         Schema::dropIfExists('patient_phones');
         Schema::dropIfExists('patient_identifiers');
+        Schema::dropIfExists('patient_duplicate_dismissals');
         Schema::dropIfExists('patients');
     }
 };

@@ -1,0 +1,36 @@
+/* ======================================================================
+   Possible duplicates (pages/patients/Duplicates.vue): each pair of
+   charts side by side, one kept, or set aside as different people.
+   ====================================================================== */
+.duplicates-page {
+    display: grid;
+    gap: 1rem;
+}
+.duplicates-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 1rem;
+}
+.duplicates-chart {
+    display: grid;
+    gap: 0.6rem;
+    align-content: start;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--default-border);
+    border-radius: 0.6rem;
+}
+.duplicates-chart h3 {
+    margin: 0;
+    color: var(--app-heading);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+.duplicates-chart > button {
+    justify-self: start;
+}
+.duplicates-empty {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    color: var(--text-muted);
+}

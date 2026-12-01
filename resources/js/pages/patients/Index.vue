@@ -9,6 +9,7 @@ import IndexFigures from '@/components/index/IndexFigures.vue';
 import IndexFilters from '@/components/index/IndexFilters.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
+import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -17,6 +18,7 @@ const props = defineProps({
     filters: [Object, Array],
     statuses: Array,
     figures: Array,
+    possibleDuplicates: Number,
 });
 
 const filters = useIndexFilters('/patients/filter', props.filters, ['search', 'date_of_birth', 'status']);
@@ -26,6 +28,12 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 <template>
     <AppPage title="Patients" trail>
         <Card class="index-card" title="Patients" flush>
+            <template v-if="possibleDuplicates" #actions>
+                <Link href="/patients/duplicates" class="plain-link"
+                    ><i class="ti ti-copy" aria-hidden="true"></i> {{ possibleDuplicates > 50 ? '50+' : possibleDuplicates }} possible duplicate
+                    {{ possibleDuplicates === 1 ? 'chart' : 'charts' }}</Link
+                >
+            </template>
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input

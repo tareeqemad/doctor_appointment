@@ -24,6 +24,7 @@ use App\Http\Controllers\Inbox\TaskController;
 use App\Http\Controllers\Inbox\TextTimesController;
 use App\Http\Controllers\Inbox\VisitRequestController;
 use App\Http\Controllers\PatientController;
+use App\Http\Controllers\PatientDuplicateController;
 use App\Http\Controllers\PatientLinks\TimesLinkController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Platform;
@@ -142,6 +143,13 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         Route::middleware('can:patients.view')->group(function () {
             Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
             Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
+        });
+
+        // Possible duplicate charts: merged or set aside by a person
+        Route::prefix('patients/duplicates')->name('patients.duplicates.')->middleware('can:patients.edit')->group(function () {
+            Route::get('/', [PatientDuplicateController::class, 'index'])->name('index');
+            Route::post('merge', [PatientDuplicateController::class, 'merge'])->name('merge');
+            Route::post('dismiss', [PatientDuplicateController::class, 'dismiss'])->name('dismiss');
         });
 
         Route::prefix('providers')->name('providers.')->middleware('can:staff.manage')->group(function () {

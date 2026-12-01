@@ -272,8 +272,12 @@ return new class extends Migration
     private function sameAs(string $table, array $columns, string $on, array $references): void
     {
         Schema::table($table, function (Blueprint $blueprint) use ($table, $columns, $on, $references) {
-            $blueprint->foreign(['organization_id', ...$columns], $table.'_'.$columns[0].'_agrees')
+            $foreign = $blueprint->foreign(['organization_id', ...$columns], $table.'_'.$columns[0].'_agrees')
                 ->references(['organization_id', ...$references])->on($on)->restrictOnDelete();
+            // "the same patient" holds again once a merge (MergePatients) has moved every row; checked at commit then
+            if (in_array('patient_id', $columns, true)) {
+                $foreign->deferrable()->initiallyImmediate();
+            }
         });
     }
 

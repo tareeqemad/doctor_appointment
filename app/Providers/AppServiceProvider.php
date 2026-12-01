@@ -128,6 +128,7 @@ class AppServiceProvider extends ServiceProvider
             'organization_user' => Models\OrganizationUser::class,
             'organization_user_role' => Models\OrganizationUserRole::class,
             'patient' => Models\Patient::class,
+            'patient_duplicate_dismissal' => Models\PatientDuplicateDismissal::class,
             'patient_access_token' => Models\PatientAccessToken::class,
             'patient_address' => Models\PatientAddress::class,
             'patient_consent' => Models\PatientConsent::class,

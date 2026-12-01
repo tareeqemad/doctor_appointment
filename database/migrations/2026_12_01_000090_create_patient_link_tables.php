@@ -124,7 +124,8 @@ return new class extends Migration
         foreach (['patient_access_tokens', 'form_requests'] as $table) {
             Schema::table($table, function (Blueprint $blueprint) use ($table) {
                 $blueprint->foreign(['organization_id', 'appointment_id', 'patient_id'], $table.'_appointment_id_agrees')
-                    ->references(['organization_id', 'id', 'patient_id'])->on('appointments')->restrictOnDelete();
+                    ->references(['organization_id', 'id', 'patient_id'])->on('appointments')->restrictOnDelete()
+                    ->deferrable()->initiallyImmediate();   // a merge (MergePatients) moves both, checked at commit
             });
         }
 

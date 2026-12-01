@@ -8,6 +8,7 @@ use App\Enums\PatientStatus;
 use App\Filters\PatientFilter;
 use App\Http\Resources\PatientResource;
 use App\Models\Patient;
+use App\Support\Patients\PossibleDuplicates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -34,6 +35,8 @@ class PatientController extends Controller
             'total' => fn () => $query->count(),
             'filters' => $filters->values(),
             'statuses' => enum_options(PatientStatus::class),
+            // charts that may be one person, for someone who can merge them
+            'possibleDuplicates' => fn () => request()->user()->can('patients.edit') ? PossibleDuplicates::count() : 0,
             'figures' => fn () => [
                 ['label' => 'Total patients', 'value' => Patient::count()],
                 ['label' => 'Active', 'value' => Patient::where('status', PatientStatus::Active)->count(), 'tone' => 'success'],

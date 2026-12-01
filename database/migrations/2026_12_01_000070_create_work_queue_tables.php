@@ -109,7 +109,8 @@ return new class extends Migration
         Constraint::check('tasks', 'staff_task_has_user', "created_by_type <> 'staff' OR created_by_user_id IS NOT NULL");
         Schema::table('tasks', function (Blueprint $table) {
             $table->foreign(['organization_id', 'appointment_id', 'patient_id'], 'tasks_appointment_id_agrees')
-                ->references(['organization_id', 'id', 'patient_id'])->on('appointments')->restrictOnDelete();
+                ->references(['organization_id', 'id', 'patient_id'])->on('appointments')->restrictOnDelete()
+                ->deferrable()->initiallyImmediate();   // a merge (MergePatients) moves both, checked at commit
         });
         Constraint::check('tasks', 'appointment_names_patient', 'appointment_id IS NULL OR patient_id IS NOT NULL');
         Constraint::check('tasks', 'has_owner', 'work_queue_id IS NOT NULL OR assigned_to_user_id IS NOT NULL');
