@@ -18,6 +18,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Inbox\InboxController;
 use App\Http\Controllers\Inbox\InboxItemController;
 use App\Http\Controllers\Inbox\TaskController;
+use App\Http\Controllers\Inbox\TextTimesController;
 use App\Http\Controllers\Inbox\VisitRequestController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientLinks\TimesLinkController;
@@ -97,7 +98,9 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/inbox/tasks/{task:ulid}/outcome', [TaskController::class, 'outcome'])->name('inbox.tasks.outcome');
             Route::post('/inbox/tasks/done', [TaskController::class, 'complete'])->name('inbox.tasks.complete');
             Route::post('/inbox/next', [TaskController::class, 'next'])->name('inbox.next');
-            Route::post('/inbox/tasks/{task:ulid}/text-times', [TaskController::class, 'textTimes'])->name('inbox.tasks.text-times');
+            Route::post('/inbox/tasks/{task:ulid}/text-times/preview', [TextTimesController::class, 'preview'])->name('inbox.tasks.text-times.preview');
+            Route::post('/inbox/tasks/{task:ulid}/text-times', [TextTimesController::class, 'send'])->name('inbox.tasks.text-times');
+            Route::post('/inbox/tasks/text-times', [TextTimesController::class, 'sendToMany'])->name('inbox.tasks.text-times.many');
             Route::middleware('can:patients.view')->group(function () {
                 Route::post('/inbox/tasks/{task:ulid}/patient', [TaskController::class, 'linkPatient'])->name('inbox.tasks.patient.link');
                 Route::delete('/inbox/tasks/{task:ulid}/patient', [TaskController::class, 'unlinkPatient'])->name('inbox.tasks.patient.unlink');

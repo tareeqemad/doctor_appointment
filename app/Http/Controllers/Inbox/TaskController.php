@@ -5,17 +5,13 @@ namespace App\Http\Controllers\Inbox;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Tasks\ClaimNextTask;
 use App\Actions\Tasks\RecordCallbackOutcome;
-use App\Actions\Tasks\TextOpenTimes;
 use App\Enums\AuditAction;
 use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
-use App\Enums\VisitMode;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inbox\CompleteTaskRequest;
-use App\Models\AppointmentType;
 use App\Models\Organization;
 use App\Models\Patient;
-use App\Models\Provider;
 use App\Models\Task;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -67,7 +63,7 @@ class TaskController extends Controller
 
         return back()->with('success', match (true) {
             $task->status === TaskStatus::Done => 'Done.',
-            default => 'We\'ll try again at '.$task->due_at->setTimezone(Organization::findOrFail(tenant_id())->timezone)->format('g:i A').'.',
+            default => 'We\'ll try again at '.$task->due_at->setTimezone(Organization::current()->timezone)->format('g:i A').'.',
         });
     }
 
@@ -97,26 +93,6 @@ class TaskController extends Controller
         $recordAuditEvent->handle(AuditAction::Update, $task, ['patient_id' => null]);
 
         return back()->with('success', 'Unlinked.');
-    }
-
-    /** Instead of calling: text the patient a few open times to pick from (TextOpenTimes). */
-    public function textTimes(Request $request, Task $task, TextOpenTimes $textOpenTimes): RedirectResponse
-    {
-        $input = $request->validate([
-            'appointment_type' => ['required', 'string', Rule::exists('appointment_types', 'code')->where('organization_id', tenant_id())->where('is_active', true)],
-            'provider' => ['nullable', 'string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())->where('is_active', true)],
-            'visit_mode' => ['required', Rule::enum(VisitMode::class)],
-        ]);
-        abort_if($task->status === TaskStatus::Done, 409, 'Already done.');
-
-        $offers = $textOpenTimes->handle(
-            $task,
-            AppointmentType::firstWhere('code', $input['appointment_type']),
-            isset($input['provider']) ? Provider::firstWhere('ulid', $input['provider']) : null,
-            VisitMode::from($input['visit_mode']),
-        );
-
-        return back()->with('success', "Texted {$offers->count()} times. If they don't pick one, it comes back here tomorrow.");
     }
 
     /** Close the given tasks (one, or a selection) with what was done. */

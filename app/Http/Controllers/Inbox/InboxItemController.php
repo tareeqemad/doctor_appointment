@@ -16,6 +16,7 @@ use App\Models\SlotOffer;
 use App\Models\Task;
 use App\Models\TaskAttempt;
 use App\Services\CallerMatcher;
+use App\Services\TimesToOffer;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -24,7 +25,7 @@ use Illuminate\Http\JsonResponse;
  */
 class InboxItemController extends Controller
 {
-    public function task(Task $task, RecordAuditEvent $recordAuditEvent, CallerMatcher $callerMatcher): JsonResponse
+    public function task(Task $task, RecordAuditEvent $recordAuditEvent, CallerMatcher $callerMatcher, TimesToOffer $timesToOffer): JsonResponse
     {
         $task->load('patient.primaryPhone', 'patient.phones', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link');
         $recordAuditEvent->handle(AuditAction::View, $task->patient ?? $task);
@@ -62,7 +63,13 @@ class InboxItemController extends Controller
             'retry_at' => $task->status === TaskStatus::Waiting ? $task->due_at?->diffForHumans() : null,
             'outcomes' => enum_options(TaskOutcome::class),
             'max_tries' => RecordCallbackOutcome::MAX_TRIES,
-            'can_text_times' => $task->status !== TaskStatus::Done && $task->patient?->textablePhone() !== null,
+            'can_text_times' => $canTextTimes = $task->status !== TaskStatus::Done && $task->patient?->textablePhone() !== null,
+            // what "Text times" starts from: the patient's usual visit (they can change it)
+            'offer_defaults' => $canTextTimes && ($usual = $timesToOffer->usualVisit($task->patient)) ? [
+                'appointment_type' => $usual['type']->code,
+                'provider' => $usual['provider']?->ulid ?? '',
+                'visit_mode' => $usual['visit_mode']->value,
+            ] : null,
             'texted_times' => $this->textedTimes($task),
             'priority' => $task->priority->value,
             'priority_label' => $task->priority->label(),

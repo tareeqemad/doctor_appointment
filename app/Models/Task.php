@@ -27,6 +27,15 @@ class Task extends Model
 
     protected $guarded = ['id'];
 
+    protected static function booted(): void
+    {
+        static::updated(function (Task $task) {
+            if ($task->wasChanged('status') && in_array($task->status, [TaskStatus::Done, TaskStatus::Cancelled], true)) {
+                $task->closeOpenOffers();
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -115,6 +124,12 @@ class Task extends Model
         return $this->hasMany(TaskAttempt::class)->orderBy('id');
     }
 
+    /** @return HasOne<SlotOffer, $this> one time of the latest texted offer (its link tells how it's going) */
+    public function latestSlotOffer(): HasOne
+    {
+        return $this->hasOne(SlotOffer::class)->latestOfMany();
+    }
+
     /** @return HasMany<SlotOffer, $this> times texted instead of calling, soonest first */
     public function slotOffers(): HasMany
     {
@@ -125,6 +140,20 @@ class Task extends Model
     public function callerName(): ?string
     {
         return $this->handoffs->sortByDesc('id')->map(fn (AgentHandoff $handoff) => $handoff->conversation?->caller_name)->first(fn (?string $name) => filled($name));
+    }
+
+    /**
+     * Stop this task's texted-times links that nothing was picked from: their times free up for
+     * others. Done when a new offer replaces them and whenever the task is closed another way
+     * (the front desk booked by phone, sorted it out, gave up).
+     */
+    public function closeOpenOffers(): void
+    {
+        PatientAccessToken::query()
+            ->whereIn('id', $this->slotOffers()->select('patient_access_token_id'))
+            ->whereNull('revoked_at')
+            ->whereDoesntHave('slotOffers', fn ($q) => $q->whereNotNull('appointment_id'))
+            ->update(['revoked_at' => now()]);
     }
 
     /** Tasks someone still has to finish. */

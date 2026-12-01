@@ -8,7 +8,7 @@ import IndexFilters from '@/components/index/IndexFilters.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
 import { get_data } from '@/helpers';
 import { InfiniteScroll, router, useForm } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
     tab: String,
@@ -31,7 +31,7 @@ const go = (tab) => router.get('/inbox', { tab }, { preserveState: false });
 // ── The list: grouped by how pressing each item is ───────────────────────
 const groupOf = (item) => {
     if (item.is_done) return 'Done today';
-    if (item.is_waiting) return 'Trying again later';
+    if (item.is_waiting) return 'Waiting'; // for a retry, or for them to pick a texted time (the line says which)
     if (item.due_in_minutes === null) return 'No due time';
     if (item.due_in_minutes < 0) return 'Overdue';
     return item.due_in_minutes <= 60 ? 'Due within the hour' : 'Later';
@@ -96,21 +96,49 @@ const recordOutcome = (outcome) =>
                 afterAction();
             },
         });
-/** Instead of calling: text a few open times; the patient picks one and it's booked. */
+/**
+ * "Text times": the patient's usual visit is preselected, the times and the very text are previewed,
+ * and exactly those times are sent. A time taken meanwhile comes back as an error and a fresh preview.
+ */
 const offering = ref(false);
-const offerForm = useForm({ appointment_type: '', provider: '', visit_mode: '' });
+const offerForm = useForm({ appointment_type: '', provider: '', visit_mode: '', tried_calling: false });
+const offerPreview = ref(null);
 const offerModes = computed(() => props.offerTypes.find((t) => t.value === offerForm.appointment_type)?.modes ?? []);
-watch(offerModes, (modes) => (offerForm.visit_mode = modes[0]?.value ?? ''));
+let previewRun = 0;
+async function previewTimes() {
+    const run = ++previewRun;
+    offerPreview.value = null;
+    if (!offerForm.appointment_type || !offerForm.visit_mode) return;
+    const { appointment_type, provider, visit_mode, tried_calling } = offerForm;
+    const preview = await get_data(`/inbox/tasks/${selected.value}/text-times/preview`, { appointment_type, provider, visit_mode, tried_calling }, { loading: false });
+    if (run === previewRun) offerPreview.value = preview; // only the answer to the latest choices
+}
+function openOffer() {
+    const usual = detail.value.offer_defaults;
+    Object.assign(offerForm, { appointment_type: usual?.appointment_type ?? '', provider: usual?.provider ?? '', visit_mode: usual?.visit_mode ?? '', tried_calling: false });
+    offerForm.clearErrors();
+    offering.value = true;
+    previewTimes();
+    nextTick(() => document.querySelector('.inbox-offer')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+}
+watch(offerModes, (modes) => modes.some((m) => m.value === offerForm.visit_mode) || (offerForm.visit_mode = modes[0]?.value ?? ''));
+watch(
+    () => [offerForm.appointment_type, offerForm.provider, offerForm.visit_mode, offerForm.tried_calling],
+    () => offering.value && previewTimes(),
+);
 const textTimes = () =>
-    offerForm.post(`/inbox/tasks/${selected.value}/text-times`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            offering.value = false;
-            afterAction();
-        },
-        onError: () => focus_first_error(),
-    });
-watch(selected, () => ((offering.value = false), offerForm.clearErrors()));
+    offerForm
+        .transform((data) => ({ ...data, times: offerPreview.value.times.map(({ starts_at, provider, location }) => ({ starts_at, provider, location })) }))
+        .post(`/inbox/tasks/${selected.value}/text-times`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                offering.value = false;
+                afterAction();
+            },
+            onError: (errors) => errors.times && previewTimes(),
+        });
+watch(selected, () => ((offering.value = false), (offerPreview.value = null)));
+const TEXTED = { sent: 'Texted times', opened: 'Opened the times', ended: "Didn't pick a time" };
 
 /** Who is calling: confirm one of the charts on their number, or find the chart by name. Never automatic. */
 const chartSearch = ref('');
@@ -137,6 +165,8 @@ watch(selected, () => ((chartSearch.value = ''), (chartMatches.value = [])));
 const OUTCOME_ICONS = { booked: 'ti-calendar-event', resolved: 'ti-circle-check', no_answer: 'ti-phone-x', left_voicemail: 'ti-message-2' };
 
 const claim = () => router.post(`/inbox/tasks/${selected.value}/claim`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value, kind: 'task' })) });
+/** Each selected patient gets times for their usual visit; the ones that can't are listed in the message. */
+const textTimesToMany = () => router.post('/inbox/tasks/text-times', { tasks: picked.value }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload()) });
 const approve = (ulids) => router.post('/inbox/requests/approve', { appointments: ulids }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload(openNext)) });
 const decline = () => router.post(`/inbox/requests/${selected.value}/decline`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
 
@@ -155,6 +185,7 @@ function onKey(event) {
     if (event.key === 'j' && rows.value[index + 1]) open(rows.value[index + 1]);
     else if (event.key === 'k' && index > 0) open(rows.value[index - 1]);
     else if (['1', '2', '3', '4'].includes(event.key) && detail.value?.is_callback) recordOutcome(detail.value.outcomes[Number(event.key) - 1].value);
+    else if (event.key === '5' && detail.value?.can_text_times && !offering.value) openOffer();
     else if (event.key === 'a' && detail.value?.kind === 'request') approve([selected.value]);
     else if (event.key === 'n' && !focusing.value && props.ready > 0) takeNext();
     else if (event.key === 'Escape' && focusing.value) stopFocus();
@@ -243,6 +274,9 @@ watch(
                                     />
                                     <ActionButton action="complete" size="sm" type="submit" :disabled="doneForm.processing">Mark {{ picked.length }} done</ActionButton>
                                 </form>
+                                <ActionButton v-if="!isRequests" action="text-times" size="sm" title="Each patient gets times for their usual visit" @click="textTimesToMany"
+                                    >Text times to {{ picked.length }}</ActionButton
+                                >
                             </template>
                         </div>
 
@@ -268,7 +302,16 @@ watch(
                                                 <small>{{ row.what }}</small>
                                             </span>
                                             <span v-if="row.contacts > 1" class="inbox-count" :title="`${row.contacts} calls from this person`">×{{ row.contacts }}</span>
-                                            <span v-if="row.is_waiting" class="inbox-retry" :title="`${row.tries} of 3 tries`">{{ row.retry_at }}</span>
+                                            <span
+                                                v-if="row.texted && row.texted !== 'picked'"
+                                                class="inbox-texted-chip"
+                                                :class="`is-${row.texted}`"
+                                                :title="row.is_waiting ? `Back in the list ${row.retry_at} if nothing is picked` : null"
+                                                >{{ TEXTED[row.texted] }}</span
+                                            >
+                                            <span v-if="row.is_waiting && !['sent', 'opened'].includes(row.texted)" class="inbox-retry" :title="`${row.tries} of 3 tries`">{{
+                                                row.retry_at
+                                            }}</span>
                                             <span
                                                 v-if="row.claimed_by"
                                                 class="inbox-claimed"
@@ -444,6 +487,15 @@ watch(
                                     >
                                         <i class="ti" :class="OUTCOME_ICONS[outcome.value]" aria-hidden="true"></i> {{ outcome.label }} <kbd>{{ index + 1 }}</kbd>
                                     </button>
+                                    <button
+                                        v-if="detail.can_text_times"
+                                        type="button"
+                                        class="outcome-chip is-text_times"
+                                        :class="{ 'is-on': offering }"
+                                        @click="offering ? (offering = false) : openOffer()"
+                                    >
+                                        <i class="ti ti-message-dots" aria-hidden="true"></i> Text times <kbd>5</kbd>
+                                    </button>
                                 </div>
                                 <input
                                     v-model="outcomeForm.note"
@@ -453,29 +505,44 @@ watch(
                                     aria-label="Note"
                                 />
 
-                                <button v-if="detail.can_text_times && !offering" type="button" class="plain-link inbox-offer-open" @click="offering = true">
-                                    <i class="ti ti-message-dots" aria-hidden="true"></i> Text them times to pick from instead
-                                </button>
                                 <form v-if="offering" class="inbox-offer" novalidate @submit.prevent="textTimes">
-                                    <select
-                                        v-model="offerForm.appointment_type"
-                                        class="form-select form-select-sm"
-                                        :class="{ 'is-invalid': offerForm.errors.appointment_type }"
-                                        aria-label="Visit"
-                                    >
-                                        <option value="" disabled>Visit…</option>
-                                        <option v-for="t in offerTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
-                                    </select>
-                                    <select v-model="offerForm.provider" class="form-select form-select-sm" aria-label="With">
-                                        <option value="">Anyone</option>
-                                        <option v-for="p in offerProviders" :key="p.value" :value="p.value">{{ p.label }}</option>
-                                    </select>
-                                    <select v-if="offerModes.length > 1" v-model="offerForm.visit_mode" class="form-select form-select-sm" aria-label="How">
-                                        <option v-for="m in offerModes" :key="m.value" :value="m.value">{{ m.label }}</option>
-                                    </select>
-                                    <ActionButton action="text-times" size="sm" type="submit" :disabled="offerForm.processing" />
-                                    <ActionButton action="cancel" size="sm" @click="offering = false" />
-                                    <p v-if="offerForm.errors.appointment_type" class="inbox-offer-error">{{ offerForm.errors.appointment_type }}</p>
+                                    <div class="inbox-offer-choices">
+                                        <select v-model="offerForm.appointment_type" class="form-select form-select-sm" aria-label="Visit">
+                                            <option value="" disabled>Visit…</option>
+                                            <option v-for="t in offerTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
+                                        </select>
+                                        <select v-model="offerForm.provider" class="form-select form-select-sm" aria-label="With">
+                                            <option value="">Anyone</option>
+                                            <option v-for="p in offerProviders" :key="p.value" :value="p.value">{{ p.label }}</option>
+                                        </select>
+                                        <select v-if="offerModes.length > 1" v-model="offerForm.visit_mode" class="form-select form-select-sm" aria-label="How">
+                                            <option v-for="m in offerModes" :key="m.value" :value="m.value">{{ m.label }}</option>
+                                        </select>
+                                    </div>
+                                    <p v-if="!detail.offer_defaults" class="form-note mb-0">No earlier visit to go by: pick the visit.</p>
+                                    <p v-if="!offerPreview && offerForm.appointment_type" class="form-note mb-0">Finding times…</p>
+                                    <template v-else-if="offerPreview">
+                                        <ul v-if="offerPreview.times.length" class="inbox-offer-times">
+                                            <li v-for="t in offerPreview.times" :key="t.starts_at + t.provider">
+                                                <b>{{ t.when }}</b> · {{ t.with }}
+                                            </li>
+                                        </ul>
+                                        <p v-else class="inbox-offer-error">No open times in the next two weeks for this visit.</p>
+                                        <p v-if="offerPreview.message" class="inbox-offer-message">{{ offerPreview.message }}</p>
+                                    </template>
+                                    <label class="form-check mb-0">
+                                        <input v-model="offerForm.tried_calling" class="form-check-input" type="checkbox" />
+                                        <span class="form-check-label">I tried calling first (counts as no answer)</span>
+                                    </label>
+                                    <p v-if="offerForm.errors.times || offerForm.errors.appointment_type" class="inbox-offer-error">
+                                        {{ offerForm.errors.times ?? offerForm.errors.appointment_type }}
+                                    </p>
+                                    <div class="inbox-offer-actions">
+                                        <ActionButton action="text-times" size="sm" type="submit" :disabled="offerForm.processing || !offerPreview?.times.length"
+                                            >Send this text</ActionButton
+                                        >
+                                        <ActionButton action="cancel" size="sm" @click="offering = false" />
+                                    </div>
                                 </form>
                                 <ActionButton v-if="!detail.claimed_by || detail.is_mine" action="edit" size="sm" @click="claim">{{
                                     detail.is_mine ? 'Give back' : 'Claim'

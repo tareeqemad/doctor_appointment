@@ -90,7 +90,8 @@ class InboxController extends Controller
         $open = [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting];
 
         return Task::query()
-            ->with('patient', 'agentHandoff.escalationRule', 'handoffs.conversation', 'claimedBy')
+            ->with('patient', 'agentHandoff.escalationRule', 'handoffs.conversation', 'claimedBy', 'latestSlotOffer.link')
+            ->withExists(['slotOffers as picked_texted_time' => fn ($q) => $q->whereNotNull('appointment_id')])
             ->withCount('handoffs', 'attempts')
             ->when($tab === 'urgent', fn ($q) => $q->whereIn('status', $open)->where('priority', TaskPriority::Stat))
             ->when($tab === 'callbacks', fn ($q) => $q->whereIn('status', $open)->where('priority', '<>', TaskPriority::Stat))
@@ -128,6 +129,7 @@ class InboxController extends Controller
             // the chart's name; else the name the caller gave (marked: not verified); else their number
             'who' => $task->patient?->full_name ?? $task->callerName() ?? phone_format($task->callback_phone) ?? 'Unknown caller',
             'who_is_unverified' => $task->patient === null && $task->callerName() !== null,
+            'texted' => $this->textedState($task),
             // what they want, in Pulse's words; a crisis leads with the rule so it reads at a glance
             'what' => collect([$task->agentHandoff?->escalationRule?->name, $task->title])->filter()->implode(' · '),
             'priority' => $task->priority->value,
@@ -144,6 +146,20 @@ class InboxController extends Controller
     }
 
     /** The clinic's first location's time zone, for times shown in the list. */
+    /** How the latest texted times are going: sent, opened (the link was looked at), ended (expired or replaced, nothing picked), picked; null when none were texted. */
+    private function textedState(Task $task): ?string
+    {
+        $link = $task->latestSlotOffer?->link;
+
+        return match (true) {
+            $link === null => null,
+            (bool) $task->picked_texted_time => 'picked',
+            $link->revoked_at !== null || $link->expires_at->isPast() => 'ended',
+            $link->use_count > 0 => 'opened',
+            default => 'sent',
+        };
+    }
+
     /** A time in the clinic's zone: "4:30 PM" today, "Tue 4:30 PM" another day. */
     private function clock(?CarbonInterface $at): ?string
     {
@@ -171,6 +187,7 @@ class InboxController extends Controller
             'is_mine' => false,
             'is_done' => false,
             'who_is_unverified' => false,
+            'texted' => null,
             'is_waiting' => false,
             'retry_at' => null,
             'contacts' => 0,

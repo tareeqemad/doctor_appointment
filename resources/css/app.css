@@ -5311,25 +5311,61 @@ html[data-theme-mode='dark'] .login-card {
     color: rgb(var(--warning-rgb));
 }
 /* "Text times" (TextOpenTimes): a short form under the outcomes, and what was sent above them */
-.inbox-offer-open {
-    justify-self: start;
-    font-size: 0.85rem;
-}
 .inbox-offer {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: 0.6rem;
+    background: rgba(var(--info-rgb), 0.06);
+}
+.inbox-offer-choices,
+.inbox-offer-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
-    align-items: center;
 }
-.inbox-offer .form-select {
+.inbox-offer-choices .form-select {
     flex: 1 1 9rem;
     width: auto;
 }
+.inbox-offer-times {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.86rem;
+}
+.inbox-offer-message {
+    margin: 0;
+    padding: 0.5rem 0.7rem;
+    border-left: 3px solid rgb(var(--info-rgb));
+    background: var(--app-surface);
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
 .inbox-offer-error {
-    flex-basis: 100%;
     margin: 0;
     color: rgb(var(--danger-rgb));
     font-size: 0.8rem;
+}
+.inbox-texted-chip {
+    flex: none;
+    padding: 0 0.4rem;
+    border-radius: 99px;
+    background: rgba(var(--info-rgb), 0.1);
+    color: rgb(var(--info-rgb));
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+}
+.inbox-texted-chip.is-ended {
+    background: rgba(var(--warning-rgb), 0.12);
+    color: rgb(var(--warning-rgb));
+}
+.outcome-chip.is-text_times {
+    color: rgb(var(--info-rgb));
+}
+.outcome-chip.is-on {
+    border-color: currentColor;
+    background: rgba(var(--info-rgb), 0.06);
 }
 .inbox-texted {
     padding: 0.7rem 0.9rem;
@@ -5359,6 +5395,10 @@ html[data-theme-mode='dark'] .login-card {
 }
 .inbox-outcome > :last-child {
     justify-self: start;
+}
+/* with the "Text times" panel open, the footer is the work: it flows with the case instead of covering it */
+.inbox-outcome:has(.inbox-offer) {
+    position: static;
 }
 .inbox-outcome-ask {
     margin: 0;

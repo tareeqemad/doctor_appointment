@@ -4,6 +4,7 @@ namespace App\Actions\Tasks;
 
 use App\Actions\Messages\TextPatient;
 use App\Enums\Actor;
+use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
 use App\Enums\TokenPurpose;
 use App\Enums\VisitMode;
@@ -14,7 +15,7 @@ use App\Models\PatientAccessToken;
 use App\Models\Provider;
 use App\Models\SlotOffer;
 use App\Models\Task;
-use App\Services\AvailabilityService;
+use App\Services\TimesToOffer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -22,43 +23,44 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Instead of calling back: text the patient a few open times and a private link; they tap the one
- * that suits them and it is booked (PatientLinks\TimesLinkController). The text names only the clinic
- * and the times. The task waits a day for an answer and then comes back to the inbox.
+ * Instead of calling back: text the patient a few open times and a private link; they tap one and it
+ * is booked (PatientLinks\TimesLinkController). The text names only the clinic and the times.
+ *
+ *  - The exact times the front desk saw in the preview are sent, each checked again under a lock per
+ *    clinic, so two people sending at once never offer the same time to two patients.
+ *  - A new offer for the same task replaces the earlier one (its link stops working, its times free up).
+ *  - "We tried calling first" records the no-answer and the text says sorry we missed you: one text, not two.
+ *  - The task waits until the link expires, then comes back to the inbox if nothing was picked.
  */
 class TextOpenTimes
 {
-    /** How many times one text offers, each on a different day when there are enough days. */
-    public const TIMES = 3;
+    /** How long the link (and the offer) is good for; the task comes back when it ends. */
+    public const VALID_HOURS = 24;
 
-    /** How far ahead the times are looked for. */
-    public const LOOK_AHEAD_DAYS = 14;
+    public function __construct(private TimesToOffer $timesToOffer, private TextPatient $textPatient) {}
 
-    /** No time sooner than this, so the patient has a moment to read the text. */
-    public const MIN_NOTICE_HOURS = 2;
-
-    /** How long the link (and the offer) is good for. */
-    public const VALID_HOURS = 48;
-
-    /** When the task comes back if the patient hasn't picked. */
-    public const WAIT_HOURS = 24;
-
-    public function __construct(private AvailabilityService $availability, private TextPatient $textPatient) {}
-
-    /** @return Collection<int, SlotOffer> */
-    public function handle(Task $task, AppointmentType $type, ?Provider $provider, VisitMode $visitMode): Collection
+    /**
+     * @param  Collection<int, array{provider: Provider, location: Location, starts_at: CarbonImmutable}>  $times
+     * @return Collection<int, SlotOffer>
+     */
+    public function handle(Task $task, AppointmentType $type, VisitMode $visitMode, Collection $times, bool $triedCalling = false): Collection
     {
-        $patient = $task->patient ?? throw ValidationException::withMessages(['appointment_type' => 'Times can only be texted to a patient on file.']);
-        $patient->textablePhone() ?? throw ValidationException::withMessages(['appointment_type' => "This patient hasn't agreed to texts. Call them instead."]);
-
-        $from = CarbonImmutable::now()->addHours(self::MIN_NOTICE_HOURS);
-        $times = $this->spreadOverDays($this->availability->slots($type, $from, $from->addDays(self::LOOK_AHEAD_DAYS), Actor::Staff, $provider ? collect([$provider]) : null));
-        if ($times->isEmpty()) {
-            throw ValidationException::withMessages(['appointment_type' => 'No open times in the next '.self::LOOK_AHEAD_DAYS.' days for this visit.']);
+        $this->ensureCanText($task);
+        if ($times->isEmpty() || $times->count() > TimesToOffer::COUNT) {
+            throw ValidationException::withMessages(['times' => 'Offer between 1 and '.TimesToOffer::COUNT.' times.']);
         }
 
         $token = Str::random(40);
-        $offers = DB::transaction(function () use ($task, $type, $visitMode, $times, $token) {
+        $offers = DB::transaction(function () use ($task, $type, $visitMode, $times, $triedCalling, $token) {
+            DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['slot-offers:'.tenant_id()]);
+
+            foreach ($times as $time) {
+                if (! $this->timesToOffer->canOffer($type, $time['provider'], $time['location'], $time['starts_at'], $task)) {
+                    throw ValidationException::withMessages(['times' => self::when($time['starts_at'], $time['location']).' was just taken. Look at the times again.']);
+                }
+            }
+
+            $task->closeOpenOffers();   // a new offer replaces the earlier one
             $link = PatientAccessToken::create([
                 'token_hash' => hash('sha256', $token),
                 'purpose' => TokenPurpose::SlotOffer,
@@ -67,51 +69,90 @@ class TextOpenTimes
                 'created_by_type' => Actor::Staff,
                 'expires_at' => now()->addHours(self::VALID_HOURS),
             ]);
-
-            $offers = $times->map(fn (array $slot) => SlotOffer::create([
+            $offers = $times->map(fn (array $time) => SlotOffer::create([
                 'patient_access_token_id' => $link->id,
                 'task_id' => $task->id,
                 'appointment_type_id' => $type->id,
-                'provider_id' => $slot['provider_id'],
-                'location_id' => $slot['location_id'],
+                'provider_id' => $time['provider']->id,
+                'location_id' => $time['location']->id,
                 'visit_mode' => $visitMode,
-                'starts_at' => $slot['starts_at'],
-            ]));
+                'starts_at' => $time['starts_at'],
+            ])->setRelation('location', $time['location']));
 
-            $task->update(['status' => TaskStatus::Waiting, 'claimed_by_user_id' => null, 'claimed_at' => null, 'due_at' => now()->addHours(self::WAIT_HOURS)]);
+            if ($triedCalling) {
+                $task->attempts()->create(['outcome' => TaskOutcome::NoAnswer, 'note' => 'Texted times to pick from']);
+            }
+            $task->update(['status' => TaskStatus::Waiting, 'claimed_by_user_id' => null, 'claimed_at' => null, 'due_at' => $link->expires_at]);
 
             return $offers;
         });
 
-        DB::afterCommit(fn () => $this->textPatient->handle($patient, $this->message($offers, route('times-link.show', $token))));
+        $times = $offers->map(fn (SlotOffer $offer) => ['starts_at' => $offer->starts_at, 'location' => $offer->location]);
+        DB::afterCommit(fn () => $this->textPatient->handle($task->patient, self::message(Organization::current()->name, $times, route('times-link.show', $token), $triedCalling)));
 
         return $offers;
     }
 
     /**
-     * The earliest time on each of the first days that have one; if fewer days than TIMES, the next
-     * earliest times fill the rest.
+     * For many tasks at once: the patient's usual visit, the suggested times, sent.
      *
-     * @param  Collection<int, array{starts_at: CarbonImmutable, provider_id: int, location_id: int}>  $slots
-     * @return Collection<int, array{starts_at: CarbonImmutable, provider_id: int, location_id: int}>
+     * @return Collection<int, SlotOffer>
+     *
+     * @throws ValidationException with the reason it can't be done for this task
      */
-    private function spreadOverDays(Collection $slots): Collection
+    public function withUsualVisit(Task $task): Collection
     {
-        $timezones = Location::whereIn('id', $slots->pluck('location_id')->unique())->pluck('timezone', 'id');
-        $firstEachDay = $slots->unique(fn (array $slot) => $slot['starts_at']->setTimezone($timezones[$slot['location_id']])->toDateString())->take(self::TIMES);
+        $this->ensureCanText($task);
+        $usual = $this->timesToOffer->usualVisit($task->patient) ?? throw ValidationException::withMessages(['times' => 'no earlier visit to go by']);
+        $slots = $this->timesToOffer->suggest($usual['type'], $usual['provider'], $task);
+        if ($slots->isEmpty()) {
+            throw ValidationException::withMessages(['times' => 'no open times in the next '.TimesToOffer::LOOK_AHEAD_DAYS.' days']);
+        }
 
-        return $firstEachDay
-            ->concat($slots->reject(fn (array $slot) => $firstEachDay->contains($slot))->take(self::TIMES - $firstEachDay->count()))
-            ->sortBy('starts_at')
-            ->values();
+        return $this->handle($task, $usual['type'], $usual['visit_mode'], self::resolve($slots));
     }
 
-    /** @param  Collection<int, SlotOffer>  $offers */
-    private function message(Collection $offers, string $url): string
+    /** Only to a patient on file who agreed to texts, on a task still open. */
+    public function ensureCanText(Task $task): void
     {
-        $clinic = Organization::findOrFail(tenant_id());
-        $times = $offers->map(fn (SlotOffer $offer) => $offer->starts_at->setTimezone($offer->location->timezone)->format('D M j g:i A'))->implode(', ');
+        match (true) {
+            $task->status === TaskStatus::Done => throw ValidationException::withMessages(['times' => 'already done']),
+            $task->patient === null => throw ValidationException::withMessages(['times' => 'not linked to a chart yet']),
+            $task->patient->textablePhone() === null => throw ValidationException::withMessages(['times' => "the patient hasn't agreed to texts"]),
+            default => null,
+        };
+    }
 
-        return "{$clinic->name}: we can see you {$times}. Tap to pick one: {$url} Reply STOP to opt out.";
+    /**
+     * The text, the same in the preview and when sent.
+     *
+     * @param  Collection<int, array{starts_at: CarbonImmutable, location: Location}>  $times
+     */
+    public static function message(string $clinic, Collection $times, string $url, bool $missedThem = false): string
+    {
+        $list = $times->map(fn (array $time) => self::when($time['starts_at'], $time['location']))->implode(', ');
+
+        $opening = $missedThem ? "sorry we missed you. We can see you {$list}." : "we can see you {$list}.";
+
+        return "{$clinic}: {$opening} Tap to pick one: {$url} Reply STOP to opt out.";
+    }
+
+    /**
+     * Slots (ids) to the models the action takes.
+     *
+     * @param  Collection<int, array{provider_id: int, location_id: int, starts_at: CarbonImmutable}>  $slots
+     * @return Collection<int, array{provider: Provider, location: Location, starts_at: CarbonImmutable}>
+     */
+    public static function resolve(Collection $slots): Collection
+    {
+        $providers = Provider::whereIn('id', $slots->pluck('provider_id'))->get()->keyBy('id');
+        $locations = Location::whereIn('id', $slots->pluck('location_id'))->get()->keyBy('id');
+
+        return $slots->map(fn (array $slot) => ['provider' => $providers[$slot['provider_id']], 'location' => $locations[$slot['location_id']], 'starts_at' => $slot['starts_at']]);
+    }
+
+    private static function when(CarbonImmutable $startsAt, Location $location): string
+    {
+        return $startsAt->setTimezone($location->timezone)->format('D M j g:i A');
     }
 }
