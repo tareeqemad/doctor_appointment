@@ -158,7 +158,7 @@ Use `get_data` for small JSON calls inside a page (a look-up, options for a sele
 - Dates: always `<DateInput v-model="form.date_of_birth" max-date="today" />` (flatpickr), never `<input type="date">`. Staff see `MM/DD/YYYY`, the model holds `YYYY-MM-DD`. `FrontendConventionsTest` fails on a native date field.
 - Status pills: the server sends `badge($enum)` for any enum implementing `App\Contracts\HasBadge`, the page renders `<StatusBadge :status="row.status" />`.
 - Avatars (shell): `<x-avatar :user="$user" />`.
-- Branding: `<x-brand-logo />` and `public/favicon.svg`. The product name comes from `APP_NAME`.
+- Branding: `<x-brand-logo />` in Blade and `<BrandLogo>` in Vue, both inlined from `resources/images/brand/` (mark.svg: the robot receptionist; wordmark.svg: the drawn "vistora"). Never retype the name in a font or swap in an icon. Fixed-colour exports for email and documents are in `public/brand/`; favicons are `public/favicon.svg`, `favicon.ico` and `apple-touch-icon.png`.
 
 ## 4b. Index pages (same pattern as Noor's list pages)
 

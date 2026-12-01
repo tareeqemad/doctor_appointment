@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Vistora"><title>Vistora</title>
+  <g fill="#93C5FD" stroke="#93C5FD">
+    <path d="M10 31a22 22 0 0 1 44 0" fill="none" stroke-width="4.2" stroke-linecap="round"/>
+    <rect x="4.5" y="27" width="10" height="17" rx="5" stroke="none"/>
+    <rect x="49.5" y="27" width="10" height="17" rx="5" stroke="none"/>
+    <path d="M54.5 43v3a9 9 0 0 1-9 9h-5" fill="none" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+  <rect x="12" y="15" width="40" height="41" rx="13" fill="#2563EB"/>
+  <rect x="17" y="22" width="30" height="12" rx="6" fill="#0B1F44"/>
+  <rect x="23" y="25" width="5" height="6" rx="2" fill="#2DD4BF"/>
+  <rect x="36" y="25" width="5" height="6" rx="2" fill="#2DD4BF"/>
+  <path d="M19.5 43.5h5l2.3-4.5 3.2 8 2.5-4.2h2.6l2.6 2.4 5.6-6.4" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="34" y="51.5" width="8" height="7" rx="3.5" fill="#2DD4BF"/>
+</svg>

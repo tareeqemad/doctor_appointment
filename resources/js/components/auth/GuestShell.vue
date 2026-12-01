@@ -8,6 +8,7 @@
   </GuestShell>
 -->
 <script setup>
+import BrandLogo from '@/components/BrandLogo.vue';
 import { useFlashToasts } from '@/composables/useFlashToasts';
 import { app_name, set_toast_sound, sound_enabled } from '@/helpers';
 import { setThemeMode } from '@/shell';
@@ -60,10 +61,7 @@ function toggleTheme() {
 
             <section class="login-panel">
                 <div class="login-card">
-                    <div class="login-brand">
-                        <span class="login-logo"><i class="ti ti-heartbeat" /></span>
-                        <span>{{ app_name }}</span>
-                    </div>
+                    <div class="login-brand"><BrandLogo :name="app_name" /></div>
                     <slot />
                 </div>
 

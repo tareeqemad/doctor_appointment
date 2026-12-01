@@ -1,7 +1,7 @@
 <footer class="app-footer">
     <div class="footer-inner">
         <div class="footer-brand">
-            <span class="footer-mark" aria-hidden="true"><i class="ti ti-plus"></i></span>
+            {!! file_get_contents(resource_path('images/brand/mark.svg')) !!}
             <span>&copy; {{ now()->year }} <b>{{ config('app.name') }}</b></span>
             <span class="footer-sep" aria-hidden="true"></span>
             <span class="d-none d-md-inline">Smart scheduling for modern clinics</span>
