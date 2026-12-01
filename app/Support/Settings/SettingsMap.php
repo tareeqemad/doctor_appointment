@@ -16,33 +16,33 @@ use Illuminate\Support\Facades\Route;
  */
 final class SettingsMap
 {
-    /** @return list<array{key: string, label: string, icon: string, pages: list<array{key: string, label: string, route: ?string, description: string, keywords: list<string>, sections: list<string>, can: string}>}> */
+    /** @return list<array{key: string, label: string, icon: string, pages: list<array{key: string, label: string, icon: string, route: ?string, description: string, keywords: list<string>, sections: list<string>, can: string}>}> */
     public static function groups(): array
     {
         return [
             ['key' => 'clinic', 'label' => 'Clinic', 'icon' => 'ti-building-hospital', 'pages' => [
-                self::page('profile', 'Clinic profile', 'settings.profile', 'Name, legal name, NPI and time zone.', ['name', 'npi', 'legal', 'time zone', 'timezone'], ['Clinic', 'Time zone']),
-                self::page('locations', 'Locations', 'settings.locations.index', 'Where patients are seen: address, phone, time zone.', ['address', 'office', 'site', 'branch'], []),
+                self::page('profile', 'Clinic profile', 'ti-building', 'settings.profile', 'Name, legal name, NPI and time zone.', ['name', 'npi', 'legal', 'time zone', 'timezone'], ['Clinic', 'Time zone']),
+                self::page('locations', 'Locations', 'ti-map-pin', 'settings.locations.index', 'Where patients are seen: address, phone, time zone.', ['address', 'office', 'site', 'branch'], []),
             ]],
             ['key' => 'scheduling', 'label' => 'Scheduling', 'icon' => 'ti-calendar-time', 'pages' => [
-                self::page('booking', 'Booking & cancellations', 'settings.booking', 'When times start, the online booking link, late cancellations.', ['slot', 'step', 'online', 'link', 'website', 'late', 'cancel', 'fee', 'no-show policy'], ['Booking times', 'Online booking', 'Late cancellations']),
-                self::page('texts', 'Patient texts', 'settings.texts', 'Visit reminders and what patients receive by text.', ['sms', 'text', 'reminder', 'message', 'confirm'], ['Reminders']),
-                self::page('visit-types', 'Visit types', 'settings.visit-types.index', 'What can be booked, how long it takes, who offers it.', ['appointment type', 'duration', 'length', 'telehealth', 'approval'], []),
+                self::page('booking', 'Booking & cancellations', 'ti-calendar-event', 'settings.booking', 'When times start, the online booking link, late cancellations.', ['slot', 'step', 'online', 'link', 'website', 'late', 'cancel', 'fee', 'no-show policy'], ['Booking times', 'Online booking', 'Late cancellations']),
+                self::page('texts', 'Patient texts', 'ti-message', 'settings.texts', 'Visit reminders and what patients receive by text.', ['sms', 'text', 'reminder', 'message', 'confirm'], ['Reminders']),
+                self::page('visit-types', 'Visit types', 'ti-list-details', 'settings.visit-types.index', 'What can be booked, how long it takes, who offers it.', ['appointment type', 'duration', 'length', 'telehealth', 'approval'], []),
             ]],
             ['key' => 'pulse', 'label' => 'Pulse (AI receptionist)', 'icon' => 'ti-robot', 'pages' => [
-                self::page('pulse', 'Overview', 'settings.pulse', 'Whether Pulse is ready to take calls, and its connection.', ['ai', 'agent', 'receptionist', 'token', 'api', 'connect', 'ready'], ['Readiness', 'Connection']),
-                self::page('pulse-safety', 'Safety rules', 'settings.pulse-safety.index', 'What Pulse does in a crisis and what it never handles.', ['crisis', 'suicide', '988', '911', 'emergency', 'script', 'approve'], []),
-                self::page('caller-identity', 'Caller identity', 'settings.caller-identity', 'How sure Pulse must be of a caller before showing or changing visits.', ['verify', 'identity', 'code', 'fraud', 'impersonation', 'caller name'], ['Checking callers', 'Names in the inbox']),
-                self::page('crisis-alerts', 'Crisis alerts', 'settings.crisis-alerts', 'The clinician texted at once when Pulse takes a crisis call.', ['urgent', 'alert', 'on call', 'clinician', 'phone'], []),
+                self::page('pulse', 'Overview', 'ti-robot', 'settings.pulse', 'Whether Pulse is ready to take calls, and its connection.', ['ai', 'agent', 'receptionist', 'token', 'api', 'connect', 'ready'], ['Readiness', 'Connection']),
+                self::page('pulse-safety', 'Safety rules', 'ti-shield-check', 'settings.pulse-safety.index', 'What Pulse does in a crisis and what it never handles.', ['crisis', 'suicide', '988', '911', 'emergency', 'script', 'approve'], []),
+                self::page('caller-identity', 'Caller identity', 'ti-user-check', 'settings.caller-identity', 'How sure Pulse must be of a caller before showing or changing visits.', ['verify', 'identity', 'code', 'fraud', 'impersonation', 'caller name'], ['Checking callers', 'Names in the inbox']),
+                self::page('crisis-alerts', 'Crisis alerts', 'ti-alert-triangle', 'settings.crisis-alerts', 'The clinician texted at once when Pulse takes a crisis call.', ['urgent', 'alert', 'on call', 'clinician', 'phone'], []),
             ]],
             ['key' => 'team', 'label' => 'Team & security', 'icon' => 'ti-shield', 'pages' => [
-                self::page('staff', 'Staff & roles', null, 'Who can sign in and what each role can do.', ['users', 'roles', 'permissions', 'invite'], []),
-                self::page('security', 'Security', null, 'Two-step verification for everyone, session length.', ['mfa', '2fa', 'password', 'session'], []),
+                self::page('staff', 'Staff & roles', 'ti-users', null, 'Who can sign in and what each role can do.', ['users', 'roles', 'permissions', 'invite'], []),
+                self::page('security', 'Security', 'ti-lock', null, 'Two-step verification for everyone, session length.', ['mfa', '2fa', 'password', 'session'], []),
             ]],
             ['key' => 'data', 'label' => 'Data', 'icon' => 'ti-database', 'pages' => [
-                self::page('lookup-lists', 'Lookup lists', 'settings.constants.index', 'The choices in forms: languages, relationships, reasons.', ['constants', 'dropdown', 'options', 'languages', 'specialties'], []),
-                self::page('import', 'Import', null, 'Bring patients and visits from another system.', ['csv', 'migrate', 'import'], []),
-                self::page('audit-log', 'Audit log', null, 'Who saw or changed what, for HIPAA.', ['hipaa', 'audit', 'access log'], []),
+                self::page('lookup-lists', 'Lookup lists', 'ti-list', 'settings.constants.index', 'The choices in forms: languages, relationships, reasons.', ['constants', 'dropdown', 'options', 'languages', 'specialties'], []),
+                self::page('import', 'Import', 'ti-file-import', null, 'Bring patients and visits from another system.', ['csv', 'migrate', 'import'], []),
+                self::page('audit-log', 'Audit log', 'ti-history', null, 'Who saw or changed what, for HIPAA.', ['hipaa', 'audit', 'access log'], []),
             ]],
         ];
     }
@@ -63,9 +63,9 @@ final class SettingsMap
             ->values()->all();
     }
 
-    /** @return array{key: string, label: string, route: ?string, description: string, keywords: list<string>, sections: list<string>, can: string} */
-    private static function page(string $key, string $label, ?string $route, string $description, array $keywords, array $sections, string $can = 'settings.manage'): array
+    /** @return array{key: string, label: string, icon: string, route: ?string, description: string, keywords: list<string>, sections: list<string>, can: string} */
+    private static function page(string $key, string $label, string $icon, ?string $route, string $description, array $keywords, array $sections, string $can = 'settings.manage'): array
     {
-        return compact('key', 'label', 'route', 'description', 'keywords', 'sections', 'can');
+        return compact('key', 'label', 'icon', 'route', 'description', 'keywords', 'sections', 'can');
     }
 }

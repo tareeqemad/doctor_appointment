@@ -68,12 +68,16 @@ const results = computed(() => {
                 </ul>
 
                 <template v-else>
-                    <Link href="/settings" class="settings-nav-home" :class="{ 'is-current': home }"><i class="ti ti-layout-grid" aria-hidden="true"></i> Overview</Link>
+                    <Link href="/settings" class="settings-nav-link" :class="{ 'is-current': home }" :aria-current="home ? 'page' : null"
+                        ><i class="ti ti-layout-grid" aria-hidden="true"></i> All settings</Link
+                    >
                     <section v-for="group in nav.filter((g) => g.pages.some((p) => p.url))" :key="group.key" class="settings-nav-group">
-                        <h2><i class="ti" :class="group.icon" aria-hidden="true"></i> {{ group.label }}</h2>
+                        <h2>{{ group.label }}</h2>
                         <ul>
                             <li v-for="p in group.pages.filter((p) => p.url)" :key="p.key">
-                                <Link :href="p.url" :class="{ 'is-current': isHere(p.url) }" :aria-current="isHere(p.url) ? 'page' : null">{{ p.label }}</Link>
+                                <Link :href="p.url" class="settings-nav-link" :class="{ 'is-current': isHere(p.url) }" :aria-current="isHere(p.url) ? 'page' : null"
+                                    ><i class="ti" :class="p.icon" aria-hidden="true"></i> {{ p.label }}</Link
+                                >
                             </li>
                         </ul>
                     </section>
