@@ -138,7 +138,7 @@ return new class extends Migration
             $table->string('purpose', 20)->nullable();               // appointment | care | billing | marketing
             $table->boolean('is_granted');                           // false = the patient said no or withdrew
             $table->string('disclosure_version', 20)->nullable();    // the wording they agreed to (required when granted)
-            $table->string('source', 20);                            // staff | agent | patient_link | import
+            $table->string('source', 20);                            // staff | agent | patient_link | sms_reply | import
             $table->timestampTz('decided_at');
             $table->unsignedBigInteger('evidence_patient_message_id')->nullable();   // FK added once patient_messages exists
             $table->auditColumns();
@@ -155,7 +155,7 @@ return new class extends Migration
         Constraint::in('patient_documents', 'source', ['staff', 'patient_upload', 'import', 'generated']);
         Constraint::in('patient_consents', 'consent_type', ['sms', 'voice_calls', 'call_recording', 'ai_communication', 'privacy_notice']);
         Constraint::in('patient_consents', 'purpose', ['appointment', 'care', 'billing', 'marketing']);
-        Constraint::in('patient_consents', 'source', ['staff', 'agent', 'patient_link', 'import']);
+        Constraint::in('patient_consents', 'source', ['staff', 'agent', 'patient_link', 'sms_reply', 'import']);
         Constraint::check('patient_consents', 'granted_has_disclosure', 'NOT is_granted OR disclosure_version IS NOT NULL');
         Constraint::check('patients', 'deceased_has_date', "status <> 'deceased' OR deceased_on IS NOT NULL");
 

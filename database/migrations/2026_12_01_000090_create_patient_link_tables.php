@@ -83,6 +83,7 @@ return new class extends Migration
 
             $table->index(['organization_id', 'patient_id', 'created_at']);
             $table->unique(['organization_id', 'id', 'channel']);    // lets reminders and outreach check they name the message's channel
+            $table->index(['external_message_id', 'organization_id']);   // the provider's delivery reports and retried webhooks find their message
         });
         // The queued-texts sender (messages:send-queued) looks only at texts still waiting.
         DB::statement("CREATE INDEX patient_messages_waiting ON patient_messages (organization_id, send_after) WHERE status = 'queued'");

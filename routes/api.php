@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AgentConversationController;
 use App\Http\Controllers\Api\V1\AgentToolController;
+use App\Http\Controllers\Sms\SmsWebhookController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -19,4 +20,13 @@ Route::prefix('v1/agent')->name('api.v1.agent.')->middleware(['api-client:agent'
         Route::post('conversations/{conversation:ulid}/tools/{tool}', [AgentToolController::class, 'run'])->name('tools.run');
     });
     Route::post('conversations/{conversation:ulid}/end', [AgentConversationController::class, 'end'])->name('conversations.end');
+});
+
+/*
+ | The SMS provider's webhooks: texts patients send to a clinic number, and delivery reports. Signed by
+ | the provider (App\Services\Sms\SmsWebhooks); the clinic comes from the number or the text.
+ */
+Route::prefix('sms')->name('api.sms.')->middleware('throttle:sms-webhook')->group(function () {
+    Route::post('inbound', [SmsWebhookController::class, 'inbound'])->middleware('sms-webhook:inbound')->name('inbound');
+    Route::post('status', [SmsWebhookController::class, 'status'])->middleware('sms-webhook:status')->name('status');
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ClinicSettings;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -33,6 +34,7 @@ return new class extends Migration
             $table->smallInteger('reminder_hours')->default(24);              // a text this long before each visit (0 = none)
             $table->time('texts_from')->default('08:00');                     // texts the clinic sends on its own (reminders, answers by its rules)
             $table->time('texts_until')->default('21:00');                    // go out only between these times, clinic time
+            $table->string('text_reply', 320)->nullable()->default(ClinicSettings::DEFAULT_TEXT_REPLY);   // sent once when a patient's text opens a call-back (NULL = none)
             $table->string('urgent_alert_phone', 16)->nullable();             // E.164: a clinician texted at once in a crisis (confirmed by a test text)
             $table->string('identity_check', 20)->default('code_when_risky'); // IdentityCheck
             $table->boolean('show_caller_name')->default(true);               // unverified callers' names in the inbox

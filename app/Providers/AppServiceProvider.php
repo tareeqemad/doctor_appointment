@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Enums\Permission;
 use App\Models;
 use App\Models\User;
+use App\Services\Sms\SignedJsonWebhooks;
+use App\Services\Sms\SmsWebhooks;
 use App\Support\Tenancy\TenantBlueprint;
 use App\Support\Tenancy\TenantContext;
 use App\View\Composers\ShellComposer;
@@ -18,12 +20,19 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->app->scoped(TenantContext::class);
+
+        // What the SMS provider posts to us, read its way (services.sms.driver).
+        $this->app->bind(SmsWebhooks::class, fn () => match (config('services.sms.driver')) {
+            'log' => new SignedJsonWebhooks(config('services.sms.webhook_secret')),
+            default => throw new RuntimeException('No SMS webhooks for driver: '.config('services.sms.driver')),
+        });
     }
 
     /** Requests a minute for one Pulse token (one clinic); each clinic has its own allowance. */
@@ -51,6 +60,7 @@ class AppServiceProvider extends ServiceProvider
         'recovery-codes' => 6,
         'pulse-connections' => 10,
         'crisis-alert-test' => 10,
+        'sms-webhook' => 600,   // a provider posts from a few addresses, for every clinic
     ];
 
     public function boot(): void

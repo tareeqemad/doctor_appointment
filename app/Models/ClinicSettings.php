@@ -28,6 +28,7 @@ use RuntimeException;
  * @property int $approval_window_hours
  * @property string $texts_from 'HH:MM:SS', clinic time
  * @property string $texts_until
+ * @property ?string $text_reply sent when a patient's text opens a call-back; null = no reply
  * @property UnansweredRequest $unanswered_request
  * @property int $returning_within_months
  * @property bool $returning_same_provider
@@ -55,6 +56,12 @@ class ClinicSettings extends Model
 
     /** How long before its deadline a request is raised (minutes); the database allows the same. */
     public const REQUEST_ALERT_LEADS = [30, 60, 120, 240];
+
+    /**
+     * The reply a patient gets when their text reaches the inbox: when to expect an answer, and that the
+     * number isn't watched for emergencies (911, and 988, the US crisis line). The clinic can reword it.
+     */
+    public const DEFAULT_TEXT_REPLY = "Thanks, we got your text and will get back to you during office hours. This number isn't watched for emergencies: call 911, or call or text 988.";
 
     protected $guarded = ['id'];
 

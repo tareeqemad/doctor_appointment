@@ -8,6 +8,7 @@ use App\Http\Middleware\ResolveApiClient;
 use App\Http\Middleware\ResolveBookingClinic;
 use App\Http\Middleware\ResolveOrganization;
 use App\Http\Middleware\ResolvePatientLink;
+use App\Http\Middleware\ResolveSmsClinic;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Responses\ApiError;
 use App\Services\Pulse\ToolDenied;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'tenant' => ResolveOrganization::class,
             'booking' => ResolveBookingClinic::class,
+            'sms-webhook' => ResolveSmsClinic::class,
             'patient-link' => ResolvePatientLink::class,
             'api-client' => ResolveApiClient::class,
             'idempotent' => EnforceIdempotency::class,

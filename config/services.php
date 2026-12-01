@@ -40,6 +40,10 @@ return [
     */
     'sms' => [
         'driver' => env('SMS_DRIVER', 'log'),
+        // signs what the provider posts to /api/sms/* (SignedJsonWebhooks; a provider's own class may use its own key)
+        'webhook_secret' => env('SMS_WEBHOOK_SECRET'),
+        // the provider answers STOP / START / HELP itself: we only record the choice, and send no confirmation of our own
+        'provider_answers_keywords' => (bool) env('SMS_PROVIDER_ANSWERS_KEYWORDS', false),
     ],
 
     'stripe' => [

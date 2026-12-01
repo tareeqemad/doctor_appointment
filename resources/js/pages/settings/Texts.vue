@@ -12,12 +12,18 @@ const props = defineProps({
     version: String,
     history: Array,
     clinic: String,
+    suggestedReply: String,
+    keywords: Object,
 });
 
 const { form, save } = useSettingsForm(props, '/settings/texts');
 /** "21:00:00" → "9:00 PM" */
 const clock = (time) => new Date(`2000-01-01T${time}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-const show = (field, value) => (field === 'reminder_hours' ? (value ? `${value} hours` : 'off') : clock(value));
+const show = (field, value) => {
+    if (field === 'reminder_hours') return value ? `${value} hours` : 'off';
+    if (field === 'text_reply') return value || 'no reply';
+    return clock(value);
+};
 const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar 2 at 9:00 AM with Dana Hart. Confirm or cancel: [link]`);
 </script>
 
@@ -66,6 +72,26 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
                 </FilterField>
             </div>
             <p v-if="form.texts_until" class="settings-hint">A reminder that would fall outside these hours goes earlier: at {{ clock(form.texts_until) }} the evening before.</p>
+        </SettingsSection>
+
+        <SettingsSection
+            title="When a patient texts"
+            description="A text to the clinic's number goes to the inbox as a call-back (added to the one already open for that patient or number). The first one gets this reply."
+            effect="Leave it empty to send no reply. Mental health clinics usually say the number isn't watched for emergencies."
+        >
+            <FilterField label="Reply" for="textsReply" :error="form.errors.text_reply">
+                <textarea id="textsReply" v-model="form.text_reply" rows="3" maxlength="300" class="form-control" :class="{ 'is-invalid': form.errors.text_reply }"></textarea>
+            </FilterField>
+            <p v-if="form.text_reply !== suggestedReply" class="settings-hint">
+                <button type="button" class="plain-link" @click="form.text_reply = suggestedReply">Use the suggested wording</button>
+            </p>
+            <figure v-if="form.text_reply" class="settings-sms">
+                <figcaption>What the patient gets</figcaption>
+                <p>{{ clinic }}: {{ form.text_reply }}</p>
+            </figure>
+            <p class="settings-hint">
+                {{ keywords.stop }}, {{ keywords.start }} and {{ keywords.help }} are answered for you, as US rules require: {{ keywords.stop }} ends texts to that number (recorded on every chart it's on), {{ keywords.start }} brings them back, {{ keywords.help }} says how to reach you.
+            </p>
         </SettingsSection>
 
         <SaveBar :form="form" @save="save" />

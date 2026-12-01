@@ -55,7 +55,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['tenant_for_api_token(char)', 'tenant_for_access_token(char)', 'tenant_for_booking_page(char)', 'tenant_for_inbound_number(varchar)', 'organizations_for_user(bigint)'] as $function) {
+        foreach (['tenant_for_api_token(char)', 'tenant_for_access_token(char)', 'tenant_for_booking_page(char)', 'tenant_for_inbound_number(varchar)', 'tenant_for_sent_text(varchar)', 'organizations_for_user(bigint)'] as $function) {
             DB::statement("DROP FUNCTION IF EXISTS {$function}");
         }
 
@@ -114,6 +114,7 @@ return new class extends Migration
             'tenant_for_api_token(p_token_hash char) RETURNS bigint' => 'SELECT organization_id FROM api_clients WHERE token_hash = p_token_hash AND is_active',
             'tenant_for_access_token(p_token_hash char) RETURNS bigint' => 'SELECT organization_id FROM patient_access_tokens WHERE token_hash = p_token_hash AND revoked_at IS NULL AND expires_at > now()',
             'tenant_for_inbound_number(p_number varchar) RETURNS TABLE (organization_id bigint, location_id bigint)' => 'SELECT organization_id, location_id FROM clinic_phone_numbers WHERE number = p_number AND is_active',
+            'tenant_for_sent_text(p_external_id varchar) RETURNS bigint' => "SELECT organization_id FROM patient_messages WHERE external_message_id = p_external_id AND direction = 'outbound' LIMIT 1",
             'tenant_for_booking_page(p_ulid char) RETURNS bigint' => 'SELECT id FROM organizations WHERE ulid = p_ulid AND is_active',
             'organizations_for_user(p_user_id bigint) RETURNS TABLE (organization_id bigint, ulid char(26), name varchar)' => 'SELECT o.id, o.ulid, o.name FROM organization_user m JOIN organizations o ON o.id = m.organization_id WHERE m.user_id = p_user_id AND m.is_active AND o.is_active ORDER BY o.name',
         ];
