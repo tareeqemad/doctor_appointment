@@ -98,6 +98,12 @@ class Task extends Model
         return $this->morphTo();
     }
 
+    /** @return HasMany<PatientMessage, $this> the texts of this task: the patient's, and a person's replies (oldest first) */
+    public function texts(): HasMany
+    {
+        return $this->hasMany(PatientMessage::class)->orderBy('id');
+    }
+
     /** @return HasMany<TaskComment, $this> */
     public function comments(): HasMany
     {

@@ -373,9 +373,41 @@
     color: var(--text-muted);
     font-size: 0.7rem;
 }
-.transcript-line.is-agent {
+.transcript-line.is-agent,
+.transcript-line.is-staff {
     justify-self: end;
     background: rgba(var(--primary-rgb), 0.08);
+}
+.transcript-line.is-failed {
+    background: rgba(var(--danger-rgb), 0.08);
+}
+/* a person texts the patient back */
+.inbox-reply {
+    display: grid;
+    gap: 0.4rem;
+    margin-top: 0.75rem;
+}
+.inbox-reply-count {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.inbox-reply-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+/* what Vistora and people noted on the task */
+.inbox-notes {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+}
+.inbox-notes small {
+    color: var(--text-muted);
 }
 .inbox-detail-actions {
     display: flex;

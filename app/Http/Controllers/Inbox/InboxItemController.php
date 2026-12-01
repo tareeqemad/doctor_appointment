@@ -3,22 +3,28 @@
 namespace App\Http\Controllers\Inbox;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Messages\ReplyByText;
 use App\Actions\Tasks\RecordCallbackOutcome;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
+use App\Enums\Direction;
+use App\Enums\MessageStatus;
 use App\Enums\Speaker;
 use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Inbox\ReplyByTextRequest;
 use App\Models\AgentConversation;
 use App\Models\AgentMessage;
 use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Patient;
+use App\Models\PatientMessage;
 use App\Models\SlotOffer;
 use App\Models\Task;
 use App\Models\TaskAttempt;
+use App\Models\TaskComment;
 use App\Services\AvailabilityService;
 use App\Services\CallerMatcher;
 use App\Services\CallerRisk;
@@ -35,7 +41,7 @@ class InboxItemController extends Controller
 
     public function task(Task $task, RecordAuditEvent $recordAuditEvent, CallerMatcher $callerMatcher, TimesToOffer $timesToOffer, CallerRisk $callerRisk): JsonResponse
     {
-        $task->load('patient.primaryPhone', 'patient.phones', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link',
+        $task->load('texts.createdBy', 'comments.createdBy', 'patient.primaryPhone', 'patient.phones', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link',
             'appointment.appointmentType', 'appointment.provider', 'appointment.location', 'appointment.agentConversation.messages', 'appointment.rescheduledFrom.location');
         $isRequest = $task->task_type === TaskType::BookingApproval;
         $recordAuditEvent->handle(AuditAction::View, $task->patient ?? $task);
@@ -92,9 +98,27 @@ class InboxItemController extends Controller
                 'visit_mode' => $usual['visit_mode']->value,
             ] : null,
             'texted_times' => $this->textedTimes($task),
+            // the patient's texts and a person's replies, and whether a person can text back now
+            'texts' => $task->texts->map(fn (PatientMessage $text) => [
+                'from' => $text->direction === Direction::Inbound ? 'patient' : 'staff',
+                'body' => $text->body,
+                'by' => $text->direction === Direction::Inbound ? null : ($text->createdBy?->name ?? 'Vistora'),
+                'at' => $text->created_at->diffForHumans(),
+                'failed' => $text->status === MessageStatus::Failed,
+            ]),
+            'can_text' => $task->callback_phone !== null && ! $isRequest,
+            'text_blocked' => $isRequest ? null : ReplyByText::whyNot($task),
+            'text_max' => ReplyByTextRequest::MAX_LENGTH,
+            // what Vistora and people noted on the task (a crisis read, a text that couldn't reach them)
+            'notes' => $task->comments->map(fn (TaskComment $note) => [
+                'body' => $note->body,
+                'by' => $note->createdBy?->name ?? 'Vistora',
+                'at' => $note->created_at->diffForHumans(),
+            ]),
             'priority' => $task->priority->value,
             'priority_label' => $task->priority->label(),
-            'created' => $task->created_by_type->label().' · '.$task->created_at->diffForHumans(),
+            // a task a patient's text started says so (Vistora made it, but they asked)
+            'created' => ($task->texts->first()?->direction === Direction::Inbound ? 'Patient texted' : $task->created_by_type->label()).' · '.$task->created_at->diffForHumans(),
             'due' => $task->due_at?->diffForHumans(),
             'claimed_by' => $task->claimedBy?->name,
             'is_mine' => $task->claimed_by_user_id === auth()->id(),

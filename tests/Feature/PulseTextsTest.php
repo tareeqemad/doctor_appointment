@@ -242,4 +242,30 @@ class PulseTextsTest extends TestCase
         config(['services.anthropic.key' => 'test-key']);
         $this->get('/settings/texts')->assertInertia(fn ($page) => $page->where('pulseNotReady', 'A clinician must approve every crisis rule first (Pulse safety).')->where('pulseNeedsRules', true));
     }
+
+    public function test_a_person_texts_back_from_the_inbox_and_pulse_steps_aside(): void
+    {
+        $this->model->turns = [$this->turn('tool_use', [['handoff', ['reason' => 'patient_request', 'summary' => 'Wants to talk to someone about billing']]]), $this->turn('end_turn', ['Someone from the clinic will text you shortly.'])];
+        $this->text('Can a person text me about my bill?', 'in-1');
+        $task = Task::sole();
+
+        $this->post("/inbox/tasks/{$task->ulid}/texts", ['body' => 'Hi, this is Sam from billing. What is your question?'])->assertSessionHas('success');
+        $this->assertSame('Calm Mind: Hi, this is Sam from billing. What is your question?', collect($this->texts)->last()['body']);
+        $this->assertSame(ConversationStatus::Ended, AgentConversation::sole()->status);   // Pulse stopped answering them
+
+        $this->text('Why was I charged twice?', 'in-2');
+        $this->assertCount(2, $this->model->requests);   // Pulse wasn't asked again
+        $this->post("/inbox/tasks/{$task->ulid}")->assertJsonPath('texts.0.from', 'staff')->assertJsonPath('texts.1.body', 'Why was I charged twice?');
+    }
+
+    public function test_a_number_that_texted_stop_gets_no_texts_from_a_person_either(): void
+    {
+        $this->setClinicSettings($this->clinic, ['pulse_answers_texts' => false]);
+        $this->text('Can I move my visit?', 'in-1');
+        $this->text('STOP', 'in-2');
+        $task = Task::sole();
+
+        $this->post("/inbox/tasks/{$task->ulid}")->assertJsonPath('text_blocked', 'They texted STOP: no texts until they text START. Call them instead.');
+        $this->post("/inbox/tasks/{$task->ulid}/texts", ['body' => 'Sure, which day?'])->assertSessionHasErrors('body');
+    }
 }

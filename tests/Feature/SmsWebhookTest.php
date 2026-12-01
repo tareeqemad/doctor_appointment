@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Actions\Messages\ReceiveText;
+use App\Actions\Messages\ChangeTextConsent;
 use App\Actions\Messages\TextPatient;
 use App\Enums\ConsentSource;
 use App\Enums\MessageStatus;
@@ -109,7 +109,7 @@ class SmsWebhookTest extends TestCase
         $this->text('start', id: 'in-2')->assertNoContent();
 
         $this->assertTrue($this->patient->phones()->sole()->can_receive_sms);
-        $this->assertSame(ReceiveText::START_DISCLOSURE, PatientConsent::where('is_granted', true)->where('patient_id', $sibling->id)->sole()->disclosure_version);
+        $this->assertSame(ChangeTextConsent::START_DISCLOSURE, PatientConsent::where('is_granted', true)->where('patient_id', $sibling->id)->sole()->disclosure_version);
         $this->assertSame(0, Task::count());   // nothing for a person to do
     }
 
@@ -139,7 +139,7 @@ class SmsWebhookTest extends TestCase
         $task = Task::where('task_type', TaskType::Callback)->sole();
         $this->assertSame($this->patient->id, $task->patient_id);
         $this->assertSame(self::PATIENT_NUMBER, $task->callback_phone);
-        $this->assertSame(['Texted: Can I move my Tuesday visit?', 'Texted: Afternoons are best'], $task->comments()->orderBy('id')->pluck('body')->all());
+        $this->assertSame(['Can I move my Tuesday visit?', 'Afternoons are best'], $task->texts->pluck('body')->all());   // the task's thread
         $this->assertSame(2, PatientMessage::where('status', MessageStatus::Received)->where('patient_id', $this->patient->id)->count());
         $this->assertCount(1, $this->texts);
         $this->assertStringStartsWith('Calm Mind: Thanks, we got your text', $this->texts[0]['body']);

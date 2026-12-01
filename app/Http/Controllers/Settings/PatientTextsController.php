@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Settings;
 
-use App\Actions\Messages\ReceiveText;
 use App\Actions\Settings\SaveSettings;
+use App\Enums\TextKeyword;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdatePatientTextsRequest;
 use App\Models\AgentEscalationRule;
@@ -25,7 +25,7 @@ class PatientTextsController extends Controller
             'suggestedReply' => ClinicSettings::DEFAULT_TEXT_REPLY,
             'pulseNotReady' => self::pulseNotReady(),
             'pulseNeedsRules' => ! AgentEscalationRule::crisisRulesApproved(),
-            'keywords' => ['stop' => ReceiveText::STOP_WORDS[0], 'start' => ReceiveText::START_WORDS[0], 'help' => ReceiveText::HELP_WORDS[0]],
+            'keywords' => collect(TextKeyword::cases())->mapWithKeys(fn (TextKeyword $keyword) => [$keyword->value => $keyword->words()[0]]),
         ]);
     }
 

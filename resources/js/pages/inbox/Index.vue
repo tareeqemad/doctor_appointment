@@ -176,6 +176,15 @@ const unlinkPatient = () =>
     router.delete(`/inbox/tasks/${selected.value}/patient`, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
 watch(selected, () => ((chartSearch.value = ''), (chartMatches.value = [])));
 
+/** Text the patient back: the reply joins the task's thread, and their answer comes back here (Pulse steps aside). */
+const textForm = useForm({ body: '' });
+const sendText = () =>
+    textForm.post(`/inbox/tasks/${selected.value}/texts`, {
+        preserveScroll: true,
+        onSuccess: () => (textForm.reset(), open({ ulid: selected.value })),
+    });
+watch(selected, () => (textForm.reset(), textForm.clearErrors()));
+
 const OUTCOME_ICONS = { booked: 'ti-calendar-event', resolved: 'ti-circle-check', no_answer: 'ti-phone-x', left_voicemail: 'ti-message-2' };
 
 const claim = () => router.post(`/inbox/tasks/${selected.value}/claim`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
@@ -563,6 +572,41 @@ watch(
                                 </ul>
                             </div>
 
+                            <ul v-if="detail.notes?.length" class="inbox-notes" aria-label="Notes">
+                                <li v-for="(note, n) in detail.notes" :key="n">
+                                    <i class="ti ti-note" aria-hidden="true"></i> {{ note.body }} <small>· {{ note.by }}, {{ note.at }}</small>
+                                </li>
+                            </ul>
+
+                            <section v-if="detail.texts?.length || (detail.can_text && !detail.done)" class="inbox-conversation" aria-label="Texts">
+                                <p class="form-note mb-2"><i class="ti ti-message" aria-hidden="true"></i> Texts with {{ detail.callback_phone }}</p>
+                                <div v-if="detail.texts.length" class="transcript">
+                                    <p v-for="(text, t) in detail.texts" :key="t" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
+                                        <b>{{ text.from === 'patient' ? 'Patient' : text.by }} · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
+                                        {{ text.body }}
+                                    </p>
+                                </div>
+                                <p v-if="detail.text_blocked" class="form-note mt-2">{{ detail.text_blocked }}</p>
+                                <form v-else-if="detail.can_text" class="inbox-reply" novalidate @submit.prevent="sendText">
+                                    <textarea
+                                        v-model="textForm.body"
+                                        class="form-control form-control-sm"
+                                        :class="{ 'is-invalid': textForm.errors.body }"
+                                        rows="2"
+                                        :maxlength="detail.text_max"
+                                        placeholder="Text them back…"
+                                        aria-label="Text to the patient"
+                                        @keydown.ctrl.enter="sendText"
+                                        @keydown.meta.enter="sendText"
+                                    ></textarea>
+                                    <div class="inbox-reply-foot">
+                                        <small class="inbox-reply-count">{{ textForm.body.length }} / {{ detail.text_max }} · signed with the clinic's name</small>
+                                        <ActionButton action="text" size="sm" :disabled="!textForm.body.trim() || textForm.processing" @click="sendText">Text</ActionButton>
+                                    </div>
+                                    <p v-if="textForm.errors.body" class="invalid-feedback d-block">{{ textForm.errors.body }}</p>
+                                </form>
+                            </section>
+
                             <div v-for="(conversation, index) in detail.conversations" :key="index" class="inbox-conversation">
                                 <p class="form-note mb-2">
                                     {{ conversation.channel === 'voice' ? 'Call' : 'Text' }} with Pulse · {{ conversation.started }}
@@ -571,7 +615,7 @@ watch(
                                 <p v-if="conversation.summary" class="inbox-summary">{{ conversation.summary }}</p>
                                 <div class="transcript">
                                     <p v-for="(message, m) in conversation.messages" :key="m" class="transcript-line" :class="`is-${message.speaker}`">
-                                        <b>{{ message.speaker === 'agent' ? 'Pulse' : 'Caller' }}</b>
+                                        <b>{{ message.speaker === 'agent' ? 'Pulse' : conversation.channel === 'voice' ? 'Caller' : 'Patient' }}</b>
                                         {{ message.content }}
                                     </p>
                                 </div>
