@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Actions\Patients;
+
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentSource;
+use App\Enums\ConsentType;
+use App\Models\Patient;
+use App\Support\BlindIndex;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * The patient someone describes when they book themselves: an existing chart when the name, date of
+ * birth and phone number all match one (never a looser match: a wrong chart is worse than a duplicate
+ * staff can merge), otherwise a new patient with that phone, email and home state. Text-message
+ * consent is recorded with the wording version they agreed to.
+ */
+class FindOrRegisterPatient
+{
+    /** Version of the text-message consent wording shown on the booking page. */
+    public const SMS_DISCLOSURE_VERSION = 'booking-2026-12';
+
+    /** @param  array{first_name: string, last_name: string, date_of_birth: string, phone: string, email: ?string, state: ?string, sms_consent: bool}  $person */
+    public function handle(array $person, ConsentSource $source): Patient
+    {
+        return DB::transaction(function () use ($person, $source) {
+            $patient = Patient::query()
+                ->whereDate('date_of_birth', $person['date_of_birth'])
+                ->whereRaw('lower(last_name) = ?', [Str::lower($person['last_name'])])
+                ->whereRaw('lower(first_name) = ?', [Str::lower($person['first_name'])])
+                ->whereHas('phones', fn ($q) => $q->where('number_hash', BlindIndex::phone($person['phone'])))
+                ->first();
+
+            $patient ??= $this->register($person);
+
+            if ($person['sms_consent']) {
+                $patient->consents()->create([
+                    'consent_type' => ConsentType::Sms,
+                    'purpose' => ConsentPurpose::Appointment,
+                    'is_granted' => true,
+                    'disclosure_version' => self::SMS_DISCLOSURE_VERSION,
+                    'source' => $source,
+                    'decided_at' => now(),
+                ]);
+            }
+
+            return $patient;
+        });
+    }
+
+    private function register(array $person): Patient
+    {
+        $patient = Patient::create([
+            'mrn' => $this->nextMrn(),
+            'first_name' => $person['first_name'],
+            'last_name' => $person['last_name'],
+            'date_of_birth' => $person['date_of_birth'],
+            'preferred_contact_channel' => 'sms',
+        ]);
+
+        $patient->phones()->create(['phone_type' => 'mobile', 'number' => $person['phone'], 'is_primary' => true, 'can_receive_sms' => $person['sms_consent']]);
+        if ($person['email']) {
+            $patient->emails()->create(['email' => $person['email'], 'is_primary' => true]);
+        }
+        if ($person['state']) {
+            $patient->addresses()->create(['address_type' => 'home', 'state' => $person['state'], 'is_primary' => true]);
+        }
+
+        return $patient;
+    }
+
+    /** MRN-000123: one more than the clinic's highest number (unique per clinic in the database). */
+    private function nextMrn(): string
+    {
+        $highest = Patient::withTrashed()->where('mrn', '~', '^MRN-[0-9]+$')->max(DB::raw('CAST(substr(mrn, 5) AS integer)'));
+
+        return 'MRN-'.str_pad((string) ((int) $highest + 1), 6, '0', STR_PAD_LEFT);
+    }
+}

@@ -4,14 +4,21 @@ import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import FilterField from '@/components/index/FilterField.vue';
+import { success_msg } from '@/helpers';
 import { useForm } from '@inertiajs/vue3';
 
 const props = defineProps({
     settings: Object,
     slotSteps: Array,
+    bookingUrl: String,
 });
 
 const form = useForm({ ...props.settings, late_cancel_policy: props.settings.late_cancel_policy ?? '' });
+
+const copyLink = async () => {
+    await navigator.clipboard.writeText(props.bookingUrl);
+    success_msg('Booking link copied.');
+};
 
 const save = () => form.put('/settings/clinic', { preserveScroll: true, onError: () => focus_first_error() });
 </script>
@@ -27,6 +34,17 @@ const save = () => form.put('/settings/clinic', { preserveScroll: true, onError:
                         </select>
                     </FilterField>
                     <p class="form-note align-self-end">Therapy practices often use 60 minutes (a 50-minute session on the hour); busy clinics 10 or 15.</p>
+                </div>
+            </Card>
+
+            <Card title="Online booking">
+                <p class="form-note mb-3">
+                    Put this link on your website and in your email signature. Patients see the visit types marked "Patients can book it online", in the hours marked Online.
+                </p>
+                <div class="booking-link">
+                    <code>{{ bookingUrl }}</code>
+                    <ActionButton action="copy" size="sm" @click="copyLink">Copy link</ActionButton>
+                    <a :href="bookingUrl" target="_blank" rel="noopener" class="plain-link"><i class="ti ti-external-link" aria-hidden="true"></i> Open</a>
                 </div>
             </Card>
 

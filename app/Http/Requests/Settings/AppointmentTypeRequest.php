@@ -40,6 +40,7 @@ class AppointmentTypeRequest extends FormRequest
             'is_prior_auth_required' => ['boolean'],
             'is_staff_approval_required' => ['boolean'],
             'can_agent_book' => ['boolean'],
+            'can_patient_book' => ['boolean'],
             'is_active' => ['boolean'],
             'providers' => ['array'],
             'providers.*' => ['string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())],
@@ -62,7 +63,7 @@ class AppointmentTypeRequest extends FormRequest
     /** @return array<string, mixed> appointment_types columns */
     public function typeAttributes(): array
     {
-        $flags = ['is_referral_required', 'is_prior_auth_required', 'is_staff_approval_required', 'can_agent_book', 'is_active'];
+        $flags = ['is_referral_required', 'is_prior_auth_required', 'is_staff_approval_required', 'can_agent_book', 'can_patient_book', 'is_active'];
 
         return [
             ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours']),

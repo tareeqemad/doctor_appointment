@@ -13,7 +13,7 @@ class HandleInertiaRequests extends Middleware
     /** Sign-in pages have no shell: a bare page (resources/views/guest.blade.php). */
     public function rootView(Request $request): string
     {
-        return $request->routeIs('login*', 'password.*', 'two-factor.*', 'clinics.choose') ? 'guest' : $this->rootView;
+        return $request->routeIs('login*', 'password.*', 'two-factor.*', 'clinics.choose', 'booking.*') ? 'guest' : $this->rootView;
     }
 
     /**

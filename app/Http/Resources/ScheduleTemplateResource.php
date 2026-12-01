@@ -25,6 +25,7 @@ class ScheduleTemplateResource extends JsonResource
             'appointment_categories' => $block->appointment_categories?->map->value->values()->all() ?? [],
             'label' => $block->label,
             'can_agent_book' => $block->can_agent_book,
+            'can_patient_book' => $block->can_patient_book,
         ]);
 
         $bookableMinutes = $blocks->where('block_type', '!=', 'non_bookable')->sum(fn (array $block) => self::minutes($block['end_time']) - self::minutes($block['start_time']));

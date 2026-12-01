@@ -58,6 +58,7 @@ const toForm = (type = {}) => ({
     is_prior_auth_required: type.is_prior_auth_required ?? false,
     is_staff_approval_required: type.is_staff_approval_required ?? false,
     can_agent_book: type.can_agent_book ?? true,
+    can_patient_book: type.can_patient_book ?? false,
     is_active: type.is_active ?? true,
     providers: type.providers?.map((p) => p.ulid) ?? props.providers.map((p) => p.value),
 });
@@ -172,6 +173,7 @@ const save = () => {
                     </td>
                     <td>
                         <span v-if="row.can_agent_book" class="chip"><i class="ti ti-robot" aria-hidden="true"></i> Pulse</span>
+                        <span v-if="row.can_patient_book" class="chip"><i class="ti ti-world" aria-hidden="true"></i> Online</span>
                         <span v-for="(label, flag) in RULES" v-show="row[flag]" :key="flag" class="chip">{{ label }}</span>
                     </td>
                     <td>
@@ -332,6 +334,10 @@ const save = () => {
                     <label class="form-check form-switch">
                         <input v-model="form.can_agent_book" class="form-check-input" type="checkbox" role="switch" />
                         <span class="form-check-label">Pulse can book it</span>
+                    </label>
+                    <label class="form-check form-switch">
+                        <input v-model="form.can_patient_book" class="form-check-input" type="checkbox" role="switch" />
+                        <span class="form-check-label">Patients can book it online</span>
                     </label>
                     <label class="form-check form-switch">
                         <input v-model="form.is_staff_approval_required" class="form-check-input" type="checkbox" role="switch" />

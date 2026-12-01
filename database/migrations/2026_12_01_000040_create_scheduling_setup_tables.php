@@ -44,6 +44,7 @@ return new class extends Migration
             $table->boolean('is_prior_auth_required')->default(false);
             $table->boolean('is_staff_approval_required')->default(false);   // agent bookings start as requested
             $table->boolean('can_agent_book')->default(true);
+            $table->boolean('can_patient_book')->default(false);     // offered on the clinic's online booking page
             $table->boolean('is_active')->default(true);
             $table->auditColumns();
 

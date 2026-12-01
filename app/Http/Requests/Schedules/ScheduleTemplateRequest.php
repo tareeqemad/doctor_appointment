@@ -44,6 +44,7 @@ class ScheduleTemplateRequest extends FormRequest
             'blocks.*.appointment_categories.*' => [Rule::enum(AppointmentCategory::class)],
             'blocks.*.label' => ['nullable', 'string', 'max:50'],
             'blocks.*.can_agent_book' => ['boolean'],
+            'blocks.*.can_patient_book' => ['boolean'],
         ];
     }
 
@@ -126,6 +127,7 @@ class ScheduleTemplateRequest extends FormRequest
             'appointment_categories' => $block['block_type'] === BlockType::Reserved->value ? array_values($block['appointment_categories'] ?? []) : null,
             'label' => $block['label'] ?? null,
             'can_agent_book' => filter_var($block['can_agent_book'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'can_patient_book' => filter_var($block['can_patient_book'] ?? false, FILTER_VALIDATE_BOOLEAN),
         ]);
     }
 

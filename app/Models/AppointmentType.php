@@ -30,6 +30,7 @@ class AppointmentType extends Model
             'is_prior_auth_required' => 'boolean',
             'is_staff_approval_required' => 'boolean',
             'can_agent_book' => 'boolean',
+            'can_patient_book' => 'boolean',
             'is_active' => 'boolean',
         ];
     }

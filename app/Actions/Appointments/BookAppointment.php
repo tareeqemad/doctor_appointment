@@ -23,7 +23,8 @@ use Illuminate\Validation\ValidationException;
  * booking later. The time is checked again at the moment of booking, and the database's no-overlap
  * constraint settles a race between two people taking the same slot.
  *
- * Staff bookings are confirmed at once; Pulse's wait for staff approval when the type asks for it.
+ * Staff bookings are confirmed at once; Pulse's and online ones wait for staff approval when the type
+ * asks for it.
  * A telehealth visit needs the provider licensed in the state the patient lives in (when both are
  * on file): across state lines it would be practising without a license.
  */
@@ -46,7 +47,8 @@ class BookAppointment
             $this->ensureLicensedFor($provider, $patient);
         }
 
-        $status = $bookedBy === Actor::Agent && $type->is_staff_approval_required ? AppointmentStatus::Requested : AppointmentStatus::Confirmed;
+        $needsApproval = in_array($bookedBy, [Actor::Agent, Actor::PatientLink], true) && $type->is_staff_approval_required;
+        $status = $needsApproval ? AppointmentStatus::Requested : AppointmentStatus::Confirmed;
 
         try {
             return DB::transaction(fn () => Appointment::create([

@@ -37,8 +37,7 @@ class ResolveOrganization
             $request->session()->put('organization_id', $organizationId);
         }
 
-        app(TenantContext::class)->organizationId = $organizationId;
-        DB::select('SELECT set_config(?, ?, false)', [RowLevelSecurity::SETTING, (string) $organizationId]);
+        app(TenantContext::class)->enter($organizationId);
 
         return $next($request);
     }

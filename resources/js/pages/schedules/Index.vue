@@ -78,6 +78,7 @@ const block = (day, start, end, type = 'open', label = '') => ({
     appointment_categories: [],
     label,
     can_agent_book: type !== 'non_bookable',
+    can_patient_book: type === 'open',
 });
 /** A plain copy of a block (Vue's reactive arrays can't go through structuredClone). */
 const copyBlock = (b) => ({
@@ -317,6 +318,10 @@ const save = () => {
                                 <label class="form-check week-block-pulse" :title="'Pulse can book this time'">
                                     <input v-model="form.blocks[b.index].can_agent_book" class="form-check-input" type="checkbox" :disabled="b.block_type === 'non_bookable'" />
                                     <span class="form-check-label"><i class="ti ti-robot" aria-hidden="true"></i> Pulse</span>
+                                </label>
+                                <label class="form-check week-block-pulse" :title="'Patients can book this time online'">
+                                    <input v-model="form.blocks[b.index].can_patient_book" class="form-check-input" type="checkbox" :disabled="b.block_type === 'non_bookable'" />
+                                    <span class="form-check-label"><i class="ti ti-world" aria-hidden="true"></i> Online</span>
                                 </label>
                                 <ActionButton action="delete" size="sm" icon-only :label="`Remove ${clock(b.start_time)} on ${day.name}`" @click="removeBlock(b.index)" />
                                 <div v-if="b.block_type === 'reserved'" class="week-block-categories">

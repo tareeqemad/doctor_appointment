@@ -19,6 +19,7 @@ class ClinicSettingsController extends Controller
         return Inertia::render('settings/Clinic', [
             'settings' => collect(Organization::SETTINGS)->keys()->mapWithKeys(fn (string $key) => [$key => $clinic->setting($key)]),
             'slotSteps' => UpdateClinicSettingsRequest::SLOT_STEPS,
+            'bookingUrl' => route('booking.show', $clinic->ulid),
         ]);
     }
 

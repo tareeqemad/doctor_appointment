@@ -116,7 +116,7 @@ class DemoClinicSeeder extends Seeder
         ])->map(function (array $row) use ($clinic, $providers) {
             $type = AppointmentType::create([
                 'name' => $row[0], 'code' => $row[1], 'category' => $row[2], 'allowed_visit_mode' => $row[3], 'color' => $row[4],
-                'default_duration_minutes' => self::SLOT_MINUTES,
+                'default_duration_minutes' => self::SLOT_MINUTES, 'can_patient_book' => in_array($row[1], ['NEW', 'FU'], true),
             ]);
             $type->providers()->attach($providers->pluck('id')->mapWithKeys(fn (int $id) => [$id => ['organization_id' => $clinic->id]]));
 
@@ -150,9 +150,9 @@ class DemoClinicSeeder extends Seeder
 
             foreach (range(1, 5) as $day) {
                 $template->blocks()->createMany([
-                    ['day_of_week' => $day, 'start_time' => '08:00', 'end_time' => '12:00', 'block_type' => BlockType::Open],
+                    ['day_of_week' => $day, 'start_time' => '08:00', 'end_time' => '12:00', 'block_type' => BlockType::Open, 'can_patient_book' => true],
                     ['day_of_week' => $day, 'start_time' => '12:00', 'end_time' => '13:00', 'block_type' => BlockType::NonBookable, 'label' => 'Lunch', 'can_agent_book' => false],
-                    ['day_of_week' => $day, 'start_time' => '13:00', 'end_time' => '17:00', 'block_type' => BlockType::Open],
+                    ['day_of_week' => $day, 'start_time' => '13:00', 'end_time' => '17:00', 'block_type' => BlockType::Open, 'can_patient_book' => true],
                 ]);
             }
         }

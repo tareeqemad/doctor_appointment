@@ -36,7 +36,7 @@ use Illuminate\Support\Collection;
  *    whole visit: open; reserved for the type's category; a same-day hold on the day itself for a
  *    same-day visit, or for anyone once released; never a non-bookable block
  *  - the block lets this booker in (Pulse: can_agent_book on block and type; patients online:
- *    can_patient_book) and the location isn't closed that day
+ *    can_patient_book on block and type) and the location isn't closed that day
  *  - the provider is not away and, with the visit's buffers, the time doesn't run into their other
  *    visits (at any location) beyond the block's max_concurrent
  *  - for Pulse and patients: at least the type's notice ahead, and no further than its booking window
@@ -234,7 +234,7 @@ class AvailabilityService
     {
         $allowsBooker = match ($bookedBy) {
             Actor::Agent => $block->can_agent_book && $type->can_agent_book,
-            Actor::PatientLink => $block->can_patient_book,
+            Actor::PatientLink => $block->can_patient_book && $type->can_patient_book,
             default => true,
         };
         if (! $allowsBooker) {

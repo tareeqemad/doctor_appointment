@@ -13,6 +13,7 @@ use App\Http\Controllers\Auth\ClinicChoiceController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Booking\BookingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\Platform;
@@ -36,6 +37,14 @@ $accountRoutes = function (): void {
         Route::post('recovery-codes', [RecoveryCodeController::class, 'store'])->middleware('throttle:6,1')->name('recovery-codes.store');
     });
 };
+
+// The clinic's public booking page: no account, the clinic from the URL (ResolveBookingClinic).
+Route::prefix('book/{clinic}')->name('booking.')->middleware('booking')->group(function () {
+    Route::get('/', [BookingController::class, 'show'])->name('show');
+    Route::post('slots', [BookingController::class, 'slots'])->middleware('throttle:30,1')->name('slots');
+    Route::post('/', [BookingController::class, 'store'])->middleware('throttle:5,1')->name('store');
+    Route::get('booked', [BookingController::class, 'booked'])->name('booked');
+});
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
