@@ -83,14 +83,54 @@ const mood = computed(() => {
 });
 const message = computed(() => {
     if (form.processing) return 'Booking it for you…';
+    if (codeSentTo.value) return `I texted a code to your phone ${codeSentTo.value}. Type it in and I'll book it.`;
     if (form.hasErrors) return "Let's fix that together.";
     if (step.value === 2) return slots.value?.length === 0 ? 'Nothing open that day. Try the next one?' : 'Pick a day, then a time that suits you.';
     if (step.value === 3) return 'Almost done. Just a few details.';
     return `Hi! I can book your visit with ${props.clinic.name}.`;
 });
 
-/** Enter or the button: step 1 moves on to the times, step 3 books. */
-const submit = () => (step.value === 1 ? (step.value = 2) : step.value === 3 && book());
+/** Enter or the button: step 1 moves on to the times, step 3 confirms the number (once) and books. */
+const submit = () => (step.value === 1 ? (step.value = 2) : step.value === 3 && (provenPhone.value === form.phone ? book() : codeSentTo.value ? checkCode() : sendCode()));
+
+// ── The number: a code texted to it, typed back, before anything is booked ──
+const code = ref('');
+const codeSentTo = ref(null); // "ending in 0142" once a code is on its way
+const provenPhone = ref(null); // the number confirmed in this visit to the page
+const codeError = ref('');
+const codeBusy = ref(false);
+async function sendCode() {
+    codeBusy.value = true;
+    codeError.value = '';
+    try {
+        codeSentTo.value = (await get_data(`/book/${props.clinic.ulid}/code`, { phone: form.phone }, { loading: false })).sent_to;
+        code.value = '';
+    } catch (error) {
+        form.setError('phone', error.errors?.phone?.[0] ?? error.message);
+        codeError.value = error.errors?.code?.[0] ?? '';
+    } finally {
+        codeBusy.value = false;
+    }
+}
+async function checkCode() {
+    codeBusy.value = true;
+    codeError.value = '';
+    try {
+        await get_data(`/book/${props.clinic.ulid}/code/check`, { phone: form.phone, code: code.value }, { loading: false });
+        provenPhone.value = form.phone;
+        codeSentTo.value = null;
+        book();
+    } catch (error) {
+        codeError.value = error.errors?.code?.[0] ?? error.message;
+    } finally {
+        codeBusy.value = false;
+    }
+}
+// a different number needs its own code
+watch(
+    () => form.phone,
+    () => ((codeSentTo.value = null), (codeError.value = '')),
+);
 
 const book = () =>
     form.post(`/book/${props.clinic.ulid}`, {
@@ -245,7 +285,23 @@ const book = () =>
                     Text me about this visit (confirmation and reminders). Message and data rates may apply; reply STOP to opt out.
                 </label>
 
-                <AuthSubmit :state="form.processing ? 'loading' : form.hasErrors ? 'error' : 'idle'" :labels="{ idle: 'Book my visit', loading: 'Booking' }" />
+                <div v-if="codeSentTo" class="booking-code" role="group" aria-label="Confirm your number">
+                    <label class="login-field" :class="{ 'has-error': codeError }">
+                        <span>Code we texted to your phone {{ codeSentTo }}</span>
+                        <div class="login-input">
+                            <i class="ti ti-message-2" />
+                            <input v-model="code" v-autofocus name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required />
+                        </div>
+                    </label>
+                    <p v-if="codeError" class="booking-hint is-error">{{ codeError }}</p>
+                    <button type="button" class="login-link login-text-button" :disabled="codeBusy" @click="sendCode">Send a new code</button>
+                </div>
+                <p v-else-if="provenPhone !== form.phone" class="booking-hint">We'll text a code to this number to confirm it's yours, then book.</p>
+
+                <AuthSubmit
+                    :state="form.processing || codeBusy ? 'loading' : form.hasErrors || codeError ? 'error' : 'idle'"
+                    :labels="{ idle: codeSentTo ? 'Confirm and book' : provenPhone === form.phone ? 'Book my visit' : 'Text me a code', loading: codeBusy ? 'Checking' : 'Booking' }"
+                />
             </section>
         </form>
     </GuestShell>

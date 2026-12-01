@@ -36,7 +36,7 @@ const workingTime = (hours) => `${hours} working hours${hours % 8 === 0 ? ` (${h
 /** The rule in one sentence, as the clinic sets it. */
 const atOnceRule = computed(
     () =>
-        `A caller Pulse confirmed is booked at once when they were seen${form.returning_same_provider ? ' by the same provider' : ''} in the last ${form.returning_within_months} months, ` +
+        `A patient who proved who they are (on a call, or online with a code to the phone on their chart) is booked at once when they were seen${form.returning_same_provider ? ' by the same provider' : ''} in the last ${form.returning_within_months} months, ` +
         `have fewer than ${form.auto_approve_upcoming_limit} visits ahead${form.crisis_pause_days ? `, and made no crisis call in ${form.crisis_pause_days} days` : ''}. Everyone else waits for you.`,
 );
 const show = (field, value) =>
@@ -85,6 +85,12 @@ const show = (field, value) =>
                 <i class="ti ti-alert-triangle" aria-hidden="true"></i> No visit type can be booked online yet, so the page offers nothing.
                 <Link href="/settings/visit-types" class="plain-link">Choose in Visit types</Link>
             </p>
+            <p class="settings-hint">Before booking, the page texts a code to the number the patient gives: whoever books holds that phone. A returning patient booking from the phone on their chart can then be booked at once, like a caller Pulse confirmed.</p>
+            <div class="form-grid">
+                <FilterField label="Requests waiting at once, per number" for="bookingOnlineLimit" :error="form.errors.online_request_limit">
+                    <input id="bookingOnlineLimit" v-model.number="form.online_request_limit" type="number" min="1" max="10" class="form-control" :class="{ 'is-invalid': form.errors.online_request_limit }" />
+                </FilterField>
+            </div>
         </SettingsSection>
 
         <SettingsSection
@@ -110,7 +116,7 @@ const show = (field, value) =>
 
         <SettingsSection
             title="Booked at once"
-            description="For visit types set to “New patients only”: who counts as a returning patient that Pulse can book without you. Online bookings always wait, since who booked isn't proven."
+            description="For visit types set to “New patients only”: who counts as a returning patient that Pulse or the booking page can book without you. Online, the number confirmed with a code must be the one on their chart."
             effect="Each request shows these checks in the inbox: what passed, and what made it wait."
         >
             <div class="form-grid">

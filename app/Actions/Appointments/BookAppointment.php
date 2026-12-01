@@ -44,10 +44,11 @@ class BookAppointment
 
     /**
      * @param  array{status: AppointmentStatus, because: ?AutoApprovalReason, checks: list<array{key: string, label: string, passed: bool}>}|null  $approval  already decided by the caller (DecideApproval), else decided here
+     * @param  string|null  $provenPhoneHash  online booking: the number the booker confirmed with a code (blind index)
      *
      * @throws ValidationException when the time is no longer free
      */
-    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null, ?Actor $offeredBy = null, ?array $approval = null): Appointment
+    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null, ?Actor $offeredBy = null, ?array $approval = null, ?string $provenPhoneHash = null): Appointment
     {
         $rulesOf = $offeredBy ?? $bookedBy;   // whose booking rules apply
         $slot = $this->availability
@@ -66,7 +67,7 @@ class BookAppointment
         // decided here, unless the caller already did (MoveAppointment decides before it frees the old visit)
         $approval = match (true) {
             $hold => ['status' => AppointmentStatus::Pending, 'because' => null, 'checks' => []],
-            default => $approval ?? $this->decideApproval->handle($type, $patient, $rulesOf, $conversation, $replaces, $provider),
+            default => $approval ?? $this->decideApproval->handle($type, $patient, $rulesOf, $conversation, $replaces, $provider, $provenPhoneHash),
         };
         $status = $approval['status'];
 

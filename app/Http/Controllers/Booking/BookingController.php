@@ -8,11 +8,13 @@ use App\Enums\Actor;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentStatus;
 use App\Enums\ConsentSource;
+use App\Enums\VerificationMethod;
 use App\Enums\VisitMode;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Booking\BookOnlineRequest;
 use App\Http\Requests\Booking\FindBookingSlotsRequest;
 use App\Models\AppointmentType;
+use App\Models\IdentityVerification;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Provider;
@@ -77,16 +79,25 @@ class BookingController extends Controller
         $provider = Provider::firstWhere('ulid', $request->input('provider'));
 
         // One transaction: a time taken a moment ago leaves no new chart behind.
-        $appointment = DB::transaction(fn () => $bookAppointment->handle(
-            $findOrRegister->handle($request->person(), ConsentSource::PatientLink),
-            AppointmentType::firstWhere('code', $request->input('type')),
-            $provider,
-            $location,
-            CarbonImmutable::parse($request->input('starts_at'))->utc(),
-            Actor::PatientLink,
-            VisitMode::from($request->input('visit_mode')),
-            $request->input('patient_note'),
-        ));
+        $appointment = DB::transaction(function () use ($request, $findOrRegister, $bookAppointment, $provider, $location) {
+            $patient = $findOrRegister->handle($request->person(), ConsentSource::PatientLink);
+            // the number they confirmed is the phone on this chart: as good as a code on a call (kept, like one)
+            if ($patient->phones()->where('number_hash', $request->provenPhoneHash())->exists()) {
+                IdentityVerification::create(['patient_id' => $patient->id, 'method' => VerificationMethod::SmsCode, 'is_successful' => true, 'risk_signals' => []]);
+            }
+
+            return $bookAppointment->handle(
+                $patient,
+                AppointmentType::firstWhere('code', $request->input('type')),
+                $provider,
+                $location,
+                CarbonImmutable::parse($request->input('starts_at'))->utc(),
+                Actor::PatientLink,
+                VisitMode::from($request->input('visit_mode')),
+                $request->input('patient_note'),
+                provenPhoneHash: $request->provenPhoneHash(),
+            );
+        });
 
         // Shown once on the next page (the session, never the URL).
         return to_route('booking.booked', $clinic)->with('booking', [

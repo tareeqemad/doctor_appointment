@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
+use App\Enums\AutoApprovalReason;
 use App\Enums\BlockType;
 use App\Enums\ConsentType;
 use App\Enums\TaskType;
@@ -16,8 +17,10 @@ use App\Models\Patient;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
 use App\Models\Task;
+use App\Services\SmsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -53,6 +56,9 @@ class OnlineBookingTest extends TestCase
             $week->blocks()->create(['organization_id' => $this->clinic->id, 'day_of_week' => $day, 'start_time' => '09:00', 'end_time' => '10:00', 'block_type' => BlockType::Open, 'can_patient_book' => true]);
             $week->blocks()->create(['organization_id' => $this->clinic->id, 'day_of_week' => $day, 'start_time' => '10:00', 'end_time' => '12:00', 'block_type' => BlockType::Open]);
         }
+
+        $this->texts = new \ArrayObject;
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (string $to, string $body) => ($this->texts[] = ['to' => $to, 'body' => $body]) ? 'sms-'.count($this->texts) : '');
     }
 
     private function url(string $path = ''): string
@@ -77,6 +83,25 @@ class OnlineBookingTest extends TestCase
             'sms_consent' => true,
             ...$overrides,
         ];
+    }
+
+    /** Texts the page would send (the booking code, then the patient's texts). */
+    private \ArrayObject $texts;
+
+    /** As the page does: a code texted to the number, typed back. */
+    private function confirmNumber(string $phone = '(801) 555-0142'): void
+    {
+        $this->postJson($this->url('/code'), ['phone' => $phone])->assertOk();
+        preg_match('/code to book is (\d{6})/', collect($this->texts)->last()['body'], $code);
+        $this->postJson($this->url('/code/check'), ['phone' => $phone, 'code' => $code[1]])->assertOk()->assertJsonPath('confirmed', true);
+    }
+
+    /** Book as the page does: the number confirmed first. */
+    private function book(array $overrides = []): TestResponse
+    {
+        $this->confirmNumber($overrides['phone'] ?? '(801) 555-0142');
+
+        return $this->post($this->url(), $this->booking($overrides));
     }
 
     public function test_the_page_offers_only_the_visits_open_online(): void
@@ -111,7 +136,7 @@ class OnlineBookingTest extends TestCase
 
     public function test_a_new_patient_books_and_sees_the_confirmation(): void
     {
-        $this->post($this->url(), $this->booking())->assertRedirect($this->url('/booked'));
+        $this->book()->assertRedirect($this->url('/booked'));
 
         $patient = Patient::sole();
         $this->assertSame('MRN-000001', $patient->mrn);
@@ -133,11 +158,11 @@ class OnlineBookingTest extends TestCase
 
     public function test_the_same_person_booking_again_keeps_one_chart(): void
     {
-        $this->post($this->url(), $this->booking());
-        $this->post($this->url(), $this->booking([
+        $this->book();
+        $this->book([
             'first_name' => 'jordan', 'phone' => '801-555-0142',
             'starts_at' => CarbonImmutable::parse('2027-03-03 09:00', 'America/Denver')->toIso8601String(),
-        ]))->assertSessionHasNoErrors();
+        ])->assertSessionHasNoErrors();
 
         $this->assertSame(1, Patient::count());
         $this->assertSame(2, Appointment::count());
@@ -147,19 +172,61 @@ class OnlineBookingTest extends TestCase
     {
         $this->consult->update(['approval_policy' => ApprovalPolicy::Always]);
 
-        $this->post($this->url(), $this->booking());
+        $this->book();
 
         $this->assertSame(AppointmentStatus::Requested, Appointment::sole()->status);
         $this->assertTrue(Task::sole()->due_at->isFuture());   // the request waits in the inbox until an answer is due
         $this->assertSame(TaskType::BookingApproval, Task::sole()->task_type);
     }
 
+    public function test_nothing_is_booked_until_the_number_is_confirmed_with_a_code(): void
+    {
+        $this->post($this->url(), $this->booking())->assertSessionHasErrors(['phone' => 'Confirm your number with the code we text you.']);
+        $this->assertSame(0, Patient::count());   // no chart either
+
+        $this->postJson($this->url('/code'), ['phone' => '(801) 555-0142'])->assertOk()->assertJsonPath('sent_to', 'ending in 0142');
+        $this->assertSame('+18015550142', $this->texts[0]['to']);
+        $this->postJson($this->url('/code/check'), ['phone' => '(801) 555-0142', 'code' => '000000'])->assertStatus(422);
+        $this->post($this->url(), $this->booking())->assertSessionHasErrors('phone');
+
+        $this->confirmNumber();
+        $this->post($this->url(), $this->booking())->assertSessionHasNoErrors();
+        $this->post($this->url(), $this->booking(['phone' => '(801) 555-0199']))->assertSessionHasErrors('phone');   // a confirmed number proves only itself
+    }
+
+    public function test_a_returning_patient_booking_from_the_phone_on_their_chart_is_booked_at_once(): void
+    {
+        $this->consult->update(['approval_policy' => ApprovalPolicy::NewPatients]);
+        $this->book();   // Jordan's first consultation, as a new patient
+        $first = Appointment::sole();
+        $this->assertSame(AppointmentStatus::Requested, $first->status);
+        $first->update(['status' => AppointmentStatus::Completed, 'completed_at' => now(), 'starts_at' => now()->subDays(20), 'ends_at' => now()->subDays(20)->addMinutes(15)]);
+
+        $this->book(['starts_at' => CarbonImmutable::parse('2027-03-03 09:00', 'America/Denver')->toIso8601String()])->assertSessionHasNoErrors();
+
+        $second = Appointment::latest('id')->first();
+        $this->assertSame(AppointmentStatus::Confirmed, $second->status);
+        $this->assertSame(AutoApprovalReason::ReturningPatient, $second->auto_approved_because);
+        $this->assertSame('Booked online from the phone on their chart (confirmed with a code)', collect($second->approval_checks)->firstWhere('key', 'confirmed_caller')['label']);
+    }
+
+    public function test_a_number_can_only_have_a_few_requests_waiting(): void
+    {
+        $this->consult->update(['approval_policy' => ApprovalPolicy::Always]);
+        $this->setClinicSettings($this->clinic, ['online_request_limit' => 1]);
+
+        $this->book()->assertSessionHasNoErrors();
+        $this->book(['starts_at' => CarbonImmutable::parse('2027-03-03 09:00', 'America/Denver')->toIso8601String()])
+            ->assertSessionHasErrors(['phone' => "This number already has 1 request waiting for the clinic. We'll text you once they're answered, or call us."]);
+        $this->assertSame(1, Appointment::count());
+    }
+
     public function test_bots_and_staff_only_hours_are_turned_away(): void
     {
-        $this->post($this->url(), $this->booking(['website' => 'http://spam.test']))->assertSessionHasErrors('website');
-        $this->post($this->url(), $this->booking(['starts_at' => CarbonImmutable::parse('2027-03-02 10:30', 'America/Denver')->toIso8601String()]))
+        $this->book(['website' => 'http://spam.test'])->assertSessionHasErrors('website');
+        $this->book(['starts_at' => CarbonImmutable::parse('2027-03-02 10:30', 'America/Denver')->toIso8601String()])
             ->assertSessionHasErrors('starts_at');
-        $this->post($this->url(), $this->booking(['state' => null]))->assertSessionHasErrors('state'); // video visits need it
+        $this->book(['state' => null])->assertSessionHasErrors('state'); // video visits need it
 
         $this->assertSame(0, Appointment::count());
         $this->assertSame(0, Patient::count()); // a failed booking leaves no chart behind

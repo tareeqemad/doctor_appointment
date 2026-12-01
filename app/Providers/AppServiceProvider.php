@@ -29,6 +29,26 @@ class AppServiceProvider extends ServiceProvider
     /** Requests a minute for one Pulse token (one clinic); each clinic has its own allowance. */
     public const PULSE_REQUESTS_PER_MINUTE = 240;
 
+    /**
+     * Requests per minute for each throttled purpose (routes use throttle:{name}). Each purpose keeps
+     * its own count, per signed-in user or else per IP: browsing open times must never use up the
+     * allowance for booking one (a bare throttle:5,1 shares one count across every route of an IP).
+     */
+    public const RATE_LIMITS = [
+        'booking-slots' => 30,
+        'booking-book' => 5,
+        'booking-code' => 5,
+        'booking-code-check' => 10,
+        'visit-link' => 30,
+        'times-link' => 30,
+        'password-email' => 6,
+        'password-reset' => 6,
+        'two-factor' => 6,
+        'recovery-codes' => 6,
+        'pulse-connections' => 10,
+        'crisis-alert-test' => 10,
+    ];
+
     public function boot(): void
     {
         Blueprint::mixin(new TenantBlueprint);
@@ -37,6 +57,9 @@ class AppServiceProvider extends ServiceProvider
         // same servers, and one busy clinic must not use up another's allowance.
         RateLimiter::for('pulse', fn (Request $request) => Limit::perMinute(self::PULSE_REQUESTS_PER_MINUTE)
             ->by('pulse:'.hash('sha256', (string) ($request->bearerToken() ?? $request->ip()))));
+        foreach (self::RATE_LIMITS as $purpose => $perMinute) {
+            RateLimiter::for($purpose, fn (Request $request) => Limit::perMinute($perMinute)->by("{$purpose}:".($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        }
 
         // One password policy (Password::defaults()): long, mixed case, a number, and not in a known
         // data breach. The breach check sends only the first 5 characters of the password's SHA-1

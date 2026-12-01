@@ -246,3 +246,16 @@
     margin: 0;
     font-weight: 600;
 }
+
+/* the number confirmed with a texted code, just before booking */
+.booking-code {
+    display: grid;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+}
+.booking-code .login-field {
+    margin-bottom: 0;
+}
+.booking-hint.is-error {
+    color: var(--rose);
+}

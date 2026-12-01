@@ -3,17 +3,30 @@
 namespace App\Http\Requests\Booking;
 
 use App\Enums\AllowedVisitMode;
+use App\Enums\AppointmentStatus;
 use App\Enums\VisitMode;
+use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\ClinicSettings;
 use App\Support\BlindIndex;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-/** A patient booking themselves on the clinic's page: the time they picked and who they are. */
+/**
+ * A patient booking themselves on the clinic's page: the time they picked and who they are. The
+ * number must have been confirmed with a code on this page (BookingCodeController, kept in the
+ * session for a while), and a number can only have a few requests waiting at once.
+ */
 class BookOnlineRequest extends FormRequest
 {
+    /** How long a confirmed number lets this browser book. */
+    public const PROOF_MINUTES = 30;
+
+    /** Where the page keeps the number it confirmed (its blind index, and when). */
+    public const SESSION_KEY = 'booking.proven_phone';
+
     public function authorize(): bool
     {
         return true;
@@ -62,7 +75,7 @@ class BookOnlineRequest extends FormRequest
         ]);
     }
 
-    /** @return array<int, callable(Validator): void> the visit mode is one the type allows */
+    /** @return array<int, callable(Validator): void> the visit mode is one the type allows; the number is confirmed and not over its limit */
     public function after(): array
     {
         return [function (Validator $validator): void {
@@ -70,7 +83,39 @@ class BookOnlineRequest extends FormRequest
             if ($type && $type->allowed_visit_mode !== AllowedVisitMode::Either && $type->allowed_visit_mode->value !== $this->input('visit_mode')) {
                 $validator->errors()->add('visit_mode', "This visit is {$type->allowed_visit_mode->label()} only.");
             }
+            if ($validator->errors()->has('phone')) {
+                return;
+            }
+
+            if (! $this->phoneIsProven()) {
+                $validator->errors()->add('phone', 'Confirm your number with the code we text you.');
+
+                return;
+            }
+            $limit = ClinicSettings::current()->online_request_limit;
+            $waiting = Appointment::where('status', AppointmentStatus::Requested)->where('starts_at', '>', now())
+                ->whereHas('patient.phones', fn ($phones) => $phones->where('number_hash', $this->provenPhoneHash()))
+                ->count();
+            if ($waiting >= $limit) {
+                $validator->errors()->add('phone', "This number already has {$waiting} ".($waiting === 1 ? 'request' : 'requests')." waiting for the clinic. We'll text you once they're answered, or call us.");
+            }
         }];
+    }
+
+    /** The blind index of the number they gave (confirmed: see after()). */
+    public function provenPhoneHash(): string
+    {
+        return BlindIndex::phone($this->input('phone'));
+    }
+
+    /** This browser confirmed this number with a code, a little while ago. */
+    private function phoneIsProven(): bool
+    {
+        $proof = $this->session()->get(self::SESSION_KEY);
+
+        return is_array($proof)
+            && hash_equals($proof['hash'] ?? '', $this->provenPhoneHash())
+            && ($proof['at'] ?? 0) >= now()->subMinutes(self::PROOF_MINUTES)->getTimestamp();
     }
 
     /** @return array{first_name: string, last_name: string, date_of_birth: string, phone: string, email: ?string, state: ?string, sms_consent: bool} */

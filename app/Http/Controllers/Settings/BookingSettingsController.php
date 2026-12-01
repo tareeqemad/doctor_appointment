@@ -26,6 +26,7 @@ class BookingSettingsController extends Controller
         'returning_same_provider' => 'Returning: by the same provider',
         'crisis_pause_days' => 'No booking at once after a crisis (days)',
         'auto_approve_upcoming_limit' => 'Booked at once with fewer visits ahead than',
+        'online_request_limit' => 'Requests waiting per number (online)',
         'late_cancel_hours' => 'Late within (hours)',
         'late_cancel_policy' => 'What applies',
     ];

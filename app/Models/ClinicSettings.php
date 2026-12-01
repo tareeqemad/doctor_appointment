@@ -33,6 +33,7 @@ use RuntimeException;
  * @property bool $returning_same_provider
  * @property int $crisis_pause_days
  * @property int $auto_approve_upcoming_limit
+ * @property int $online_request_limit
  */
 class ClinicSettings extends Model
 {
@@ -82,6 +83,7 @@ class ClinicSettings extends Model
             'returning_same_provider' => 'boolean',
             'crisis_pause_days' => 'integer',
             'auto_approve_upcoming_limit' => 'integer',
+            'online_request_limit' => 'integer',
         ];
     }
 

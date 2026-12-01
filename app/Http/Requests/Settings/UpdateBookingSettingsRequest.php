@@ -9,7 +9,7 @@ use Illuminate\Validation\Rule;
 /** Settings → Booking & cancellations. */
 class UpdateBookingSettingsRequest extends SettingsPageRequest
 {
-    public const FIELDS = ['slot_step_minutes', 'approval_window_hours', 'unanswered_request', 'returning_within_months', 'returning_same_provider', 'crisis_pause_days', 'auto_approve_upcoming_limit', 'late_cancel_hours', 'late_cancel_policy'];
+    public const FIELDS = ['slot_step_minutes', 'approval_window_hours', 'unanswered_request', 'returning_within_months', 'returning_same_provider', 'crisis_pause_days', 'auto_approve_upcoming_limit', 'online_request_limit', 'late_cancel_hours', 'late_cancel_policy'];
 
     protected function fieldRules(): array
     {
@@ -21,6 +21,7 @@ class UpdateBookingSettingsRequest extends SettingsPageRequest
             'returning_same_provider' => ['required', 'boolean'],
             'crisis_pause_days' => ['required', 'integer', Rule::in(ClinicSettings::CRISIS_PAUSES)],
             'auto_approve_upcoming_limit' => ['required', 'integer', 'between:1,10'],
+            'online_request_limit' => ['required', 'integer', 'between:1,10'],
             'late_cancel_hours' => ['required', 'integer', 'between:0,168'],
             'late_cancel_policy' => ['nullable', 'required_unless:late_cancel_hours,0', 'string', 'max:200'],
         ];

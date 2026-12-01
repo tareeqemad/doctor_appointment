@@ -13,6 +13,7 @@ use App\Http\Controllers\Auth\ClinicChoiceController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Booking\BookingCodeController;
 use App\Http\Controllers\Booking\BookingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Inbox\CallerCodeController;
@@ -48,28 +49,30 @@ $accountRoutes = function (): void {
     Route::prefix('account')->name('account.')->group(function () {
         Route::get('security', [SecurityController::class, 'show'])->name('security');
         Route::post('two-factor', [TwoFactorController::class, 'store'])->name('two-factor.store');
-        Route::put('two-factor', [TwoFactorController::class, 'update'])->middleware('throttle:6,1')->name('two-factor.update');
-        Route::delete('two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1')->name('two-factor.destroy');
-        Route::post('recovery-codes', [RecoveryCodeController::class, 'store'])->middleware('throttle:6,1')->name('recovery-codes.store');
+        Route::put('two-factor', [TwoFactorController::class, 'update'])->middleware('throttle:two-factor')->name('two-factor.update');
+        Route::delete('two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:two-factor')->name('two-factor.destroy');
+        Route::post('recovery-codes', [RecoveryCodeController::class, 'store'])->middleware('throttle:recovery-codes')->name('recovery-codes.store');
     });
 };
 
 // The clinic's public booking page: no account, the clinic from the URL (ResolveBookingClinic).
 Route::prefix('book/{clinic}')->name('booking.')->middleware('booking')->group(function () {
     Route::get('/', [BookingController::class, 'show'])->name('show');
-    Route::post('slots', [BookingController::class, 'slots'])->middleware('throttle:30,1')->name('slots');
-    Route::post('/', [BookingController::class, 'store'])->middleware('throttle:5,1')->name('store');
+    Route::post('slots', [BookingController::class, 'slots'])->middleware('throttle:booking-slots')->name('slots');
+    Route::post('/', [BookingController::class, 'store'])->middleware('throttle:booking-book')->name('store');
+    Route::post('code', [BookingCodeController::class, 'send'])->middleware('throttle:booking-code')->name('code.send');
+    Route::post('code/check', [BookingCodeController::class, 'check'])->middleware('throttle:booking-code-check')->name('code.check');
     Route::get('booked', [BookingController::class, 'booked'])->name('booked');
 });
 
 // The private link in a visit text: confirm or cancel (ResolvePatientLink finds the clinic from it).
-Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link:appointment_action', 'throttle:30,1'])->group(function () {
+Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link:appointment_action', 'throttle:visit-link'])->group(function () {
     Route::get('/', [VisitLinkController::class, 'show'])->name('show');
     Route::post('confirm', [VisitLinkController::class, 'confirm'])->name('confirm');
     Route::post('cancel', [VisitLinkController::class, 'cancel'])->name('cancel');
 });
 
-Route::prefix('t/{token}')->name('times-link.')->middleware(['patient-link:slot_offer', 'throttle:30,1'])->group(function () {
+Route::prefix('t/{token}')->name('times-link.')->middleware(['patient-link:slot_offer', 'throttle:times-link'])->group(function () {
     Route::get('/', [TimesLinkController::class, 'show'])->name('show');
     Route::post('pick', [TimesLinkController::class, 'pick'])->name('pick');
 });
@@ -81,9 +84,9 @@ Route::middleware('guest')->group(function () {
     Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->name('two-factor.verify');
 
     Route::get('/forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
-    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:6,1')->name('password.email');
+    Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:password-email')->name('password.email');
     Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
-    Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:6,1')->name('password.store');
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:password-reset')->name('password.store');
 });
 
 Route::middleware('auth')->group(function () use ($accountRoutes) {
@@ -173,12 +176,12 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::get('texts', [PatientTextsController::class, 'show'])->name('texts');
             Route::patch('texts', [PatientTextsController::class, 'update'])->name('texts.update');
             Route::get('pulse', [PulseOverviewController::class, 'show'])->name('pulse');
-            Route::post('pulse/connections', [PulseOverviewController::class, 'store'])->middleware('throttle:10,1')->name('pulse.connections.store');
+            Route::post('pulse/connections', [PulseOverviewController::class, 'store'])->middleware('throttle:pulse-connections')->name('pulse.connections.store');
             Route::patch('pulse/connections/{apiClient:ulid}/deactivate', [PulseOverviewController::class, 'deactivate'])->name('pulse.connections.deactivate');
             Route::get('caller-identity', [CallerIdentityController::class, 'show'])->name('caller-identity');
             Route::patch('caller-identity', [CallerIdentityController::class, 'update'])->name('caller-identity.update');
             Route::get('crisis-alerts', [CrisisAlertsController::class, 'show'])->name('crisis-alerts');
-            Route::post('crisis-alerts/test', [CrisisAlertsController::class, 'test'])->middleware('throttle:10,1')->name('crisis-alerts.test');
+            Route::post('crisis-alerts/test', [CrisisAlertsController::class, 'test'])->middleware('throttle:crisis-alert-test')->name('crisis-alerts.test');
             Route::patch('crisis-alerts', [CrisisAlertsController::class, 'update'])->name('crisis-alerts.update');
         });
 

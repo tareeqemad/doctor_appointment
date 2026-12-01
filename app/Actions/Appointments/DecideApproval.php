@@ -27,8 +27,8 @@ use Illuminate\Database\Eloquent\Builder;
  * "New patients only" approves a booking at once, by the clinic's rules, only when every check passes
  * (the clinic sets the numbers: Settings → Booking → Visit requests):
  *  - the caller proved on the call to be the patient, as surely as the clinic asks
- *    (AgentConversation::hasConfirmed); online booking proves nothing yet: details that match a chart
- *    could be anyone's
+ *    (AgentConversation::hasConfirmed); online, the booker confirmed with a code the number they gave
+ *    and it is the phone on the chart their details matched (details alone could be anyone's)
  *  - their chart is active
  *  - the clinic has seen them: a completed visit within returning_within_months (36: the US
  *    established-patient rule), with the same provider when returning_same_provider
@@ -51,7 +51,7 @@ class DecideApproval
      *
      * @return array{status: AppointmentStatus, because: ?AutoApprovalReason, checks: list<array{key: string, label: string, passed: bool}>}
      */
-    public function handle(AppointmentType $type, Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Appointment $replaces = null, ?Provider $provider = null): array
+    public function handle(AppointmentType $type, Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Appointment $replaces = null, ?Provider $provider = null, ?string $provenPhoneHash = null): array
     {
         $asksApproval = in_array($rulesOf, [Actor::Agent, Actor::PatientLink], true) && $type->approval_policy !== ApprovalPolicy::Never;
         $keepsApproval = $replaces?->status === AppointmentStatus::Confirmed
@@ -65,7 +65,7 @@ class DecideApproval
             return ['status' => AppointmentStatus::Requested, 'because' => null, 'checks' => []];
         }
 
-        $checks = $this->checks($patient, $rulesOf, $conversation, $provider ?? $replaces?->provider, $replaces);
+        $checks = $this->checks($patient, $rulesOf, $conversation, $provider ?? $replaces?->provider, $replaces, $provenPhoneHash);
         $passed = collect($checks)->every('passed');
 
         return [
@@ -87,7 +87,7 @@ class DecideApproval
     }
 
     /** @return list<array{key: string, label: string, passed: bool}> */
-    private function checks(Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Provider $provider, ?Appointment $replaces): array
+    private function checks(Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Provider $provider, ?Appointment $replaces, ?string $provenPhoneHash): array
     {
         $settings = ClinicSettings::for($patient->organization_id);
         $months = $settings->returning_within_months;
@@ -100,7 +100,10 @@ class DecideApproval
 
         return [
             $this->check(ApprovalCheck::ConfirmedCaller, match (true) {
-                $rulesOf === Actor::PatientLink => [false, 'Booked online: who booked it is not proven'],
+                $rulesOf === Actor::PatientLink && $provenPhoneHash === null => [false, 'Booked online: who booked it is not proven'],
+                $rulesOf === Actor::PatientLink => $patient->phones()->where('number_hash', $provenPhoneHash)->exists()
+                    ? [true, 'Booked online from the phone on their chart (confirmed with a code)']
+                    : [false, "Booked online from a number that isn't on their chart"],
                 $conversation?->hasConfirmed($patient) => [true, 'The caller proved to be the patient'],
                 default => [false, "The caller's details matched the chart but weren't proven"],
             }),

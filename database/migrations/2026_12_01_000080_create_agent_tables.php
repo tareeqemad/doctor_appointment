@@ -128,19 +128,23 @@ return new class extends Migration
             $table->index(['organization_id', 'patient_access_token_id']);
         });
 
-        // One-time codes texted to the phone on a chart, to prove the caller holds it. Only a hash is
-        // kept; a code is good for a few minutes and a few tries, for one call or one callback.
+        // One-time codes, to prove someone holds a phone: the phone on a chart (a call, a callback), or
+        // the number a patient gives on the online booking page (before any chart is made). Only a hash
+        // is kept; a code is good for a few minutes and a few tries.
         Schema::create('verification_codes', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->tenantForeignId('patient_id', 'patients');
+            $table->tenantForeignId('patient_id', 'patients')->nullable();   // the chart whose phone it went to (a call or a callback)
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations', 'cascade')->nullable();
             $table->tenantForeignId('task_id', 'tasks', 'cascade')->nullable();
+            $table->char('phone_hash', 64)->nullable();              // online booking: the number it went to (blind index), no chart yet
             $table->char('code_hash', 64);
             $table->timestampTz('expires_at');
             $table->smallInteger('attempts')->default(0);
             $table->timestampTz('verified_at')->nullable();
             $table->auditColumns();
+
+            $table->index(['organization_id', 'phone_hash', 'created_at']);   // codes per number per hour (SendBookingCode)
         });
 
         Schema::create('agent_conversation_reviews', function (Blueprint $table) {
@@ -177,7 +181,8 @@ return new class extends Migration
         Constraint::in('agent_handoffs', 'reason_code', ['red_flag', 'never_automate', 'patient_request', 'identity_failed', 'needs_approval', 'tool_error']);
         Constraint::in('identity_verifications', 'method', ['name_and_dob', 'sms_code', 'staff']);
         Constraint::in('agent_conversations', 'caller_attestation', ['A', 'B', 'C']);
-        Constraint::check('verification_codes', 'for_a_call_or_a_callback', '(agent_conversation_id IS NULL) <> (task_id IS NULL)');
+        Constraint::check('verification_codes', 'one_subject', 'num_nonnulls(agent_conversation_id, task_id, phone_hash) = 1');   // a call, a callback, or a number online
+        Constraint::check('verification_codes', 'chart_code_names_chart', 'phone_hash IS NOT NULL OR patient_id IS NOT NULL');
         Constraint::check('agent_conversation_reviews', 'valid_score', 'score BETWEEN 1 AND 5');
 
         $this->takeLocationFromTheNumber();
