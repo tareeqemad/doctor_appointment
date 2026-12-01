@@ -743,6 +743,25 @@ html[data-theme-mode='dark'] .login-card {
     color: var(--text);
     font: inherit;
 }
+/* Saved sign-ins (autofill): the browser paints its own white fill and dark text over the field,
+   which can't be overridden directly. Holding its fill back (an endless transition) keeps the
+   input transparent on our field, and the text takes the theme's colour. Two rules: a browser that
+   doesn't know one of the selectors would drop a shared rule. */
+.login-input input:-webkit-autofill {
+    -webkit-text-fill-color: var(--text);
+    caret-color: var(--text);
+    transition:
+        background-color 100000s,
+        color 100000s;
+}
+.login-input input:autofill {
+    -webkit-text-fill-color: var(--text);
+    caret-color: var(--text);
+    filter: none; /* Firefox tints autofilled fields with a filter */
+    transition:
+        background-color 100000s,
+        color 100000s;
+}
 .login-input input::placeholder {
     color: var(--muted);
     opacity: 0.6;
