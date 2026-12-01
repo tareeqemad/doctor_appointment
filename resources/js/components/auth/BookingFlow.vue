@@ -1,7 +1,7 @@
 <!--
   Sign-in illustration: how a booking happens, played live (composables/useBookingStory.js). A call,
   a text or a web request lights up, travels to Pulse, Pulse thinks, and the visit lands in the
-  schedule; a pulse then runs down the cable into the sign-in card. Sample data only.
+  schedule. Only the card the story is on lights up; the rest stay dim. Sample data only.
 
   <BookingFlow :mood :message :look-at :beat @poke @attention />
       mood / message / look-at / beat  passed to <PulseBuddy> (the page decides what Pulse says)
@@ -32,9 +32,6 @@ const LINKS = {
     web: 'M300 517 C380 517 380 325 440 325',
     schedule: 'M560 312 C610 312 620 312 668 312',
 };
-
-/** The heartbeat cable: from the schedule to the sign-in card (it runs on under the card). */
-const CABLE = 'M1000 238 h12 l6 -14 l8 28 l6 -20 l5 6 h6 c34 0 8 170 52 170 h70';
 
 /** What Pulse says about each card while the pointer is on it. */
 const EXPLAINS = {
@@ -96,8 +93,6 @@ const leave = () => (hovered.value = null);
                     <animateMotion :path="path" dur="0.8s" repeatCount="indefinite" />
                 </circle>
             </g>
-            <path class="flow-cable" :d="CABLE" />
-            <path :key="story.state.cableShot" class="flow-cable-pulse" :d="CABLE" pathLength="100" />
         </svg>
 
         <div :ref="cards.call" class="flow-card flow-channel is-call" :class="{ 'is-active': activeChannel === 'call' }" @mouseenter="hover('call')" @mouseleave="leave">

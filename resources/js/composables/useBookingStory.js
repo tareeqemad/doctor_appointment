@@ -51,7 +51,6 @@ export function useBookingStory({ live }) {
         slots: emptyDay(),
         typed: SCENARIOS[1].message,
         picked: 1,
-        cableShot: 0,
     });
     let timers = [];
 
@@ -66,7 +65,10 @@ export function useBookingStory({ live }) {
 
     function book(current, fresh = true) {
         state.slots.forEach((slot) => (slot.fresh = false));
-        Object.assign(state.slots.find((slot) => slot.time === current.slot), { label: current.label, by: 'pulse', fresh });
+        Object.assign(
+            state.slots.find((slot) => slot.time === current.slot),
+            { label: current.label, by: 'pulse', fresh },
+        );
     }
 
     function playRound() {
@@ -94,7 +96,6 @@ export function useBookingStory({ live }) {
         later(AT.booked, () => {
             state.phase = 'booked';
             book(current);
-            state.cableShot++;
         });
         later(AT.next, playRound);
     }
