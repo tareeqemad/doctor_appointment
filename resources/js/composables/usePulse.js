@@ -7,7 +7,7 @@
  |   <input name="email" v-bind="pulse.field" />
  |   <PulseBuddy :look-at="pulse.lookAt.value" :beat="pulse.beat.value" @poke="pulse.poke" />
  */
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const POKE_MS = 2400;
 /** After this long without a key, the person counts as not typing any more. */
@@ -70,5 +70,8 @@ export function usePulse() {
         pokeTimer = setTimeout(() => (poked.value = false), POKE_MS);
     };
 
-    return { focused, lookAt, beat, poked, capsLock, typing, poke, field };
+    /** Busy with the form: typing, or in a password field (where Pulse looks away). */
+    const busy = computed(() => /password/.test(focused.value ?? '') || (focused.value !== null && typing.value));
+
+    return { focused, lookAt, beat, poked, capsLock, typing, busy, poke, field };
 }

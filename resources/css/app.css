@@ -3227,6 +3227,7 @@ html[data-theme-mode='dark'] .login-card {
    idle → a heartbeat runs in the chip while it works → green with a check, or a shake */
 .login-submit {
     position: relative;
+    box-sizing: border-box; /* also when it is a link (no Bootstrap on these pages) */
     display: flex;
     align-items: center;
     justify-content: center;

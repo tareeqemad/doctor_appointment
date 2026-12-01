@@ -5,8 +5,8 @@
 
   <BookingFlow :mood :message :look-at :beat @poke @attention />
       mood / message / look-at / beat  passed to <PulseBuddy> (the page decides what Pulse says)
-      attention  what the scene wants Pulse to look at and say: the card under the pointer first,
-                 else the story's current step; null when there is nothing to say
+      attention  what the scene wants Pulse to look at and say, with its source: 'hover' (the card
+                 under the pointer) first, else 'story' (its current step); null when there is nothing
 
   The box keeps a 16:10 shape and its text is sized in container units, so it scales like a picture;
   the SVG behind the cards uses the same 1000 × 625 grid as the card positions.
@@ -65,14 +65,14 @@ function middleOf(name) {
 
 const attention = computed(() => {
     if (hovered.value) {
-        return { lookAt: middleOf(hovered.value), message: EXPLAINS[hovered.value], mood: 'looking' };
+        return { source: 'hover', lookAt: middleOf(hovered.value), message: EXPLAINS[hovered.value], mood: 'looking' };
     }
     if (!story.narration.value) return null;
 
     const watching = activeChannel.value ?? 'schedule';
     const mood = { thinking: 'thinking', booked: 'happy' }[story.state.phase] ?? 'looking';
 
-    return { lookAt: middleOf(watching), message: story.narration.value, mood };
+    return { source: 'story', lookAt: middleOf(watching), message: story.narration.value, mood };
 });
 
 watch(attention, (value) => emit('attention', value), { immediate: true });

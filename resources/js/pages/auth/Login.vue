@@ -1,11 +1,10 @@
 <script setup>
 import { focus_first_error } from '@/autofocus';
 import AuthSubmit from '@/components/auth/AuthSubmit.vue';
-import BookingFlow from '@/components/auth/BookingFlow.vue';
-import DrawnLogo from '@/components/auth/DrawnLogo.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
+import SignInStage from '@/components/auth/SignInStage.vue';
 import { usePulse } from '@/composables/usePulse';
-import { app_name, danger_msg } from '@/helpers';
+import { danger_msg } from '@/helpers';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref } from 'vue';
 
@@ -17,9 +16,6 @@ const pulse = usePulse();
 /** What the scene wants Pulse to look at and say (the card under the pointer, or the story). */
 const scene = ref(null);
 
-/** The person is busy with the form: typing, or in the password field (where Pulse looks away). */
-const busy = computed(() => pulse.focused.value === 'password' || (pulse.focused.value === 'email' && pulse.typing.value));
-
 /**
  * Pulse reacts to the person first (typing, the password, an error, a click on Pulse). When they are
  * not busy (the email field only has the focus it gets on load) it tells what happens in the scene.
@@ -28,7 +24,7 @@ const mood = computed(() => {
     if (signedIn.value || pulse.poked.value) return 'happy';
     if (form.hasErrors) return 'sad';
     if (pulse.focused.value === 'password') return showPassword.value ? 'peek' : 'shy';
-    if (busy.value) return 'looking';
+    if (pulse.busy.value) return 'looking';
     return scene.value?.mood ?? 'idle';
 });
 
@@ -43,10 +39,10 @@ const bubbles = {
 const message = computed(() => {
     if (pulse.poked.value && !signedIn.value) return "That tickles! I'm here day and night.";
     if (pulse.focused.value === 'password' && pulse.capsLock.value) return 'Caps Lock is on!';
-    if (!busy.value && !form.hasErrors && !signedIn.value && scene.value) return scene.value.message;
+    if (!pulse.busy.value && !form.hasErrors && !signedIn.value && scene.value) return scene.value.message;
     return bubbles[mood.value] ?? bubbles.idle;
 });
-const lookAt = computed(() => (busy.value ? pulse.lookAt.value : (scene.value?.lookAt ?? pulse.lookAt.value)));
+const lookAt = computed(() => (pulse.busy.value ? pulse.lookAt.value : (scene.value?.lookAt ?? pulse.lookAt.value)));
 
 const buttonState = computed(() => {
     if (signedIn.value) return 'success';
@@ -76,12 +72,7 @@ function submit() {
 <template>
     <GuestShell title="Sign in">
         <template #art>
-            <div class="login-intro">
-                <DrawnLogo :name="app_name" />
-                <h2 class="login-tagline">Patients call. Pulse books.</h2>
-                <p>Calls, texts and online requests become booked visits, day and night.</p>
-            </div>
-            <BookingFlow :mood="mood" :message="message" :look-at="lookAt" :beat="pulse.beat.value" @poke="pulse.poke" @attention="scene = $event" />
+            <SignInStage :mood="mood" :message="message" :look-at="lookAt" :beat="pulse.beat.value" @poke="pulse.poke" @attention="scene = $event" />
         </template>
 
         <form novalidate @submit.prevent="submit">

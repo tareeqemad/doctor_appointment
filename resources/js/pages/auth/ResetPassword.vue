@@ -2,7 +2,7 @@
 import { focus_first_error } from '@/autofocus';
 import AuthSubmit from '@/components/auth/AuthSubmit.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
-import PulseBuddy from '@/components/auth/PulseBuddy.vue';
+import SignInStage from '@/components/auth/SignInStage.vue';
 import { usePulse } from '@/composables/usePulse';
 import { danger_msg } from '@/helpers';
 import { useForm } from '@inertiajs/vue3';
@@ -26,19 +26,26 @@ const rules = computed(() => [
 ]);
 const allMet = computed(() => rules.value.every((rule) => rule.met));
 
+/** A card under the pointer (on this page Pulse doesn't narrate the story; it helps with the form). */
+const scene = ref(null);
+const hovering = computed(() => scene.value?.source === 'hover' && !pulse.busy.value);
+
 const mood = computed(() => {
     if (pulse.poked.value || allMet.value) return 'happy';
     if (form.hasErrors) return 'sad';
     if (['password', 'password_confirmation'].includes(pulse.focused.value)) return showPassword.value ? 'peek' : 'shy';
-    return pulse.focused.value ? 'looking' : 'idle';
+    return pulse.focused.value || hovering.value ? 'looking' : 'idle';
 });
 const message = computed(() => {
     if (pulse.capsLock.value && ['password', 'password_confirmation'].includes(pulse.focused.value)) return 'Caps Lock is on!';
     if (allMet.value) return 'Strong one! Save it and sign in.';
     if (form.hasErrors) return 'Almost there. One more go?';
-    if (mood.value === 'shy') return "Eyes closed. Make it a strong one!";
+    if (mood.value === 'shy') return 'Eyes closed. Make it a strong one!';
+    if (hovering.value) return scene.value.message;
     return 'Pick a new password. I will tick the rules as you type.';
 });
+
+const lookAt = computed(() => (hovering.value ? scene.value.lookAt : pulse.lookAt.value));
 
 const submit = () =>
     form.post('/reset-password', {
@@ -52,8 +59,8 @@ const submit = () =>
 
 <template>
     <GuestShell title="Set your password">
-        <template #buddy>
-            <PulseBuddy :mood="mood" :message="message" :look-at="pulse.lookAt.value" :beat="pulse.beat.value" @poke="pulse.poke" />
+        <template #art>
+            <SignInStage :mood="mood" :message="message" :look-at="lookAt" :beat="pulse.beat.value" @poke="pulse.poke" @attention="scene = $event" />
         </template>
 
         <form novalidate @submit.prevent="submit">

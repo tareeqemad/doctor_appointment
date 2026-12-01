@@ -2,7 +2,7 @@
 import { focus_first_error } from '@/autofocus';
 import AuthSubmit from '@/components/auth/AuthSubmit.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
-import PulseBuddy from '@/components/auth/PulseBuddy.vue';
+import SignInStage from '@/components/auth/SignInStage.vue';
 import { usePulse } from '@/composables/usePulse';
 import { danger_msg } from '@/helpers';
 import { Link, useForm } from '@inertiajs/vue3';
@@ -17,17 +17,23 @@ const sent = ref(false);
 const wait = ref(0);
 let timer;
 
+/** A card under the pointer (on this page Pulse doesn't narrate the story; it helps with the form). */
+const scene = ref(null);
+const hovering = computed(() => scene.value?.source === 'hover' && !pulse.busy.value);
+
 const mood = computed(() => {
     if (sent.value || pulse.poked.value) return 'happy';
     if (form.hasErrors) return 'sad';
-    return pulse.focused.value ? 'looking' : 'idle';
+    return pulse.focused.value || hovering.value ? 'looking' : 'idle';
 });
 const message = computed(() => {
     if (sent.value) return 'Sent! Check your inbox, and the spam folder too.';
     if (form.hasErrors) return 'Let me know the right address.';
-    if (pulse.focused.value) return "I'll send a link to this address.";
+    if (hovering.value) return scene.value.message;
+    if (pulse.busy.value) return "I'll send a link to this address.";
     return 'Forgot it? It happens to everyone.';
 });
+const lookAt = computed(() => (hovering.value ? scene.value.lookAt : pulse.lookAt.value));
 
 function startWait() {
     wait.value = RESEND_AFTER;
@@ -58,8 +64,8 @@ function useAnotherEmail() {
 
 <template>
     <GuestShell title="Forgot password">
-        <template #buddy>
-            <PulseBuddy :mood="mood" :message="message" :look-at="pulse.lookAt.value" :beat="pulse.beat.value" @poke="pulse.poke" />
+        <template #art>
+            <SignInStage :mood="mood" :message="message" :look-at="lookAt" :beat="pulse.beat.value" @poke="pulse.poke" @attention="scene = $event" />
         </template>
 
         <form v-if="!sent" novalidate @submit.prevent="submit">
