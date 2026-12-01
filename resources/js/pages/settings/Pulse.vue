@@ -47,7 +47,7 @@ const turnOff = (connection) =>
             <div v-if="newToken" class="settings-token" role="status">
                 <p class="mb-1"><b>Your new token</b>: copy it now, it won't be shown again.</p>
                 <div class="settings-link-row">
-                    <code class="booking-link">{{ newToken }}</code>
+                    <span class="settings-copy-field">{{ newToken }}</span>
                     <ActionButton action="copy" size="sm" @click="copyToken">Copy</ActionButton>
                 </div>
             </div>
@@ -60,7 +60,7 @@ const turnOff = (connection) =>
                     <ActionButton v-if="c.is_active" action="disable" size="sm" @click="turnOff(c)">Turn off</ActionButton>
                 </li>
             </ul>
-            <p v-else class="form-note mb-0">No token yet.</p>
+            <p v-else class="settings-hint">No token yet.</p>
 
             <form v-if="hasTwoFactor" class="form-grid" novalidate @submit.prevent="makeToken">
                 <FilterField label="Name it (where it's used)" for="tokenName" :error="tokenForm.errors.name">

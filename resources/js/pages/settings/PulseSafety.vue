@@ -66,7 +66,7 @@ const save = () =>
 </script>
 
 <template>
-    <SettingsLayout title="Safety rules" description="What Pulse does in a crisis and what it never handles. A clinician of the clinic approves each rule before Pulse follows it.">
+    <SettingsLayout title="Safety rules" bare>
         <div class="settings-page safety-page">
             <p class="safety-status" :class="isReady ? 'is-ready' : 'is-blocked'">
                 <i class="ti" :class="isReady ? 'ti-shield-check' : 'ti-shield-off'" aria-hidden="true"></i>

@@ -55,7 +55,7 @@ const label = (field, value) => (field === 'identity_check' ? (props.checks.find
                 <input v-model="form.show_caller_name" class="form-check-input" type="checkbox" />
                 <span class="form-check-label">Show the name an unverified caller gives, and the charts on their number</span>
             </label>
-            <p class="form-note mb-0">Off: the inbox shows their number only, and the front desk looks the chart up themselves.</p>
+            <p class="settings-hint">Off: the inbox shows their number only, and the front desk looks the chart up themselves.</p>
         </SettingsSection>
 
         <SaveBar :form="form" @save="save" />

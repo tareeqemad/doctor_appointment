@@ -1,4 +1,5 @@
 <script setup>
+import Card from '@/components/Card.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
@@ -15,26 +16,24 @@ const nextStep = computed(() => props.checklist.find((step) => !step.done));
 
 <template>
     <SettingsLayout title="Settings" description="How your clinic works. Each page saves on its own and keeps a history of changes." home>
-        <section v-if="nextStep" class="settings-setup" aria-label="Getting set up">
-            <header>
-                <h2>Getting set up</h2>
-                <span>{{ done }} of {{ checklist.length }} done</span>
-            </header>
+        <Card v-if="nextStep" title="Getting set up" class="settings-setup">
+            <template #actions
+                ><span class="settings-setup-count">{{ done }} of {{ checklist.length }} done</span></template
+            >
             <div class="settings-setup-bar" role="progressbar" :aria-valuenow="done" aria-valuemin="0" :aria-valuemax="checklist.length">
                 <span :style="{ width: `${(done / checklist.length) * 100}%` }"></span>
             </div>
             <ol>
                 <li v-for="step in checklist" :key="step.label" :class="{ 'is-done': step.done, 'is-next': step === nextStep }">
-                    <i class="ti" :class="step.done ? 'ti-circle-check' : 'ti-circle-dashed'" aria-hidden="true"></i>
+                    <i class="ti" :class="step.done ? 'ti-circle-check' : step === nextStep ? 'ti-arrow-right' : 'ti-circle-dashed'" aria-hidden="true"></i>
                     <Link v-if="!step.done" :href="step.route">{{ step.label }}</Link>
                     <span v-else>{{ step.label }}</span>
                 </li>
             </ol>
-        </section>
+        </Card>
 
         <div class="settings-groups">
-            <section v-for="group in groups" :key="group.key" class="settings-group">
-                <h2><i class="ti" :class="group.icon" aria-hidden="true"></i> {{ group.label }}</h2>
+            <Card v-for="group in groups" :key="group.key" :title="group.label" flush class="settings-group">
                 <ul>
                     <li v-for="p in group.pages" :key="p.key">
                         <Link v-if="p.url" :href="p.url" class="settings-group-page">
@@ -55,7 +54,7 @@ const nextStep = computed(() => props.checklist.find((step) => !step.done));
                         </span>
                     </li>
                 </ul>
-            </section>
+            </Card>
         </div>
     </SettingsLayout>
 </template>

@@ -27,8 +27,8 @@ function toggle() {
     <div class="settings-history">
         <ActionButton action="history" size="sm" :class="{ 'is-on': isOpen }" :aria-expanded="isOpen" @click="toggle" />
         <div v-if="isOpen" class="settings-history-panel" role="dialog" aria-label="History">
-            <p v-if="!history" class="form-note mb-0">Loading…</p>
-            <p v-else-if="!history.length" class="form-note mb-0">No changes yet. Everything is as the clinic started.</p>
+            <p v-if="!history" class="settings-hint">Loading…</p>
+            <p v-else-if="!history.length" class="settings-hint">No changes yet. Everything is as the clinic started.</p>
             <ol v-else>
                 <li v-for="(change, index) in history" :key="index">
                     <div>

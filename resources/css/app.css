@@ -5509,9 +5509,10 @@ html[data-theme-mode='dark'] .login-card {
    ====================================================================== */
 .settings-shell {
     display: grid;
-    grid-template-columns: 15.5rem minmax(0, 1fr);
-    gap: 1.5rem;
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+    gap: 2.25rem;
     align-items: start;
+    padding-top: 0.25rem;
 }
 .settings-nav {
     position: sticky;
@@ -5552,20 +5553,26 @@ html[data-theme-mode='dark'] .login-card {
 .settings-nav-home.is-current,
 .settings-nav-group a.is-current {
     background: var(--app-selected);
+    box-shadow: inset 3px 0 0 rgb(var(--primary-rgb));
     color: rgb(var(--primary-rgb));
     font-weight: 600;
 }
 .settings-nav-group h2 {
     display: flex;
-    gap: 0.4rem;
+    gap: 0.45rem;
     align-items: center;
-    margin: 0 0 0.25rem;
+    margin: 0 0 0.2rem;
     padding: 0 0.6rem;
-    color: var(--text-muted);
-    font-size: 0.7rem;
+    color: var(--app-heading);
+    font-size: 0.8rem;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+}
+.settings-nav-group h2 .ti {
+    color: var(--text-muted);
+    font-size: 1rem;
+}
+.settings-nav-group a {
+    padding-left: 2.05rem; /* under the group's name, past its icon */
 }
 .settings-nav-group ul,
 .settings-results {
@@ -5594,9 +5601,12 @@ html[data-theme-mode='dark'] .login-card {
 }
 .settings-main {
     display: grid;
-    gap: 1rem;
-    max-width: 58rem;
+    gap: 0;
+    max-width: 60rem;
     padding-bottom: 5rem; /* room for the save bar */
+}
+.settings-main > .settings-back {
+    margin-bottom: 0.75rem;
 }
 .settings-back {
     display: none;
@@ -5610,21 +5620,35 @@ html[data-theme-mode='dark'] .login-card {
 .settings-head h1 {
     margin: 0;
     color: var(--app-heading);
-    font-size: 1.35rem;
+    font-size: 1.5rem;
     font-weight: 700;
+    letter-spacing: -0.01em;
 }
 .settings-head p {
-    margin: 0.3rem 0 0;
+    max-width: 42rem;
+    margin: 0.35rem 0 0;
     color: var(--text-muted);
+    font-size: 0.92rem;
+}
+/* a page is one <Card>: its title in the header, then its subjects divided by thin lines */
+.settings-card-intro {
+    margin: 0;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--default-border);
+    color: var(--text-muted);
+    font-size: 0.88rem;
 }
 .settings-section {
     display: grid;
-    grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-    gap: 1.5rem;
-    padding: 1.25rem;
-    border: 1px solid var(--default-border);
-    border-radius: var(--app-radius, 0.75rem);
-    background: var(--app-surface);
+    grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+    gap: 2rem;
+    padding: 1.5rem;
+}
+.settings-section + .settings-section {
+    border-top: 1px solid var(--default-border);
+}
+.settings-card .save-bar {
+    margin: 0 1rem 1rem;
 }
 .settings-section-about h2 {
     margin: 0 0 0.35rem;
@@ -5641,8 +5665,32 @@ html[data-theme-mode='dark'] .login-card {
 .settings-section-about .settings-effect {
     display: flex;
     gap: 0.35rem;
-    margin-top: 0.6rem;
+    margin-top: 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+.settings-section-about .settings-effect .ti {
+    margin-top: 0.1rem;
     color: rgb(var(--info-rgb));
+}
+.settings-hint {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+.settings-copy-field {
+    flex: 1 1 16rem;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface-muted);
+    color: var(--default-text-color);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .settings-section-body {
     display: grid;
@@ -5651,6 +5699,7 @@ html[data-theme-mode='dark'] .login-card {
 }
 .settings-section-body .form-grid {
     grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    max-width: 36rem; /* a field as wide as what goes in it, not the whole page */
 }
 .settings-warning {
     margin: 0;
@@ -5734,6 +5783,7 @@ html[data-theme-mode='dark'] .login-card {
     display: grid;
     gap: 0.5rem;
     align-content: end;
+    justify-items: start;
 }
 .settings-todo,
 .settings-connections {
@@ -5866,22 +5916,9 @@ html[data-theme-mode='dark'] .login-card {
 }
 /* Home: what's left to set up, then every page with how it's set */
 .settings-setup {
-    padding: 1.1rem 1.25rem;
-    border: 1px solid rgba(var(--primary-rgb), 0.25);
-    border-radius: var(--app-radius, 0.75rem);
-    background: rgba(var(--primary-rgb), 0.04);
+    margin-bottom: 1.25rem;
 }
-.settings-setup header {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 0.5rem;
-}
-.settings-setup h2 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-}
-.settings-setup header span {
+.settings-setup-count {
     color: var(--text-muted);
     font-size: 0.85rem;
 }
@@ -5913,37 +5950,28 @@ html[data-theme-mode='dark'] .login-card {
 }
 .settings-setup li.is-done {
     color: var(--text-muted);
-    text-decoration: line-through;
 }
 .settings-setup li.is-done .ti {
     color: rgb(var(--success-rgb));
 }
 .settings-setup li.is-next a {
-    font-weight: 600;
+    font-weight: 700;
+}
+.settings-setup li.is-next .ti {
+    color: rgb(var(--primary-rgb));
 }
 .settings-groups {
+    align-items: start;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
     gap: 1rem;
 }
 .settings-group {
-    padding: 1rem 1.1rem;
-    border: 1px solid var(--default-border);
-    border-radius: var(--app-radius, 0.75rem);
-    background: var(--app-surface);
-}
-.settings-group h2 {
-    display: flex;
-    gap: 0.45rem;
-    align-items: center;
-    margin: 0 0 0.5rem;
-    color: var(--app-heading);
-    font-size: 0.95rem;
-    font-weight: 600;
+    margin: 0;
 }
 .settings-group ul {
     margin: 0;
-    padding: 0;
+    padding: 0.35rem;
     list-style: none;
 }
 .settings-group-page {

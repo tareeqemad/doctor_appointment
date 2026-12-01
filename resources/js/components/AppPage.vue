@@ -26,6 +26,8 @@ defineProps({
     subtitle: String,
     breadcrumbs: { type: Array, default: () => [] },
     trail: Boolean,
+    /** Only the browser title and toasts: for a layout that draws its own header (SettingsLayout). */
+    bare: Boolean,
 });
 
 useFlashToasts();
@@ -34,7 +36,8 @@ useFlashToasts();
 <template>
     <Head :title="title" />
 
-    <div v-if="trail" class="page-bar">
+    <template v-if="bare" />
+    <div v-else-if="trail" class="page-bar">
         <Breadcrumbs :items="breadcrumbs" :current="title" />
         <div v-if="subtitle || $slots.actions" class="page-bar-aside">
             <span v-if="subtitle" class="page-bar-note"><i class="ti ti-calendar" aria-hidden="true"></i>{{ subtitle }}</span>
@@ -43,7 +46,7 @@ useFlashToasts();
     </div>
     <Breadcrumbs v-else-if="breadcrumbs.length" :items="breadcrumbs" :current="title" />
 
-    <header v-if="!trail" class="page-head">
+    <header v-if="!trail && !bare" class="page-head">
         <div class="min-w-0">
             <h1>{{ title }}</h1>
             <p v-if="subtitle" class="page-subtitle">{{ subtitle }}</p>

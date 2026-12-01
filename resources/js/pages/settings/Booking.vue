@@ -52,11 +52,11 @@ const show = (field, value) => (field === 'late_cancel_policy' ? (value ?? 'none
             description="Put this link on your website and in your email signature. Patients see the visit types marked “Patients can book it online”, in the hours marked Online."
         >
             <div class="settings-link-row">
-                <code class="booking-link">{{ bookingUrl }}</code>
+                <span class="settings-copy-field">{{ bookingUrl }}</span>
                 <ActionButton action="copy" size="sm" @click="copyLink">Copy link</ActionButton>
                 <a :href="bookingUrl" target="_blank" rel="noopener" class="plain-link"><i class="ti ti-external-link" aria-hidden="true"></i> Open</a>
             </div>
-            <p v-if="onlineTypes.length" class="form-note mb-0">Patients can book: {{ onlineTypes.join(', ') }}.</p>
+            <p v-if="onlineTypes.length" class="settings-hint">Patients can book: {{ onlineTypes.join(', ') }}.</p>
             <p v-else class="settings-warning">
                 <i class="ti ti-alert-triangle" aria-hidden="true"></i> No visit type can be booked online yet, so the page offers nothing.
                 <Link href="/settings/visit-types" class="plain-link">Choose in Visit types</Link>
