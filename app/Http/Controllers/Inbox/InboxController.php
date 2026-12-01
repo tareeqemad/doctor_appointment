@@ -42,6 +42,9 @@ class InboxController extends Controller
 
     private const PER_PAGE = 50;
 
+    /** How far back Approvals → "Approved by rules" lists what the clinic's rules approved. */
+    private const AUTO_APPROVED_DAYS = 7;
+
     private ?string $timezone = null;
 
     private ?bool $showCallerNames = null;
@@ -51,16 +54,22 @@ class InboxController extends Controller
     public function index(Request $request): Response
     {
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'urgent';
+        $showAutoApproved = $tab === 'approvals' && $request->query('show') === 'auto';   // Approvals: waiting, or what the clinic's rules approved
         $filters = InboxFilter::current();
+        $search = $filters->values()['search'] ?? null;
 
-        $items = $tab === 'approvals'
-            ? $this->requests($filters->values()['search'] ?? null)->simplePaginate(self::PER_PAGE)->through(fn (Appointment $visit) => $this->requestRow($visit))
-            : $this->tasks($tab)->filter($filters)->simplePaginate(self::PER_PAGE)->through(fn (Task $task) => $this->taskRow($task));
+        $items = match (true) {
+            $showAutoApproved => $this->autoApproved($search)->simplePaginate(self::PER_PAGE)->through(fn (Appointment $visit) => $this->requestRow($visit)),
+            $tab === 'approvals' => $this->requests($search)->simplePaginate(self::PER_PAGE)->through(fn (Appointment $visit) => $this->requestRow($visit)),
+            default => $this->tasks($tab)->filter($filters)->simplePaginate(self::PER_PAGE)->through(fn (Task $task) => $this->taskRow($task)),
+        };
 
         $oldestCrisis = $this->tasks('urgent')->reorder()->oldest()->value('created_at');
 
         return Inertia::render('inbox/Index', [
             'tab' => $tab,
+            'showAutoApproved' => $showAutoApproved,
+            'autoApprovedCount' => fn () => $tab === 'approvals' ? $this->autoApproved(null)->count() : null,
             'items' => Inertia::scroll(fn () => $items)->matchOn('data.ulid'),
             'counts' => fn () => collect(self::TABS)->map(fn ($label, $key) => [
                 'key' => $key,
@@ -87,7 +96,7 @@ class InboxController extends Controller
     {
         InboxFilter::remember($request);
 
-        return to_route('inbox', ['tab' => $request->query('tab')]);
+        return to_route('inbox', array_filter(['tab' => $request->query('tab'), 'show' => $request->query('show')]));
     }
 
     /** @return Builder<Task> the tasks of a tab, most urgent and oldest due first */
@@ -117,13 +126,29 @@ class InboxController extends Controller
     /** @return Builder<Appointment> visits waiting for approval, soonest first */
     private function requests(?string $search): Builder
     {
-        return InboxContext::withVisitFacts(Appointment::query()->select('appointments.*'), 'appointments')
-            ->with('patient', 'appointmentType', 'provider', 'location', 'agentConversation.identityVerifications')
+        return $this->visitRequests($search)
             ->where('status', AppointmentStatus::Requested)
             ->where('starts_at', '>', now())
-            ->when($search, fn ($q, $term) => $q->whereHas('patient', fn ($p) => $p->whereLike('first_name', "%{$term}%")->orWhereLike('last_name', "%{$term}%")))
             ->orderBy('starts_at')
             ->orderBy('id');
+    }
+
+    /** @return Builder<Appointment> visits as the Approvals tab lists them, with what their line shows */
+    private function visitRequests(?string $search): Builder
+    {
+        return InboxContext::withVisitFacts(Appointment::query()->select('appointments.*'), 'appointments')
+            ->with('patient', 'appointmentType', 'provider', 'location', 'agentConversation.identityVerifications')
+            ->when($search, fn ($q, $term) => $q->whereHas('patient', fn ($p) => $p->whereLike('first_name', "%{$term}%")->orWhereLike('last_name', "%{$term}%")));
+    }
+
+    /** @return Builder<Appointment> visits the clinic's rules approved lately, the latest first: for a person to look over */
+    private function autoApproved(?string $search): Builder
+    {
+        return $this->visitRequests($search)
+            ->whereNotNull('auto_approved_because')
+            ->where('approved_at', '>=', now()->subDays(self::AUTO_APPROVED_DAYS))
+            ->orderByDesc('approved_at')
+            ->orderByDesc('id');
     }
 
     /** One dense line: who, why, how long it waited, who has it. */
@@ -201,6 +226,8 @@ class InboxController extends Controller
             'who' => $visit->patient->full_name,
             'what' => $visit->appointmentType->name.' · '.$visit->starts_at->setTimezone($visit->location->timezone)->format('D, M j g:i A'),
             'context' => $this->context()->forRequest($visit),
+            'auto_approved' => $visit->auto_approved_because?->label(),
+            'status_label' => in_array($visit->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? null : $visit->status->label(),
             'priority' => 'normal',
             'waiting_minutes' => (int) $visit->created_at->diffInMinutes(now()),
             'due_in_minutes' => $visit->hold_expires_at ? (int) now()->diffInMinutes($visit->hold_expires_at, false) : null,

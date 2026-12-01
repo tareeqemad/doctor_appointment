@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\AppointmentCategory;
+use App\Enums\ApprovalPolicy;
 use App\Models\AppointmentType;
 use App\Models\Organization;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -22,6 +23,7 @@ class AppointmentTypeFactory extends Factory
             'code' => fn () => fake()->unique()->bothify('FU-###'),
             'category' => AppointmentCategory::FollowUp,
             'default_duration_minutes' => 30,
+            'approval_policy' => ApprovalPolicy::Never,   // a test about approval sets its own policy
         ];
     }
 }

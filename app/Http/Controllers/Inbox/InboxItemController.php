@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inbox;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Tasks\RecordCallbackOutcome;
+use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
@@ -109,7 +110,11 @@ class InboxItemController extends Controller
             'where' => $appointment->visit_mode->value === 'telehealth' ? 'Video visit' : $appointment->location->name,
             'booked_by' => $appointment->booked_by_type->label(),
             'created' => $appointment->created_at->diffForHumans(),
-            'answer_by' => $appointment->hold_expires_at?->diffForHumans(),
+            'answer_by' => $appointment->status === AppointmentStatus::Requested ? $appointment->hold_expires_at?->diffForHumans() : null,
+            // approved by the clinic's rules: why, and whether it can still be turned down
+            'auto_approved' => $appointment->auto_approved_because ? "{$appointment->auto_approved_because->label()} · {$appointment->approved_at->diffForHumans()}" : null,
+            'status_label' => in_array($appointment->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? null : $appointment->status->label(),
+            'can_withdraw' => $appointment->auto_approved_because !== null && $appointment->status === AppointmentStatus::Confirmed && $appointment->starts_at->isFuture(),
             'note' => $appointment->patient_note,
             'patient' => $this->patient($appointment->patient),
             'conversations' => array_values(array_filter([$this->conversation($appointment->conversation)])),

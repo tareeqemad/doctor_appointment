@@ -12,6 +12,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps({
     tab: String,
+    showAutoApproved: Boolean,
+    autoApprovedCount: Number,
     items: Object,
     counts: Array,
     crisis: Object,
@@ -23,10 +25,10 @@ const props = defineProps({
     assignedOptions: Array,
 });
 
-const filters = useIndexFilters(`/inbox/filter?tab=${props.tab}`, props.filters, ['search', 'reason', 'assigned']);
+const filters = useIndexFilters(`/inbox/filter?tab=${props.tab}${props.showAutoApproved ? '&show=auto' : ''}`, props.filters, ['search', 'reason', 'assigned']);
 const isRequests = computed(() => props.tab === 'approvals');
 const total = computed(() => props.counts.find((c) => c.key === props.tab)?.count ?? 0);
-const go = (tab) => router.get('/inbox', { tab }, { preserveState: false });
+const go = (tab, show = null) => router.get('/inbox', show ? { tab, show } : { tab }, { preserveState: false });
 
 // ── The list: grouped by how pressing each item is ───────────────────────
 const groupOf = (item) => {
@@ -181,10 +183,15 @@ const claim = () => router.post(`/inbox/tasks/${selected.value}/claim`, {}, { pr
 const textTimesToMany = () => router.post('/inbox/tasks/text-times', { tasks: picked.value }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload()) });
 const approve = (ulids) => router.post('/inbox/requests/approve', { appointments: ulids }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload(openNext)) });
 const decline = () => router.post(`/inbox/requests/${selected.value}/decline`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
+/** Turn down a visit the clinic's rules approved: cancelled, the patient texted to call. */
+const withdraw = () =>
+    router.post(`/inbox/requests/${selected.value}/withdraw`, {}, { preserveScroll: true, onSuccess: () => (reload(), open({ kind: 'request', ulid: selected.value })) });
+/** A request still waiting for a person (not one the rules approved, or one already closed). */
+const isWaitingRequest = computed(() => detail.value?.kind === 'request' && !detail.value.auto_approved && !detail.value.status_label);
 
 // ── Many at once ─────────────────────────────────────────────────────────
 const picked = ref([]);
-const canPick = computed(() => props.tab !== 'done' && props.tab !== 'urgent');
+const canPick = computed(() => props.tab !== 'done' && props.tab !== 'urgent' && !props.showAutoApproved);
 const allPicked = computed({
     get: () => rows.value.length > 0 && picked.value.length === rows.value.length,
     set: (all) => (picked.value = all ? rows.value.map((r) => r.ulid) : []),
@@ -198,7 +205,7 @@ function onKey(event) {
     else if (event.key === 'k' && index > 0) open(rows.value[index - 1]);
     else if (['1', '2', '3', '4'].includes(event.key) && detail.value?.is_callback) recordOutcome(detail.value.outcomes[Number(event.key) - 1].value);
     else if (event.key === '5' && detail.value?.can_text_times && !offering.value) openOffer();
-    else if (event.key === 'a' && detail.value?.kind === 'request') approve([selected.value]);
+    else if (event.key === 'a' && isWaitingRequest.value) approve([selected.value]);
     else if (event.key === 'n' && !focusing.value && props.ready > 0) takeNext();
     else if (event.key === 'Escape' && focusing.value) stopFocus();
     else return;
@@ -269,6 +276,21 @@ watch(
                 <div class="inbox-split" :class="{ 'has-detail': selected, 'is-focus': focusing }">
                     <!-- the list -->
                     <section class="inbox-list" aria-label="Items">
+                        <!-- Approvals: what waits for a person, or what the clinic's rules approved (to look over) -->
+                        <div v-if="isRequests" class="inbox-views" role="group" aria-label="Show">
+                            <button type="button" :class="{ 'is-current': !showAutoApproved }" :aria-pressed="!showAutoApproved" @click="go('approvals')">
+                                Waiting <span>{{ total }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                :class="{ 'is-current': showAutoApproved }"
+                                :aria-pressed="showAutoApproved"
+                                title="Visits the clinic's rules approved in the last 7 days"
+                                @click="go('approvals', 'auto')"
+                            >
+                                Approved by rules <span>{{ autoApprovedCount }}</span>
+                            </button>
+                        </div>
                         <div v-if="canPick && rows.length" class="inbox-bulk">
                             <label class="form-check mb-0">
                                 <input v-model="allPicked" class="form-check-input" type="checkbox" />
@@ -294,7 +316,13 @@ watch(
 
                         <p v-if="!rows.length" class="inbox-empty">
                             <i class="ti ti-mood-smile" aria-hidden="true"></i>
-                            {{ tab === 'done' ? 'Nothing done yet today.' : "Nothing here. Calls Pulse can't finish and visits waiting for approval land in this inbox." }}
+                            {{
+                                showAutoApproved
+                                    ? "The clinic's rules approved nothing in the last 7 days."
+                                    : tab === 'done'
+                                      ? 'Nothing done yet today.'
+                                      : "Nothing here. Calls Pulse can't finish and visits waiting for approval land in this inbox."
+                            }}
                         </p>
 
                         <InfiniteScroll v-else :key="tab + JSON.stringify($props.filters)" data="items" items-element="#inboxRows" :buffer="300" preserve-url>
@@ -318,6 +346,7 @@ watch(
                                                     >
                                                 </span>
                                             </span>
+                                            <span v-if="row.status_label" class="inbox-claimed">{{ row.status_label }}</span>
                                             <span v-if="row.contacts > 1" class="inbox-count" :title="`${row.contacts} calls from this person`">×{{ row.contacts }}</span>
                                             <span
                                                 v-if="row.texted && row.texted !== 'picked'"
@@ -520,9 +549,14 @@ watch(
 
                             <p v-if="detail.done" class="form-note">Done by {{ detail.done.by }} {{ detail.done.at }}: {{ detail.done.resolution }}</p>
 
-                            <footer v-if="detail.kind === 'request'" class="inbox-detail-actions">
+                            <p v-if="detail.auto_approved" class="form-note"><i class="ti ti-robot" aria-hidden="true"></i> Approved by the clinic's rules: {{ detail.auto_approved }}.</p>
+                            <p v-if="detail.status_label" class="form-note">This visit is {{ detail.status_label.toLowerCase() }}.</p>
+                            <footer v-if="isWaitingRequest" class="inbox-detail-actions">
                                 <ActionButton action="cancel-visit" size="sm" @click="decline">Decline</ActionButton>
                                 <ActionButton action="confirm" size="sm" @click="approve([detail.ulid])">Approve</ActionButton>
+                            </footer>
+                            <footer v-else-if="detail.can_withdraw" class="inbox-detail-actions">
+                                <ActionButton action="cancel-visit" size="sm" title="Cancel the visit and text the patient to call" @click="withdraw">Cancel visit</ActionButton>
                             </footer>
                             <footer v-else-if="detail.is_callback" class="inbox-outcome">
                                 <p class="inbox-outcome-ask">How did it go?</p>

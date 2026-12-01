@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
+use App\Enums\ApprovalPolicy;
 use App\Filters\AppointmentTypeFilter;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\AppointmentTypeRequest;
@@ -39,6 +40,7 @@ class AppointmentTypeController extends Controller
             'statuses' => collect(AppointmentTypeFilter::STATUSES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'categories' => enum_options(AppointmentCategory::class),
             'modes' => enum_options(AllowedVisitMode::class),
+            'approvalPolicies' => collect(ApprovalPolicy::cases())->map(fn (ApprovalPolicy $policy) => ['value' => $policy->value, 'label' => $policy->label(), 'description' => $policy->description()]),
             'colors' => config('ui.calendar_colors'),
             'providers' => fn () => Provider::query()->where('is_active', true)->orderBy('last_name')->get()
                 ->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', ')]),

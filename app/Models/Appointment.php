@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\AutoApprovalReason;
 use App\Enums\CancellationParty;
 use App\Enums\CheckInMethod;
 use App\Enums\ConfirmationMethod;
@@ -44,6 +45,7 @@ class Appointment extends Model
             'ends_at' => 'datetime',
             'hold_expires_at' => 'datetime',
             'approved_at' => 'datetime',
+            'auto_approved_because' => AutoApprovalReason::class,
             'confirmed_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'completed_at' => 'datetime',

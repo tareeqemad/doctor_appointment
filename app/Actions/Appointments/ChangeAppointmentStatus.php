@@ -23,9 +23,10 @@ class ChangeAppointmentStatus
             throw ValidationException::withMessages(['status' => "A {$appointment->status->label()} visit can't be marked {$next->label()}."]);
         }
 
-        // Confirming a visit Pulse requested is the staff approval it was waiting for.
+        // Confirming a visit Pulse requested is the approval it was waiting for: a person's, or the
+        // clinic's rules' when the caller set auto_approved_because (AnswerVisitRequest).
         if ($appointment->status === AppointmentStatus::Requested && $next === AppointmentStatus::Confirmed) {
-            $appointment->forceFill(['approved_at' => now(), 'approved_by_user_id' => auth()->id()]);
+            $appointment->forceFill(['approved_at' => now(), 'approved_by_user_id' => $appointment->auto_approved_because ? null : auth()->id()]);
         }
         $appointment->status = $next;
 

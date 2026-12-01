@@ -33,4 +33,13 @@ class VisitRequestController extends Controller
 
         return back()->with('success', 'Declined. The patient gets a text asking them to call.');
     }
+
+    /** Turn down a visit the clinic's rules approved (reviewed under Approvals → Approved by rules). */
+    public function withdraw(Appointment $appointment, AnswerVisitRequest $answer): RedirectResponse
+    {
+        abort_unless($appointment->auto_approved_because !== null && $appointment->status === AppointmentStatus::Confirmed && $appointment->starts_at->isFuture(), 409);
+        $answer->withdraw($appointment);
+
+        return back()->with('success', 'Cancelled. The patient gets a text asking them to call.');
+    }
 }

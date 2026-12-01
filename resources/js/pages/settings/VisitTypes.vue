@@ -19,6 +19,7 @@ const props = defineProps({
     statuses: Array,
     categories: Array,
     modes: Array,
+    approvalPolicies: Array,
     colors: Array,
     providers: Array,
     figures: Array,
@@ -31,7 +32,6 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 const RULES = {
     is_referral_required: 'Referral',
     is_prior_auth_required: 'Prior auth',
-    is_staff_approval_required: 'Staff approval',
 };
 
 // ── Add / edit, one modal ────────────────────────────────────────────────
@@ -56,7 +56,7 @@ const toForm = (type = {}) => ({
     recall_interval_days: type.recall_interval_days ?? '',
     is_referral_required: type.is_referral_required ?? false,
     is_prior_auth_required: type.is_prior_auth_required ?? false,
-    is_staff_approval_required: type.is_staff_approval_required ?? false,
+    approval_policy: type.approval_policy ?? 'new_patients',
     can_agent_book: type.can_agent_book ?? true,
     can_patient_book: type.can_patient_book ?? false,
     is_active: type.is_active ?? true,
@@ -174,6 +174,9 @@ const save = () => {
                     <td>
                         <span v-if="row.can_agent_book" class="chip"><i class="ti ti-robot" aria-hidden="true"></i> Pulse</span>
                         <span v-if="row.can_patient_book" class="chip"><i class="ti ti-world" aria-hidden="true"></i> Online</span>
+                        <span v-if="row.approval_policy !== 'never'" class="chip" :title="`Approval: ${row.approval_policy_label}`">{{
+                            row.approval_policy === 'always' ? 'Approval' : 'Approval: new patients'
+                        }}</span>
                         <span v-for="(label, flag) in RULES" v-show="row[flag]" :key="flag" class="chip">{{ label }}</span>
                     </td>
                     <td>
@@ -330,6 +333,12 @@ const save = () => {
                 </FilterField>
 
                 <h3 class="form-section-title">Booking rules</h3>
+                <FilterField label="Who waits for approval (bookings by Pulse or online)" for="typeApproval" :error="form.errors.approval_policy" class="is-wide">
+                    <select id="typeApproval" v-model="form.approval_policy" class="form-select">
+                        <option v-for="policy in approvalPolicies" :key="policy.value" :value="policy.value">{{ policy.label }}</option>
+                    </select>
+                    <small class="form-note">{{ approvalPolicies.find((p) => p.value === form.approval_policy)?.description }}</small>
+                </FilterField>
                 <div class="is-wide form-checks">
                     <label class="form-check form-switch">
                         <input v-model="form.can_agent_book" class="form-check-input" type="checkbox" role="switch" />
@@ -338,10 +347,6 @@ const save = () => {
                     <label class="form-check form-switch">
                         <input v-model="form.can_patient_book" class="form-check-input" type="checkbox" role="switch" />
                         <span class="form-check-label">Patients can book it online</span>
-                    </label>
-                    <label class="form-check form-switch">
-                        <input v-model="form.is_staff_approval_required" class="form-check-input" type="checkbox" role="switch" />
-                        <span class="form-check-label">Staff approve each booking</span>
                     </label>
                     <label class="form-check form-switch">
                         <input v-model="form.is_referral_required" class="form-check-input" type="checkbox" role="switch" />

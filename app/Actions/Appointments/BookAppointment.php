@@ -27,8 +27,9 @@ use Illuminate\Validation\ValidationException;
  * booking later. The time is checked again at the moment of booking, and the database's no-overlap
  * constraint settles a race between two people taking the same slot.
  *
- * Staff bookings are confirmed at once; Pulse's and online ones wait for staff approval when the type
- * asks for it. A time the clinic itself offered (texted times) is booked by the patient but under the
+ * Staff bookings are confirmed at once; Pulse's and online ones wait for staff approval when the type's
+ * policy asks for it (DecideApproval: "new patients only" approves a confirmed returning caller at
+ * once, by the clinic's rules). A time the clinic itself offered (texted times) is booked by the patient but under the
  * clinic's rules: `$offeredBy` = Staff, so no approval and no online-only limits.
  * A telehealth visit needs the provider licensed in the state the patient lives in (when both are
  * on file): across state lines it would be practising without a license.
@@ -38,7 +39,7 @@ class BookAppointment
     /** How long Pulse may keep a time while the caller makes up their mind. */
     public const HOLD_MINUTES = 5;
 
-    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout) {}
+    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval) {}
 
     /** @throws ValidationException when the time is no longer free */
     public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null, ?Actor $offeredBy = null): Appointment
@@ -56,12 +57,9 @@ class BookAppointment
             $this->ensureLicensedFor($provider, $patient);
         }
 
-        $needsApproval = in_array($rulesOf, [Actor::Agent, Actor::PatientLink], true) && $type->is_staff_approval_required;
-        $status = match (true) {
-            $hold => AppointmentStatus::Pending,          // Pulse keeps the time while the caller decides
-            $needsApproval => AppointmentStatus::Requested,
-            default => AppointmentStatus::Confirmed,
-        };
+        // Pulse keeps a held time while the caller decides; approval is decided when they say yes (ConfirmHold)
+        $approval = $hold ? ['status' => AppointmentStatus::Pending, 'because' => null] : $this->decideApproval->handle($type, $patient, $rulesOf, $conversation);
+        $status = $approval['status'];
 
         try {
             $appointment = DB::transaction(fn () => Appointment::create([
@@ -83,9 +81,11 @@ class BookAppointment
                 'patient_note' => $patientNote,
                 'booked_by_type' => $bookedBy,
                 'confirmed_at' => $status === AppointmentStatus::Confirmed ? now() : null,
+                'approved_at' => $approval['because'] ? now() : null,
+                'auto_approved_because' => $approval['because'],
                 'hold_expires_at' => match ($status) {
                     AppointmentStatus::Pending => now()->addMinutes(self::HOLD_MINUTES),
-                    AppointmentStatus::Requested => now()->addDay()->min($slot['starts_at']),
+                    AppointmentStatus::Requested => $this->decideApproval->deadline($slot['starts_at'], $patient->organization_id),
                     default => null,
                 },
                 'confirmation_method' => $status === AppointmentStatus::Confirmed && $bookedBy === Actor::Staff ? ConfirmationMethod::Staff : null,

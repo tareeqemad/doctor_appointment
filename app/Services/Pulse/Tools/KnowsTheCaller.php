@@ -4,11 +4,9 @@ namespace App\Services\Pulse\Tools;
 
 use App\Enums\AppointmentStatus;
 use App\Enums\IdentityCheck;
-use App\Enums\VerificationMethod;
 use App\Models\AgentConversation;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Services\Pulse\ToolDenied;
 use Illuminate\Support\Str;
@@ -30,18 +28,10 @@ trait KnowsTheCaller
     protected function confirmedPatient(AgentConversation $conversation): Patient
     {
         $patient = $this->verifiedPatient($conversation);
-        $checks = $conversation->identityVerifications()->where('patient_id', $patient->id)->where('is_successful', true)->latest('id')->get();
 
-        if ($checks->contains('method', VerificationMethod::SmsCode)) {
-            return $patient;
-        }
-
-        $risky = $checks->firstWhere('method', VerificationMethod::NameAndDob)?->risk_signals?->isNotEmpty() ?? true;
-        if (ClinicSettings::current()->identity_check->needsCode($risky)) {
-            throw new ToolDenied('code_required', 'Before their visits can be read or changed, text a code to the phone on their chart (send_code) and check it (check_code).');
-        }
-
-        return $patient;
+        return $conversation->hasConfirmed($patient)
+            ? $patient
+            : throw new ToolDenied('code_required', 'Before their visits can be read or changed, text a code to the phone on their chart (send_code) and check it (check_code).');
     }
 
     /** One of the confirmed caller's own upcoming visits that can still change. */

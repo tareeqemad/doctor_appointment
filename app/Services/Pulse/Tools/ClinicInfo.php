@@ -39,7 +39,8 @@ class ClinicInfo extends Tool
                 'minutes' => $type->default_duration_minutes,
                 'category' => $type->category->value,
                 'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? ['in_person', 'telehealth'] : [$type->allowed_visit_mode->value],
-                'needs_staff_approval' => $type->is_staff_approval_required,
+                // whose bookings wait for the clinic (never | new_patients | always): the booking's status says how it went
+                'staff_approval' => $type->approval_policy->value,
             ])->all(),
             'late_cancellation' => $settings->late_cancel_hours > 0 ? ['hours' => $settings->late_cancel_hours, 'policy' => $settings->late_cancel_policy] : null,
             // Pulse takes no live calls until a clinician approved every crisis rule (Settings → Pulse safety).

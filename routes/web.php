@@ -119,6 +119,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/inbox/requests/{appointment:ulid}', [InboxItemController::class, 'request'])->whereUlid('appointment')->name('inbox.requests.show');
             Route::post('/inbox/requests/approve', [VisitRequestController::class, 'approve'])->name('inbox.requests.approve');
             Route::post('/inbox/requests/{appointment:ulid}/decline', [VisitRequestController::class, 'decline'])->name('inbox.requests.decline');
+            Route::post('/inbox/requests/{appointment:ulid}/withdraw', [VisitRequestController::class, 'withdraw'])->name('inbox.requests.withdraw');
         });
 
         Route::get('/appointments/calendar', CalendarController::class)->middleware('can:appointments.view')->name('appointments.calendar');

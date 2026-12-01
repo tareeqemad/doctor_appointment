@@ -6,6 +6,8 @@ use App\Enums\Channel;
 use App\Enums\ConversationOutcome;
 use App\Enums\ConversationStatus;
 use App\Enums\Direction;
+use App\Enums\HandoffReason;
+use App\Enums\VerificationMethod;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
@@ -80,6 +82,31 @@ class AgentConversation extends Model
     public function identityVerifications(): HasMany
     {
         return $this->hasMany(IdentityVerification::class);
+    }
+
+    /**
+     * The caller proved on this call to be this patient, as surely as the clinic asks
+     * (Settings → Caller identity): a texted code, or their details when the clinic accepts that
+     * and nothing about the call looked off (risk signals). The rule Pulse follows before it shows
+     * or changes visits, and before the clinic's rules approve a booking.
+     */
+    public function hasConfirmed(Patient $patient): bool
+    {
+        $checks = $this->identityVerifications()->where('patient_id', $patient->id)->where('is_successful', true)->latest('id')->get();
+
+        if ($checks->contains('method', VerificationMethod::SmsCode)) {
+            return true;
+        }
+
+        $answered = $checks->firstWhere('method', VerificationMethod::NameAndDob);
+
+        return $answered !== null && ! ClinicSettings::current()->identity_check->needsCode($answered->risk_signals?->isNotEmpty() ?? true);
+    }
+
+    /** Pulse handed this call to the clinic as a crisis (a red-flag safety rule). */
+    public function hadCrisis(): bool
+    {
+        return $this->handoffs()->where('reason_code', HandoffReason::RedFlag)->exists();
     }
 
     /** @return HasMany<AgentConversationReview, $this> */

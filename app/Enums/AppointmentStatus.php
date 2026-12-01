@@ -21,7 +21,7 @@ enum AppointmentStatus: string implements HasBadge
     case Completed = 'completed';
     case Cancelled = 'cancelled';
     case NoShow = 'no_show';
-    case Expired = 'expired';       // pending hold that was never confirmed
+    case Expired = 'expired';       // a pending hold never confirmed, or a request no one answered before the visit started
 
     public function label(): string
     {

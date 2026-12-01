@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
+use App\Enums\ApprovalPolicy;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsAuthors;
@@ -28,7 +29,7 @@ class AppointmentType extends Model
             'allowed_visit_mode' => AllowedVisitMode::class,
             'is_referral_required' => 'boolean',
             'is_prior_auth_required' => 'boolean',
-            'is_staff_approval_required' => 'boolean',
+            'approval_policy' => ApprovalPolicy::class,
             'can_agent_book' => 'boolean',
             'can_patient_book' => 'boolean',
             'is_active' => 'boolean',

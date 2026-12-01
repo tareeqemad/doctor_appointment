@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ApprovalPolicy;
 use App\Models\AppointmentType;
 use App\Models\Organization;
 use App\Models\Provider;
@@ -37,7 +38,7 @@ class VisitTypeSettingsTest extends TestCase
             'min_notice_hours' => 24,
             'max_days_ahead' => 90,
             'can_agent_book' => true,
-            'is_staff_approval_required' => true,
+            'approval_policy' => 'always',
             'providers' => [],
             ...$overrides,
         ];
@@ -64,7 +65,7 @@ class VisitTypeSettingsTest extends TestCase
 
         $type = AppointmentType::firstWhere('code', 'NP-60');
         $this->assertSame(1440, $type->min_notice_minutes);
-        $this->assertTrue($type->is_staff_approval_required);
+        $this->assertSame(ApprovalPolicy::Always, $type->approval_policy);
         $this->assertFalse($type->is_referral_required);
         $this->assertEquals([$provider->id], $type->providers()->pluck('providers.id')->all());
     }

@@ -6,6 +6,8 @@ use App\Actions\Agent\AlertClinician;
 use App\Actions\Agent\HandOffToClinic;
 use App\Enums\AgentTool;
 use App\Enums\AppointmentStatus;
+use App\Enums\ApprovalPolicy;
+use App\Enums\AutoApprovalReason;
 use App\Enums\BlockType;
 use App\Enums\TaskPriority;
 use App\Enums\ToolCallStatus;
@@ -404,6 +406,42 @@ class PulseApiTest extends TestCase
             'starts_at' => $this->at('2027-03-02 09:30'),
             'new_patient' => ['first_name' => 'Sam', 'last_name' => 'Ray', 'date_of_birth' => '1985-01-01', 'phone' => '5125550100', 'state' => 'TX'],
         ]))->assertJsonPath('error.code', 'not_available'); // not licensed in Texas
+    }
+
+    public function test_new_patients_only_books_a_confirmed_returning_caller_at_once_and_everyone_else_waits(): void
+    {
+        AppointmentType::withoutGlobalScopes()->where('code', 'CONSULT')->update(['approval_policy' => ApprovalPolicy::NewPatients]);
+        $this->setClinicSettings($this->clinic, ['approval_window_hours' => 4]);
+        $jordan = $this->patientOnFile('+18015550142');
+        Appointment::factory()->create([
+            'organization_id' => $this->clinic->id, 'patient_id' => $jordan->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id,
+            'status' => AppointmentStatus::Completed, 'completed_at' => '2027-02-01 16:15:00+00',
+            'starts_at' => CarbonImmutable::parse('2027-02-01 16:00', 'UTC'), 'ends_at' => CarbonImmutable::parse('2027-02-01 16:15', 'UTC'),
+        ]);
+        $bookFor = fn (string $time) => ['type' => 'CONSULT', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid, 'starts_at' => $this->at("2027-03-02 {$time}"), 'visit_mode' => 'telehealth'];
+
+        // seen before and confirmed on the call (the chart's phone, caller ID confirmed): booked at once, by the clinic's rules
+        $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142', 'caller_attestation' => 'A']);
+        $this->verifyJordan()->assertJsonPath('data.code_required', false);
+        $this->tool('book', $bookFor('09:00'))->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->assertSame(AutoApprovalReason::ReturningPatient, Appointment::latest('id')->first()->auto_approved_because);
+        $this->assertNull(Appointment::latest('id')->first()->approved_by_user_id);
+
+        // the same caller after a crisis on the call: a person looks first
+        $this->tool('handoff', ['reason' => 'red_flag', 'summary' => 'Said they feel unsafe; 988 script read.', 'callback_phone' => '801.555.0142']);
+        $this->tool('book', $bookFor('09:15'))->assertOk()->assertJsonPath('data.status', 'requested');
+
+        // details that match the chart, never proved: waits
+        $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142']);
+        $this->tool('book', $this->newCaller(['starts_at' => $this->at('2027-03-02 09:30')]))->assertOk()->assertJsonPath('data.status', 'requested');
+
+        // someone new: waits, until the clinic's window (4 hours) at most
+        $this->conversation = $this->startConversation(['caller_phone' => '801-555-0177']);
+        $this->tool('book', $this->newCaller(['starts_at' => $this->at('2027-03-02 09:45'), 'new_patient' => [...$this->newCaller()['new_patient'], 'first_name' => 'Avery', 'phone' => '8015550177']]))
+            ->assertOk()
+            ->assertJsonPath('data.status', 'requested');
+        $this->assertTrue(Appointment::latest('id')->first()->hold_expires_at->equalTo(now()->addHours(4)));
+        $this->assertNull(Appointment::latest('id')->first()->auto_approved_because);
     }
 
     public function test_a_crisis_handoff_is_a_stat_task_and_keeps_who_the_caller_said_they_are(): void

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
+use App\Enums\AutoApprovalReason;
 use App\Enums\CancellationParty;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
@@ -344,6 +345,49 @@ class InboxTest extends TestCase
         $this->assertSame(CancellationParty::Clinic, $visit->cancelled_by_party);
         $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::sole()->body);
         $this->post("/inbox/requests/{$visit->ulid}/decline")->assertStatus(409);
+    }
+
+    public function test_a_request_no_one_answers_in_time_is_answered_as_the_clinic_chose(): void
+    {
+        $declined = $this->requested();
+        $tooLate = $this->requested();
+        $tooLate->update(['starts_at' => now()->subMinute(), 'ends_at' => now()->addMinutes(49)]);
+        $stillWaiting = $this->requested();
+        $this->travel(25)->hours();   // past the 24-hour window of the first two
+        $stillWaiting->update(['hold_expires_at' => now()->addHour()]);
+
+        $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
+
+        $this->assertSame(AppointmentStatus::Cancelled, $declined->fresh()->status);
+        $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::where('patient_id', $declined->patient_id)->sole()->body);
+        $this->assertSame(AppointmentStatus::Expired, $tooLate->fresh()->status);   // closed: a text now would come too late
+        $this->assertFalse(PatientMessage::where('patient_id', $tooLate->patient_id)->exists());
+        $this->assertSame(AppointmentStatus::Requested, $stillWaiting->fresh()->status);
+
+        $this->setClinicSettings($this->clinic, ['unanswered_request' => 'approve']);
+        $approved = $this->requested();
+        $approved->update(['hold_expires_at' => now()->subMinute()]);
+        $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
+
+        $approved->refresh();
+        $this->assertSame(AppointmentStatus::Confirmed, $approved->status);
+        $this->assertSame(AutoApprovalReason::NoAnswerInTime, $approved->auto_approved_because);
+        $this->assertNull($approved->approved_by_user_id);
+    }
+
+    public function test_what_the_clinics_rules_approved_is_listed_and_can_still_be_turned_down(): void
+    {
+        $visit = $this->requested();
+        $visit->update(['status' => AppointmentStatus::Confirmed, 'approved_at' => now(), 'auto_approved_because' => AutoApprovalReason::ReturningPatient, 'hold_expires_at' => null]);
+
+        $this->get('/inbox?tab=approvals')->assertInertia(fn (Assert $page) => $page->has('items.data', 0)->where('autoApprovedCount', 1));
+        $this->get('/inbox?tab=approvals&show=auto')->assertInertia(fn (Assert $page) => $page->where('showAutoApproved', true)->where('items.data.0.auto_approved', 'Returning patient, confirmed on the call'));
+
+        $this->post("/inbox/requests/{$visit->ulid}/withdraw")->assertSessionHas('success');
+        $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);
+        $this->assertSame(CancellationParty::Clinic, $visit->fresh()->cancelled_by_party);
+        $this->assertStringContainsString('we have to cancel your visit', PatientMessage::sole()->body);
+        $this->post("/inbox/requests/{$visit->ulid}/withdraw")->assertStatus(409);
     }
 
     public function test_opening_a_task_shows_every_call_that_led_to_it_and_is_audited(): void

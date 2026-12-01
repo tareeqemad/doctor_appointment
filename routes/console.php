@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Agent\IssuePulseToken;
+use App\Actions\Appointments\AnswerOverdueRequests;
 use App\Actions\Appointments\SendDueReminders;
 use App\Enums\AppointmentStatus;
 use App\Models\ApiIdempotencyKey;
@@ -50,6 +51,24 @@ Artisan::command('appointments:expire-holds', function (TenantContext $tenant) {
 })->purpose('Free the times Pulse held that were never confirmed');
 
 Schedule::command('appointments:expire-holds')->everyMinute()->withoutOverlapping();
+
+/*
+ | Visit requests no one answered within the clinic's approval window (Settings → Booking): declined
+ | or approved, as the clinic chose, so no patient is left not knowing whether their visit is on.
+ */
+Artisan::command('appointments:answer-overdue-requests', function (AnswerOverdueRequests $answerOverdue, TenantContext $tenant) {
+    $clinics = DB::connection(config('database.platform') ?: null)->table('organizations')->where('is_active', true)->pluck('id');
+
+    $answered = $clinics->sum(function (int $clinicId) use ($answerOverdue, $tenant) {
+        $tenant->enter($clinicId);
+
+        return $answerOverdue->handle();
+    });
+
+    $this->info("Requests answered: {$answered}");
+})->purpose('Answer the visit requests no one answered in time, as each clinic chose');
+
+Schedule::command('appointments:answer-overdue-requests')->everyMinute()->withoutOverlapping();
 
 /*
  | Idempotency keys are kept a day (EnforceIdempotency): after that a retry is a new request, and

@@ -26,6 +26,8 @@ class TextAboutAppointment
 
     public const DECLINED = 'declined';
 
+    public const WITHDRAWN = 'withdrawn';
+
     public function __construct(private TextPatient $textPatient) {}
 
     public function handle(Appointment $appointment, string $kind): ?PatientMessage
@@ -37,6 +39,9 @@ class TextAboutAppointment
 
         if ($kind === self::DECLINED) {
             return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we're sorry, we couldn't confirm your request for {$when}. Please call us to find another time.");
+        }
+        if ($kind === self::WITHDRAWN) {
+            return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we're sorry, we have to cancel your visit {$when}. Please call us to find another time.");
         }
 
         if ($appointment->status === AppointmentStatus::Requested) {

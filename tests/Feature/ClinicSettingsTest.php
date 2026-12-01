@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\IdentityCheck;
+use App\Enums\UnansweredRequest;
 use App\Models\ApiClient;
 use App\Models\ClinicSettings;
 use App\Models\Location;
@@ -71,6 +72,16 @@ class ClinicSettingsTest extends TestCase
                 ->has('history', 3)   // this page's three changes; the reminder belongs to another page
                 ->where('history', fn ($history) => collect($history)->contains(fn ($change) => $change['field'] === 'slot_step_minutes' && $change['from'] === 15 && $change['to'] === 60
                     && $change['by'] === auth()->user()->name && $change['label'] === 'Booking times start every (min)'))));
+    }
+
+    public function test_a_clinic_chooses_how_long_requests_wait_and_what_happens_when_no_one_answers(): void
+    {
+        $this->save('booking', ['approval_window_hours' => 5])->assertSessionHasErrors('approval_window_hours');   // not one of the offered windows
+        $this->save('booking', ['approval_window_hours' => 48, 'unanswered_request' => 'approve'])->assertSessionHasNoErrors();
+
+        $settings = ClinicSettings::for($this->clinic->id);
+        $this->assertSame(48, $settings->approval_window_hours);
+        $this->assertSame(UnansweredRequest::Approve, $settings->unanswered_request);
     }
 
     public function test_two_admins_on_the_same_page_never_overwrite_each_other_but_other_pages_dont_conflict(): void

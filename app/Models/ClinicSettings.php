@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\IdentityCheck;
+use App\Enums\UnansweredRequest;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
 use DateTimeInterface;
@@ -22,6 +23,8 @@ use RuntimeException;
  * @property ?string $urgent_alert_phone
  * @property IdentityCheck $identity_check
  * @property bool $show_caller_name
+ * @property int $approval_window_hours
+ * @property UnansweredRequest $unanswered_request
  */
 class ClinicSettings extends Model
 {
@@ -29,6 +32,9 @@ class ClinicSettings extends Model
 
     /** Booking times can start on these steps (minutes); the database allows the same. */
     public const SLOT_STEPS = [5, 10, 15, 20, 30, 60];
+
+    /** How long a visit request may wait for an answer (hours); the database allows the same. */
+    public const APPROVAL_WINDOWS = [2, 4, 12, 24, 48, 72];
 
     protected $guarded = ['id'];
 
@@ -54,6 +60,8 @@ class ClinicSettings extends Model
             'reminder_hours' => 'integer',
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',
+            'approval_window_hours' => 'integer',
+            'unanswered_request' => UnansweredRequest::class,
         ];
     }
 

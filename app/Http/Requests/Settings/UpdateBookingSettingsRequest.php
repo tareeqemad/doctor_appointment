@@ -2,18 +2,21 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\UnansweredRequest;
 use App\Models\ClinicSettings;
 use Illuminate\Validation\Rule;
 
 /** Settings → Booking & cancellations. */
 class UpdateBookingSettingsRequest extends SettingsPageRequest
 {
-    public const FIELDS = ['slot_step_minutes', 'late_cancel_hours', 'late_cancel_policy'];
+    public const FIELDS = ['slot_step_minutes', 'approval_window_hours', 'unanswered_request', 'late_cancel_hours', 'late_cancel_policy'];
 
     protected function fieldRules(): array
     {
         return [
             'slot_step_minutes' => ['required', 'integer', Rule::in(ClinicSettings::SLOT_STEPS)],
+            'approval_window_hours' => ['required', 'integer', Rule::in(ClinicSettings::APPROVAL_WINDOWS)],
+            'unanswered_request' => ['required', Rule::enum(UnansweredRequest::class)],
             'late_cancel_hours' => ['required', 'integer', 'between:0,168'],
             'late_cancel_policy' => ['nullable', 'required_unless:late_cancel_hours,0', 'string', 'max:200'],
         ];

@@ -58,6 +58,7 @@ return new class extends Migration
             $table->timestampTz('hold_expires_at')->nullable();         // pending: hold ends; requested: approval deadline
             $table->timestampTz('approved_at')->nullable();
             $table->foreignId('approved_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
+            $table->string('auto_approved_because', 20)->nullable();   // AutoApprovalReason: approved by the clinic's rules, not a person
             $table->timestampTz('confirmed_at')->nullable();
             $table->string('confirmation_method', 15)->nullable();      // staff | sms_reply | link | agent_call
             $table->timestampTz('checked_in_at')->nullable();
@@ -79,10 +80,12 @@ return new class extends Migration
             $table->index(['organization_id', 'location_id', 'starts_at']);
         });
 
-        // The hold sweeper only looks at rows that still hold time.
+        // The sweepers (holds that ran out, requests no one answered) only look at rows that still hold time.
         DB::statement("CREATE INDEX appointments_open_holds ON appointments (hold_expires_at) WHERE status IN ('pending', 'requested')");
         // The inbox's approvals: requested visits by time.
         DB::statement("CREATE INDEX appointments_requested ON appointments (organization_id, starts_at) WHERE status = 'requested'");
+        // The inbox's "approved automatically" list: the latest first.
+        DB::statement('CREATE INDEX appointments_auto_approved ON appointments (organization_id, approved_at) WHERE auto_approved_because IS NOT NULL');
 
         $this->protectAppointmentTime();
 
@@ -251,7 +254,10 @@ return new class extends Migration
         Constraint::check('appointments', 'hold_has_deadline', "status NOT IN ('pending', 'requested') OR hold_expires_at IS NOT NULL");
         Constraint::check('appointments', 'staff_booking_has_user', "booked_by_type <> 'staff' OR created_by_user_id IS NOT NULL");
         Constraint::check('appointments', 'agent_booking_has_conversation', "booked_by_type <> 'agent' OR agent_conversation_id IS NOT NULL");
-        Constraint::check('appointments', 'approval_has_who_and_when', '(approved_at IS NULL) = (approved_by_user_id IS NULL)');
+        // approved by a person or by the clinic's rules (never both), and only then with a time
+        Constraint::check('appointments', 'approval_has_who_and_when', '(approved_at IS NULL) = (approved_by_user_id IS NULL AND auto_approved_because IS NULL)');
+        Constraint::check('appointments', 'approved_by_one', 'approved_by_user_id IS NULL OR auto_approved_because IS NULL');
+        Constraint::in('appointments', 'auto_approved_because', ['returning_patient', 'no_answer_in_time']);
         Constraint::check('appointments', 'cancelled_has_time', "status <> 'cancelled' OR cancelled_at IS NOT NULL");
         Constraint::check('appointments', 'checked_in_has_time', "status <> 'checked_in' OR checked_in_at IS NOT NULL");
         Constraint::check('appointments', 'completed_has_time', "status <> 'completed' OR completed_at IS NOT NULL");

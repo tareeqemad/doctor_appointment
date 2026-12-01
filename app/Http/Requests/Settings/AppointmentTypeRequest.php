@@ -4,6 +4,7 @@ namespace App\Http\Requests\Settings;
 
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
+use App\Enums\ApprovalPolicy;
 use App\Models\AppointmentType;
 use App\Models\Provider;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,7 +39,7 @@ class AppointmentTypeRequest extends FormRequest
             'recall_interval_days' => ['nullable', 'integer', 'min:1', 'max:1825'],
             'is_referral_required' => ['boolean'],
             'is_prior_auth_required' => ['boolean'],
-            'is_staff_approval_required' => ['boolean'],
+            'approval_policy' => ['required', Rule::enum(ApprovalPolicy::class)],
             'can_agent_book' => ['boolean'],
             'can_patient_book' => ['boolean'],
             'is_active' => ['boolean'],
@@ -63,7 +64,7 @@ class AppointmentTypeRequest extends FormRequest
     /** @return array<string, mixed> appointment_types columns */
     public function typeAttributes(): array
     {
-        $flags = ['is_referral_required', 'is_prior_auth_required', 'is_staff_approval_required', 'can_agent_book', 'can_patient_book', 'is_active'];
+        $flags = ['is_referral_required', 'is_prior_auth_required', 'can_agent_book', 'can_patient_book', 'is_active'];
 
         return [
             ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours']),

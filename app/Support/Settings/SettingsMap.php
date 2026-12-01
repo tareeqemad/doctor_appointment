@@ -25,9 +25,9 @@ final class SettingsMap
                 self::page('locations', 'Locations', 'ti-map-pin', 'settings.locations.index', 'Where patients are seen: address, phone, time zone.', ['address', 'office', 'site', 'branch'], []),
             ]],
             ['key' => 'scheduling', 'label' => 'Scheduling', 'icon' => 'ti-calendar-time', 'pages' => [
-                self::page('booking', 'Booking & cancellations', 'ti-calendar-event', 'settings.booking', 'When times start, the online booking link, late cancellations.', ['slot', 'step', 'online', 'link', 'website', 'late', 'cancel', 'fee', 'no-show policy'], ['Booking times', 'Online booking', 'Late cancellations']),
+                self::page('booking', 'Booking & cancellations', 'ti-calendar-event', 'settings.booking', 'When times start, the online booking link, visit requests, late cancellations.', ['slot', 'step', 'online', 'link', 'website', 'approval', 'approve', 'request', 'late', 'cancel', 'fee', 'no-show policy'], ['Booking times', 'Online booking', 'Visit requests', 'Late cancellations']),
                 self::page('texts', 'Patient texts', 'ti-message', 'settings.texts', 'Visit reminders and what patients receive by text.', ['sms', 'text', 'reminder', 'message', 'confirm'], ['Reminders']),
-                self::page('visit-types', 'Visit types', 'ti-list-details', 'settings.visit-types.index', 'What can be booked, how long it takes, who offers it.', ['appointment type', 'duration', 'length', 'telehealth', 'approval'], []),
+                self::page('visit-types', 'Visit types', 'ti-list-details', 'settings.visit-types.index', 'What can be booked, how long it takes, who offers it, who waits for approval.', ['appointment type', 'duration', 'length', 'telehealth', 'approval', 'new patients'], []),
             ]],
             ['key' => 'pulse', 'label' => 'Pulse (AI receptionist)', 'icon' => 'ti-robot', 'pages' => [
                 self::page('pulse', 'Overview', 'ti-robot', 'settings.pulse', 'Whether Pulse is ready to take calls, and its connection.', ['ai', 'agent', 'receptionist', 'token', 'api', 'connect', 'ready'], ['Readiness', 'Connection']),

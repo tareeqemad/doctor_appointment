@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\ApprovalPolicy;
 use App\Enums\BlockType;
 use App\Enums\ConsentType;
 use App\Models\Appointment;
@@ -142,7 +143,7 @@ class OnlineBookingTest extends TestCase
 
     public function test_a_visit_staff_approve_waits_as_a_request(): void
     {
-        $this->consult->update(['is_staff_approval_required' => true]);
+        $this->consult->update(['approval_policy' => ApprovalPolicy::Always]);
 
         $this->post($this->url(), $this->booking());
 

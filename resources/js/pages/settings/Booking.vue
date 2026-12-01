@@ -14,6 +14,9 @@ const props = defineProps({
     version: String,
     history: Array,
     slotSteps: Array,
+    approvalWindows: Array,
+    unansweredChoices: Array,
+    typesWithApproval: Array,
     bookingUrl: String,
     onlineTypes: Array,
 });
@@ -24,11 +27,18 @@ const copyLink = async () => {
     await navigator.clipboard.writeText(props.bookingUrl);
     success_msg('Booking link copied.');
 };
-const show = (field, value) => (field === 'late_cancel_policy' ? (value ?? 'none') : value === 0 && field === 'late_cancel_hours' ? 'no policy' : value);
+const show = (field, value) =>
+    field === 'late_cancel_policy'
+        ? (value ?? 'none')
+        : field === 'unanswered_request'
+          ? (props.unansweredChoices.find((c) => c.value === value)?.label ?? value)
+          : value === 0 && field === 'late_cancel_hours'
+            ? 'no policy'
+            : value;
 </script>
 
 <template>
-    <SettingsLayout title="Booking & cancellations" description="When times can start, the link patients book with, and what counts as a late cancellation.">
+    <SettingsLayout title="Booking & cancellations" description="When times can start, the link patients book with, how long visit requests wait, and what counts as a late cancellation.">
         <template #actions>
             <SettingsHistory :history="history" :format="show" @restore="(field, value) => (form[field] = value)" />
         </template>
@@ -61,6 +71,27 @@ const show = (field, value) => (field === 'late_cancel_policy' ? (value ?? 'none
                 <i class="ti ti-alert-triangle" aria-hidden="true"></i> No visit type can be booked online yet, so the page offers nothing.
                 <Link href="/settings/visit-types" class="plain-link">Choose in Visit types</Link>
             </p>
+        </SettingsSection>
+
+        <SettingsSection
+            title="Visit requests"
+            description="Visit types can ask for approval before a booking by Pulse or online is confirmed (Visit types → Who waits for approval). The patient is told it's a request, and gets a text with the answer."
+            effect="Applies to requests made from now on. A request whose visit starts sooner waits only until then."
+        >
+            <div class="form-grid">
+                <FilterField label="A request waits up to" for="bookingWindow" :error="form.errors.approval_window_hours">
+                    <select id="bookingWindow" v-model.number="form.approval_window_hours" class="form-select">
+                        <option v-for="hours in approvalWindows" :key="hours" :value="hours">{{ hours }} hours</option>
+                    </select>
+                </FilterField>
+                <FilterField label="If no one answers by then" for="bookingUnanswered" :error="form.errors.unanswered_request">
+                    <select id="bookingUnanswered" v-model="form.unanswered_request" class="form-select">
+                        <option v-for="choice in unansweredChoices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+                    </select>
+                </FilterField>
+            </div>
+            <p v-if="typesWithApproval.length" class="settings-hint">Waiting for approval: {{ typesWithApproval.join(', ') }}.</p>
+            <p v-else class="settings-hint">No visit type asks for approval: every booking is confirmed at once.</p>
         </SettingsSection>
 
         <SettingsSection
