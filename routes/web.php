@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\Platform;
+use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
 use App\Http\Controllers\Settings\LocationController;
@@ -55,6 +56,13 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         Route::middleware('can:patients.view')->group(function () {
             Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
             Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
+        });
+
+        Route::prefix('providers')->name('providers.')->middleware('can:staff.manage')->group(function () {
+            Route::get('/', [ProviderController::class, 'index'])->name('index');
+            Route::post('filter', [ProviderController::class, 'filter'])->name('filter');
+            Route::post('/', [ProviderController::class, 'store'])->name('store');
+            Route::put('{provider:ulid}', [ProviderController::class, 'update'])->name('update');
         });
 
         Route::prefix('settings/locations')->name('settings.locations.')->middleware('can:settings.manage')->group(function () {

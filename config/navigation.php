@@ -44,7 +44,8 @@ return [
         ['label' => 'Messages', 'icon' => 'ti ti-message-circle', 'route' => 'messages.index', 'active' => 'messages.*'],
 
         ['category' => 'Administration'],
-        ['label' => 'Providers & Staff', 'icon' => 'ti ti-id-badge-2', 'route' => 'staff.index', 'active' => 'staff.*', 'can' => 'staff.manage'],
+        ['label' => 'Providers', 'icon' => 'ti ti-nurse', 'route' => 'providers.index', 'active' => 'providers.*', 'can' => 'staff.manage'],
+        ['label' => 'Staff', 'icon' => 'ti ti-id-badge-2', 'route' => 'staff.index', 'active' => 'staff.*', 'can' => 'staff.manage'],
         ['label' => 'Schedules', 'icon' => 'ti ti-clock', 'route' => 'schedules.index', 'active' => 'schedules.*', 'can' => 'schedules.manage'],
         [
             'label' => 'Settings',

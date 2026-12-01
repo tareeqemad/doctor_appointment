@@ -27,6 +27,7 @@ use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\UsageRecord;
 use App\Models\User;
+use App\Support\Npi;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -98,7 +99,7 @@ class DemoClinicSeeder extends Seeder
 
             $provider = Provider::create([
                 'user_id' => $user->id, 'first_name' => $first, 'last_name' => $last, 'credential_suffix' => $credential,
-                'specialty' => 'family_medicine', 'npi' => fake()->unique()->numerify('1#########'), 'color' => $color,
+                'specialty' => 'family_medicine', 'npi' => Npi::complete(fake()->unique()->numerify('1########')), 'color' => $color,
             ]);
             $provider->locations()->attach(collect($locations)->mapWithKeys(fn (Location $location) => [$location->id => ['organization_id' => $clinic->id]]));
 

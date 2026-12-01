@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Organization;
 use App\Models\Provider;
+use App\Support\Npi;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -21,7 +22,7 @@ class ProviderFactory extends Factory
             'last_name' => fake()->lastName(),
             'credential_suffix' => fake()->randomElement(['MD', 'DO', 'NP', 'PA']),
             'specialty' => 'family_medicine',
-            'npi' => fake()->numerify('##########'),
+            'npi' => Npi::complete(fake()->numerify('1########')),
         ];
     }
 }

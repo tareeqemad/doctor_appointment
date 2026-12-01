@@ -2415,6 +2415,58 @@ html[data-theme-mode='dark'] .app-toast {
 @keyframes fade-pulse { 50% { opacity: 0.35; } }
 
 /* ======================================================================
+   Providers (pages/providers/Index.vue): a colour mark per provider (their
+   calendar colour), colour swatches in the form
+   ====================================================================== */
+.provider-cell {
+    display: flex;
+    gap: 0.65rem;
+    align-items: center;
+}
+.provider-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--provider-color) 16%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--provider-color);
+    color: var(--app-heading);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+.color-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    min-height: var(--app-field-height);
+    align-items: center;
+}
+.color-swatch {
+    position: relative;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--swatch);
+    cursor: pointer;
+}
+.color-swatch input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.color-swatch:has(input:checked) {
+    box-shadow: 0 0 0 2px var(--app-surface), 0 0 0 4px var(--swatch);
+}
+.color-swatch:has(input:focus-visible) {
+    outline: 2px solid rgb(var(--primary-rgb));
+    outline-offset: 4px;
+}
+
+/* ======================================================================
    One-time code boxes (components/OtpInput.vue): app tokens, the sign-in
    page's own tokens when it sits there
    ====================================================================== */

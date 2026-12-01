@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\Location;
+use App\Models\Provider;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A provider on the Providers page: the row and what its edit form needs.
+ *
+ * @mixin Provider
+ */
+class ProviderResource extends JsonResource
+{
+    /** @return array<string, mixed> */
+    public function toArray(Request $request): array
+    {
+        return [
+            ...$this->only('ulid', 'first_name', 'last_name', 'credential_suffix', 'specialty', 'npi', 'color', 'target_panel_size', 'is_bookable', 'is_active'),
+            'name' => trim("{$this->first_name} {$this->last_name}".($this->credential_suffix ? ", {$this->credential_suffix}" : '')),
+            'initials' => mb_strtoupper(mb_substr($this->first_name, 0, 1).mb_substr($this->last_name, 0, 1)),
+            'new_patient_policy' => $this->new_patient_policy->value,
+            'new_patient_policy_label' => $this->new_patient_policy->label(),
+            'locations' => $this->locations->map(fn (Location $location) => $location->only('ulid', 'name')),
+            'has_sign_in' => $this->user_id !== null,
+        ];
+    }
+}
