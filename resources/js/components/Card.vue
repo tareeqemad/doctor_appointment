@@ -1,19 +1,18 @@
 <!--
-    Standard card: tinted header with optional icon chip, title, subtitle, actions on the right.
+    A surface with a title row.
 
-    <Card title="Today's schedule" subtitle="12 appointments" icon="ti ti-calendar-time" flush>
-        <template #actions> <a class="btn btn-sm btn-light">View all</a> </template>
+    <Card title="Today's schedule" subtitle="Monday, December 1" flush>
+        <template #actions> <a class="btn btn-sm btn-light">Calendar</a> </template>
         ...body...
         <template #footer> ... </template>
     </Card>
 
-    flush → body without padding (full-width tables / lists)
+    flush → body without padding (tables, lists that run edge to edge)
 -->
 <script setup>
 defineProps({
     title: String,
     subtitle: String,
-    icon: String,
     flush: Boolean,
 });
 </script>
@@ -22,11 +21,8 @@ defineProps({
     <section class="card app-card">
         <div v-if="title || $slots.actions" class="card-header">
             <div class="card-head-main">
-                <span v-if="icon" class="card-head-icon"><i :class="icon"></i></span>
-                <div class="min-w-0">
-                    <h3 class="card-title">{{ title }}</h3>
-                    <span v-if="subtitle" class="card-subtitle">{{ subtitle }}</span>
-                </div>
+                <h2 class="card-title">{{ title }}</h2>
+                <span v-if="subtitle" class="card-subtitle">{{ subtitle }}</span>
             </div>
             <div v-if="$slots.actions" class="card-head-actions"><slot name="actions" /></div>
         </div>

@@ -45,11 +45,12 @@ class PlatformConsoleTest extends TestCase
         $this->get('/platform')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('platform/Dashboard')
             ->where('mrr_cents', 40000)
-            ->where('stats.0.value', 2)
-            ->where('stats.1.value', 1)
-            ->where('stats.3.value', 1)
-            ->where('trials_ending.0.ulid', $trial->organization->ulid)
-            ->where('usage.0.value', 42));
+            ->where('kpis.0.value', 2)                                // paying: active + past due
+            ->where('kpis.1.value', 1)                                // on trial
+            ->where('kpis.3.value', 1)                                // canceled in the last 30 days
+            ->where('attention.0.ulid', $trial->organization->ulid)   // trial ending soon
+            ->where('attention.1.status.value', 'past_due')
+            ->where('usage.series.ai_minutes.values.5', 42));        // this month
     }
 
     public function test_signing_a_clinic_up_creates_everything_it_needs_and_invites_the_admin(): void

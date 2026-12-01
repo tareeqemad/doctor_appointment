@@ -2,6 +2,18 @@
     $inPlatform = request()->routeIs('platform.*');
     $clinic = $inPlatform ? null : App\Models\Organization::find(tenant_id());
     $canSwitchClinic = ! $inPlatform && auth()->user()?->clinics()->count() > 1;
+
+    // Visible entries only: built (route exists), allowed ('can'), groups with a visible child,
+    // and section headings that still have something under them.
+    $visible = fn (array $item) => (! isset($item['can']) || Gate::allows($item['can']))
+        && (isset($item['children'])
+            ? collect($item['children'])->contains(fn ($child) => Route::has($child['route']))
+            : isset($item['category']) || Route::has($item['route']));
+
+    $menu = collect(config($inPlatform ? 'navigation.platform' : 'navigation.clinic'))
+        ->filter($visible)
+        ->values();
+    $menu = $menu->reject(fn ($item, $index) => isset($item['category']) && (! isset($menu[$index + 1]) || isset($menu[$index + 1]['category'])));
 @endphp
 
 <aside class="app-sidebar sticky" id="sidebar">
@@ -30,7 +42,7 @@
             </a>
 
             <ul class="main-menu">
-                @foreach (config($inPlatform ? 'navigation.platform' : 'navigation.clinic') as $item)
+                @foreach ($menu as $item)
                     <x-layouts.app.sidebar-item :item="$item" />
                 @endforeach
             </ul>
@@ -39,14 +51,6 @@
                 <i class="ti ti-chevron-right fs-20"></i>
             </div>
 
-            <a href="#" class="sidebar-help">
-                <span class="sidebar-help-icon"><i class="ti ti-lifebuoy"></i></span>
-                <span class="sidebar-help-text">
-                    <b>Need help?</b>
-                    <small>Guides &amp; support</small>
-                </span>
-                <i class="ti ti-chevron-right sidebar-help-arrow" aria-hidden="true"></i>
-            </a>
         </nav>
     </div>
 </aside>

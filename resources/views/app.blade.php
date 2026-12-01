@@ -6,7 +6,7 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="ltr"
       data-nav-layout="vertical" data-theme-mode="light" data-header-styles="light"
-      data-menu-styles="dark" data-toggled="close" loader="enable">
+      data-menu-styles="light" data-toggled="close" loader="enable">
 <head>
     <x-layouts.app.head />
     @inertiaHead

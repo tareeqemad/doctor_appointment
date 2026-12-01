@@ -1,5 +1,6 @@
 <!--
-    Coloured status pill. The server sends the status with badge($enum): { value, label, color }.
+    Status: a coloured dot and its label (never colour alone).
+    The server sends it with badge($enum): { value, label, color }.
     <StatusBadge :status="patient.status" />
 -->
 <script setup>
@@ -9,5 +10,5 @@ defineProps({
 </script>
 
 <template>
-    <span :class="`badge badge-status bg-${status.color}-transparent text-${status.color}`">{{ status.label }}</span>
+    <span class="status" :class="`tone-${status.color}`">{{ status.label }}</span>
 </template>

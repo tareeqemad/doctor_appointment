@@ -118,9 +118,8 @@ const add = () =>
     <AppPage
         title="Lookup lists"
         subtitle="The choices staff and the AI agent pick from. Each clinic keeps its own values."
-        :breadcrumbs="[{ label: 'Settings' }, { label: 'Lookup lists' }]"
     >
-        <Card title="Lookup lists" icon="ti ti-list-details">
+        <Card class="index-card">
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input
@@ -142,8 +141,6 @@ const add = () =>
                     </select>
                 </FilterField>
             </IndexFilters>
-
-            <hr class="index-rule" />
 
             <IndexFigures :items="figures" />
 

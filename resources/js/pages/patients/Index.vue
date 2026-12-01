@@ -24,8 +24,8 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 </script>
 
 <template>
-    <AppPage title="Patients" :breadcrumbs="[{ label: 'Patients' }]">
-        <Card title="Patient records" icon="ti ti-users">
+    <AppPage title="Patients" subtitle="Everyone registered at this clinic.">
+        <Card class="index-card">
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input
@@ -56,8 +56,6 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                     </select>
                 </FilterField>
             </IndexFilters>
-
-            <hr class="index-rule" />
 
             <IndexFigures :items="figures" />
 

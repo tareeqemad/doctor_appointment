@@ -88,6 +88,11 @@ export const app_name = import.meta.env.VITE_APP_NAME || 'Vistora';
 export const num_format = (number, decimals = 2) =>
     Number(number).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
-/** Integer cents → "$12.50" (money is stored in cents). */
-export const money = (cents) =>
-    (Number(cents) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+/** Integer cents → "$12.50" (money is stored in cents). whole: true → "$2,094" for summaries and KPIs. */
+export const money = (cents, { whole = false } = {}) =>
+    (Number(cents) / 100).toLocaleString('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        minimumFractionDigits: whole ? 0 : 2,
+        maximumFractionDigits: whole ? 0 : 2,
+    });

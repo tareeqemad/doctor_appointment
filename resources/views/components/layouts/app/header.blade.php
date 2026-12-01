@@ -23,47 +23,22 @@
 
             {{-- Global patient search: POST like every index filter, so names/DOBs never reach the URL --}}
             @can('patients.view')
-            <form class="main-header-center ms-3 d-sm-none d-md-none d-lg-block form-group" role="search"
-                  action="{{ route('patients.filter') }}" method="POST">
+            <form class="header-search d-none d-lg-flex" role="search" action="{{ route('patients.filter') }}" method="POST">
                 @csrf
-                <button class="btn" type="submit" aria-label="Search"><i class="ti ti-search"></i></button>
-                <input class="form-control" name="search" placeholder="Search patients by name, DOB or MRN..." type="search" data-global-search>
-                <kbd class="search-shortcut">/</kbd>
+                <i class="ti ti-search" aria-hidden="true"></i>
+                <input name="search" placeholder="Search patients" type="search" aria-label="Search patients" data-global-search>
+                <kbd>/</kbd>
             </form>
             @endcan
         </div>
 
-        {{-- Right: theme mode, notifications, fullscreen, profile --}}
+        {{-- Right: light/dark mode and the user menu (notifications come with the AI agent inbox) --}}
         <div class="header-content-right">
 
             <div class="header-element header-theme-mode">
                 <a href="#" class="header-link layout-setting" data-theme-toggle aria-label="Toggle dark mode">
                     <i class="ti ti-moon header-link-icon light-layout"></i>
                     <i class="ti ti-sun header-link-icon dark-layout"></i>
-                </a>
-            </div>
-
-            <div class="header-element notifications-dropdown">
-                <a href="javascript:void(0);" class="header-link dropdown-toggle" data-bs-toggle="dropdown"
-                   data-bs-auto-close="outside" aria-expanded="false" aria-label="Notifications">
-                    <i class="ti ti-bell header-link-icon"></i>
-                </a>
-                <div class="main-header-dropdown dropdown-menu dropdown-menu-end">
-                    <div class="p-3">
-                        <p class="mb-0 fs-17 fw-semibold">Notifications</p>
-                    </div>
-                    <div class="dropdown-divider"></div>
-                    <ul class="list-unstyled mb-0" data-simplebar-auto>
-                        {{-- TODO: render database notifications (booked / cancelled by AI agent, etc.) --}}
-                        <li class="dropdown-item p-4 text-center text-muted">You're all caught up.</li>
-                    </ul>
-                </div>
-            </div>
-
-            <div class="header-element header-fullscreen">
-                <a href="#" class="header-link" data-fullscreen-toggle aria-label="Fullscreen">
-                    <i class="ti ti-maximize full-screen-open header-link-icon"></i>
-                    <i class="ti ti-minimize full-screen-close header-link-icon d-none"></i>
                 </a>
             </div>
 

@@ -1,7 +1,9 @@
 <!--
-    Filter form for an index page: a grid of fields + Search / Clear filters.
-    <IndexFilters :filters="filters"> <FilterField ...> ... </FilterField> </IndexFilters>
+    Toolbar above an index table: search first, then filters. A filter applies as soon as it
+    changes (a select or a date) or when Enter is pressed in the search; "Clear" shows only
+    while something is filtered.
 
+    <IndexFilters :filters="filters"> <FilterField ...> ... </FilterField> </IndexFilters>
     filters → the object returned by useIndexFilters()
 -->
 <script setup>
@@ -11,17 +13,15 @@ defineProps({
 </script>
 
 <template>
-    <form class="index-filters" role="search" @submit.prevent="filters.submit">
+    <form class="index-filters" role="search" @submit.prevent="filters.submit" @change="filters.submit">
         <div class="filter-fields">
             <slot />
         </div>
         <div class="filter-actions">
-            <button type="submit" class="btn btn-primary" :disabled="filters.form.processing">
-                <i class="ti ti-search" aria-hidden="true"></i> Search
+            <button v-if="!filters.isEmpty" type="button" class="btn btn-ghost" :disabled="filters.form.processing" @click="filters.clear">
+                <i class="ti ti-x" aria-hidden="true"></i> Clear
             </button>
-            <button type="button" class="btn btn-reset" :disabled="filters.isEmpty" @click="filters.clear">
-                <i class="ti ti-eraser" aria-hidden="true"></i> Clear filters
-            </button>
+            <slot name="actions" />
         </div>
     </form>
 </template>

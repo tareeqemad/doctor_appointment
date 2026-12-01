@@ -3,11 +3,12 @@
     and more rows are appended as the user scrolls (only that prop is reloaded).
 
     <IndexTable data="patients" :rows="patients.data" :total="total" noun="patient"
-                :columns="['Patient', 'Phone']" :filtered="hasFilters" @clear="filters.clear"
+                :columns="['Patient', 'Phone', { label: 'Balance', numeric: true }]" :filtered="hasFilters" @clear="filters.clear"
                 empty-message="No patients yet.">
         <template #row="{ row }"> <td>{{ row.full_name }}</td> ... </template>
     </IndexTable>
 
+    columns → labels, or { label, numeric: true } for a right-aligned number column (its cells use class="num").
     row-key → the field that identifies a row, "ulid" by default (a row is never shown twice).
     clickable → rows look clickable and emit @row-click(row).
 -->
@@ -38,7 +39,7 @@ const bodyId = `${props.data}Rows`;
             <table class="index-table">
                 <thead>
                     <tr>
-                        <th v-for="column in columns" :key="column">{{ column }}</th>
+                        <th v-for="column in columns" :key="column.label ?? column" :class="{ num: column.numeric }">{{ column.label ?? column }}</th>
                     </tr>
                 </thead>
                 <tbody :id="bodyId">
@@ -57,9 +58,7 @@ const bodyId = `${props.data}Rows`;
                             <div v-if="filtered" class="index-empty">
                                 <span class="index-empty-icon"><i class="ti ti-search-off" aria-hidden="true"></i></span>
                                 <p>No results match your filters.</p>
-                                <button type="button" class="btn btn-light" @click="$emit('clear')">
-                                    <i class="ti ti-eraser" aria-hidden="true"></i> Clear filters
-                                </button>
+                                <button type="button" class="btn btn-light" @click="$emit('clear')">Clear filters</button>
                             </div>
                             <div v-else class="index-empty">
                                 <span class="index-empty-icon"><i :class="emptyIcon" aria-hidden="true"></i></span>

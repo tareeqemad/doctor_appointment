@@ -4,6 +4,7 @@ import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import Meter from '@/components/charts/Meter.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import IndexFigures from '@/components/index/IndexFigures.vue';
 import IndexFilters from '@/components/index/IndexFilters.vue';
@@ -53,12 +54,12 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
 </script>
 
 <template>
-    <AppPage title="Clinics" subtitle="Every clinic on the platform, its plan and its subscription." :breadcrumbs="[{ label: 'Clinics' }]">
+    <AppPage title="Clinics" subtitle="Every clinic on the platform, its plan and its subscription.">
         <template #actions>
-            <button type="button" class="btn btn-primary btn-wave" @click="isCreating = true"><i class="ti ti-plus me-1"></i>New clinic</button>
+            <button type="button" class="btn btn-primary" @click="isCreating = true"><i class="ti ti-plus"></i>New clinic</button>
         </template>
 
-        <Card title="All clinics" icon="ti ti-building-hospital">
+        <Card class="index-card">
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">
                     <input
@@ -68,7 +69,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                         type="search"
                         class="form-control"
                         :class="{ 'is-invalid': filters.form.errors.search }"
-                        placeholder="Clinic name"
+                        placeholder="Search clinics"
                         autocomplete="off"
                     />
                 </FilterField>
@@ -86,8 +87,6 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                 </FilterField>
             </IndexFilters>
 
-            <hr class="index-rule" />
-
             <IndexFigures :items="figures" />
 
             <IndexTable
@@ -96,7 +95,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                 :rows="clinics.data"
                 :total="total"
                 noun="clinic"
-                :columns="['Clinic', 'Plan', 'Status', 'Providers / seats', 'Monthly', 'Joined']"
+                :columns="['Clinic', 'Plan', 'Status', 'Providers', { label: 'Monthly', numeric: true }, 'Joined']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-building-hospital"
                 empty-message="No clinics yet. Sign the first one up with New clinic."
@@ -106,24 +105,20 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
             >
                 <template #row="{ row }">
                     <td>
-                        <div class="fw-semibold">{{ row.name }}</div>
-                        <span v-if="!row.is_active" class="badge bg-danger-transparent text-danger">Suspended</span>
+                        <span class="cell-main">{{ row.name }}</span>
+                        <span v-if="!row.is_active" class="cell-sub text-danger">Suspended: staff can't sign in</span>
+                        <span v-else-if="row.trial_ends_on" class="cell-sub">Trial until {{ row.trial_ends_on }}</span>
                     </td>
                     <td>{{ row.plan ?? '—' }}</td>
-                    <td>
-                        <StatusBadge v-if="row.status" :status="row.status" />
-                        <div v-if="row.trial_ends_on" class="text-muted fs-12">until {{ row.trial_ends_on }}</div>
-                    </td>
-                    <td :class="{ 'text-danger fw-semibold': row.provider_seats && row.active_providers > row.provider_seats }">
-                        {{ row.active_providers }} / {{ row.provider_seats ?? '—' }}
-                    </td>
-                    <td>{{ money(row.monthly_revenue_cents) }}</td>
+                    <td><StatusBadge v-if="row.status" :status="row.status" /></td>
+                    <td><Meter :used="row.active_providers" :limit="row.provider_seats" label="seats" /></td>
+                    <td class="num">{{ money(row.monthly_revenue_cents, { whole: true }) }}</td>
                     <td class="text-muted">{{ row.joined_on }}</td>
                 </template>
             </IndexTable>
         </Card>
 
-        <Modal v-model="isCreating" title="New clinic" subtitle="Starts on a free trial; the admin gets an email to set a password." icon="ti ti-building-hospital" size="lg" @closed="forgetDraft">
+        <Modal v-model="isCreating" title="New clinic" subtitle="Starts on a free trial; the admin gets an email to set a password." size="lg" @closed="forgetDraft">
             <form id="newClinicForm" class="form-grid" novalidate @submit.prevent="create">
                 <h3 class="form-section-title">Clinic</h3>
                 <FilterField label="Clinic name" for="clinicName" :error="form.errors.name" class="is-wide">

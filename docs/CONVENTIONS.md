@@ -163,16 +163,22 @@ Every list screen is built from the same pieces. Reference implementation: Patie
 (`PatientController@index`, `App\Filters\PatientFilter`, `PatientResource`, `resources/js/pages/patients/Index.vue`).
 
 ```
-<AppPage title breadcrumbs>
-  <Card title icon>                      one card, main action in #actions
-    <IndexFilters :filters>              fields grid + Search / Clear filters (useIndexFilters)
-      <FilterField label for :error> …   one labelled field each
-    <hr class="index-rule">
-    <IndexFigures :items>                optional strip of key numbers
+<AppPage title subtitle>                 main action (New …) in #actions
+  <Card class="index-card">
+    <IndexFilters :filters>              one toolbar row: search first, then filters; applies on change (useIndexFilters)
+      <FilterField label for :error> …   label is read by screen readers, hidden in the toolbar
+    <IndexFigures :items>                optional one-line summary ("200 patients · 133 active")
     <IndexTable data="patients" :rows :total noun :columns :filtered @clear>
       <template #row="{ row }"> <td>…</td> </template>
                                          infinite scroll, empty state, "Showing 200 of 1,234 …"
 ```
+
+Design rules (see the header of `resources/css/app.css`):
+
+- Neutral greys carry the interface; the accent marks actions, focus and selection. Colour means something (status, deltas, data), never decoration.
+- Tables are the main way to read data: number columns are `{ label, numeric: true }` and their cells `class="num"` (right-aligned, tabular figures); the row's name is `cell-main`, a second line `cell-sub`. Status is `<StatusBadge>` (dot + label).
+- Headline numbers: `<div class="kpi-row">` of `<KpiTile label value delta trend hint>` (a delta always names its period). One `hero-figure` at most per page.
+- Charts: `components/charts` (`ColumnChart`, `BarList`, `Meter`, `Sparkline`). Each chart has a title, a legend from two series up, a tooltip on hover/focus and a table view; series colours are `--series-1` / `--series-2` only. Two measures with different units get two charts, never two axes.
 
 Backend rules:
 

@@ -2,7 +2,9 @@
 import { focus_first_error } from '@/autofocus';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
+import KpiTile from '@/components/KpiTile.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import Meter from '@/components/charts/Meter.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { money, num_format } from '@/helpers';
 import { router, useForm } from '@inertiajs/vue3';
@@ -47,65 +49,40 @@ function toggleSuspension() {
 </script>
 
 <template>
-    <AppPage :title="clinic.name" subtitle="Business details only: patient data is never shown here." :breadcrumbs="[{ label: 'Clinics', url: '/platform/clinics' }, { label: clinic.name }]">
+    <AppPage
+        :title="clinic.name"
+        :subtitle="`${clinic.locations.join(' · ') || 'No location yet'} · ${clinic.timezone} time · joined ${clinic.joined_on}`"
+        :breadcrumbs="[{ label: 'Clinics', url: '/platform/clinics' }, { label: clinic.name }]"
+    >
         <template #actions>
-            <button type="button" class="btn" :class="clinic.is_active ? 'btn-danger-light' : 'btn-success'" @click="toggleSuspension">
-                <i class="ti me-1" :class="clinic.is_active ? 'ti-player-pause' : 'ti-player-play'"></i>
+            <button type="button" class="btn" :class="clinic.is_active ? 'btn-danger-light' : 'btn-primary'" @click="toggleSuspension">
+                <i class="ti" :class="clinic.is_active ? 'ti-player-pause' : 'ti-player-play'" aria-hidden="true"></i>
                 {{ clinic.is_active ? 'Suspend clinic' : 'Reactivate clinic' }}
             </button>
         </template>
 
-        <div class="row">
-            <div class="col-xl-4">
-                <Card title="Clinic" icon="ti ti-building-hospital">
-                    <dl class="detail-list">
-                        <dt>Status</dt>
-                        <dd>
-                            <span v-if="!clinic.is_active" class="badge bg-danger-transparent text-danger">Suspended</span>
-                            <StatusBadge v-else-if="clinic.status" :status="clinic.status" />
-                            <span v-else>No subscription</span>
-                        </dd>
-                        <dt>Plan</dt>
-                        <dd>{{ clinic.plan ?? '—' }}</dd>
-                        <dt>Monthly</dt>
-                        <dd>{{ money(clinic.monthly_revenue_cents) }}</dd>
-                        <dt>Providers</dt>
-                        <dd :class="{ 'text-danger': clinic.provider_seats && clinic.active_providers > clinic.provider_seats }">
-                            {{ clinic.active_providers }} active of {{ clinic.provider_seats ?? '—' }} seats
-                        </dd>
-                        <dt>Staff accounts</dt>
-                        <dd>{{ clinic.staff_count }}</dd>
-                        <dt>Locations</dt>
-                        <dd>{{ clinic.locations.join(', ') || '—' }}</dd>
-                        <dt>Time zone</dt>
-                        <dd>{{ clinic.timezone }}</dd>
-                        <dt>Joined</dt>
-                        <dd>{{ clinic.joined_on }}</dd>
-                    </dl>
-                </Card>
-
-                <Card title="Usage" subtitle="Metered each month" icon="ti ti-activity" flush>
-                    <table class="table mb-0">
-                        <thead>
-                            <tr>
-                                <th>Month</th>
-                                <th class="text-end">AI minutes</th>
-                                <th class="text-end">SMS</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="row in usage" :key="row.month">
-                                <td>{{ row.month }}</td>
-                                <td class="text-end">{{ num_format(row.values.ai_minutes, 0) }}</td>
-                                <td class="text-end">{{ num_format(row.values.sms_segments, 0) }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </Card>
+        <div class="kpi-row">
+            <div class="kpi">
+                <div class="kpi-label">Status</div>
+                <div class="kpi-value fs-13 pt-1">
+                    <span v-if="!clinic.is_active" class="status tone-danger">Suspended</span>
+                    <StatusBadge v-else-if="clinic.status" :status="clinic.status" />
+                    <span v-else class="text-muted">No subscription</span>
+                </div>
+                <div class="kpi-foot">{{ clinic.trial_ends_on ? `Trial until ${clinic.trial_ends_on}` : clinic.plan ? `${clinic.plan} plan` : '' }}</div>
             </div>
+            <KpiTile label="Monthly revenue" :value="money(clinic.monthly_revenue_cents, { whole: true })" :hint="clinic.status?.value === 'trialing' ? 'Free during the trial' : 'At current seats'" />
+            <div class="kpi">
+                <div class="kpi-label">Providers</div>
+                <div class="kpi-value">{{ clinic.active_providers }}</div>
+                <div class="kpi-foot"><Meter :used="clinic.active_providers" :limit="clinic.provider_seats" label="seats used" /></div>
+            </div>
+            <KpiTile label="Staff accounts" :value="clinic.staff_count" hint="Active sign-ins" />
+        </div>
 
-            <div class="col-xl-8">
-                <Card title="Subscription" subtitle="Changed by hand until Stripe Billing is connected" icon="ti ti-receipt-2">
+        <div class="row g-3">
+            <div class="col-xl-7">
+                <Card title="Subscription" subtitle="Changed by hand until Stripe Billing is connected">
                     <form class="form-grid" novalidate @submit.prevent="save">
                         <FilterField label="Plan" for="subPlan" :error="form.errors.plan_id">
                             <select id="subPlan" v-model="form.plan_id" v-autofocus class="form-select" :class="{ 'is-invalid': form.errors.plan_id }">
@@ -129,14 +106,35 @@ function toggleSuspension() {
                         <FilterField v-if="form.status === 'canceled'" label="Why did they cancel?" for="subReason" :error="form.errors.cancellation_reason" class="is-wide">
                             <input id="subReason" v-model="form.cancellation_reason" class="form-control" :class="{ 'is-invalid': form.errors.cancellation_reason }" maxlength="300" />
                         </FilterField>
-
-                        <div class="is-wide d-flex align-items-center gap-3">
-                            <span class="text-muted me-auto">Monthly at this plan and seats: <b>{{ money(monthlyPrice) }}</b></span>
-                            <button type="submit" class="btn btn-primary" :disabled="form.processing || !form.isDirty">
-                                <i class="ti ti-check me-1"></i>Save subscription
-                            </button>
-                        </div>
                     </form>
+
+                    <template #footer>
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <span class="text-muted me-auto">At this plan and seats: <b>{{ money(monthlyPrice) }}</b> a month</span>
+                            <button type="button" class="btn btn-primary" :disabled="form.processing || !form.isDirty" @click="save">Save changes</button>
+                        </div>
+                    </template>
+                </Card>
+            </div>
+
+            <div class="col-xl-5">
+                <Card title="Usage" subtitle="Metered per month" flush>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Month</th>
+                                <th class="num">AI call minutes</th>
+                                <th class="num">Text messages</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in usage" :key="row.month">
+                                <td>{{ row.month }}</td>
+                                <td class="num">{{ num_format(row.values.ai_minutes, 0) }}</td>
+                                <td class="num">{{ num_format(row.values.sms_segments, 0) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </Card>
             </div>
         </div>

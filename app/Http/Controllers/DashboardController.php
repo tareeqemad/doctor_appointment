@@ -2,31 +2,205 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Models\Appointment;
+use App\Models\Organization;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * The clinic's day at a glance: today's numbers against last week, visits per day (by staff and
+ * by Pulse), today's schedule and what Pulse booked next. Times are in the clinic's time zone;
+ * every bound goes to the database in UTC (the query builder drops the time zone of a date).
+ */
 class DashboardController extends Controller
 {
+    /** Weekdays shown before and after today in the visits chart. */
+    private const PAST_DAYS = 14;
+
+    private const FUTURE_DAYS = 7;
+
+    private const TREND_DAYS = 12;
+
     public function __invoke(): Response
     {
-        // TODO: replace with real queries once the Appointments module exists.
-        // Sample data only, so the layout can be reviewed with realistic content.
+        $timezone = Organization::findOrFail(tenant_id())->timezone;
+        $now = CarbonImmutable::now($timezone);
+        $today = $now->startOfDay();
+
+        $perDay = $this->visitsPerDay($today->subDays(self::PAST_DAYS + 6), $today->addDays(self::FUTURE_DAYS + 1), $timezone);
+        $days = $this->weekdays($today->subDays(self::PAST_DAYS), $today->addDays(self::FUTURE_DAYS));
+        $trendDays = $this->weekdays($today->subDays(self::TREND_DAYS + 6), $today)->slice(-self::TREND_DAYS);
+
+        $todaysVisits = $perDay->get($today->toDateString());
+        $sameDayLastWeek = $perDay->get($today->subWeek()->toDateString());
+
         return Inertia::render('Dashboard', [
-            'today' => now()->format('l, F j'),
-            'stats' => [
-                ['label' => "Today's appointments", 'value' => 18, 'icon' => 'ti ti-calendar-event', 'color' => 'primary', 'hint' => '6 remaining'],
-                ['label' => 'Checked in', 'value' => 4, 'icon' => 'ti ti-user-check', 'color' => 'success', 'hint' => 'Waiting room'],
-                ['label' => 'Booked by AI agent', 'value' => 7, 'icon' => 'ti ti-robot', 'color' => 'purple', 'hint' => 'This week'],
-                ['label' => 'No-shows', 'value' => 1, 'icon' => 'ti ti-user-x', 'color' => 'danger', 'hint' => 'Today'],
+            'today' => $now->format('l, F j'),
+            'kpis' => [
+                [
+                    'label' => 'Appointments today',
+                    'value' => $todaysVisits['total'] ?? 0,
+                    'delta' => ['value' => ($todaysVisits['total'] ?? 0) - ($sameDayLastWeek['total'] ?? 0), 'period' => 'vs last '.$now->format('l'), 'upIsGood' => true],
+                    'trend' => $trendDays->map(fn (CarbonImmutable $day) => $perDay->get($day->toDateString())['total'] ?? 0)->values(),
+                    'trendLabel' => 'Appointments per weekday, last '.self::TREND_DAYS.' weekdays',
+                    'hint' => $this->scheduled()->whereBetween('starts_at', [$now->utc(), $today->endOfDay()->utc()])->count().' still to come',
+                ],
+                [
+                    'label' => 'In the clinic now',
+                    'value' => Appointment::where('status', AppointmentStatus::CheckedIn)->count(),
+                    'hint' => 'Checked in, not yet seen',
+                ],
+                $this->pulseThisWeek($now, $perDay, $trendDays),
+                $this->noShowRate($now),
             ],
-            'appointments' => [
-                ['time' => '09:00 AM', 'patient' => 'Sample Patient A', 'mrn' => 'MRN-000123', 'type' => 'New patient', 'provider' => 'Dr. Provider One', 'status' => badge(AppointmentStatus::Completed)],
-                ['time' => '09:30 AM', 'patient' => 'Sample Patient B', 'mrn' => 'MRN-000124', 'type' => 'Follow-up', 'provider' => 'Dr. Provider One', 'status' => badge(AppointmentStatus::CheckedIn)],
-                ['time' => '10:00 AM', 'patient' => 'Sample Patient C', 'mrn' => 'MRN-000125', 'type' => 'Annual physical', 'provider' => 'Dr. Provider Two', 'status' => badge(AppointmentStatus::Confirmed)],
-                ['time' => '10:15 AM', 'patient' => 'Sample Patient D', 'mrn' => 'MRN-000126', 'type' => 'Telehealth', 'provider' => 'Dr. Provider Two', 'status' => badge(AppointmentStatus::Pending)],
-                ['time' => '11:00 AM', 'patient' => 'Sample Patient E', 'mrn' => 'MRN-000127', 'type' => 'Follow-up', 'provider' => 'Dr. Provider One', 'status' => badge(AppointmentStatus::NoShow)],
+            'visits' => [
+                'labels' => $days->map(fn (CarbonImmutable $day) => $day->isSameDay($today) ? 'Today' : $day->format('D j'))->values(),
+                'series' => [
+                    ['name' => 'Booked by staff', 'values' => $days->map(fn (CarbonImmutable $day) => $perDay->get($day->toDateString())['staff'] ?? 0)->values()],
+                    ['name' => 'Booked by Pulse', 'values' => $days->map(fn (CarbonImmutable $day) => $perDay->get($day->toDateString())['agent'] ?? 0)->values()],
+                ],
             ],
+            'schedule' => $this->schedule($today, $timezone),
+            'pulse_bookings' => $this->latestPulseBookings($timezone),
         ]);
+    }
+
+    /** Appointments that take a slot or happened: everything except cancelled and expired. */
+    private function scheduled(): Builder
+    {
+        return Appointment::query()->whereNotIn('status', [AppointmentStatus::Cancelled, AppointmentStatus::Expired]);
+    }
+
+    /** @return Collection<string, array{total: int, staff: int, agent: int}> keyed by clinic-local date */
+    private function visitsPerDay(CarbonImmutable $from, CarbonImmutable $to, string $timezone): Collection
+    {
+        return $this->scheduled()
+            ->whereBetween('starts_at', [$from->utc(), $to->utc()])
+            ->selectRaw('(starts_at AT TIME ZONE ?)::date AS day, booked_by_type, COUNT(*) AS visits', [$timezone])
+            ->groupBy('day', 'booked_by_type')
+            ->toBase()
+            ->get()
+            ->groupBy('day')
+            ->map(fn (Collection $rows) => [
+                'total' => (int) $rows->sum('visits'),
+                'agent' => (int) $rows->where('booked_by_type', Actor::Agent->value)->sum('visits'),
+                'staff' => (int) $rows->where('booked_by_type', '<>', Actor::Agent->value)->sum('visits'),
+            ]);
+    }
+
+    /** @return Collection<int, CarbonImmutable> */
+    private function weekdays(CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        $days = collect();
+        for ($day = $from; $day->lte($to); $day = $day->addDay()) {
+            if (! $day->isWeekend()) {
+                $days->push($day);
+            }
+        }
+
+        return $days;
+    }
+
+    /**
+     * Visits Pulse booked this week so far, against the same days last week.
+     *
+     * @param  Collection<string, array{total: int, staff: int, agent: int}>  $perDay
+     * @param  Collection<int, CarbonImmutable>  $trendDays
+     * @return array<string, mixed>
+     */
+    private function pulseThisWeek(CarbonImmutable $now, Collection $perDay, Collection $trendDays): array
+    {
+        $count = fn (CarbonImmutable $from, CarbonImmutable $to) => $this->scheduled()
+            ->where('booked_by_type', Actor::Agent)
+            ->whereBetween('starts_at', [$from->utc(), $to->utc()])
+            ->count();
+
+        $weekStart = $now->startOfWeek();
+        $thisWeek = $count($weekStart, $now->endOfDay());
+        $lastWeek = $count($weekStart->subWeek(), $now->subWeek()->endOfDay());
+
+        return [
+            'label' => 'Booked by Pulse this week',
+            'value' => $thisWeek,
+            'delta' => ['value' => $thisWeek - $lastWeek, 'period' => 'vs same days last week', 'upIsGood' => true],
+            'trend' => $trendDays->map(fn (CarbonImmutable $day) => $perDay->get($day->toDateString())['agent'] ?? 0)->values(),
+            'trendLabel' => 'Visits booked by Pulse per weekday',
+        ];
+    }
+
+    /**
+     * Share of past visits in the last 30 days where the patient didn't come, against the 30 days before.
+     *
+     * @return array<string, mixed>
+     */
+    private function noShowRate(CarbonImmutable $now): array
+    {
+        $rate = function (CarbonImmutable $from, CarbonImmutable $to): float {
+            $visits = Appointment::query()
+                ->whereIn('status', [AppointmentStatus::Completed, AppointmentStatus::NoShow])
+                ->whereBetween('starts_at', [$from->utc(), $to->utc()])
+                ->selectRaw('COUNT(*) AS total, COUNT(*) FILTER (WHERE status = ?) AS missed', [AppointmentStatus::NoShow->value])
+                ->toBase()
+                ->first();
+
+            return $visits->total > 0 ? round($visits->missed / $visits->total * 100, 1) : 0.0;
+        };
+
+        $current = $rate($now->subDays(30), $now);
+        $previous = $rate($now->subDays(60), $now->subDays(30));
+
+        return [
+            'label' => 'No-show rate',
+            'value' => "{$current}%",
+            'delta' => ['value' => round($current - $previous, 1), 'unit' => ' pts', 'period' => 'vs previous 30 days', 'upIsGood' => false],
+            'hint' => 'Last 30 days',
+        ];
+    }
+
+    /** @return Collection<int, array<string, mixed>> today's appointments in time order */
+    private function schedule(CarbonImmutable $today, string $timezone): Collection
+    {
+        return Appointment::query()
+            ->whereBetween('starts_at', [$today->utc(), $today->endOfDay()->utc()])
+            ->with('patient', 'provider', 'appointmentType')
+            ->orderBy('starts_at')
+            ->get()
+            ->map(fn (Appointment $appointment) => [
+                'id' => $appointment->id,
+                'time' => $appointment->starts_at->setTimezone($timezone)->format('g:i A'),
+                'patient' => $appointment->patient->full_name,
+                'initials' => $appointment->patient->initials,
+                'mrn' => $appointment->patient->mrn,
+                'type' => $appointment->appointmentType->name,
+                'is_telehealth' => $appointment->visit_mode->value === 'telehealth',
+                'provider' => $appointment->provider->display_name,
+                'provider_color' => $appointment->provider->color,
+                'by_pulse' => $appointment->booked_by_type === Actor::Agent,
+                'status' => badge($appointment->status),
+            ]);
+    }
+
+    /** @return Collection<int, array<string, string>> */
+    private function latestPulseBookings(string $timezone): Collection
+    {
+        return Appointment::query()
+            ->where('booked_by_type', Actor::Agent)
+            ->whereNotIn('status', [AppointmentStatus::Cancelled, AppointmentStatus::Expired])
+            ->where('starts_at', '>=', now())
+            ->with('patient', 'provider', 'appointmentType')
+            ->orderBy('starts_at')
+            ->limit(5)
+            ->get()
+            ->map(fn (Appointment $appointment) => [
+                'patient' => $appointment->patient->full_name,
+                'what' => "{$appointment->appointmentType->name} with {$appointment->provider->display_name}",
+                'when' => $appointment->starts_at->setTimezone($timezone)->format('D, M j · g:i A'),
+                'needs_approval' => $appointment->status === AppointmentStatus::Requested,
+            ]);
     }
 }

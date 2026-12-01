@@ -1,18 +1,17 @@
 <!--
-    Every page starts with this: browser title, page title, breadcrumbs, action buttons.
+    Every page starts with this: browser title, page title, one line of context, action buttons.
     Flash messages from the server (redirect()->with('success', '…')) are shown as toasts.
 
-    <AppPage title="Patients" :breadcrumbs="[{ label: 'Patients' }]">
-        <template #actions> <a class="btn btn-primary">New patient</a> </template>
+    <AppPage title="Patients" subtitle="Everyone registered at this clinic.">
+        <template #actions> <button class="btn btn-primary">New patient</button> </template>
         ...page...
     </AppPage>
 
-    breadcrumbs → [{ label, url? }] (the last one usually has no url)
+    breadcrumbs → only on pages inside a list: [{ label: 'Clinics', url: '/platform/clinics' }, { label: 'Harbor' }]
 -->
 <script setup>
 import { useFlashToasts } from '@/composables/useFlashToasts';
-import { Head, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
 
 defineProps({
     title: { type: String, required: true },
@@ -21,38 +20,26 @@ defineProps({
 });
 
 useFlashToasts();
-
-// "Home" is the platform overview inside the platform console, the clinic dashboard elsewhere.
-const page = usePage();
-const homeUrl = computed(() => (page.url.startsWith('/platform') ? '/platform' : '/dashboard'));
 </script>
 
 <template>
     <Head :title="title" />
 
-    <div class="breadcrumb-header justify-content-between align-items-center">
-        <div class="left-content">
-            <h1 class="main-content-title mb-1">{{ title }}</h1>
-            <p v-if="subtitle" class="page-subtitle mb-2">{{ subtitle }}</p>
-            <ol v-if="breadcrumbs.length" class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a :href="homeUrl">Home</a></li>
-                <li
-                    v-for="crumb in breadcrumbs"
-                    :key="crumb.label"
-                    class="breadcrumb-item"
-                    :class="{ active: !crumb.url }"
-                    :aria-current="crumb.url ? null : 'page'"
-                >
-                    <a v-if="crumb.url" :href="crumb.url">{{ crumb.label }}</a>
-                    <template v-else>{{ crumb.label }}</template>
+    <header class="page-head">
+        <div class="min-w-0">
+            <ol v-if="breadcrumbs.length > 1" class="page-crumbs">
+                <li v-for="crumb in breadcrumbs.slice(0, -1)" :key="crumb.label">
+                    <Link :href="crumb.url">{{ crumb.label }}</Link>
                 </li>
             </ol>
+            <h1>{{ title }}</h1>
+            <p v-if="subtitle" class="page-subtitle">{{ subtitle }}</p>
         </div>
 
-        <div v-if="$slots.actions" class="d-flex gap-2 flex-wrap">
+        <div v-if="$slots.actions" class="page-head-actions">
             <slot name="actions" />
         </div>
-    </div>
+    </header>
 
     <slot />
 </template>

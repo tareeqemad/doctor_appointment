@@ -13,8 +13,6 @@ const props = defineProps({
     features: Array,
 });
 
-const featureLabel = (value) => props.features.find((f) => f.value === value)?.label ?? value;
-
 /** Prices are edited in dollars and stored in cents. */
 const toForm = (plan) => ({
     code: plan?.code ?? '',
@@ -51,39 +49,67 @@ function save() {
 </script>
 
 <template>
-    <AppPage title="Plans" subtitle="What clinics pay: a price per provider per month, with AI minutes and texts included." :breadcrumbs="[{ label: 'Plans' }]">
+    <AppPage title="Plans" subtitle="What clinics pay: a price per provider per month, with AI minutes and texts included.">
         <template #actions>
-            <button type="button" class="btn btn-primary btn-wave" @click="open()"><i class="ti ti-plus me-1"></i>New plan</button>
+            <button type="button" class="btn btn-primary" @click="open()"><i class="ti ti-plus"></i>New plan</button>
         </template>
 
-        <div class="row">
-            <div v-for="plan in plans" :key="plan.code" class="col-md-6 col-xl-4">
-                <Card :title="plan.name" :subtitle="plan.description" icon="ti ti-receipt-2">
-                    <template #actions>
-                        <span v-if="!plan.is_active" class="badge bg-secondary-transparent text-secondary">Retired</span>
-                        <button type="button" class="btn btn-sm btn-light" @click="open(plan)"><i class="ti ti-pencil"></i> Edit</button>
-                    </template>
-
-                    <div class="mrr-value">{{ money(plan.price_per_provider_cents) }}<small class="text-muted fs-13 fw-normal"> / provider / month</small></div>
-
-                    <ul class="platform-list mt-2">
-                        <li><span class="platform-list-main text-muted">AI minutes included</span><b>{{ num_format(plan.included_ai_minutes, 0) }}</b></li>
-                        <li><span class="platform-list-main text-muted">Texts included</span><b>{{ num_format(plan.included_sms_segments, 0) }}</b></li>
-                        <li><span class="platform-list-main text-muted">Extra minute / text</span><b>{{ money(plan.ai_minute_overage_cents) }} / {{ money(plan.sms_segment_overage_cents) }}</b></li>
-                        <li><span class="platform-list-main text-muted">Free trial</span><b>{{ plan.trial_days }} days</b></li>
-                        <li><span class="platform-list-main text-muted">Clinics on this plan</span><b>{{ plan.clinics_count }}</b></li>
-                    </ul>
-
-                    <div class="mt-2">
-                        <span v-for="feature in plan.features" :key="feature" class="constant-chip">{{ featureLabel(feature) }}</span>
-                    </div>
-                </Card>
+        <Card v-if="plans.length" flush>
+            <div class="data-table-wrap">
+                <table class="data-table plan-table">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th v-for="plan in plans" :key="plan.code" class="num">
+                                <div class="plan-head">
+                                    <span class="cell-main">{{ plan.name }}</span>
+                                    <span v-if="!plan.is_active" class="status tone-secondary">Retired</span>
+                                    <button type="button" class="btn btn-sm btn-ghost" :aria-label="`Edit ${plan.name}`" @click="open(plan)"><i class="ti ti-pencil"></i>Edit</button>
+                                </div>
+                                <span class="cell-sub plan-description">{{ plan.description }}</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Price per provider / month</td>
+                            <td v-for="plan in plans" :key="plan.code" class="num cell-main">{{ money(plan.price_per_provider_cents) }}</td>
+                        </tr>
+                        <tr>
+                            <td>AI call minutes included</td>
+                            <td v-for="plan in plans" :key="plan.code" class="num">{{ num_format(plan.included_ai_minutes, 0) }}</td>
+                        </tr>
+                        <tr>
+                            <td>Texts included</td>
+                            <td v-for="plan in plans" :key="plan.code" class="num">{{ num_format(plan.included_sms_segments, 0) }}</td>
+                        </tr>
+                        <tr>
+                            <td>Each extra minute / text</td>
+                            <td v-for="plan in plans" :key="plan.code" class="num">{{ money(plan.ai_minute_overage_cents) }} / {{ money(plan.sms_segment_overage_cents) }}</td>
+                        </tr>
+                        <tr>
+                            <td>Free trial</td>
+                            <td v-for="plan in plans" :key="plan.code" class="num">{{ plan.trial_days }} days</td>
+                        </tr>
+                        <tr v-for="feature in features" :key="feature.value">
+                            <td>{{ feature.label }}</td>
+                            <td v-for="plan in plans" :key="plan.code" class="num">
+                                <i v-if="plan.features.includes(feature.value)" class="ti ti-check text-success" :aria-label="`Included in ${plan.name}`"></i>
+                                <span v-else class="text-muted" :aria-label="`Not in ${plan.name}`">—</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Clinics on this plan</td>
+                            <td v-for="plan in plans" :key="plan.code" class="num cell-main">{{ plan.clinics_count }}</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
-        </div>
+        </Card>
 
-        <p v-if="!plans.length" class="text-muted">No plans yet. Add the first one with New plan.</p>
+        <p v-else class="text-muted">No plans yet. Add the first one with New plan.</p>
 
-        <Modal v-model="isOpen" :title="title" subtitle="Included amounts are per provider per month." icon="ti ti-receipt-2" size="lg">
+        <Modal v-model="isOpen" :title="title" subtitle="Included amounts are per provider per month." size="lg">
             <form id="planForm" class="form-grid" novalidate @submit.prevent="save">
                 <FilterField label="Name" for="planName" :error="form.errors.name">
                     <input id="planName" v-model="form.name" v-autofocus class="form-control" :class="{ 'is-invalid': form.errors.name }" maxlength="100" />
