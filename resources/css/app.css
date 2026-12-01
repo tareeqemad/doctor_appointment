@@ -5755,6 +5755,48 @@ html[data-theme-mode='dark'] .login-card {
 .settings-connections small {
     color: var(--text-muted);
 }
+.settings-token {
+    padding: 0.8rem 0.9rem;
+    border: 1px solid rgba(var(--success-rgb), 0.35);
+    border-radius: 0.6rem;
+    background: rgba(var(--success-rgb), 0.06);
+    font-size: 0.86rem;
+}
+/* Safety rules: one line each, the full rule on a click */
+.safety-rule-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+    width: 100%;
+    padding: 0.2rem 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.safety-rule-line h3 {
+    margin: 0;
+}
+.safety-rule-line > .ti {
+    color: var(--text-muted);
+    transition: transform 0.15s;
+}
+.safety-rule.is-open .safety-rule-line > .ti {
+    transform: rotate(90deg);
+}
+.safety-rule-then {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+.safety-rule-line .safety-version {
+    margin-left: auto;
+}
+.safety-rule-body {
+    margin-top: 0.6rem;
+    padding-left: 1.6rem;
+}
 /* History: a panel under its button */
 .settings-history {
     position: relative;

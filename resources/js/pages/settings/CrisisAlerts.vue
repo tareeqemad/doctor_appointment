@@ -75,6 +75,11 @@ const isRemoving = computed(() => !digits(form.urgent_alert_phone) && digits(pro
             </p>
         </SettingsSection>
 
-        <SaveBar :form="form" @save="save" />
+        <SaveBar
+            :form="form"
+            :can-save="!isNewNumber || (isTested && form.code.trim().length === 6)"
+            waiting="Send a test text and type its code to save this number."
+            @save="save"
+        />
     </SettingsLayout>
 </template>

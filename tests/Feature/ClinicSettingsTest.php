@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\IdentityCheck;
+use App\Models\ApiClient;
 use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
@@ -10,6 +11,7 @@ use App\Services\SmsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 /** Settings: a home, one page per subject, each saving only its own fields, with history. */
@@ -121,6 +123,30 @@ class ClinicSettingsTest extends TestCase
 
         $this->save('crisis-alerts', ['urgent_alert_phone' => ''])->assertSessionHas('warning');   // removing needs no test
         $this->assertNull(ClinicSettings::for($this->clinic->id)->urgent_alert_phone);
+    }
+
+    public function test_a_pulse_token_needs_your_two_step_code_is_shown_once_and_can_be_turned_off(): void
+    {
+        $this->post('/settings/pulse/connections', ['name' => 'Pulse', 'code' => '123456'])
+            ->assertSessionHasErrors(['code' => 'Turn on two-step verification for your account first (Account → Security).']);
+
+        $secret = (new Google2FA)->generateSecretKey(32);
+        auth()->user()->forceFill(['mfa_secret' => $secret, 'mfa_enabled_at' => now()])->save();
+        auth()->user()->refresh();   // as it would be loaded on the next request
+        $this->post('/settings/pulse/connections', ['name' => 'Pulse', 'code' => '000000'])->assertSessionHasErrors('code');
+        $this->post('/settings/pulse/connections', ['name' => 'Pulse', 'code' => (new Google2FA)->getCurrentOtp($secret)])->assertSessionHas('success');
+
+        $token = $this->get('/settings/pulse')->inertiaProps('newToken');
+        $this->assertStringStartsWith('vst_', $token);
+        $this->assertNull($this->get('/settings/pulse')->inertiaProps('newToken'));   // shown once
+        $this->assertNotSame($token, ApiClient::sole()->token_hash);   // only its hash is kept
+
+        $this->flushHeaders();
+        $this->withToken($token)->getJson('/api/v1/agent/tools')->assertOk();
+
+        $this->flushHeaders();
+        $this->patch('/settings/pulse/connections/'.ApiClient::sole()->ulid.'/deactivate')->assertSessionHas('warning');
+        $this->withToken($token)->getJson('/api/v1/agent/tools')->assertUnauthorized();
     }
 
     public function test_only_people_who_manage_settings_get_in(): void

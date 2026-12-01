@@ -1,8 +1,8 @@
 <?php
 
+use App\Actions\Agent\IssuePulseToken;
 use App\Actions\Appointments\SendDueReminders;
 use App\Enums\AppointmentStatus;
-use App\Models\ApiClient;
 use App\Models\ApiIdempotencyKey;
 use App\Models\Appointment;
 use App\Support\Tenancy\TenantContext;
@@ -10,7 +10,6 @@ use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
-use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -73,7 +72,7 @@ Schedule::command('api:prune-idempotency-keys')->dailyAt('03:17')->withoutOverla
 /*
  | A token for Pulse to call the API as one clinic. Shown once; only its hash is kept.
  */
-Artisan::command('pulse:token {clinic : the clinic ulid} {--name=Pulse}', function (TenantContext $tenant) {
+Artisan::command('pulse:token {clinic : the clinic ulid} {--name=Pulse}', function (TenantContext $tenant, IssuePulseToken $issue) {
     $clinicId = DB::connection(config('database.platform') ?: null)->table('organizations')->where('ulid', $this->argument('clinic'))->value('id');
     if ($clinicId === null) {
         $this->error('No clinic with that ulid.');
@@ -82,8 +81,7 @@ Artisan::command('pulse:token {clinic : the clinic ulid} {--name=Pulse}', functi
     }
 
     $tenant->enter($clinicId);
-    $token = 'vst_'.Str::random(48);
-    ApiClient::create(['name' => $this->option('name'), 'token_hash' => hash('sha256', $token), 'scopes' => ['agent']]);
+    $token = $issue->handle($this->option('name'))['token'];
 
     $this->info('Pulse API token (shown once, keep it in the Pulse service\'s secrets):');
     $this->line($token);

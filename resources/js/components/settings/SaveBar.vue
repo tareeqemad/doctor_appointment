@@ -12,6 +12,9 @@ import { onBeforeUnmount, onMounted } from 'vue';
 
 const props = defineProps({
     form: { type: Object, required: true },
+    /** False while the page still needs a step before saving (e.g. the test text's code); `waiting` says which. */
+    canSave: { type: Boolean, default: true },
+    waiting: String,
 });
 const emit = defineEmits(['save']);
 
@@ -37,10 +40,10 @@ onBeforeUnmount(() => {
         <div v-if="form.isDirty || form.errors.version" class="save-bar" role="region" aria-label="Unsaved changes">
             <span class="save-bar-note">
                 <i class="ti" :class="form.errors.version ? 'ti-alert-triangle' : 'ti-pencil'" aria-hidden="true"></i>
-                {{ form.errors.version ?? 'You have changes that are not saved.' }}
+                {{ form.errors.version ?? (canSave ? 'You have changes that are not saved.' : waiting) }}
             </span>
             <ActionButton action="cancel" size="sm" :disabled="form.processing" @click="discard">Discard</ActionButton>
-            <ActionButton action="save" size="sm" :disabled="form.processing || !!form.errors.version" @click="emit('save')">Save</ActionButton>
+            <ActionButton action="save" size="sm" :disabled="form.processing || !!form.errors.version || !canSave" @click="emit('save')">Save</ActionButton>
         </div>
     </Transition>
 </template>

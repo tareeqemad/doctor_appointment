@@ -20,6 +20,10 @@ const groups = computed(() => [
     { title: 'Pulse never handles', rules: props.rules.filter((r) => r.rule_type !== 'red_flag') },
 ]);
 
+/** One line per rule; the full rule opens on a click. Rules waiting for approval start open: a clinician reads before approving. */
+const opened = ref(new Set(props.rules.filter((r) => r.is_active && !r.approved).map((r) => r.ulid)));
+const toggle = (rule) => (opened.value.has(rule.ulid) ? opened.value.delete(rule.ulid) : opened.value.add(rule.ulid), (opened.value = new Set(opened.value)));
+
 const approve = (rule) => router.post(`/settings/pulse-safety/${rule.ulid}/approve`, {}, { preserveScroll: true });
 
 // ── Edit one rule ────────────────────────────────────────────────────────
@@ -72,26 +76,29 @@ const save = () =>
             <p v-if="!canApprove" class="form-note">Only a clinician can approve (a user linked to an active provider on the Providers page). You can still edit the wording.</p>
 
             <Card v-for="group in groups" :key="group.title" :title="group.title">
-                <article v-for="rule in group.rules" :key="rule.ulid" class="safety-rule" :class="{ 'is-off': !rule.is_active }">
-                    <header>
+                <article v-for="rule in group.rules" :key="rule.ulid" class="safety-rule" :class="{ 'is-off': !rule.is_active, 'is-open': opened.has(rule.ulid) }">
+                    <button type="button" class="safety-rule-line" :aria-expanded="opened.has(rule.ulid)" @click="toggle(rule)">
+                        <i class="ti ti-chevron-right" aria-hidden="true"></i>
                         <h3>{{ rule.name }}</h3>
+                        <span class="safety-rule-then">{{ rule.action_label }}</span>
                         <span v-if="!rule.is_active" class="status tone-secondary">Off</span>
                         <span v-else-if="rule.approved" class="status tone-success">{{ rule.approved }}</span>
                         <span v-else class="status tone-warning">Needs a clinician's approval</span>
                         <span class="safety-version">v{{ rule.version }}</span>
-                    </header>
-                    <p class="safety-when">{{ rule.description }}</p>
-                    <p class="safety-action"><i class="ti ti-arrow-right" aria-hidden="true"></i> {{ rule.action_label }}</p>
-                    <blockquote v-if="rule.script_text" class="safety-script">{{ rule.script_text }}</blockquote>
-                    <ul v-if="rule.guidance.length" class="safety-guidance" aria-label="How Pulse behaves">
-                        <li v-for="line in rule.guidance" :key="line">{{ line }}</li>
-                    </ul>
-                    <div class="safety-examples">
-                        <span v-for="example in rule.examples" :key="example" class="chip">"{{ example }}"</span>
-                    </div>
-                    <div class="security-actions">
-                        <ActionButton action="edit" size="sm" @click="edit(rule)">Edit wording</ActionButton>
-                        <ActionButton v-if="canApprove && !rule.approved && rule.is_active" action="confirm" size="sm" @click="approve(rule)">Approve</ActionButton>
+                    </button>
+                    <div v-if="opened.has(rule.ulid)" class="safety-rule-body">
+                        <p class="safety-when">{{ rule.description }}</p>
+                        <blockquote v-if="rule.script_text" class="safety-script">{{ rule.script_text }}</blockquote>
+                        <ul v-if="rule.guidance.length" class="safety-guidance" aria-label="How Pulse behaves">
+                            <li v-for="line in rule.guidance" :key="line">{{ line }}</li>
+                        </ul>
+                        <div class="safety-examples">
+                            <span v-for="example in rule.examples" :key="example" class="chip">"{{ example }}"</span>
+                        </div>
+                        <div class="security-actions">
+                            <ActionButton action="edit" size="sm" @click="edit(rule)">Edit wording</ActionButton>
+                            <ActionButton v-if="canApprove && !rule.approved && rule.is_active" action="confirm" size="sm" @click="approve(rule)">Approve</ActionButton>
+                        </div>
                     </div>
                 </article>
             </Card>

@@ -158,6 +158,8 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::get('texts', [PatientTextsController::class, 'show'])->name('texts');
             Route::patch('texts', [PatientTextsController::class, 'update'])->name('texts.update');
             Route::get('pulse', [PulseOverviewController::class, 'show'])->name('pulse');
+            Route::post('pulse/connections', [PulseOverviewController::class, 'store'])->middleware('throttle:10,1')->name('pulse.connections.store');
+            Route::patch('pulse/connections/{apiClient:ulid}/deactivate', [PulseOverviewController::class, 'deactivate'])->name('pulse.connections.deactivate');
             Route::get('caller-identity', [CallerIdentityController::class, 'show'])->name('caller-identity');
             Route::patch('caller-identity', [CallerIdentityController::class, 'update'])->name('caller-identity.update');
             Route::get('crisis-alerts', [CrisisAlertsController::class, 'show'])->name('crisis-alerts');
