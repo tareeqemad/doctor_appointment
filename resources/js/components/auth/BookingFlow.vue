@@ -27,9 +27,9 @@ const emit = defineEmits(['poke', 'attention']);
 
 /** Lines from each channel to Pulse, then Pulse to the schedule (1000 × 625 grid). */
 const LINKS = {
-    call: 'M300 95 C380 95 380 300 440 300',
-    text: 'M330 312 C390 312 400 312 440 312',
-    web: 'M300 530 C380 530 380 325 440 325',
+    call: 'M300 86 C380 86 380 300 440 300',
+    text: 'M300 302 C390 302 400 312 440 312',
+    web: 'M300 517 C380 517 380 325 440 325',
     schedule: 'M560 312 C610 312 620 312 668 312',
 };
 

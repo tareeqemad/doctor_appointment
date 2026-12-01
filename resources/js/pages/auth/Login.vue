@@ -85,8 +85,8 @@ function submit() {
         </template>
 
         <form novalidate @submit.prevent="submit">
-            <h1>Sign in</h1>
-            <p class="login-sub">Access your clinic workspace.</p>
+            <h1>Welcome back</h1>
+            <p class="login-sub">Sign in to your clinic workspace.</p>
 
             <label class="login-field" :class="{ 'has-error': form.errors.email }">
                 <span>Email</span>

@@ -2434,6 +2434,7 @@ html[data-theme-mode='dark'] .app-toast {
     --muted: #9aa6bf;
     --field-bg: rgba(255, 255, 255, 0.05);
     --field-border: rgba(255, 255, 255, 0.14);
+    --field-fill: rgba(255, 255, 255, 0.06);
     --accent: #7fe3ff;
     --teal: #2ec4b6;
     --rose: #ff6b81;
@@ -2457,6 +2458,7 @@ html[data-theme-mode='light'] .login-page {
     --muted: #5a6493;
     --field-bg: #fff;
     --field-border: #d5dcf3;
+    --field-fill: #f2f5fb;
     --accent: #2f86c4;
 }
 
@@ -2475,9 +2477,7 @@ html[data-theme-mode='light'] .login-page {
     aspect-ratio: 1;
     border-radius: 50%;
     background: #fff;
-    opacity: 0.55;
-    animation: fade-pulse calc(3s + mod(var(--i), 5) * 0.9s) ease-in-out infinite;
-    animation-delay: calc(var(--i) * -0.3s);
+    opacity: calc(0.25 + mod(var(--i), 3) * 0.15);
 }
 html[data-theme-mode='light'] .login-star {
     display: none;
@@ -2550,7 +2550,7 @@ html[data-theme-mode='light'] .login-sun {
     top: 23%;
     left: 47%;
     width: 46px;
-    animation: drone-drift 7s ease-in-out infinite;
+    animation: drone-drift 12s ease-in-out infinite;
 }
 .login-drone-prop {
     transform-box: fill-box;
@@ -2586,7 +2586,7 @@ html[data-theme-mode='light'] .login-cloud {
 @keyframes cable-pulse { from { stroke-dashoffset: 100; opacity: 1; } 92% { stroke-dashoffset: 8; opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
 @keyframes caret-blink { 50% { opacity: 0; } }
 @keyframes slot-pop { from { transform: scale(0.94); opacity: 0.4; } 60% { transform: scale(1.04); } to { transform: scale(1); } }
-@keyframes drone-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(26px, -10px); } }
+@keyframes drone-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(16px, -6px); } }
 @keyframes prop-spin { 50% { transform: scaleX(0.3); } }
 @keyframes sun-breathe { 50% { transform: scale(0.88); opacity: 0.8; } }
 @keyframes cloud-drift { 50% { transform: translateX(60px); } }
@@ -2745,10 +2745,11 @@ html[data-theme-mode='light'] .login-cloud {
 }
 .flow-links path {
     fill: none;
-    stroke: var(--accent);
-    stroke-width: 2.5;
-    stroke-dasharray: 6 7;
-    opacity: 0.75;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+    opacity: 0.3;
+    transition: opacity 0.3s, stroke 0.3s;
 }
 .flow-links circle {
     fill: var(--teal);
@@ -2761,11 +2762,11 @@ html[data-theme-mode='light'] .login-cloud {
     background: var(--card-bg);
     box-shadow: 0 1cqw 3cqw rgba(4, 8, 30, 0.18);
     font-size: 1.75cqw;
-    transition: border-color 0.3s, box-shadow 0.3s;
-    animation: mascot-bob 6s ease-in-out infinite;
+    transition: border-color 0.3s, box-shadow 0.3s, transform 0.3s;
 }
-/* the card the story is on right now */
+/* the card the story is on right now: it lifts and glows (nothing else in the scene moves on its own) */
 .flow-card.is-active {
+    transform: translateY(-0.4cqw);
     border-color: var(--teal);
     box-shadow: 0 0 0 0.35cqw color-mix(in srgb, var(--teal) 30%, transparent), 0 1cqw 3cqw rgba(4, 8, 30, 0.18);
 }
@@ -2776,12 +2777,14 @@ html[data-theme-mode='light'] .login-cloud {
     display: flex;
     align-items: center;
     gap: 1.2cqw;
+    left: 0;
     width: 30%;
-    padding: 1.4cqw 1.6cqw;
+    height: 11cqw;
+    padding: 0 1.6cqw;
 }
-.flow-channel.is-call { top: 7%; left: 0; }
-.flow-channel.is-text { top: 41%; left: 3%; animation-delay: -2s; }
-.flow-channel.is-web { top: 76%; left: 0; animation-delay: -4s; }
+.flow-channel.is-call { top: 5%; }
+.flow-channel.is-text { top: 39.5%; }
+.flow-channel.is-web { top: 74%; }
 .flow-channel strong {
     display: block;
     margin-bottom: 0.5cqw;
@@ -2841,8 +2844,8 @@ html[data-theme-mode='light'] .login-cloud {
     background: var(--field-border);
 }
 .flow-pills i.is-picked {
-    background: var(--rose);
-    animation: fade-pulse 2s ease-in-out infinite;
+    background: var(--teal);
+    transition: background 0.3s;
 }
 
 .flow-hub {
@@ -2972,7 +2975,7 @@ html[data-theme-mode='light'] .login-cloud {
     background: var(--field-bg);
 }
 .flow-slot time {
-    width: 4cqw;
+    width: 5cqw;
     color: var(--muted);
     font-weight: 700;
 }
@@ -3056,13 +3059,16 @@ html[data-theme-mode='light'] .login-cloud {
 
 /* Sign-in card */
 .login-card {
-    --card-pad: 2rem;
+    --card-pad: 2.25rem;
     position: relative;
-    padding: 2.2rem var(--card-pad) 1.5rem;
+    padding: 2.5rem var(--card-pad) 1.5rem;
     border: 1px solid var(--card-border);
-    border-radius: 1.25rem;
+    border-radius: 1.5rem;
     background: var(--card-bg);
-    box-shadow: 0 20px 50px rgba(4, 8, 30, 0.22);
+    box-shadow: 0 1px 2px rgba(4, 8, 30, 0.06), 0 24px 60px -16px rgba(4, 8, 30, 0.3);
+}
+html[data-theme-mode='dark'] .login-card {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 24px 60px -16px rgba(0, 0, 0, 0.6);
 }
 .login-brand {
     margin-bottom: 1.25rem;
@@ -3087,13 +3093,14 @@ html[data-theme-mode='light'] .login-cloud {
 .login-card h1 {
     margin: 0;
     color: var(--text);
-    font-size: 1.7rem;
+    font-size: 1.85rem;
     font-weight: 800;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
 }
 .login-sub {
-    margin: 0.3rem 0 1.5rem;
+    margin: 0.35rem 0 1.75rem;
     color: var(--muted);
+    font-size: 0.95rem;
 }
 
 .login-field {
@@ -3102,34 +3109,42 @@ html[data-theme-mode='light'] .login-cloud {
 }
 .login-field > span {
     display: block;
-    margin-bottom: 0.4rem;
-    color: var(--muted);
-    font-size: 0.82rem;
+    margin-bottom: 0.45rem;
+    color: var(--text);
+    font-size: 0.85rem;
     font-weight: 600;
 }
 .login-input {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0 0.9rem;
-    border: 1px solid var(--field-border);
-    border-radius: 0.85rem;
-    background: var(--field-bg);
-    transition: border-color 0.2s, box-shadow 0.2s;
+    gap: 0.65rem;
+    padding: 0 0.95rem;
+    border: 1.5px solid transparent;
+    border-radius: 0.9rem;
+    background: var(--field-fill);
+    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.login-input:hover {
+    border-color: var(--field-border);
 }
 .login-input:focus-within {
     border-color: var(--accent);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+    background: var(--card-bg);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.login-input:focus-within > i {
+    color: var(--accent);
 }
 .login-input > i,
 .login-eye {
     color: var(--muted);
     font-size: 1.15rem;
+    transition: color 0.2s;
 }
 .login-input input {
     flex: 1;
     min-width: 0;
-    height: 3rem;
+    height: 3.1rem;
     border: 0;
     outline: 0;
     background: transparent;
@@ -3208,35 +3223,38 @@ html[data-theme-mode='light'] .login-cloud {
     text-decoration: underline;
 }
 
-/* Submit (components/auth/AuthSubmit.vue): idle → a heartbeat runs while it works → green check, or a shake */
+/* Submit (components/auth/AuthSubmit.vue): the label centred, an icon chip at the end.
+   idle → a heartbeat runs in the chip while it works → green with a check, or a shake */
 .login-submit {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
     width: 100%;
-    height: 3.1rem;
+    height: 3.25rem;
+    padding: 0 3.5rem;
     border: 0;
-    border-radius: 0.75rem;
+    border-radius: 0.9rem;
     background: #2563eb;
     color: #fff;
     font: inherit;
     font-size: 1rem;
     font-weight: 700;
+    letter-spacing: 0.01em;
     text-decoration: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 10px 22px -10px rgba(37, 99, 235, 0.75);
     cursor: pointer;
-    transition: background 0.2s, transform 0.1s;
-}
-.login-submit i {
-    font-size: 1.1rem;
+    transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
 }
 .login-submit:hover:not(:disabled) {
     background: #1d4ed8;
     color: #fff;
     text-decoration: none;
+    transform: translateY(-1px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 14px 28px -10px rgba(37, 99, 235, 0.85);
 }
 .login-submit:active:not(:disabled) {
-    transform: scale(0.985);
+    transform: translateY(0) scale(0.99);
 }
 .login-submit:focus-visible {
     outline: 3px solid rgba(37, 99, 235, 0.4);
@@ -3245,23 +3263,41 @@ html[data-theme-mode='light'] .login-cloud {
 .login-submit:disabled {
     cursor: default;
 }
+.login-submit-chip {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.4rem;
+    bottom: 0.4rem;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 0.65rem;
+    background: rgba(255, 255, 255, 0.16);
+    transition: background 0.2s;
+}
+.login-submit-chip i {
+    font-size: 1.15rem;
+}
+.login-submit:hover:not(:disabled) .login-submit-chip {
+    background: rgba(255, 255, 255, 0.26);
+}
 .login-submit-arrow {
     transition: transform 0.2s;
 }
 .login-submit:hover:not(:disabled) .login-submit-arrow {
-    transform: translateX(4px);
+    transform: translateX(2px);
 }
 .login-submit.is-loading {
     cursor: progress;
 }
 .login-submit-beat {
-    width: 2.6rem;
+    width: 1.6rem;
     height: 1rem;
 }
 .login-submit-beat path {
     fill: none;
     stroke: #fff;
-    stroke-width: 2;
+    stroke-width: 2.2;
     stroke-linecap: round;
     stroke-linejoin: round;
     stroke-dasharray: 60;
@@ -3269,6 +3305,7 @@ html[data-theme-mode='light'] .login-cloud {
 }
 .login-submit.is-success {
     background: #0f9f6e;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 10px 22px -10px rgba(15, 159, 110, 0.75);
 }
 .login-submit.is-error {
     animation: login-shake 0.4s;

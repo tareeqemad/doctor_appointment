@@ -99,7 +99,10 @@ function useAnotherEmail() {
                 If <b>{{ form.email }}</b> has an account, a link to set a new password is on its way. It works for 60 minutes.
             </p>
 
-            <Link href="/login" class="login-submit is-idle">Back to sign in <i class="ti ti-arrow-right login-submit-arrow" /></Link>
+            <Link href="/login" class="login-submit is-idle">
+                <span class="login-submit-label">Back to sign in</span>
+                <span class="login-submit-chip" aria-hidden="true"><i class="ti ti-arrow-right login-submit-arrow" /></span>
+            </Link>
 
             <div class="login-foot">
                 <button type="button" class="login-link login-text-button" :disabled="wait > 0 || form.processing" @click="submit">
