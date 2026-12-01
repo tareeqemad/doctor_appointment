@@ -84,6 +84,15 @@ class ClinicSettingsTest extends TestCase
         $this->assertSame(UnansweredRequest::Approve, $settings->unanswered_request);
     }
 
+    public function test_texting_hours_are_a_span_within_a_day(): void
+    {
+        $this->save('texts', ['texts_from' => '21:00', 'texts_until' => '08:00'])->assertSessionHasErrors('texts_until');
+        $this->save('texts', ['texts_from' => '09:00', 'texts_until' => '20:00'])->assertSessionHasNoErrors();
+
+        $settings = ClinicSettings::for($this->clinic->id);
+        $this->assertSame(['09:00:00', '20:00:00'], [$settings->texts_from, $settings->texts_until]);
+    }
+
     public function test_two_admins_on_the_same_page_never_overwrite_each_other_but_other_pages_dont_conflict(): void
     {
         $seenByBoth = $this->open('booking')['version'];

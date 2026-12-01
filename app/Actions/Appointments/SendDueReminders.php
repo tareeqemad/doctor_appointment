@@ -3,6 +3,7 @@
 namespace App\Actions\Appointments;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\MessageStatus;
 use App\Enums\ReminderStatus;
 use App\Models\AppointmentReminder;
 
@@ -37,10 +38,15 @@ class SendDueReminders
     {
         $visit = $reminder->appointment;
         $stillOn = in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::Pending], true) && $visit->starts_at->isFuture();
-        $message = $stillOn ? $this->textAbout->handle($visit, TextAboutAppointment::REMINDER) : null;
+        $message = $stillOn ? $this->textAbout->handle($visit, TextAboutAppointment::REMINDER, politely: true) : null;
 
         $reminder->update([
-            'status' => $message === null ? ReminderStatus::Skipped : ($message->status->value === 'sent' ? ReminderStatus::Sent : ReminderStatus::Failed),
+            // a text waiting for the texting hours is on its way (messages:send-queued)
+            'status' => match (true) {
+                $message === null => ReminderStatus::Skipped,
+                $message->status === MessageStatus::Failed => ReminderStatus::Failed,
+                default => ReminderStatus::Sent,
+            },
             'patient_message_id' => $message?->id,
         ]);
     }

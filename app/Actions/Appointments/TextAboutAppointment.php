@@ -31,36 +31,35 @@ class TextAboutAppointment
     /** A move that needed approval and was turned down: the visit it would have replaced stands. */
     public const MOVE_DECLINED = 'move_declined';
 
+    /** Answers that change what the patient expects: if a text can't carry them, a person calls. */
+    private const MUST_REACH = [self::DECLINED, self::MOVE_DECLINED, self::WITHDRAWN];
+
     public function __construct(private TextPatient $textPatient) {}
 
-    public function handle(Appointment $appointment, string $kind): ?PatientMessage
+    /**
+     * `$politely`: the clinic sends it on its own (a reminder, an answer by its rules), so it waits
+     * for the texting hours. The answers that change what the patient expects (declined, cancelled,
+     * not moved, a request now confirmed) must reach them: if they can't, a person calls (TextPatient).
+     */
+    public function handle(Appointment $appointment, string $kind, bool $politely = false): ?PatientMessage
     {
         $appointment->loadMissing('patient', 'provider', 'location');
         $clinic = Organization::findOrFail($appointment->organization_id);
         $when = $appointment->starts_at->setTimezone($appointment->location->timezone)->format('D, M j \a\t g:i A');
         $with = "{$appointment->provider->first_name} {$appointment->provider->last_name}";
-
-        if ($kind === self::DECLINED) {
-            return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we're sorry, we couldn't confirm your request for {$when}. Please call us to find another time.");
-        }
-        if ($kind === self::MOVE_DECLINED) {
-            return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we couldn't move your visit, so your time stays {$when} with {$with}. Call us if that doesn't work.");
-        }
-        if ($kind === self::WITHDRAWN) {
-            return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we're sorry, we have to cancel your visit {$when}. Please call us to find another time.");
-        }
-
-        if ($appointment->status === AppointmentStatus::Requested) {
-            return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we got your request for {$when} with {$with}. We'll text you once it's confirmed. Reply STOP to opt out.");
-        }
-
-        $link = $this->link($appointment);
         $video = $appointment->visit_mode === VisitMode::Telehealth && $appointment->provider->telehealth_url ? " Video room: {$appointment->provider->telehealth_url}" : '';
+        $answersARequest = $kind === self::BOOKED && $appointment->approved_at !== null;
 
-        return $this->textPatient->handle($appointment->patient, match ($kind) {
-            self::BOOKED => "{$clinic->name}: you're booked for {$when} with {$with}. Confirm or cancel: {$link} Reply STOP to opt out.",
-            self::REMINDER => "{$clinic->name}: reminder of your visit {$when} with {$with}.{$video} Confirm or cancel: {$link}",
-        });
+        $body = match (true) {
+            $kind === self::DECLINED => "{$clinic->name}: we're sorry, we couldn't confirm your request for {$when}. Please call us to find another time.",
+            $kind === self::MOVE_DECLINED => "{$clinic->name}: we couldn't move your visit, so your time stays {$when} with {$with}. Call us if that doesn't work.",
+            $kind === self::WITHDRAWN => "{$clinic->name}: we're sorry, we have to cancel your visit {$when}. Please call us to find another time.",
+            $appointment->status === AppointmentStatus::Requested => "{$clinic->name}: we got your request for {$when} with {$with}. We'll text you once it's confirmed. Reply STOP to opt out.",
+            $kind === self::BOOKED => "{$clinic->name}: you're booked for {$when} with {$with}. Confirm or cancel: {$this->link($appointment)} Reply STOP to opt out.",
+            $kind === self::REMINDER => "{$clinic->name}: reminder of your visit {$when} with {$with}.{$video} Confirm or cancel: {$this->link($appointment)}",
+        };
+
+        return $this->textPatient->handle($appointment->patient, $body, politely: $politely, mustReach: in_array($kind, self::MUST_REACH, true) || $answersARequest);
     }
 
     /** A new link for this visit; only its hash is stored. */

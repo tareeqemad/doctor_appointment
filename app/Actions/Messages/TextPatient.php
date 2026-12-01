@@ -6,6 +6,7 @@ use App\Enums\Channel;
 use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
+use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Services\SmsService;
@@ -15,19 +16,29 @@ use Throwable;
  * Texts a patient on the number they allowed texts on, and keeps the message (encrypted) in their
  * file. Nothing is sent to a patient who didn't allow texts. A text carrying a secret (a one-time
  * code) is kept as `$keptAs` instead, so the file never holds the secret.
+ *
+ *  - `$politely`: a text the clinic sends on its own (a reminder, an answer by its rules) goes out
+ *    only within its texting hours (Settings → Patient texts); outside them it waits, queued, for
+ *    messages:send-queued. A text a person (or Pulse, on a call) causes right now goes now.
+ *  - `$mustReach`: a text the patient has to get (a decline, a cancellation). When it can't reach
+ *    them, no number that takes texts or the send failed, a person calls instead (CallInstead).
  */
 class TextPatient
 {
-    public function __construct(private SmsService $sms) {}
+    public function __construct(private SmsService $sms, private CallInstead $callInstead) {}
 
     /** @return PatientMessage|null null when the patient has no number to text */
-    public function handle(Patient $patient, string $body, ?string $keptAs = null): ?PatientMessage
+    public function handle(Patient $patient, string $body, ?string $keptAs = null, bool $politely = false, bool $mustReach = false): ?PatientMessage
     {
-        $phone = $patient->textablePhone();
-        if ($phone === null) {
+        if ($patient->textablePhone() === null) {
+            if ($mustReach) {
+                $this->callInstead->handle($patient, $body, 'no number that takes texts');
+            }
+
             return null;
         }
 
+        $sendAt = $politely ? ClinicSettings::for($patient->organization_id)->nextTextingMoment(now()) : now();
         $message = PatientMessage::create([
             'organization_id' => $patient->organization_id,
             'patient_id' => $patient->id,
@@ -36,15 +47,45 @@ class TextPatient
             'author_type' => MessageAuthor::System,
             'body' => $keptAs ?? $body,
             'status' => MessageStatus::Queued,
+            'send_after' => $sendAt->isFuture() ? $sendAt : null,
+            'must_reach' => $mustReach,
         ]);
 
-        try {
-            $message->update(['external_message_id' => $this->sms->send($phone->number, $body), 'status' => MessageStatus::Sent, 'sent_at' => now()]);
-        } catch (Throwable $failure) {
-            report($failure);
-            $message->update(['status' => MessageStatus::Failed]);
+        if ($message->send_after === null) {
+            $this->deliver($message, $body);
         }
 
         return $message;
+    }
+
+    /**
+     * Sends a message now (a queued one when its time comes, with the number the patient allows
+     * texts on at that moment). A secret is never queued, so the kept body is the one to send.
+     */
+    public function deliver(PatientMessage $message, ?string $body = null): void
+    {
+        $phone = $message->patient->textablePhone();
+        if ($phone === null) {
+            $this->failed($message, 'no number that takes texts');
+
+            return;
+        }
+
+        try {
+            $message->update(['external_message_id' => $this->sms->send($phone->number, $body ?? $message->body), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
+        } catch (Throwable $failure) {
+            report($failure);
+            $this->failed($message, 'the text failed to send');
+        }
+    }
+
+    /** It didn't go (or the provider later said it wasn't delivered): marked failed, and a person calls when it had to reach them. */
+    public function failed(PatientMessage $message, string $why): void
+    {
+        $message->update(['status' => MessageStatus::Failed, 'send_after' => null]);
+
+        if ($message->must_reach) {
+            $this->callInstead->handle($message->patient, $message->body, $why);
+        }
     }
 }

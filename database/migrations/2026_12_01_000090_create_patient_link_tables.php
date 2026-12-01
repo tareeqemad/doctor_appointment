@@ -75,6 +75,8 @@ return new class extends Migration
             $table->string('author_type', 15);                       // patient | staff | agent | system
             $table->text('body');                                    // encrypted
             $table->string('status', 15);                            // queued | sent | delivered | failed | received
+            $table->timestampTz('send_after')->nullable();           // queued until then: a text the clinic sends on its own waits out the night (texts_from / texts_until)
+            $table->boolean('must_reach')->default(false);           // a decline, a cancellation: if it can't be sent, a person calls instead (TextPatient)
             $table->string('external_message_id', 100)->nullable();
             $table->timestampTz('sent_at')->nullable();
             $table->auditColumns();
@@ -82,6 +84,8 @@ return new class extends Migration
             $table->index(['organization_id', 'patient_id', 'created_at']);
             $table->unique(['organization_id', 'id', 'channel']);    // lets reminders and outreach check they name the message's channel
         });
+        // The queued-texts sender (messages:send-queued) looks only at texts still waiting.
+        DB::statement("CREATE INDEX patient_messages_waiting ON patient_messages (organization_id, send_after) WHERE status = 'queued'");
 
         Schema::create('appointment_reminders', function (Blueprint $table) {
             $table->id();

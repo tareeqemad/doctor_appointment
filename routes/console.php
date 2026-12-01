@@ -3,6 +3,7 @@
 use App\Actions\Agent\IssuePulseToken;
 use App\Actions\Appointments\AnswerOverdueRequests;
 use App\Actions\Appointments\SendDueReminders;
+use App\Actions\Messages\SendQueuedTexts;
 use App\Enums\AppointmentStatus;
 use App\Models\ApiIdempotencyKey;
 use App\Models\Appointment;
@@ -33,6 +34,24 @@ Artisan::command('appointments:send-reminders', function (SendDueReminders $send
 })->purpose('Text patients the reminders that are due');
 
 Schedule::command('appointments:send-reminders')->everyFiveMinutes()->withoutOverlapping();
+
+/*
+ | Texts the clinic sent on its own outside its texting hours (a request answered by its rules at
+ | night): they go out once the texting hours start.
+ */
+Artisan::command('messages:send-queued', function (SendQueuedTexts $sendQueued, TenantContext $tenant) {
+    $clinics = DB::connection(config('database.platform') ?: null)->table('organizations')->where('is_active', true)->pluck('id');
+
+    $sent = $clinics->sum(function (int $clinicId) use ($sendQueued, $tenant) {
+        $tenant->enter($clinicId);
+
+        return $sendQueued->handle();
+    });
+
+    $this->info("Queued texts handled: {$sent}");
+})->purpose('Send the texts that waited for each clinic\'s texting hours');
+
+Schedule::command('messages:send-queued')->everyMinute()->withoutOverlapping();
 
 /*
  | Times Pulse held for a caller who never said yes: free them once the hold runs out, so they show

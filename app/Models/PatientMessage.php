@@ -27,6 +27,8 @@ class PatientMessage extends Model
             'author_type' => MessageAuthor::class,
             'body' => 'encrypted',
             'sent_at' => 'datetime',
+            'send_after' => 'datetime',
+            'must_reach' => 'boolean',
         ];
     }
 

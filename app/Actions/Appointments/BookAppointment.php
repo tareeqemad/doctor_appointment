@@ -124,13 +124,19 @@ class BookAppointment
         return $appointment;
     }
 
-    /** A text the clinic's reminder_hours before the visit, unless that moment has already passed. */
+    /**
+     * A text the clinic's reminder_hours before the visit, unless that moment has already passed.
+     * A moment outside the clinic's texting hours (a 2-hour reminder for an 8 AM visit) moves
+     * earlier, to the end of the texting hours before it: a reminder the evening before beats one
+     * at 6 AM, and one that came after the visit started.
+     */
     public function scheduleReminder(Appointment $appointment): void
     {
-        $hours = ClinicSettings::for($appointment->organization_id)->reminder_hours;
-        $at = $appointment->starts_at->copy()->subHours($hours);
+        $settings = ClinicSettings::for($appointment->organization_id);
+        $hours = $settings->reminder_hours;
+        $at = $hours > 0 ? $settings->lastTextingMoment($appointment->starts_at->copy()->subHours($hours)) : null;
 
-        if ($hours > 0 && $at->isFuture()) {
+        if ($at?->isFuture()) {
             $appointment->reminders()->create(['channel' => Channel::Sms, 'scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);
         }
     }

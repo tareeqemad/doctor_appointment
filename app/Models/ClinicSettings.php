@@ -6,6 +6,8 @@ use App\Enums\IdentityCheck;
 use App\Enums\UnansweredRequest;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +26,8 @@ use RuntimeException;
  * @property IdentityCheck $identity_check
  * @property bool $show_caller_name
  * @property int $approval_window_hours
+ * @property string $texts_from 'HH:MM:SS', clinic time
+ * @property string $texts_until
  * @property UnansweredRequest $unanswered_request
  */
 class ClinicSettings extends Model
@@ -37,6 +41,8 @@ class ClinicSettings extends Model
     public const APPROVAL_WINDOWS = [2, 4, 12, 24, 48, 72];
 
     protected $guarded = ['id'];
+
+    private ?string $clinicTimezone = null;
 
     /** The clinic the request works in. */
     public static function current(): self
@@ -63,6 +69,52 @@ class ClinicSettings extends Model
             'approval_window_hours' => 'integer',
             'unanswered_request' => UnansweredRequest::class,
         ];
+    }
+
+    /**
+     * The first moment at or after `$at` the clinic texts on its own (reminders, answers by its
+     * rules), in the clinic's time zone: `$at` itself inside the texting hours, else the next
+     * texts_from. Returned in UTC.
+     */
+    public function nextTextingMoment(CarbonInterface $at): CarbonImmutable
+    {
+        $local = CarbonImmutable::instance($at)->setTimezone($this->timezone());
+        [$from, $until] = $this->textingHours($local);
+
+        $next = match (true) {
+            $local->lt($from) => $from,
+            $local->lt($until) => $local,
+            default => $this->textingHours($local->addDay())[0],
+        };
+
+        return $next->utc();   // a time is stored as given, so in UTC
+    }
+
+    /** The last moment at or before `$at` the clinic texts on its own: `$at` inside the texting hours, else the previous texts_until. */
+    public function lastTextingMoment(CarbonInterface $at): CarbonImmutable
+    {
+        $local = CarbonImmutable::instance($at)->setTimezone($this->timezone());
+        [$from, $until] = $this->textingHours($local);
+
+        $last = match (true) {
+            $local->gte($until) => $until,
+            $local->gte($from) => $local,
+            default => $this->textingHours($local->subDay())[1],
+        };
+
+        return $last->utc();
+    }
+
+    /** @return array{0: CarbonImmutable, 1: CarbonImmutable} the texting hours of the day of `$local` */
+    private function textingHours(CarbonImmutable $local): array
+    {
+        return [$local->setTimeFromTimeString($this->texts_from), $local->setTimeFromTimeString($this->texts_until)];
+    }
+
+    /** The clinic's time zone (Organization), read once per settings object. */
+    private function timezone(): string
+    {
+        return $this->clinicTimezone ??= Organization::whereKey($this->organization_id)->value('timezone');
     }
 
     /** Whether a cancellation of a visit starting at this time counts as late. */

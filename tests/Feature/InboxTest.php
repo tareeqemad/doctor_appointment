@@ -8,6 +8,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\AutoApprovalReason;
 use App\Enums\CancellationParty;
+use App\Enums\MessageStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -382,6 +383,31 @@ class InboxTest extends TestCase
         $this->assertSame(AppointmentStatus::Confirmed, $approved->status);
         $this->assertSame(AutoApprovalReason::NoAnswerInTime, $approved->auto_approved_because);
         $this->assertNull($approved->approved_by_user_id);
+    }
+
+    public function test_an_answer_a_text_cant_carry_becomes_a_call_and_one_made_at_night_waits_for_morning(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 05:00', 'UTC'));   // 10 PM in Denver
+        $noTexts = $this->requested();
+        $noTexts->patient->phones()->update(['can_receive_sms' => false]);
+        $atNight = $this->requested();
+        Task::where('task_type', TaskType::BookingApproval)->update(['due_at' => now()->subMinute()]);
+
+        $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
+
+        // the patient who takes no texts: a person calls, with what the text would have said
+        $call = Task::where('task_type', TaskType::Callback)->where('patient_id', $noTexts->patient_id)->sole();
+        $this->assertSame(TaskPriority::High, $call->priority);
+        $this->assertStringContainsString("we couldn't confirm your request", $call->comments()->sole()->body);
+
+        // the other: kept, not sent, until the clinic's texting hours start (8 AM Denver)
+        $waiting = PatientMessage::where('patient_id', $atNight->patient_id)->sole();
+        $this->assertSame(MessageStatus::Queued, $waiting->status);
+        $this->assertTrue($waiting->send_after->equalTo(CarbonImmutable::parse('2026-12-02 08:00', 'America/Denver')));
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 08:00', 'America/Denver'));
+        $this->artisan('messages:send-queued')->assertSuccessful();
+        $this->assertSame(MessageStatus::Sent, $waiting->fresh()->status);
     }
 
     public function test_what_the_clinics_rules_approved_is_listed_and_can_still_be_turned_down(): void

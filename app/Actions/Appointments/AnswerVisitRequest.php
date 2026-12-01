@@ -34,7 +34,8 @@ class AnswerVisitRequest
                 $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);
             }
             $this->requestTask->close($visit, $because ? "Approved by the clinic's rules: {$because->label()}" : 'Approved');
-            DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED));
+            // answered by the rules, on their own: the text waits for the texting hours
+            DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED, politely: $because !== null));
 
             return $visit;
         });
@@ -48,8 +49,8 @@ class AnswerVisitRequest
             $old = $this->movedFrom($visit);
             $this->requestTask->close($visit, ($unanswered ? 'Declined: no one answered in time' : 'Declined').($old ? ' (their first time stands)' : ''));
             DB::afterCommit(fn () => $old
-                ? $this->textAbout->handle($old, TextAboutAppointment::MOVE_DECLINED)
-                : $this->textAbout->handle($visit, TextAboutAppointment::DECLINED));
+                ? $this->textAbout->handle($old, TextAboutAppointment::MOVE_DECLINED, politely: $unanswered)
+                : $this->textAbout->handle($visit, TextAboutAppointment::DECLINED, politely: $unanswered));
 
             return $visit;
         });

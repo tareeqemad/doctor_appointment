@@ -85,6 +85,17 @@ class VisitTextsTest extends TestCase
         $this->assertTrue($reminder->scheduled_at->equalTo($visit->starts_at->subDay()));
     }
 
+    public function test_a_reminder_that_would_come_at_night_comes_the_evening_before(): void
+    {
+        $this->setClinicSettings($this->clinic, ['reminder_hours' => 2]);
+        $this->clinic->update(['timezone' => 'America/Denver']);
+
+        $visit = $this->book('2027-03-03 09:00');   // 2 hours before is 7 AM, before the clinic's texting hours (8 AM to 9 PM)
+
+        $this->assertTrue(AppointmentReminder::sole()->scheduled_at->equalTo(CarbonImmutable::parse('2027-03-02 21:00', 'America/Denver')));
+        $this->assertTrue($visit->starts_at->isAfter(AppointmentReminder::sole()->scheduled_at));
+    }
+
     public function test_a_patient_who_did_not_allow_texts_gets_none(): void
     {
         $this->patient->phones()->update(['can_receive_sms' => false]);

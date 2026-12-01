@@ -31,6 +31,8 @@ return new class extends Migration
             $table->smallInteger('late_cancel_hours')->default(0);            // closer than this is a late cancellation (0 = no policy)
             $table->string('late_cancel_policy', 200)->nullable();            // what applies then, in the clinic's words
             $table->smallInteger('reminder_hours')->default(24);              // a text this long before each visit (0 = none)
+            $table->time('texts_from')->default('08:00');                     // texts the clinic sends on its own (reminders, answers by its rules)
+            $table->time('texts_until')->default('21:00');                    // go out only between these times, clinic time
             $table->string('urgent_alert_phone', 16)->nullable();             // E.164: a clinician texted at once in a crisis (confirmed by a test text)
             $table->string('identity_check', 20)->default('code_when_risky'); // IdentityCheck
             $table->boolean('show_caller_name')->default(true);               // unverified callers' names in the inbox
@@ -144,6 +146,7 @@ return new class extends Migration
         Constraint::check('clinic_settings', 'late_cancel_has_policy', 'late_cancel_hours = 0 OR late_cancel_policy IS NOT NULL');
         Constraint::check('clinic_settings', 'valid_alert_phone', "urgent_alert_phone IS NULL OR urgent_alert_phone ~ '^\\+1[0-9]{10}$'");
         Constraint::in('clinic_settings', 'identity_check', ['name_and_dob', 'code_when_risky', 'code_always']);
+        Constraint::check('clinic_settings', 'texting_hours_in_order', 'texts_from < texts_until');
         Constraint::check('clinic_settings', 'valid_approval_window', 'approval_window_hours IN (2, 4, 12, 24, 48, 72)');
         Constraint::in('clinic_settings', 'unanswered_request', ['decline', 'approve']);
         Constraint::check('provider_licenses', 'valid_state', "state ~ '^[A-Z]{2}$'");
