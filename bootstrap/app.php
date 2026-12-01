@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsurePlatformStaff;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveOrganization;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToPriorityList(AuthenticatesRequests::class, ResolveOrganization::class);
 
         $middleware->web(append: [
+            SecurityHeaders::class,
             HandleInertiaRequests::class,
             // Pages hold patient data: never keep them in the browser or a proxy cache (back button included).
             'cache.headers:no_store;private',

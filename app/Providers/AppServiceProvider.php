@@ -14,6 +14,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,6 +26,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Blueprint::mixin(new TenantBlueprint);
+
+        // One password policy (Password::defaults()): long, mixed case, a number, and not in a known
+        // data breach. The breach check sends only the first 5 characters of the password's SHA-1
+        // hash to haveibeenpwned.com (k-anonymity), never the password; if that service can't be
+        // reached the check passes rather than block a staff member.
+        Password::defaults(fn () => Password::min(12)->mixedCase()->numbers()->uncompromised());
 
         // Header and sidebar share one picture of the signed-in user and their workspace.
         $this->app->scoped(ShellComposer::class);

@@ -373,7 +373,7 @@ ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
 
 **Append-only tables** (no UPDATE/DELETE granted to `app_runtime`): `audit_logs`, `appointment_status_changes`, `appointment_stage_changes`, `task_events`, `patient_consents`, `patient_messages`, `agent_messages`, `agent_tool_calls`, `patient_ledger_entries`.
 
-**The audit trail writes itself and can't be rewritten.** Every sign-in (`RecordSignIn`), patient search (`PatientController@filter`) and every create, change or delete in the patient file and appointments (the `RecordsAuditTrail` model trait) goes through `RecordAuditEvent`. A change stores the field names only; `changes` is encrypted. The database sets `occurred_at` and the chain: a `BEFORE INSERT` trigger locks the clinic's chain, stores the previous line's hash in `previous_row_hash` and hashes the line with it into `row_hash`, so an edited or deleted line breaks every hash after it.
+**The audit trail writes itself and can't be rewritten.** Every sign-in attempt (`RecordSignIn`: `login`, `login_failed` with the email typed, `lockout`), patient search (`PatientController@filter`) and every create, change or delete in the patient file and appointments (the `RecordsAuditTrail` model trait) goes through `RecordAuditEvent`. A change stores the field names only; `changes` is encrypted. The database sets `occurred_at` and the chain: a `BEFORE INSERT` trigger locks the clinic's chain, stores the previous line's hash in `previous_row_hash` and hashes the line with it into `row_hash`, so an edited or deleted line breaks every hash after it.
 
 **CHECKs worth naming**:
 

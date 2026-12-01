@@ -24,7 +24,7 @@ return new class extends Migration
                 user_id bigint,
                 api_client_id bigint,
                 patient_account_id bigint,
-                action varchar(10) NOT NULL,
+                action varchar(20) NOT NULL,
                 subject_type varchar(50),
                 subject_id bigint,
                 patient_id bigint,
@@ -46,7 +46,7 @@ return new class extends Migration
 
         $this->hashChain();
 
-        Constraint::in('audit_logs', 'action', ['view', 'search', 'create', 'update', 'delete', 'export', 'login']);
+        Constraint::in('audit_logs', 'action', ['view', 'search', 'create', 'update', 'delete', 'export', 'login', 'login_failed', 'lockout']);
     }
 
     /**

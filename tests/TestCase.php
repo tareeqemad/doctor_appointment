@@ -8,9 +8,30 @@ use App\Models\OrganizationUser;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 
 abstract class TestCase extends BaseTestCase
 {
+    /** @var list<string> passwords the fake breach service reports as leaked */
+    protected array $breachedPasswords = [];
+
+    /** Tests never reach the network: the password breach check is answered from $breachedPasswords. */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::preventStrayRequests();
+        Http::fake(['api.pwnedpasswords.com/range/*' => function (Request $request) {
+            $prefix = substr($request->url(), -5);
+            $leaked = collect($this->breachedPasswords)->map(fn (string $password) => strtoupper(sha1($password)))
+                ->filter(fn (string $hash) => str_starts_with($hash, $prefix))
+                ->map(fn (string $hash) => substr($hash, 5).':4213');
+
+            return Http::response($leaked->implode("\n"));
+        }]);
+    }
+
     /** Sign in as a new staff member of the clinic with one built-in role (clinic admin by default). */
     protected function signInToClinic(?Organization $clinic = null, string $role = InstallSystemRoles::CLINIC_ADMIN): User
     {

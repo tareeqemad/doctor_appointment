@@ -199,6 +199,7 @@ Backend rules:
 
 ## 5. Data & security (HIPAA)
 
+- Sign-in security: failed sign-ins are limited per account + device, per device and per account (`LoginRequest::LIMITS`); every attempt is audited. Passwords follow one policy, `Password::defaults()` (AppServiceProvider: 12+ characters, mixed case, a number, not in a known breach); never write another rule. Sessions are encrypted, HTTPS-only in production and end after 15 idle minutes; "Keep me signed in" lasts 12 hours (`auth.guards.web.remember`). `SecurityHeaders` sends the CSP: an inline `<script>` needs `nonce="{{ Vite::cspNonce() }}"`, and inline event handlers (`onclick=`) are not allowed.
 - Access: clinic routes run inside `['auth', 'tenant']` (the clinic comes from the signed-in user's memberships). Each page or action needs a permission from `App\Enums\Permission`: route middleware `can:patients.view`, `@can` in Blade, `'can'` on a menu item in `config/navigation.php`. Built-in roles live in `App\Actions\Access\InstallSystemRoles`.
 - Platform console routes (`/platform`, middleware `platform`) are for platform staff only, use the platform database connection and never read patient tables.
 

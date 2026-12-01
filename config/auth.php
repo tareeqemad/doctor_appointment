@@ -41,6 +41,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // "Keep me signed in" lasts one working shift (minutes), not Laravel's five years.
+            'remember' => (int) env('AUTH_REMEMBER_MINUTES', 720),
         ],
     ],
 

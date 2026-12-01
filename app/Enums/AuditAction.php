@@ -11,4 +11,6 @@ enum AuditAction: string
     case Delete = 'delete';
     case Export = 'export';
     case Login = 'login';
+    case LoginFailed = 'login_failed';
+    case Lockout = 'lockout';
 }
