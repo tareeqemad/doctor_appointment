@@ -7,9 +7,11 @@ use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
 use App\Enums\AutoApprovalReason;
 use App\Models\AgentConversation;
+use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Patient;
+use App\Models\Provider;
 use Carbon\CarbonInterface;
 
 /**
@@ -23,16 +25,24 @@ use Carbon\CarbonInterface;
  *  - the clinic has seen them: a completed visit
  *  - the call was not a crisis
  * Anything else waits for a person, who sees why on the request (InboxContext).
+ *
+ * Moving a visit keeps its approval: the clinic approved this patient for this visit with this
+ * provider, not a time. A confirmed visit moved to another time with the same provider and type is
+ * confirmed; a move to another provider is decided afresh (MoveAppointment keeps the old visit
+ * until then).
  */
 class DecideApproval
 {
     /** @return array{status: AppointmentStatus, because: ?AutoApprovalReason} Confirmed (because = null: no approval was needed), or Requested */
-    public function handle(AppointmentType $type, Patient $patient, Actor $rulesOf, ?AgentConversation $conversation): array
+    public function handle(AppointmentType $type, Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Appointment $replaces = null, ?Provider $provider = null): array
     {
         $asksApproval = in_array($rulesOf, [Actor::Agent, Actor::PatientLink], true) && $type->approval_policy !== ApprovalPolicy::Never;
+        $keepsApproval = $replaces?->status === AppointmentStatus::Confirmed
+            && $replaces->appointment_type_id === $type->id
+            && $replaces->provider_id === ($provider?->id ?? $replaces->provider_id);
 
         return match (true) {
-            ! $asksApproval => ['status' => AppointmentStatus::Confirmed, 'because' => null],
+            ! $asksApproval, $keepsApproval => ['status' => AppointmentStatus::Confirmed, 'because' => null],
             $type->approval_policy === ApprovalPolicy::NewPatients && $this->isKnownAndConfirmed($patient, $rulesOf, $conversation) => ['status' => AppointmentStatus::Confirmed, 'because' => AutoApprovalReason::ReturningPatient],
             default => ['status' => AppointmentStatus::Requested, 'because' => null],
         };

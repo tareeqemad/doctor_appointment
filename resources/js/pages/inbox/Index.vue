@@ -50,7 +50,7 @@ const detail = ref(null);
 async function open(item) {
     selected.value = item.ulid;
     detail.value = null;
-    detail.value = await get_data(`/inbox/${item.kind === 'request' ? 'requests' : 'tasks'}/${item.ulid}`, {}, { loading: false });
+    detail.value = await get_data(`/inbox/tasks/${item.ulid}`, {}, { loading: false });
 }
 const closePane = () => ((selected.value = null), (detail.value = null));
 
@@ -68,9 +68,9 @@ async function takeNext() {
     const next = await get_data('/inbox/next', {}, { loading: false });
     caughtUp.value = !next.ulid;
     focusing.value = Boolean(next.ulid);
-    next.ulid ? open({ ulid: next.ulid, kind: 'task' }) : closePane();
+    next.ulid ? open({ ulid: next.ulid }) : closePane();
 }
-const stopFocus = () => ((focusing.value = false), reload(() => selected.value && open({ ulid: selected.value, kind: 'task' })));
+const stopFocus = () => ((focusing.value = false), reload(() => selected.value && open({ ulid: selected.value })));
 const afterAction = () => reload(focusing.value ? takeNext : openNext);
 
 const doneForm = useForm({ tasks: [], resolution: '' });
@@ -150,7 +150,7 @@ const sendCode = () => sendCodeForm.post(`/inbox/tasks/${selected.value}/code`, 
 const checkCode = () =>
     codeForm.post(`/inbox/tasks/${selected.value}/code/check`, {
         preserveScroll: true,
-        onSuccess: () => (codeForm.reset(), (codeSent.value = false), open({ ulid: selected.value, kind: 'task' })),
+        onSuccess: () => (codeForm.reset(), (codeSent.value = false), open({ ulid: selected.value })),
     });
 watch(selected, () => ((codeSent.value = false), codeForm.reset(), codeForm.clearErrors(), sendCodeForm.clearErrors()));
 
@@ -169,25 +169,27 @@ const linkPatient = (ulid) =>
         { patient: ulid },
         {
             preserveScroll: true,
-            onSuccess: () => ((chartSearch.value = ''), reload(() => open({ ulid: selected.value, kind: 'task' }))),
+            onSuccess: () => ((chartSearch.value = ''), reload(() => open({ ulid: selected.value }))),
         },
     );
 const unlinkPatient = () =>
-    router.delete(`/inbox/tasks/${selected.value}/patient`, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value, kind: 'task' })) });
+    router.delete(`/inbox/tasks/${selected.value}/patient`, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
 watch(selected, () => ((chartSearch.value = ''), (chartMatches.value = [])));
 
 const OUTCOME_ICONS = { booked: 'ti-calendar-event', resolved: 'ti-circle-check', no_answer: 'ti-phone-x', left_voicemail: 'ti-message-2' };
 
-const claim = () => router.post(`/inbox/tasks/${selected.value}/claim`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value, kind: 'task' })) });
+const claim = () => router.post(`/inbox/tasks/${selected.value}/claim`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
 /** Each selected patient gets times for their usual visit; the ones that can't are listed in the message. */
 const textTimesToMany = () => router.post('/inbox/tasks/text-times', { tasks: picked.value }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload()) });
-const approve = (ulids) => router.post('/inbox/requests/approve', { appointments: ulids }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload(openNext)) });
-const decline = () => router.post(`/inbox/requests/${selected.value}/decline`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
+/** Visit requests are answered by their visit (the rows and the pane are their tasks). */
+const visitOf = (taskUlids) => taskUlids.map((ulid) => rows.value.find((row) => row.ulid === ulid)?.appointment).filter(Boolean);
+const approve = (appointments) => router.post('/inbox/requests/approve', { appointments }, { preserveScroll: true, onSuccess: () => ((picked.value = []), reload(openNext)) });
+const decline = () => router.post(`/inbox/requests/${detail.value.request.appointment}/decline`, {}, { preserveScroll: true, onSuccess: () => reload(openNext) });
 /** Turn down a visit the clinic's rules approved: cancelled, the patient texted to call. */
 const withdraw = () =>
-    router.post(`/inbox/requests/${selected.value}/withdraw`, {}, { preserveScroll: true, onSuccess: () => (reload(), open({ kind: 'request', ulid: selected.value })) });
-/** A request still waiting for a person (not one the rules approved, or one already closed). */
-const isWaitingRequest = computed(() => detail.value?.kind === 'request' && !detail.value.auto_approved && !detail.value.status_label);
+    router.post(`/inbox/requests/${detail.value.request.appointment}/withdraw`, {}, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
+/** A request still waiting for an answer. */
+const isWaitingRequest = computed(() => Boolean(detail.value?.request?.can_answer));
 
 // ── Many at once ─────────────────────────────────────────────────────────
 const picked = ref([]);
@@ -205,7 +207,7 @@ function onKey(event) {
     else if (event.key === 'k' && index > 0) open(rows.value[index - 1]);
     else if (['1', '2', '3', '4'].includes(event.key) && detail.value?.is_callback) recordOutcome(detail.value.outcomes[Number(event.key) - 1].value);
     else if (event.key === '5' && detail.value?.can_text_times && !offering.value) openOffer();
-    else if (event.key === 'a' && isWaitingRequest.value) approve([selected.value]);
+    else if (event.key === 'a' && isWaitingRequest.value) approve([detail.value.request.appointment]);
     else if (event.key === 'n' && !focusing.value && props.ready > 0) takeNext();
     else if (event.key === 'Escape' && focusing.value) stopFocus();
     else return;
@@ -297,7 +299,7 @@ watch(
                                 <span class="form-check-label">{{ picked.length ? `${picked.length} selected` : `${total} in ${counts.find((c) => c.key === tab)?.label}` }}</span>
                             </label>
                             <template v-if="picked.length">
-                                <ActionButton v-if="isRequests" action="confirm" size="sm" @click="approve(picked)">Approve {{ picked.length }}</ActionButton>
+                                <ActionButton v-if="isRequests" action="confirm" size="sm" @click="approve(visitOf(picked))">Approve {{ picked.length }}</ActionButton>
                                 <form v-else class="inbox-bulk-done" @submit.prevent="markDone(picked)">
                                     <input
                                         v-model="doneForm.resolution"
@@ -398,11 +400,11 @@ watch(
                                             :class="detail.priority === 'stat' ? 'tone-danger' : detail.priority === 'high' ? 'tone-warning' : 'tone-secondary'"
                                             >{{ detail.priority_label }}</span
                                         >
-                                        <span>{{ detail.kind === 'request' ? `Requested by ${detail.booked_by}` : (detail.reason ?? detail.type) }}</span>
+                                        <span>{{ detail.request ? `Requested by ${detail.request.booked_by}` : (detail.reason ?? detail.type) }}</span>
                                         <span v-if="detail.rule">· {{ detail.rule }}</span>
                                     </p>
-                                    <h2>{{ detail.title }}</h2>
-                                    <p class="inbox-from">{{ detail.kind === 'request' ? `${detail.when} · ${detail.where}` : detail.created }}</p>
+                                    <h2>{{ detail.request?.title ?? detail.title }}</h2>
+                                    <p class="inbox-from">{{ detail.request ? `${detail.request.when} · ${detail.request.where}` : detail.created }}</p>
                                 </div>
                             </header>
 
@@ -434,7 +436,11 @@ watch(
                                     <dd>{{ detail.is_mine ? 'You' : detail.claimed_by }}</dd>
                                 </template>
                             </dl>
-                            <p v-if="detail.note" class="inbox-note">"{{ detail.note }}"</p>
+                            <p v-if="detail.request?.note" class="inbox-note">"{{ detail.request.note }}"</p>
+                            <p v-if="detail.request?.moves_from" class="inbox-risk is-confirmed">
+                                <i class="ti ti-switch-horizontal" aria-hidden="true"></i> A move: their visit {{ detail.request.moves_from }} stays until you answer. Approve cancels it; decline keeps it.
+                            </p>
+                            <p v-if="detail.request?.answer_by" class="form-note">Answer {{ detail.request.answer_by }}, or the clinic's rule for unanswered requests applies.</p>
 
                             <p v-if="detail.identity_confirmed" class="inbox-risk is-confirmed">
                                 <i class="ti ti-shield-check" aria-hidden="true"></i> Confirmed with a code texted to the phone on the chart · {{ detail.identity_confirmed.by }}
@@ -466,7 +472,7 @@ watch(
                                 </p>
                             </section>
 
-                            <section v-if="!detail.patient && detail.kind === 'task' && !detail.done" class="inbox-who" aria-label="Who is calling">
+                            <section v-if="!detail.patient && !detail.request && !detail.done" class="inbox-who" aria-label="Who is calling">
                                 <p v-if="detail.charts_on_number !== null" class="inbox-who-said">
                                     {{ detail.charts_on_number ? `${detail.charts_on_number} chart(s) on file with this number.` : 'No chart on file with this number.' }} Find
                                     theirs by name.
@@ -549,13 +555,12 @@ watch(
 
                             <p v-if="detail.done" class="form-note">Done by {{ detail.done.by }} {{ detail.done.at }}: {{ detail.done.resolution }}</p>
 
-                            <p v-if="detail.auto_approved" class="form-note"><i class="ti ti-robot" aria-hidden="true"></i> Approved by the clinic's rules: {{ detail.auto_approved }}.</p>
-                            <p v-if="detail.status_label" class="form-note">This visit is {{ detail.status_label.toLowerCase() }}.</p>
+                            <p v-if="detail.request?.status_label" class="form-note">This visit is {{ detail.request.status_label.toLowerCase() }}.</p>
                             <footer v-if="isWaitingRequest" class="inbox-detail-actions">
                                 <ActionButton action="cancel-visit" size="sm" @click="decline">Decline</ActionButton>
-                                <ActionButton action="confirm" size="sm" @click="approve([detail.ulid])">Approve</ActionButton>
+                                <ActionButton action="confirm" size="sm" @click="approve([detail.request.appointment])">Approve</ActionButton>
                             </footer>
-                            <footer v-else-if="detail.can_withdraw" class="inbox-detail-actions">
+                            <footer v-else-if="detail.request?.can_withdraw" class="inbox-detail-actions">
                                 <ActionButton action="cancel-visit" size="sm" title="Cancel the visit and text the patient to call" @click="withdraw">Cancel visit</ActionButton>
                             </footer>
                             <footer v-else-if="detail.is_callback" class="inbox-outcome">

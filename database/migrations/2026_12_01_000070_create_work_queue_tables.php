@@ -93,6 +93,12 @@ return new class extends Migration
         Constraint::sameOrganization('work_queues', 'role_id', 'roles');
         // The inbox: open work by urgency, then due time.
         DB::statement("CREATE INDEX tasks_open_by_priority ON tasks (organization_id, priority, due_at) WHERE status IN ('open', 'claimed', 'waiting')");
+        // A visit request is a booking_approval task: one open at a time per visit, and the deadline
+        // sweeper (appointments:answer-overdue-requests) finds the overdue ones by due time.
+        DB::statement("CREATE UNIQUE INDEX tasks_one_open_approval ON tasks (appointment_id) WHERE task_type = 'booking_approval' AND status IN ('open', 'claimed', 'waiting')");
+        DB::statement("CREATE INDEX tasks_open_approvals ON tasks (organization_id, due_at) WHERE task_type = 'booking_approval' AND status IN ('open', 'claimed', 'waiting')");
+        // Approvals → "Approved by rules": decided approvals, the latest first.
+        DB::statement("CREATE INDEX tasks_decided_approvals ON tasks (organization_id, completed_at) WHERE task_type = 'booking_approval' AND status = 'done'");
 
         Constraint::in('task_attempts', 'outcome', ['booked', 'resolved', 'no_answer', 'left_voicemail']);
         Constraint::in('tasks', 'task_type', ['agent_handoff', 'booking_approval', 'callback', 'waitlist_offer', 'follow_up_outreach', 'import_review']);

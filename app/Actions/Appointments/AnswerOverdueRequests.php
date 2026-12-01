@@ -4,9 +4,11 @@ namespace App\Actions\Appointments;
 
 use App\Enums\AppointmentStatus;
 use App\Enums\AutoApprovalReason;
+use App\Enums\TaskType;
 use App\Enums\UnansweredRequest;
 use App\Models\Appointment;
 use App\Models\ClinicSettings;
+use App\Models\Task;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  */
 class AnswerOverdueRequests
 {
-    public function __construct(private AnswerVisitRequest $answer) {}
+    public function __construct(private AnswerVisitRequest $answer, private VisitRequestTask $requestTask) {}
 
     /** @return int requests answered */
     public function handle(): int
@@ -25,32 +27,47 @@ class AnswerOverdueRequests
         $choice = ClinicSettings::current()->unanswered_request;
         $handled = 0;
 
-        // In batches: after the job was stopped a clinic can have many at once.
-        Appointment::query()
-            ->where('status', AppointmentStatus::Requested)
-            ->where('hold_expires_at', '<', now())
+        // Open request tasks past their due time (tasks_open_approvals); in batches: after the job
+        // was stopped a clinic can have many at once.
+        Task::query()
+            ->where('task_type', TaskType::BookingApproval)
+            ->open()
+            ->where('due_at', '<', now())
             ->chunkById(200, function ($overdue) use ($choice, &$handled) {
-                foreach ($overdue as $visit) {
-                    $handled += (int) DB::transaction(fn () => $this->answer($visit->id, $choice));
+                foreach ($overdue as $task) {
+                    $handled += (int) DB::transaction(fn () => $this->answer($task->appointment_id, $choice));
                 }
             });
 
         return $handled;
     }
 
-    private function answer(int $id, UnansweredRequest $choice): bool
+    private function answer(int $appointmentId, UnansweredRequest $choice): bool
     {
-        $visit = Appointment::whereKey($id)->lockForUpdate()->first();
-        if ($visit?->status !== AppointmentStatus::Requested || ! $visit->hold_expires_at?->isPast()) {
+        $visit = Appointment::whereKey($appointmentId)->lockForUpdate()->first();
+        $task = Task::where('task_type', TaskType::BookingApproval)->where('appointment_id', $appointmentId)->open()->lockForUpdate()->first();
+        if ($task === null || ! $task->due_at->isPast()) {
             return false;   // answered by a person meanwhile
+        }
+        if ($visit->status !== AppointmentStatus::Requested) {
+            $this->requestTask->close($visit, "Closed: the visit is {$visit->status->label()}");
+
+            return true;
         }
 
         match (true) {
-            ! $visit->starts_at->isFuture() => $visit->update(['status' => AppointmentStatus::Expired]),
+            ! $visit->starts_at->isFuture() => $this->expire($visit),
             $choice === UnansweredRequest::Approve => $this->answer->approve($visit, AutoApprovalReason::NoAnswerInTime),
-            default => $this->answer->decline($visit),
+            default => $this->answer->decline($visit, unanswered: true),
         };
 
         return true;
+    }
+
+    /** Its time came with no answer: closed, no text (it would come too late). */
+    private function expire(Appointment $visit): void
+    {
+        $visit->update(['status' => AppointmentStatus::Expired]);
+        $this->requestTask->close($visit, 'Expired: the visit time came with no answer');
     }
 }

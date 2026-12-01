@@ -4,6 +4,7 @@ namespace App\Actions\Appointments;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\AutoApprovalReason;
 use App\Enums\Channel;
 use App\Enums\ConfirmationMethod;
 use App\Enums\ReminderStatus;
@@ -39,10 +40,14 @@ class BookAppointment
     /** How long Pulse may keep a time while the caller makes up their mind. */
     public const HOLD_MINUTES = 5;
 
-    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval) {}
+    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask) {}
 
-    /** @throws ValidationException when the time is no longer free */
-    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null, ?Actor $offeredBy = null): Appointment
+    /**
+     * @param  array{status: AppointmentStatus, because: ?AutoApprovalReason}|null  $approval  already decided by the caller (DecideApproval), else decided here
+     *
+     * @throws ValidationException when the time is no longer free
+     */
+    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null, ?Actor $offeredBy = null, ?array $approval = null): Appointment
     {
         $rulesOf = $offeredBy ?? $bookedBy;   // whose booking rules apply
         $slot = $this->availability
@@ -58,7 +63,11 @@ class BookAppointment
         }
 
         // Pulse keeps a held time while the caller decides; approval is decided when they say yes (ConfirmHold)
-        $approval = $hold ? ['status' => AppointmentStatus::Pending, 'because' => null] : $this->decideApproval->handle($type, $patient, $rulesOf, $conversation);
+        // decided here, unless the caller already did (MoveAppointment decides before it frees the old visit)
+        $approval = match (true) {
+            $hold => ['status' => AppointmentStatus::Pending, 'because' => null],
+            default => $approval ?? $this->decideApproval->handle($type, $patient, $rulesOf, $conversation, $replaces, $provider),
+        };
         $status = $approval['status'];
 
         try {
@@ -83,11 +92,7 @@ class BookAppointment
                 'confirmed_at' => $status === AppointmentStatus::Confirmed ? now() : null,
                 'approved_at' => $approval['because'] ? now() : null,
                 'auto_approved_because' => $approval['because'],
-                'hold_expires_at' => match ($status) {
-                    AppointmentStatus::Pending => now()->addMinutes(self::HOLD_MINUTES),
-                    AppointmentStatus::Requested => $this->decideApproval->deadline($slot['starts_at'], $patient->organization_id),
-                    default => null,
-                },
+                'hold_expires_at' => $status === AppointmentStatus::Pending ? now()->addMinutes(self::HOLD_MINUTES) : null,
                 'confirmation_method' => $status === AppointmentStatus::Confirmed && $bookedBy === Actor::Staff ? ConfirmationMethod::Staff : null,
             ]));
         } catch (QueryException $exception) {
@@ -101,6 +106,13 @@ class BookAppointment
         if ($hold) {
             return $appointment; // texts and the reminder come when the hold is confirmed (ConfirmHold)
         }
+
+        // a request waits in the inbox; an approval by the clinic's rules is recorded there as done
+        match (true) {
+            $status === AppointmentStatus::Requested => $this->requestTask->open($appointment, $bookedBy, $this->decideApproval->deadline($appointment->starts_at, $appointment->organization_id)),
+            $approval['because'] !== null => $this->requestTask->approvedByRules($appointment, $bookedBy),
+            default => null,
+        };
 
         $this->scheduleReminder($appointment);
 

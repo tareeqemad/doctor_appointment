@@ -174,10 +174,11 @@ class Task extends Model
         return $query->whereIn('status', [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting]);
     }
 
-    /** Open tasks this person can pick up now: not someone else's, and not waiting for a later try. */
+    /** Open tasks this person can call about now: not someone else's, not waiting for a later try, not a visit request (answered, not called). */
     public function scopeReadyFor(Builder $query, User $user): Builder
     {
         return $query->open()
+            ->where('task_type', '<>', TaskType::BookingApproval)
             ->where(fn (Builder $q) => $q->whereNull('claimed_by_user_id')->orWhere('claimed_by_user_id', $user->id))
             ->where(fn (Builder $q) => $q->where('status', '<>', TaskStatus::Waiting)->orWhere('due_at', '<=', now()));
     }

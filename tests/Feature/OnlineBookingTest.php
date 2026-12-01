@@ -7,6 +7,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
 use App\Enums\BlockType;
 use App\Enums\ConsentType;
+use App\Enums\TaskType;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Location;
@@ -14,6 +15,7 @@ use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
+use App\Models\Task;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -148,7 +150,8 @@ class OnlineBookingTest extends TestCase
         $this->post($this->url(), $this->booking());
 
         $this->assertSame(AppointmentStatus::Requested, Appointment::sole()->status);
-        $this->assertNotNull(Appointment::sole()->hold_expires_at);
+        $this->assertTrue(Task::sole()->due_at->isFuture());   // the request waits in the inbox until an answer is due
+        $this->assertSame(TaskType::BookingApproval, Task::sole()->task_type);
     }
 
     public function test_bots_and_staff_only_hours_are_turned_away(): void

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Appointments\VisitRequestTask;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
@@ -58,12 +59,18 @@ class InboxTest extends TestCase
         $location = Location::factory()->for($this->clinic)->create(['timezone' => 'America/Denver']);
         $visit = Appointment::factory()->create([
             'organization_id' => $this->clinic->id, 'location_id' => $location->id,
-            'status' => AppointmentStatus::Requested, 'hold_expires_at' => now()->addDay(), 'booked_by_type' => Actor::System,
+            'status' => AppointmentStatus::Requested, 'booked_by_type' => Actor::System,
             'starts_at' => CarbonImmutable::now()->addDays(3)->setTime(16, 0), 'ends_at' => CarbonImmutable::now()->addDays(3)->setTime(16, 50),
         ]);
         $visit->patient->phones()->update(['can_receive_sms' => true]);
+        app(VisitRequestTask::class)->open($visit, Actor::System, now()->addDay());   // as BookAppointment does
 
         return $visit;
+    }
+
+    private function requestTask(Appointment $visit): Task
+    {
+        return Task::where('task_type', TaskType::BookingApproval)->where('appointment_id', $visit->id)->sole();
     }
 
     private function textablePatient(): Patient
@@ -90,7 +97,7 @@ class InboxTest extends TestCase
             ->where('counts.1.count', 1)
             ->where('counts.2.count', 1));
 
-        $this->get('/inbox?tab=approvals')->assertInertia(fn (Assert $page) => $page->has('items.data', 1)->where('items.data.0.kind', 'request'));
+        $this->get('/inbox?tab=approvals')->assertInertia(fn (Assert $page) => $page->has('items.data', 1)->where('items.data.0.appointment', Appointment::sole()->ulid));
     }
 
     public function test_a_claimed_task_is_kept_off_others_until_it_is_given_back(): void
@@ -344,7 +351,8 @@ class InboxTest extends TestCase
         $this->assertSame(AppointmentStatus::Cancelled, $visit->status);
         $this->assertSame(CancellationParty::Clinic, $visit->cancelled_by_party);
         $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::sole()->body);
-        $this->post("/inbox/requests/{$visit->ulid}/decline")->assertStatus(409);
+        $this->assertSame('Declined', $this->requestTask($visit)->resolution);
+        $this->post("/inbox/requests/{$visit->ulid}/decline")->assertSessionHas('warning', 'Already answered: Declined.');   // answered twice at once: said, not done again
     }
 
     public function test_a_request_no_one_answers_in_time_is_answered_as_the_clinic_chose(): void
@@ -354,19 +362,20 @@ class InboxTest extends TestCase
         $tooLate->update(['starts_at' => now()->subMinute(), 'ends_at' => now()->addMinutes(49)]);
         $stillWaiting = $this->requested();
         $this->travel(25)->hours();   // past the 24-hour window of the first two
-        $stillWaiting->update(['hold_expires_at' => now()->addHour()]);
+        $this->requestTask($stillWaiting)->update(['due_at' => now()->addHour()]);
 
         $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
 
         $this->assertSame(AppointmentStatus::Cancelled, $declined->fresh()->status);
         $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::where('patient_id', $declined->patient_id)->sole()->body);
+        $this->assertSame('Declined: no one answered in time', $this->requestTask($declined)->resolution);
         $this->assertSame(AppointmentStatus::Expired, $tooLate->fresh()->status);   // closed: a text now would come too late
         $this->assertFalse(PatientMessage::where('patient_id', $tooLate->patient_id)->exists());
         $this->assertSame(AppointmentStatus::Requested, $stillWaiting->fresh()->status);
 
         $this->setClinicSettings($this->clinic, ['unanswered_request' => 'approve']);
         $approved = $this->requested();
-        $approved->update(['hold_expires_at' => now()->subMinute()]);
+        $this->requestTask($approved)->update(['due_at' => now()->subMinute()]);
         $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
 
         $approved->refresh();
@@ -378,7 +387,9 @@ class InboxTest extends TestCase
     public function test_what_the_clinics_rules_approved_is_listed_and_can_still_be_turned_down(): void
     {
         $visit = $this->requested();
-        $visit->update(['status' => AppointmentStatus::Confirmed, 'approved_at' => now(), 'auto_approved_because' => AutoApprovalReason::ReturningPatient, 'hold_expires_at' => null]);
+        $this->requestTask($visit)->delete();
+        $visit->update(['status' => AppointmentStatus::Confirmed, 'approved_at' => now(), 'auto_approved_because' => AutoApprovalReason::ReturningPatient]);
+        app(VisitRequestTask::class)->approvedByRules($visit, Actor::Agent);   // as BookAppointment does
 
         $this->get('/inbox?tab=approvals')->assertInertia(fn (Assert $page) => $page->has('items.data', 0)->where('autoApprovedCount', 1));
         $this->get('/inbox?tab=approvals&show=auto')->assertInertia(fn (Assert $page) => $page->where('showAutoApproved', true)->where('items.data.0.auto_approved', 'Returning patient, confirmed on the call'));

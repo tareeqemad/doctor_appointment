@@ -55,7 +55,7 @@ return new class extends Migration
             $table->string('booked_by_type', 15);                       // staff | agent | patient_link | system (imports)
             $table->unsignedBigInteger('agent_conversation_id')->nullable();         // FK added by the agent migration; the channel is on the conversation
             $table->string('idempotency_key', 100)->nullable();
-            $table->timestampTz('hold_expires_at')->nullable();         // pending: hold ends; requested: approval deadline
+            $table->timestampTz('hold_expires_at')->nullable();         // pending only: when Pulse's hold on the time ends (a request's deadline is its task's due_at)
             $table->timestampTz('approved_at')->nullable();
             $table->foreignId('approved_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->string('auto_approved_because', 20)->nullable();   // AutoApprovalReason: approved by the clinic's rules, not a person
@@ -80,12 +80,10 @@ return new class extends Migration
             $table->index(['organization_id', 'location_id', 'starts_at']);
         });
 
-        // The sweepers (holds that ran out, requests no one answered) only look at rows that still hold time.
-        DB::statement("CREATE INDEX appointments_open_holds ON appointments (hold_expires_at) WHERE status IN ('pending', 'requested')");
+        // The hold sweeper only looks at rows that still hold time.
+        DB::statement("CREATE INDEX appointments_open_holds ON appointments (hold_expires_at) WHERE status = 'pending'");
         // The inbox's approvals: requested visits by time.
         DB::statement("CREATE INDEX appointments_requested ON appointments (organization_id, starts_at) WHERE status = 'requested'");
-        // The inbox's "approved automatically" list: the latest first.
-        DB::statement('CREATE INDEX appointments_auto_approved ON appointments (organization_id, approved_at) WHERE auto_approved_because IS NOT NULL');
 
         $this->protectAppointmentTime();
 
@@ -251,7 +249,8 @@ return new class extends Migration
         Constraint::check('appointments', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');
         Constraint::check('appointments', 'valid_slot', 'concurrency_slot BETWEEN 1 AND 10');
         Constraint::check('appointments', 'valid_risk_score', 'no_show_risk_score IS NULL OR no_show_risk_score BETWEEN 0 AND 1');
-        Constraint::check('appointments', 'hold_has_deadline', "status NOT IN ('pending', 'requested') OR hold_expires_at IS NOT NULL");
+        // a hold (pending) always ends (an expired one keeps when); a request's deadline is its task's due time
+        Constraint::check('appointments', 'hold_has_deadline', "status <> 'pending' OR hold_expires_at IS NOT NULL");
         Constraint::check('appointments', 'staff_booking_has_user', "booked_by_type <> 'staff' OR created_by_user_id IS NOT NULL");
         Constraint::check('appointments', 'agent_booking_has_conversation', "booked_by_type <> 'agent' OR agent_conversation_id IS NOT NULL");
         // approved by a person or by the clinic's rules (never both), and only then with a time

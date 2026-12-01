@@ -53,14 +53,15 @@ final class InboxContext
 
     /**
      * A visit waiting for approval: is the caller who they booked for, and is this someone the clinic
-     * has seen. Needs withVisitFacts() and agentConversation.identityVerifications.
+     * has seen. Needs agentConversation.identityVerifications on the visit; `$lastVisitAt` from
+     * withVisitFacts() on the request's task.
      *
      * @return list<array{text: string, tone: ?string}>
      */
-    public function forRequest(Appointment $visit): array
+    public function forRequest(Appointment $visit, ?CarbonInterface $lastVisitAt): array
     {
         $booked = $this->howBooked($visit);
-        $seen = $visit->last_visit_at ? $this->fact('Returning · last visit '.$this->day($visit->last_visit_at)) : $this->fact('New patient');
+        $seen = $lastVisitAt ? $this->fact('Returning · last visit '.$this->day($lastVisitAt)) : $this->fact('New patient');
 
         return $this->firstFacts($booked && $booked['tone'] === 'warning' ? [$booked, $seen] : [$seen, $booked]);
     }

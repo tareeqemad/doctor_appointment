@@ -7,10 +7,10 @@ use App\Enums\AppointmentStatus;
 use App\Enums\HandoffReason;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Enums\VisitMode;
 use App\Filters\InboxFilter;
 use App\Http\Controllers\Controller;
-use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Location;
@@ -56,25 +56,20 @@ class InboxController extends Controller
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'urgent';
         $showAutoApproved = $tab === 'approvals' && $request->query('show') === 'auto';   // Approvals: waiting, or what the clinic's rules approved
         $filters = InboxFilter::current();
-        $search = $filters->values()['search'] ?? null;
 
-        $items = match (true) {
-            $showAutoApproved => $this->autoApproved($search)->simplePaginate(self::PER_PAGE)->through(fn (Appointment $visit) => $this->requestRow($visit)),
-            $tab === 'approvals' => $this->requests($search)->simplePaginate(self::PER_PAGE)->through(fn (Appointment $visit) => $this->requestRow($visit)),
-            default => $this->tasks($tab)->filter($filters)->simplePaginate(self::PER_PAGE)->through(fn (Task $task) => $this->taskRow($task)),
-        };
+        $items = $this->tasks($showAutoApproved ? 'approved_by_rules' : $tab)->filter($filters)->simplePaginate(self::PER_PAGE)->through(fn (Task $task) => $this->taskRow($task));
 
         $oldestCrisis = $this->tasks('urgent')->reorder()->oldest()->value('created_at');
 
         return Inertia::render('inbox/Index', [
             'tab' => $tab,
             'showAutoApproved' => $showAutoApproved,
-            'autoApprovedCount' => fn () => $tab === 'approvals' ? $this->autoApproved(null)->count() : null,
+            'autoApprovedCount' => fn () => $tab === 'approvals' ? $this->tasks('approved_by_rules')->count() : null,
             'items' => Inertia::scroll(fn () => $items)->matchOn('data.ulid'),
             'counts' => fn () => collect(self::TABS)->map(fn ($label, $key) => [
                 'key' => $key,
                 'label' => $label,
-                'count' => $key === 'approvals' ? $this->requests(null)->count() : $this->tasks($key)->count(),
+                'count' => $this->tasks($key)->count(),
             ])->values(),
             'ready' => fn () => Task::readyFor($request->user())->count(),
             'crisis' => fn () => $oldestCrisis ? ['count' => $this->tasks('urgent')->count(), 'oldest' => $oldestCrisis->diffForHumans(syntax: true)] : null,
@@ -99,20 +94,32 @@ class InboxController extends Controller
         return to_route('inbox', array_filter(['tab' => $request->query('tab'), 'show' => $request->query('show')]));
     }
 
-    /** @return Builder<Task> the tasks of a tab, most urgent and oldest due first */
+    /**
+     * The tasks of a tab, most urgent and oldest due first. Visit requests are tasks too
+     * (booking_approval, VisitRequestTask): Approvals lists the open ones; "approved_by_rules" the
+     * ones the clinic's rules decided lately, for a person to look over.
+     *
+     * @return Builder<Task>
+     */
     private function tasks(string $tab): Builder
     {
         $open = [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting];
+        $decided = in_array($tab, ['done', 'approved_by_rules'], true);
 
         return InboxContext::withVisitFacts(Task::query()->select('tasks.*'), 'tasks')
-            ->with('patient', 'agentHandoff.escalationRule', 'handoffs.conversation', 'claimedBy', 'latestSlotOffer.link', 'latestAttempt')
+            ->with('patient', 'agentHandoff.escalationRule', 'handoffs.conversation', 'claimedBy', 'latestSlotOffer.link', 'latestAttempt', 'appointment.agentConversation.identityVerifications')
             ->withExists(['slotOffers as picked_texted_time' => fn ($q) => $q->whereNotNull('appointment_id')])
             ->withCount('handoffs', 'attempts')
             ->when($tab === 'urgent', fn ($q) => $q->whereIn('status', $open)->where('priority', TaskPriority::Stat))
-            ->when($tab === 'callbacks', fn ($q) => $q->whereIn('status', $open)->where('priority', '<>', TaskPriority::Stat))
+            ->when($tab === 'callbacks', fn ($q) => $q->whereIn('status', $open)->where('priority', '<>', TaskPriority::Stat)->where('task_type', '<>', TaskType::BookingApproval))
+            ->when($tab === 'approvals', fn ($q) => $q->whereIn('status', $open)->where('task_type', TaskType::BookingApproval))
             ->when($tab === 'mine', fn ($q) => $q->whereIn('status', $open)->where('claimed_by_user_id', auth()->id()))
             ->when($tab === 'done', fn ($q) => $q->where('status', TaskStatus::Done)->where('completed_at', '>=', now()->startOfDay()))
-            ->when($tab === 'done', fn ($q) => $q->orderByDesc('completed_at'), fn ($q) => $q
+            ->when($tab === 'approved_by_rules', fn ($q) => $q
+                ->where('task_type', TaskType::BookingApproval)->where('status', TaskStatus::Done)
+                ->where('completed_at', '>=', now()->subDays(self::AUTO_APPROVED_DAYS))
+                ->whereHas('appointment', fn ($visit) => $visit->whereNotNull('auto_approved_because')))
+            ->when($decided, fn ($q) => $q->orderByDesc('completed_at'), fn ($q) => $q
                 // the same buckets the page groups by: overdue, due within the hour, later, no due time, trying again later
                 ->orderByRaw(
                     'CASE WHEN status = ? AND due_at > ? THEN 4 WHEN due_at IS NULL THEN 3 WHEN due_at < ? THEN 0 WHEN due_at <= ? THEN 1 ELSE 2 END',
@@ -121,34 +128,6 @@ class InboxController extends Controller
                 ->mostUrgentFirst()
                 ->orderBy('due_at'))
             ->orderBy('id');
-    }
-
-    /** @return Builder<Appointment> visits waiting for approval, soonest first */
-    private function requests(?string $search): Builder
-    {
-        return $this->visitRequests($search)
-            ->where('status', AppointmentStatus::Requested)
-            ->where('starts_at', '>', now())
-            ->orderBy('starts_at')
-            ->orderBy('id');
-    }
-
-    /** @return Builder<Appointment> visits as the Approvals tab lists them, with what their line shows */
-    private function visitRequests(?string $search): Builder
-    {
-        return InboxContext::withVisitFacts(Appointment::query()->select('appointments.*'), 'appointments')
-            ->with('patient', 'appointmentType', 'provider', 'location', 'agentConversation.identityVerifications')
-            ->when($search, fn ($q, $term) => $q->whereHas('patient', fn ($p) => $p->whereLike('first_name', "%{$term}%")->orWhereLike('last_name', "%{$term}%")));
-    }
-
-    /** @return Builder<Appointment> visits the clinic's rules approved lately, the latest first: for a person to look over */
-    private function autoApproved(?string $search): Builder
-    {
-        return $this->visitRequests($search)
-            ->whereNotNull('auto_approved_because')
-            ->where('approved_at', '>=', now()->subDays(self::AUTO_APPROVED_DAYS))
-            ->orderByDesc('approved_at')
-            ->orderByDesc('id');
     }
 
     /** One dense line: who, why, how long it waited, who has it. */
@@ -163,7 +142,11 @@ class InboxController extends Controller
             'texted' => $this->textedState($task),
             // what they want, in Pulse's words; a crisis leads with the rule so it reads at a glance
             'what' => collect([$task->agentHandoff?->escalationRule?->name, $task->title])->filter()->implode(' · '),
-            'context' => $this->context()->forTask($task),
+            'context' => $task->task_type === TaskType::BookingApproval ? $this->context()->forRequest($task->appointment, $task->last_visit_at) : $this->context()->forTask($task),
+            // a visit request: the visit to answer, and how it was answered when the rules did
+            'appointment' => $task->appointment?->ulid,
+            'auto_approved' => $task->appointment?->auto_approved_because?->label(),
+            'status_label' => $task->appointment && ! in_array($task->appointment->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? $task->appointment->status->label() : null,
             'priority' => $task->priority->value,
             'waiting_minutes' => (int) $task->created_at->diffInMinutes(now()),
             'due_in_minutes' => $task->due_at ? (int) now()->diffInMinutes($task->due_at, false) : null,
@@ -216,30 +199,5 @@ class InboxController extends Controller
     private function timezone(): string
     {
         return $this->timezone ??= Location::where('is_active', true)->orderBy('id')->value('timezone') ?? 'America/New_York';
-    }
-
-    private function requestRow(Appointment $visit): array
-    {
-        return [
-            'ulid' => $visit->ulid,
-            'kind' => 'request',
-            'who' => $visit->patient->full_name,
-            'what' => $visit->appointmentType->name.' · '.$visit->starts_at->setTimezone($visit->location->timezone)->format('D, M j g:i A'),
-            'context' => $this->context()->forRequest($visit),
-            'auto_approved' => $visit->auto_approved_because?->label(),
-            'status_label' => in_array($visit->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? null : $visit->status->label(),
-            'priority' => 'normal',
-            'waiting_minutes' => (int) $visit->created_at->diffInMinutes(now()),
-            'due_in_minutes' => $visit->hold_expires_at ? (int) now()->diffInMinutes($visit->hold_expires_at, false) : null,
-            'claimed_by' => null,
-            'is_mine' => false,
-            'is_done' => false,
-            'who_is_unverified' => false,
-            'texted' => null,
-            'is_waiting' => false,
-            'retry_at' => null,
-            'contacts' => 0,
-            'tries' => 0,
-        ];
     }
 }

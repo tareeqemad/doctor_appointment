@@ -8,6 +8,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
 use App\Models\AgentConversation;
 use App\Models\AgentMessage;
@@ -30,7 +31,9 @@ class InboxItemController extends Controller
 {
     public function task(Task $task, RecordAuditEvent $recordAuditEvent, CallerMatcher $callerMatcher, TimesToOffer $timesToOffer, CallerRisk $callerRisk): JsonResponse
     {
-        $task->load('patient.primaryPhone', 'patient.phones', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link');
+        $task->load('patient.primaryPhone', 'patient.phones', 'handoffs.conversation.messages', 'handoffs.escalationRule', 'attempts.createdBy', 'claimedBy', 'completedBy', 'slotOffers.location', 'slotOffers.link',
+            'appointment.appointmentType', 'appointment.provider', 'appointment.location', 'appointment.agentConversation.messages', 'appointment.rescheduledFrom.location');
+        $isRequest = $task->task_type === TaskType::BookingApproval;
         $recordAuditEvent->handle(AuditAction::View, $task->patient ?? $task);
 
         // Who it might be, while nobody is linked: each chart shown is a chart seen (audited). A clinic
@@ -66,7 +69,8 @@ class InboxItemController extends Controller
             // a linked chart without the number we'd call: worth asking whether it's new
             'callback_not_on_chart' => $task->patient !== null && $task->callback_phone_hash !== null
                 && ! $task->patient->phones->contains('number_hash', $task->callback_phone_hash),
-            'is_callback' => $task->status !== TaskStatus::Done,
+            'is_callback' => $task->status !== TaskStatus::Done && ! $isRequest,
+            'request' => $isRequest ? $this->visitRequest($task) : null,
             'tries' => $task->attempts->map(fn (TaskAttempt $attempt) => [
                 'outcome' => $attempt->outcome->label(),
                 'note' => $attempt->note,
@@ -76,7 +80,7 @@ class InboxItemController extends Controller
             'retry_at' => $task->status === TaskStatus::Waiting ? $task->due_at?->diffForHumans() : null,
             'outcomes' => enum_options(TaskOutcome::class),
             'max_tries' => RecordCallbackOutcome::MAX_TRIES,
-            'can_text_times' => $canTextTimes = $task->status !== TaskStatus::Done && $task->patient?->textablePhone() !== null,
+            'can_text_times' => $canTextTimes = $task->status !== TaskStatus::Done && ! $isRequest && $task->patient?->textablePhone() !== null,
             // what "Text times" starts from: the patient's usual visit (they can change it)
             'offer_defaults' => $canTextTimes && ($usual = $timesToOffer->usualVisit($task->patient)) ? [
                 'appointment_type' => $usual['type']->code,
@@ -93,32 +97,35 @@ class InboxItemController extends Controller
             'done' => $task->completed_at ? ['by' => $task->completedBy?->name, 'at' => $task->completed_at->diffForHumans(), 'resolution' => $task->resolution] : null,
             'patient' => $this->patient($task->patient),
             // Every call that led here, oldest first (a caller who called again added to this task).
-            'conversations' => $task->handoffs->map(fn ($handoff) => $this->conversation($handoff->conversation))->values(),
+            'conversations' => $isRequest
+                ? array_values(array_filter([$this->conversation($task->appointment->agentConversation)]))
+                : $task->handoffs->map(fn ($handoff) => $this->conversation($handoff->conversation))->values(),
         ]);
     }
 
-    public function request(Appointment $appointment, RecordAuditEvent $recordAuditEvent): JsonResponse
+    /** A visit request (booking_approval task): the visit to answer, whether it can still be answered, and what it would replace. */
+    private function visitRequest(Task $task): array
     {
-        $appointment->load('patient.primaryPhone', 'appointmentType', 'provider', 'location', 'conversation.messages');
-        $recordAuditEvent->handle(AuditAction::View, $appointment->patient);
+        $visit = $task->appointment;
+        $when = fn (Appointment $at) => $at->starts_at->setTimezone($at->location->timezone)->format('l, F j \a\t g:i A');
+        $movesFrom = $visit->rescheduledFrom?->status === AppointmentStatus::Confirmed ? $visit->rescheduledFrom : null;
 
-        return response()->json([
-            'ulid' => $appointment->ulid,
-            'kind' => 'request',
-            'title' => "{$appointment->appointmentType->name} with {$appointment->provider->first_name} {$appointment->provider->last_name}",
-            'when' => $appointment->starts_at->setTimezone($appointment->location->timezone)->format('l, F j \a\t g:i A'),
-            'where' => $appointment->visit_mode->value === 'telehealth' ? 'Video visit' : $appointment->location->name,
-            'booked_by' => $appointment->booked_by_type->label(),
-            'created' => $appointment->created_at->diffForHumans(),
-            'answer_by' => $appointment->status === AppointmentStatus::Requested ? $appointment->hold_expires_at?->diffForHumans() : null,
+        return [
+            'appointment' => $visit->ulid,
+            'title' => "{$visit->appointmentType->name} with {$visit->provider->first_name} {$visit->provider->last_name}",
+            'when' => $when($visit),
+            'where' => $visit->visit_mode->value === 'telehealth' ? 'Video visit' : $visit->location->name,
+            'booked_by' => $visit->booked_by_type->label(),
+            'note' => $visit->patient_note,
+            'answer_by' => $task->status !== TaskStatus::Done ? $task->due_at?->diffForHumans() : null,
+            // a move waiting for approval: the visit that stands until it's answered
+            'moves_from' => $movesFrom ? $when($movesFrom) : null,
+            'can_answer' => $task->status !== TaskStatus::Done && $visit->status === AppointmentStatus::Requested,
             // approved by the clinic's rules: why, and whether it can still be turned down
-            'auto_approved' => $appointment->auto_approved_because ? "{$appointment->auto_approved_because->label()} · {$appointment->approved_at->diffForHumans()}" : null,
-            'status_label' => in_array($appointment->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? null : $appointment->status->label(),
-            'can_withdraw' => $appointment->auto_approved_because !== null && $appointment->status === AppointmentStatus::Confirmed && $appointment->starts_at->isFuture(),
-            'note' => $appointment->patient_note,
-            'patient' => $this->patient($appointment->patient),
-            'conversations' => array_values(array_filter([$this->conversation($appointment->conversation)])),
-        ]);
+            'auto_approved' => $visit->auto_approved_because?->label(),
+            'status_label' => in_array($visit->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? null : $visit->status->label(),
+            'can_withdraw' => $visit->auto_approved_because !== null && $visit->status === AppointmentStatus::Confirmed && $visit->starts_at->isFuture(),
+        ];
     }
 
     /** @return array{sent: string, is_expired: bool, times: list<array{when: string, is_picked: bool}>}|null the last times texted instead of calling */

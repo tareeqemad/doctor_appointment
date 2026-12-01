@@ -2,30 +2,26 @@
 
 namespace App\Services\Pulse\Tools;
 
-use App\Actions\Appointments\BookAppointment;
-use App\Actions\Appointments\ChangeAppointmentStatus;
+use App\Actions\Appointments\MoveAppointment;
 use App\Enums\Actor;
-use App\Enums\AppointmentStatus;
-use App\Enums\CancellationParty;
 use App\Http\Resources\Agent\VisitResource;
 use App\Models\AgentConversation;
 use App\Models\Provider;
 use App\Services\Pulse\Schema\Param;
 use App\Services\Pulse\ToolDenied;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/** A new time for one of the caller's visits: the new one is booked and the old one cancelled together, or neither. */
+/** A new time for one of the caller's visits (MoveAppointment: the caller never ends up with no visit). */
 class Reschedule extends Tool
 {
     use KnowsTheCaller;
 
-    public function __construct(private BookAppointment $bookAppointment, private ChangeAppointmentStatus $changeStatus) {}
+    public function __construct(private MoveAppointment $moveAppointment) {}
 
     public function description(): string
     {
-        return "Move one of the verified caller's visits to a new time from find_slots (same visit type and location). Both happen or neither does.";
+        return "Move one of the verified caller's visits to a new time from find_slots (same visit type and location). If the move comes back 'requested', their current visit stays until the clinic answers: tell them so.";
     }
 
     public function parameters(): array
@@ -50,11 +46,7 @@ class Reschedule extends Tool
             : $old->provider;
 
         try {
-            $new = DB::transaction(function () use ($conversation, $old, $input, $provider) {
-                $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);
-
-                return $this->bookAppointment->handle($old->patient, $old->appointmentType, $provider, $old->location, CarbonImmutable::parse($input['starts_at'])->utc(), Actor::Agent, $old->visit_mode, conversation: $conversation, replaces: $old);
-            });
+            $new = $this->moveAppointment->handle($old, $provider, CarbonImmutable::parse($input['starts_at'])->utc(), Actor::Agent, $conversation);
         } catch (ValidationException $refused) {
             throw new ToolDenied('not_available', collect($refused->errors())->flatten()->first());
         }

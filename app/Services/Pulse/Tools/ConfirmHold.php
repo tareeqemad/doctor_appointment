@@ -5,6 +5,7 @@ namespace App\Services\Pulse\Tools;
 use App\Actions\Appointments\BookAppointment;
 use App\Actions\Appointments\DecideApproval;
 use App\Actions\Appointments\TextAboutAppointment;
+use App\Actions\Appointments\VisitRequestTask;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Http\Resources\Agent\VisitResource;
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 /** The caller said yes to the time Pulse is holding: it is booked (or requested, when the type's policy asks for approval: DecideApproval). */
 class ConfirmHold extends Tool
 {
-    public function __construct(private BookAppointment $bookAppointment, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval) {}
+    public function __construct(private BookAppointment $bookAppointment, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask) {}
 
     public function description(): string
     {
@@ -46,8 +47,13 @@ class ConfirmHold extends Tool
 
             $approval = $this->decideApproval->handle($visit->appointmentType, $visit->patient, Actor::Agent, $conversation);
             $visit->update($approval['status'] === AppointmentStatus::Requested
-                ? ['status' => AppointmentStatus::Requested, 'hold_expires_at' => $this->decideApproval->deadline($visit->starts_at, $visit->organization_id)]
+                ? ['status' => AppointmentStatus::Requested, 'hold_expires_at' => null]
                 : ['status' => AppointmentStatus::Confirmed, 'hold_expires_at' => null, 'confirmed_at' => now(), 'approved_at' => $approval['because'] ? now() : null, 'auto_approved_because' => $approval['because']]);
+            match (true) {
+                $approval['status'] === AppointmentStatus::Requested => $this->requestTask->open($visit, Actor::Agent, $this->decideApproval->deadline($visit->starts_at, $visit->organization_id)),
+                $approval['because'] !== null => $this->requestTask->approvedByRules($visit, Actor::Agent),
+                default => null,
+            };
 
             $this->bookAppointment->scheduleReminder($visit);
             DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED));

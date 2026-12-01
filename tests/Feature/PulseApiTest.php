@@ -329,6 +329,37 @@ class PulseApiTest extends TestCase
         $this->tool('cancel', ['appointment' => $moved])->assertOk()->assertJsonPath('data.cancelled', true);
     }
 
+    public function test_a_move_never_leaves_the_patient_without_a_visit(): void
+    {
+        AppointmentType::withoutGlobalScopes()->where('code', 'CONSULT')->update(['approval_policy' => ApprovalPolicy::Always]);
+        $this->tool('book', $this->newCaller())->assertOk()->assertJsonPath('data.status', 'requested');
+        $first = Appointment::sole();
+        $this->signInToClinic($this->clinic);
+        $this->post('/inbox/requests/approve', ['appointments' => [$first->ulid]])->assertSessionHas('success');   // the clinic approved Jordan's consultation
+        app(TenantContext::class)->organizationId = null;
+
+        // a new time with the same provider keeps that approval
+        $sameProvider = $this->tool('reschedule', ['appointment' => $first->ulid, 'starts_at' => $this->at('2027-03-02 09:15')])->assertOk()->assertJsonPath('data.status', 'confirmed')->json('data.appointment');
+        $this->assertSame(AppointmentStatus::Cancelled, $first->fresh()->status);
+
+        // another provider is decided afresh: a request, and the confirmed visit stays until it's answered
+        $sam = Provider::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'last_name' => 'Ruiz']);
+        app(TenantContext::class)->enter($this->clinic->id);
+        $sam->locations()->attach($this->location->id, ['organization_id' => $this->clinic->id]);
+        AppointmentType::firstWhere('code', 'CONSULT')->providers()->attach($sam->id, ['organization_id' => $this->clinic->id]);
+        $week = ScheduleTemplate::factory()->create(['organization_id' => $this->clinic->id, 'provider_id' => $sam->id, 'location_id' => $this->location->id, 'starts_on' => '2027-02-28']);
+        $week->blocks()->create(['organization_id' => $this->clinic->id, 'day_of_week' => 2, 'start_time' => '09:00', 'end_time' => '10:00', 'block_type' => BlockType::Open]);
+        app(TenantContext::class)->organizationId = null;
+
+        $move = $this->tool('reschedule', ['appointment' => $sameProvider, 'starts_at' => $this->at('2027-03-02 09:30'), 'provider' => $sam->ulid])->assertOk()->assertJsonPath('data.status', 'requested')->json('data.appointment');
+        $this->assertSame(AppointmentStatus::Confirmed, Appointment::firstWhere('ulid', $sameProvider)->status);
+
+        // declined: the first time stands, and the patient is told so
+        $this->post("/inbox/requests/{$move}/decline")->assertSessionHas('success', 'Declined. Their first time stands, and they get a text saying so.');
+        $this->assertSame(AppointmentStatus::Confirmed, Appointment::firstWhere('ulid', $sameProvider)->status);
+        $this->assertStringContainsString('we couldn\'t move your visit, so your time stays Tue, Mar 2 at 9:15 AM', PatientMessage::latest('id')->first()->body);
+    }
+
     public function test_a_write_needs_a_key_and_the_same_key_never_acts_twice(): void
     {
         $this->tool('book', $this->newCaller(), key: false)->assertStatus(428)->assertJsonPath('error.code', 'idempotency_key_required');
@@ -440,7 +471,7 @@ class PulseApiTest extends TestCase
         $this->tool('book', $this->newCaller(['starts_at' => $this->at('2027-03-02 09:45'), 'new_patient' => [...$this->newCaller()['new_patient'], 'first_name' => 'Avery', 'phone' => '8015550177']]))
             ->assertOk()
             ->assertJsonPath('data.status', 'requested');
-        $this->assertTrue(Appointment::latest('id')->first()->hold_expires_at->equalTo(now()->addHours(4)));
+        $this->assertTrue(Task::where('appointment_id', Appointment::latest('id')->value('id'))->sole()->due_at->equalTo(now()->addHours(4)));
         $this->assertNull(Appointment::latest('id')->first()->auto_approved_because);
     }
 

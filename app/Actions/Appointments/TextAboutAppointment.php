@@ -28,6 +28,9 @@ class TextAboutAppointment
 
     public const WITHDRAWN = 'withdrawn';
 
+    /** A move that needed approval and was turned down: the visit it would have replaced stands. */
+    public const MOVE_DECLINED = 'move_declined';
+
     public function __construct(private TextPatient $textPatient) {}
 
     public function handle(Appointment $appointment, string $kind): ?PatientMessage
@@ -39,6 +42,9 @@ class TextAboutAppointment
 
         if ($kind === self::DECLINED) {
             return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we're sorry, we couldn't confirm your request for {$when}. Please call us to find another time.");
+        }
+        if ($kind === self::MOVE_DECLINED) {
+            return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we couldn't move your visit, so your time stays {$when} with {$with}. Call us if that doesn't work.");
         }
         if ($kind === self::WITHDRAWN) {
             return $this->textPatient->handle($appointment->patient, "{$clinic->name}: we're sorry, we have to cancel your visit {$when}. Please call us to find another time.");

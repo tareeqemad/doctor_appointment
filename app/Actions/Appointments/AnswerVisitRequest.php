@@ -20,26 +20,36 @@ class AnswerVisitRequest
         private ChangeAppointmentStatus $changeStatus,
         private BookAppointment $bookAppointment,
         private TextAboutAppointment $textAbout,
+        private VisitRequestTask $requestTask,
     ) {}
 
+    /** Confirmed: the reminder is scheduled, the patient texted; a visit it moves (MoveAppointment) is cancelled now. */
     public function approve(Appointment $visit, ?AutoApprovalReason $because = null): Appointment
     {
         return DB::transaction(function () use ($visit, $because) {
             $visit->auto_approved_because = $because;
             $this->changeStatus->handle($visit, AppointmentStatus::Confirmed);
-            $visit->update(['hold_expires_at' => null]);
             $this->bookAppointment->scheduleReminder($visit);
+            if (($old = $this->movedFrom($visit)) !== null) {
+                $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);
+            }
+            $this->requestTask->close($visit, $because ? "Approved by the clinic's rules: {$because->label()}" : 'Approved');
             DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED));
 
             return $visit;
         });
     }
 
-    public function decline(Appointment $visit): Appointment
+    /** Cancelled by the clinic, the patient texted: to call, or, when it was a move, that their first time stands. */
+    public function decline(Appointment $visit, bool $unanswered = false): Appointment
     {
-        return DB::transaction(function () use ($visit) {
+        return DB::transaction(function () use ($visit, $unanswered) {
             $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
-            DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::DECLINED));
+            $old = $this->movedFrom($visit);
+            $this->requestTask->close($visit, ($unanswered ? 'Declined: no one answered in time' : 'Declined').($old ? ' (their first time stands)' : ''));
+            DB::afterCommit(fn () => $old
+                ? $this->textAbout->handle($old, TextAboutAppointment::MOVE_DECLINED)
+                : $this->textAbout->handle($visit, TextAboutAppointment::DECLINED));
 
             return $visit;
         });
@@ -54,5 +64,13 @@ class AnswerVisitRequest
 
             return $visit;
         });
+    }
+
+    /** The confirmed visit this request would replace, while it still stands. */
+    private function movedFrom(Appointment $visit): ?Appointment
+    {
+        $old = $visit->rescheduledFrom;
+
+        return $old?->status === AppointmentStatus::Confirmed ? $old : null;
     }
 }

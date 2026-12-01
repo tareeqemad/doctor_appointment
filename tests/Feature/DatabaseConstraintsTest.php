@@ -416,10 +416,10 @@ class DatabaseConstraintsTest extends TestCase
         $this->assertRejected('23P01', fn () => $block('11:30', '12:30'));
     }
 
-    public function test_a_concurrency_slot_is_bounded_and_a_request_needs_a_deadline(): void
+    public function test_a_concurrency_slot_is_bounded_and_a_hold_needs_an_end(): void
     {
         $this->assertRejected('23514', fn () => $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['concurrency_slot' => 11]));
-        $this->assertRejected('23514', fn () => $this->book('2026-12-07 10:00', '2026-12-07 10:30', ['status' => 'requested']));
+        $this->assertRejected('23514', fn () => $this->book('2026-12-07 10:00', '2026-12-07 10:30', ['status' => 'pending']));
     }
 
     /** @param  array<string, mixed>  $overrides */

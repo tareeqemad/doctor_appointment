@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Actions\Access\InstallSystemRoles;
+use App\Actions\Appointments\VisitRequestTask;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Actions\Settings\InstallDefaultEscalationRules;
 use App\Enums\Actor;
@@ -224,7 +225,11 @@ class DemoClinicSeeder extends Seeder
         }
 
         Appointment::where('status', AppointmentStatus::Confirmed)->where('starts_at', '>', now()->addDays(2))->orderBy('starts_at')->first()
-            ?->update(['status' => AppointmentStatus::Requested, 'booked_by_type' => Actor::PatientLink, 'hold_expires_at' => now()->addDay(), 'confirmed_at' => null, 'confirmation_method' => null, 'patient_note' => 'First time in therapy, a bit nervous.']);
+            ?->update(['status' => AppointmentStatus::Requested, 'booked_by_type' => Actor::PatientLink, 'confirmed_at' => null, 'confirmation_method' => null, 'patient_note' => 'First time in therapy, a bit nervous.']);
+
+        // each visit waiting for approval is a request in the inbox, answered within a day
+        Appointment::where('status', AppointmentStatus::Requested)->get()
+            ->each(fn (Appointment $visit) => app(VisitRequestTask::class)->open($visit, $visit->booked_by_type, now()->addDay()->min($visit->starts_at)));
     }
 
     /**
@@ -329,7 +334,6 @@ class DemoClinicSeeder extends Seeder
         $confirmed = ['confirmed_at' => $startsAt->subDays(2)->utc(), 'confirmation_method' => fake()->randomElement(ConfirmationMethod::cases())];
 
         return ['status' => $status, ...match ($status) {
-            AppointmentStatus::Requested => ['hold_expires_at' => now()->addDay()],
             AppointmentStatus::Confirmed, AppointmentStatus::NoShow => $confirmed,
             AppointmentStatus::CheckedIn => [...$confirmed, 'checked_in_at' => $startsAt->subMinutes(10)->utc(), 'check_in_method' => CheckInMethod::FrontDesk],
             AppointmentStatus::Completed => [...$confirmed, 'checked_in_at' => $startsAt->subMinutes(10)->utc(), 'check_in_method' => CheckInMethod::FrontDesk, 'completed_at' => $startsAt->addMinutes(self::SLOT_MINUTES)->utc()],

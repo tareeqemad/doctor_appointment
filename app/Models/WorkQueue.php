@@ -19,10 +19,12 @@ class WorkQueue extends Model
 
     protected $guarded = ['id'];
 
-    /** The clinic's front-desk queue, made the first time it's needed. */
-    public static function frontDesk(): self
+    /** The clinic's front-desk queue (the current clinic's, or the one named, for work that names its clinic), made the first time it's needed. */
+    public static function frontDesk(?int $organizationId = null): self
     {
-        return self::firstOrCreate(['name' => self::FRONT_DESK]);
+        $organizationId ??= tenant_id();
+
+        return self::withoutGlobalScopes()->firstOrCreate(['organization_id' => $organizationId, 'name' => self::FRONT_DESK]);
     }
 
     protected function casts(): array
