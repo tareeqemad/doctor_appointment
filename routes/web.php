@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\Platform;
 use App\Http\Controllers\ProviderController;
+use App\Http\Controllers\ScheduleTemplateController;
 use App\Http\Controllers\Settings\AppointmentTypeController;
 use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
@@ -64,6 +65,13 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('filter', [ProviderController::class, 'filter'])->name('filter');
             Route::post('/', [ProviderController::class, 'store'])->name('store');
             Route::put('{provider:ulid}', [ProviderController::class, 'update'])->name('update');
+        });
+
+        Route::prefix('schedules')->name('schedules.')->middleware('can:schedules.manage')->group(function () {
+            Route::get('/', [ScheduleTemplateController::class, 'index'])->name('index');
+            Route::post('filter', [ScheduleTemplateController::class, 'filter'])->name('filter');
+            Route::post('/', [ScheduleTemplateController::class, 'store'])->name('store');
+            Route::put('{scheduleTemplate:ulid}', [ScheduleTemplateController::class, 'update'])->name('update');
         });
 
         Route::prefix('settings/locations')->name('settings.locations.')->middleware('can:settings.manage')->group(function () {

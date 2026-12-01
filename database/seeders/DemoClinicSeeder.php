@@ -8,6 +8,7 @@ use App\Enums\Actor;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
 use App\Enums\AppointmentStatus;
+use App\Enums\BlockType;
 use App\Enums\CancellationParty;
 use App\Enums\CheckInMethod;
 use App\Enums\ConfirmationMethod;
@@ -24,6 +25,7 @@ use App\Models\Patient;
 use App\Models\Plan;
 use App\Models\Provider;
 use App\Models\Role;
+use App\Models\ScheduleTemplate;
 use App\Models\Subscription;
 use App\Models\UsageRecord;
 use App\Models\User;
@@ -121,6 +123,8 @@ class DemoClinicSeeder extends Seeder
             return $type;
         });
 
+        $this->workingWeeks($providers);
+
         $patients = Patient::factory(200)->for($clinic)->create()->where('status', '!=', 'deceased')->values();
 
         $this->appointments($clinic, $providers, $types, $patients, $frontDesk);
@@ -129,6 +133,29 @@ class DemoClinicSeeder extends Seeder
         $this->usageHistory($clinic);
 
         app(TenantContext::class)->organizationId = null;
+    }
+
+    /**
+     * Each provider's regular week at their first location: Monday to Friday, 8 to 5, lunch at noon.
+     *
+     * @param  Collection<int, Provider>  $providers
+     */
+    private function workingWeeks(Collection $providers): void
+    {
+        foreach ($providers as $provider) {
+            $template = ScheduleTemplate::create([
+                'provider_id' => $provider->id, 'location_id' => $provider->locations->first()->id,
+                'name' => 'Regular week', 'starts_on' => now()->subMonths(3)->startOfMonth()->toDateString(),
+            ]);
+
+            foreach (range(1, 5) as $day) {
+                $template->blocks()->createMany([
+                    ['day_of_week' => $day, 'start_time' => '08:00', 'end_time' => '12:00', 'block_type' => BlockType::Open],
+                    ['day_of_week' => $day, 'start_time' => '12:00', 'end_time' => '13:00', 'block_type' => BlockType::NonBookable, 'label' => 'Lunch', 'can_agent_book' => false],
+                    ['day_of_week' => $day, 'start_time' => '13:00', 'end_time' => '17:00', 'block_type' => BlockType::Open],
+                ]);
+            }
+        }
     }
 
     /**

@@ -81,6 +81,7 @@ return new class extends Migration
         Schema::create('schedule_templates', function (Blueprint $table) {
             $table->id();
             $table->tenant();
+            $table->ulid('ulid')->unique();
             $table->tenantForeignId('provider_id', 'providers');
             $table->tenantForeignId('location_id', 'locations');
             $table->string('name', 100);

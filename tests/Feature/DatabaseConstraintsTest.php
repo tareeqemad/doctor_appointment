@@ -403,7 +403,7 @@ class DatabaseConstraintsTest extends TestCase
     {
         $templateId = DB::table('schedule_templates')->insertGetId([
             'organization_id' => $this->clinic['organization_id'], 'provider_id' => $this->clinic['provider_id'],
-            'location_id' => $this->clinic['location_id'], 'name' => 'Week', 'starts_on' => '2026-12-01',
+            'location_id' => $this->clinic['location_id'], 'name' => 'Week', 'starts_on' => '2026-12-01', 'ulid' => (string) Str::ulid(),
         ]);
         $block = fn (string $from, string $to) => DB::table('schedule_template_blocks')->insert([
             'organization_id' => $this->clinic['organization_id'], 'schedule_template_id' => $templateId,

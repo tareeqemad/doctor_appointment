@@ -2497,6 +2497,167 @@ html[data-theme-mode='dark'] .app-toast {
 }
 
 /* ======================================================================
+   Schedules (pages/schedules/Index.vue): a week strip on each row, and the
+   week editor: one row per day, a bar of the day (6 AM–9 PM) over its blocks
+   ====================================================================== */
+.week-strip {
+    display: inline-flex;
+    gap: 0.2rem;
+}
+.week-strip span {
+    display: grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 0.35rem;
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+.week-strip span.is-on {
+    background: rgba(var(--primary-rgb), 0.12);
+    color: rgb(var(--primary-rgb));
+}
+/* block colours: open = primary, reserved = purple, same-day hold = warning, not bookable = grey */
+:is(.week-legend, .week-day-bar, .week-editor) .is-open { --block: rgb(var(--primary-rgb)); }
+:is(.week-legend, .week-day-bar, .week-editor) .is-reserved { --block: rgb(var(--purple-rgb)); }
+:is(.week-legend, .week-day-bar, .week-editor) .is-same_day_hold { --block: rgb(var(--warning-rgb)); }
+:is(.week-legend, .week-day-bar, .week-editor) .is-non_bookable { --block: var(--series-muted); }
+
+.schedule-head {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 1.25rem;
+}
+.week-editor-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    margin-bottom: 0.75rem;
+}
+.week-editor-head .form-section-title {
+    margin: 0;
+}
+.week-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    margin-right: auto;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.week-legend span::before {
+    content: '';
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.3rem;
+    border-radius: 2px;
+    background: var(--block);
+}
+.week-editor {
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius);
+}
+.week-day {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: start;
+    padding: 0.75rem 1rem;
+}
+.week-day + .week-day {
+    border-top: 1px solid var(--default-border);
+}
+.week-day-name {
+    padding-top: 0.15rem;
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.week-day-main {
+    display: grid;
+    gap: 0.5rem;
+}
+.week-day-bar {
+    position: relative;
+    height: 0.5rem;
+    border-radius: 99px;
+    background: var(--app-surface-muted);
+}
+.week-day-bar span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 99px;
+    background: var(--block);
+}
+.week-day-off {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+.week-block {
+    display: grid;
+    grid-template-columns: 7rem auto 7rem 10rem minmax(6rem, 1fr) auto auto;
+    gap: 0.5rem;
+    align-items: center;
+    padding-left: 0.6rem;
+    border-left: 3px solid var(--block, transparent);
+}
+.week-block.has-error .form-control,
+.week-block.has-error .form-select {
+    border-color: rgb(var(--danger-rgb));
+}
+/* one remove button per row: quiet until hovered, so a week of rows isn't a wall of red */
+.week-block .btn-danger {
+    --bs-btn-color: var(--text-muted);
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: transparent;
+    --bs-btn-hover-color: rgb(var(--danger-rgb));
+    --bs-btn-hover-bg: rgba(var(--danger-rgb), 0.1);
+    --bs-btn-hover-border-color: transparent;
+}
+.week-block-to {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+.week-block-pulse {
+    margin: 0;
+    white-space: nowrap;
+}
+.week-block-categories,
+.week-block-error {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    gap: 0.25rem 1rem;
+    align-items: center;
+    margin: 0;
+    font-size: 0.8rem;
+}
+@media (max-width: 991.98px) {
+    .schedule-head {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .week-day {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .week-day-main {
+        grid-row: 2;
+        grid-column: 1 / -1;
+    }
+    .week-block {
+        grid-template-columns: 1fr auto 1fr;
+    }
+    .week-block > .form-select,
+    .week-block > input:not([type='time']),
+    .week-block-pulse {
+        grid-column: 1 / -1;
+    }
+}
+
+/* ======================================================================
    One-time code boxes (components/OtpInput.vue): app tokens, the sign-in
    page's own tokens when it sits there
    ====================================================================== */

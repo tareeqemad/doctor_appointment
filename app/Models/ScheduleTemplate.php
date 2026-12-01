@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\Filterable;
+use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\ScheduleTemplateFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class ScheduleTemplate extends Model
 {
     /** @use HasFactory<ScheduleTemplateFactory> */
-    use BelongsToOrganization, HasFactory, RecordsAuthors;
+    use BelongsToOrganization, Filterable, HasFactory, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 
