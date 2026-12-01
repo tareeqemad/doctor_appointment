@@ -1,5 +1,6 @@
 <!--
-  Pulse: Vistora's assistant. The same character answers patients' calls and texts,
+  Pulse: Vistora's assistant, and the logo (its head: resources/images/brand/mark.svg, same colours).
+  The same character answers patients' calls and texts,
   so it wears a headset; the scrubs cap and the heartbeat mouth say "clinic".
 
   <Mascot mood="idle" />   mood → idle | looking | shy (covers its eyes) | sad | happy
@@ -52,7 +53,7 @@ defineProps({
         <!-- headset ear cups and microphone -->
         <rect x="18" y="50" width="14" height="24" rx="7" fill="#2ec4b6" />
         <rect x="108" y="50" width="14" height="24" rx="7" fill="#2ec4b6" />
-        <path d="M24 72Q24 92 44 92" stroke="#c5ccf2" stroke-width="3" fill="none" stroke-linecap="round" />
+        <path d="M24 72Q24 92 44 92" stroke="#1f9e93" stroke-width="3" fill="none" stroke-linecap="round" />
         <circle class="mascot-mic" cx="46" cy="92" r="4" fill="#ff6b81" />
 
         <!-- body in scrubs, with a heart badge -->

@@ -1,14 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Vistora"><title>Vistora</title>
-  <g fill="#93C5FD" stroke="#93C5FD">
-    <path d="M10 31a22 22 0 0 1 44 0" fill="none" stroke-width="4.2" stroke-linecap="round"/>
-    <rect x="4.5" y="27" width="10" height="17" rx="5" stroke="none"/>
-    <rect x="49.5" y="27" width="10" height="17" rx="5" stroke="none"/>
-    <path d="M54.5 43v3a9 9 0 0 1-9 9h-5" fill="none" stroke-width="3.2" stroke-linecap="round"/>
-  </g>
-  <rect x="12" y="15" width="40" height="41" rx="13" fill="#2563EB"/>
-  <rect x="17" y="22" width="30" height="12" rx="6" fill="#0B1F44"/>
-  <rect x="23" y="25" width="5" height="6" rx="2" fill="#2DD4BF"/>
-  <rect x="36" y="25" width="5" height="6" rx="2" fill="#2DD4BF"/>
-  <path d="M19.5 43.5h5l2.3-4.5 3.2 8 2.5-4.2h2.6l2.6 2.4 5.6-6.4" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="34" y="51.5" width="8" height="7" rx="3.5" fill="#2DD4BF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 -2 116 116" role="img" aria-label="Vistora"><title>Vistora</title>
+  <path d="M27 58Q27 14 70 14Q113 14 113 58" stroke="#1f9e93" stroke-width="6" fill="none" stroke-linecap="round"/>
+  <rect x="26" y="30" width="88" height="66" rx="28" fill="#f4f6ff" stroke="#f4f6ff" stroke-width="3"/>
+  <path d="M44 38Q46 18 70 18Q94 18 96 38Q70 30 44 38z" fill="#2ec4b6"/>
+  <rect x="67" y="21" width="6" height="14" rx="1.5" fill="#fff"/>
+  <rect x="63" y="25" width="14" height="6" rx="1.5" fill="#fff"/>
+  <rect x="37" y="44" width="66" height="40" rx="17" fill="#12185a"/>
+  <rect x="51" y="53" width="11" height="14" rx="5.5" fill="#7fe3ff"/>
+  <rect x="78" y="53" width="11" height="14" rx="5.5" fill="#7fe3ff"/>
+  <path d="M55 75H63L66 70L69.5 80L73 75H85" stroke="#7fe3ff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="17" y="49" width="15" height="26" rx="7.5" fill="#2ec4b6"/>
+  <rect x="108" y="49" width="15" height="26" rx="7.5" fill="#2ec4b6"/>
+  <path d="M24 74Q24 94 44 94" stroke="#1f9e93" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <circle cx="47" cy="94" r="5" fill="#ff6b81"/>
 </svg>

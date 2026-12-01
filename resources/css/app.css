@@ -179,9 +179,10 @@ a:hover {
     display: none;
 }
 
-/* the logo (components/brand-logo.blade.php, BrandLogo.vue): robot mark + drawn wordmark */
+/* the logo (components/brand-logo.blade.php, BrandLogo.vue): Pulse's head + drawn wordmark.
+   --brand-gear is the outline round Pulse's white head: visible on light, soft on dark. */
 .brand {
-    --brand-gear: #0b1f44;
+    --brand-gear: #d5dcf3;
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
@@ -189,7 +190,7 @@ a:hover {
 }
 html[data-theme-mode='dark'] .brand,
 html[data-theme-mode='dark'] .footer-brand {
-    --brand-gear: #93c5fd;
+    --brand-gear: #f4f6ff;
 }
 .brand-mark {
     flex: none;
@@ -201,7 +202,7 @@ html[data-theme-mode='dark'] .footer-brand {
     height: 1.1rem;
 }
 .brand-gear {
-    color: var(--brand-gear, #0b1f44);
+    color: var(--brand-gear, #d5dcf3);
 }
 
 /* ======================================================================
@@ -2448,7 +2449,7 @@ html[data-theme-mode='light'] .login-page {
     --accent: #2f86c4;
 }
 
-/* Sky: a few quiet stars at night, none by day */
+/* Sky: a crescent moon and a few quiet stars at night; a sun and two slow clouds by day */
 .login-sky {
     position: absolute;
     inset: 0;
@@ -2469,6 +2470,54 @@ html[data-theme-mode='light'] .login-page {
 html[data-theme-mode='light'] .login-star {
     display: none;
 }
+.login-moon,
+.login-sun {
+    position: absolute;
+    top: 5%;
+    left: 45%;
+    width: 76px;
+    transition: opacity 0.8s ease, transform 0.8s ease;
+}
+.login-sun {
+    opacity: 0;
+    transform: translateY(40px);
+}
+.login-sun-rays {
+    transform-origin: 40px 40px;
+    animation: sun-turn 60s linear infinite;
+}
+html[data-theme-mode='light'] .login-moon {
+    opacity: 0;
+    transform: translateY(40px);
+}
+html[data-theme-mode='light'] .login-sun {
+    opacity: 1;
+    transform: none;
+}
+.login-cloud {
+    position: absolute;
+    width: 120px;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    animation: cloud-drift 70s linear infinite;
+}
+.login-cloud.is-1 {
+    top: 2.5%;
+    left: 24%;
+    width: 96px;
+}
+.login-cloud.is-2 {
+    top: 20%;
+    left: 56%;
+    width: 84px;
+    animation-duration: 95s;
+    animation-direction: reverse;
+}
+html[data-theme-mode='light'] .login-cloud {
+    opacity: 0.85;
+}
+@keyframes sun-turn { to { transform: rotate(360deg); } }
+@keyframes cloud-drift { 50% { transform: translateX(60px); } }
 
 .login-tools {
     position: absolute;
@@ -3056,6 +3105,16 @@ html[data-theme-mode='light'] .login-star {
     }
     .flow-bubble::after {
         border-width: 7px;
+    }
+    .login-moon,
+    .login-sun {
+        top: 1.1rem;
+        right: 1.25rem;
+        left: auto;
+        width: 52px;
+    }
+    .login-cloud.is-2 {
+        display: none;
     }
     .login-card {
         padding: 2rem 1.25rem 1.25rem;
