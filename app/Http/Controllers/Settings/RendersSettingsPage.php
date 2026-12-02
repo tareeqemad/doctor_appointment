@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Actions\Settings\SaveSettings;
 use BackedEnum;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -23,7 +24,11 @@ trait RendersSettingsPage
     {
         return Inertia::render($component, [
             ...$props,
-            'values' => collect($fields)->mapWithKeys(fn (string $field) => [$field => ($value = $record->getAttribute($field)) instanceof BackedEnum ? $value->value : $value])->all(),
+            'values' => collect($fields)->mapWithKeys(fn (string $field) => [$field => match (true) {
+                ($value = $record->getAttribute($field)) instanceof BackedEnum => $value->value,
+                $value instanceof DateTimeInterface => $value->format('Y-m-d'),   // a date setting: the day, as the date picker takes it
+                default => $value,
+            }])->all(),
             'version' => SaveSettings::version($record, $fields),
             'history' => Inertia::optional(fn () => SaveSettings::history($record, $fields)->map(fn (array $change) => [...$change, 'label' => $labels[$change['field']] ?? $change['field']])),
         ]);

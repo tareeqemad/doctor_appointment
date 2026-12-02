@@ -1,0 +1,59 @@
+<script setup>
+import ActionButton from '@/components/ActionButton.vue';
+import AppPage from '@/components/AppPage.vue';
+import Card from '@/components/Card.vue';
+import PatientCell from '@/components/PatientCell.vue';
+import IndexTable from '@/components/index/IndexTable.vue';
+import { router } from '@inertiajs/vue3';
+
+const props = defineProps({
+    provider: String,
+    providers: Array,
+    total: Number,
+    visits: Object,
+});
+
+const pickProvider = (provider) => router.get('/notes', { provider });
+const write = (row) => router.get(`/visits/${row.ulid}/note`);
+</script>
+
+<template>
+    <AppPage title="Notes" trail>
+        <template v-if="providers.length > 1" #actions>
+            <select class="form-select notes-provider" aria-label="Whose notes" :value="provider" @change="pickProvider($event.target.value)">
+                <option value="all">Everyone's notes</option>
+                <option v-for="p in providers" :key="p.value" :value="p.value">{{ p.label }}</option>
+            </select>
+        </template>
+
+        <Card class="index-card" :title="total ? `${total} ${total === 1 ? 'note' : 'notes'} to write` : 'Notes to write'" flush>
+            <!-- :key restarts the infinite scroll for each provider -->
+            <IndexTable
+                :key="provider"
+                data="visits"
+                :rows="visits.data"
+                :total="total"
+                noun="note"
+                :columns="['Client', 'Session', 'Visit', 'Provider', 'Waiting', '']"
+                empty-icon="ti ti-notes"
+                empty-message="All caught up: every session has a signed note."
+                clickable
+                @row-click="write"
+            >
+                <template #row="{ row }">
+                    <td><PatientCell :name="row.client" :mrn="row.mrn" :initials="row.initials" /></td>
+                    <td class="text-nowrap">{{ row.when }}</td>
+                    <td>{{ row.what }}</td>
+                    <td>{{ row.with }}</td>
+                    <td class="text-nowrap" :class="{ 'notes-late': row.days >= 3 }">
+                        {{ row.ago }}
+                        <small v-if="row.draft" class="notes-draft">{{ row.draft }}</small>
+                    </td>
+                    <td class="text-end" @click.stop>
+                        <ActionButton action="write" size="sm" @click="write(row)">{{ row.draft ? 'Finish' : 'Write' }}</ActionButton>
+                    </td>
+                </template>
+            </IndexTable>
+        </Card>
+    </AppPage>
+</template>

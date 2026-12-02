@@ -26,7 +26,7 @@ class MergePatients
     public const MOVES = [
         'agent_conversations', 'appointment_series', 'appointments', 'follow_up_requests', 'form_requests', 'identity_verifications',
         'insurance_policies', 'patient_access_tokens', 'patient_addresses', 'patient_contacts', 'patient_documents', 'patient_emails',
-        'patient_identifiers', 'patient_phones', 'tasks', 'verification_codes', 'waitlist_entries',
+        'patient_identifiers', 'patient_phones', 'progress_notes', 'tasks', 'verification_codes', 'waitlist_entries',
     ];
 
     /** Left on the merged chart: history written about it (append-only), and the pairs people said were not duplicates. */

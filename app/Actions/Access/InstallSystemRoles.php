@@ -28,7 +28,7 @@ class InstallSystemRoles
             ],
             'provider' => [
                 'name' => 'Provider',
-                'permissions' => [Permission::PatientsView, Permission::PatientsEdit, Permission::AppointmentsView, Permission::TasksWork, Permission::ReportsView],
+                'permissions' => [Permission::PatientsView, Permission::PatientsEdit, Permission::AppointmentsView, Permission::NotesWrite, Permission::TasksWork, Permission::ReportsView],
             ],
             'medical_assistant' => [
                 'name' => 'Medical assistant',

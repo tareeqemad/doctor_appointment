@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\IdentityCheck;
+use App\Enums\NoteFormat;
 use App\Enums\UnansweredRequest;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
@@ -11,6 +12,7 @@ use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 
 /**
@@ -22,6 +24,8 @@ use RuntimeException;
  * @property int $late_cancel_hours
  * @property int $follow_up_after_days
  * @property bool $follow_up_to_inbox
+ * @property NoteFormat $note_format
+ * @property Carbon $notes_from
  * @property ?string $late_cancel_policy
  * @property int $reminder_hours
  * @property ?string $urgent_alert_phone
@@ -94,6 +98,8 @@ class ClinicSettings extends Model
             'late_cancel_hours' => 'integer',
             'follow_up_after_days' => 'integer',
             'follow_up_to_inbox' => 'boolean',
+            'note_format' => NoteFormat::class,
+            'notes_from' => 'date',
             'reminder_hours' => 'integer',
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',

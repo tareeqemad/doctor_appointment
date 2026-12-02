@@ -59,7 +59,7 @@ class CalendarController extends Controller
         $shown = $view === 'week' ? collect([$provider])->filter() : $providers;
 
         $appointments = Appointment::query()
-            ->with('patient', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at')
+            ->with('patient', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
             ->where('location_id', $location->id)
             ->whereIn('provider_id', $shown->pluck('id'))
             ->where('starts_at', '>=', $days->first()->utc())
@@ -71,6 +71,17 @@ class CalendarController extends Controller
         $columnOf = fn (Appointment $appointment) => $view === 'week'
             ? $local($appointment->starts_at)->toDateString()
             : $providers->firstWhere('id', $appointment->provider_id)->ulid;
+
+        // where each held visit's note stands, for whoever writes notes: signed, a draft, or still to write
+        $writesNotes = $request->user()->can('notes.write');
+        $notesFrom = ClinicSettings::current()->notes_from;
+        $noteOf = fn (Appointment $visit) => match (true) {
+            ! $writesNotes => null,
+            $visit->note?->signed_at !== null => 'signed',
+            $visit->note !== null => 'draft',
+            $visit->starts_at->isPast() && $visit->starts_at->gte($notesFrom) && in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn, AppointmentStatus::Completed], true) => 'due',
+            default => null,
+        };
 
         $step = $view === 'week' ? 'addWeek' : 'addDay';
         $back = $view === 'week' ? 'subWeek' : 'subDay';
@@ -127,6 +138,7 @@ class CalendarController extends Controller
                 'type_code' => $appointment->appointmentType->code,
                 'visit_mode_value' => $appointment->visit_mode->value,
                 'can_move' => in_array($appointment->status, [AppointmentStatus::Confirmed, AppointmentStatus::Requested], true) && $appointment->starts_at->isFuture(),
+                'note' => $noteOf($appointment),
             ]),
             'types' => fn () => AppointmentType::query()->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (AppointmentType $type) => [

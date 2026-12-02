@@ -142,6 +142,8 @@ class AppServiceProvider extends ServiceProvider
             'patient_access_token' => Models\PatientAccessToken::class,
             'patient_address' => Models\PatientAddress::class,
             'patient_consent' => Models\PatientConsent::class,
+            'progress_note' => Models\ProgressNote::class,
+            'progress_note_addendum' => Models\ProgressNoteAddendum::class,
             'patient_contact' => Models\PatientContact::class,
             'patient_document' => Models\PatientDocument::class,
             'patient_email' => Models\PatientEmail::class,

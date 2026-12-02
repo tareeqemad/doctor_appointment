@@ -14,6 +14,7 @@ use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
+use Carbon\CarbonInterface;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -157,6 +158,24 @@ class Appointment extends Model
     public function reminders(): HasMany
     {
         return $this->hasMany(AppointmentReminder::class);
+    }
+
+    /** @return HasOne<ProgressNote, $this> its progress note (a draft or signed) */
+    public function note(): HasOne
+    {
+        return $this->hasOne(ProgressNote::class);
+    }
+
+    /**
+     * Visits that need a progress note from their provider: held (past, not cancelled or missed), from the
+     * clinic's notes_from date, and no signed note yet. A draft still counts as due.
+     */
+    public function scopeNeedsNote(Builder $query, CarbonInterface $since): Builder
+    {
+        return $query->whereIn('status', [AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn, AppointmentStatus::Completed])
+            ->where('starts_at', '<', now())
+            ->where('starts_at', '>=', $since)
+            ->whereDoesntHave('note', fn (Builder $q) => $q->whereNotNull('signed_at'));
     }
 
     /** @return HasMany<FormRequest, $this> */

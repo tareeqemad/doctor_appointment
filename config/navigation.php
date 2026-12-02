@@ -42,6 +42,7 @@ return [
                 ['label' => 'Journey', 'route' => 'patients.journey'],
             ],
         ],
+        ['label' => 'Notes', 'icon' => 'ti ti-notes', 'route' => 'notes.index', 'active' => 'notes.*', 'can' => 'notes.write'],
         ['label' => 'Encounters', 'icon' => 'ti ti-stethoscope', 'route' => 'encounters.index', 'active' => 'encounters.*'],
 
         ['category' => 'Billing'],

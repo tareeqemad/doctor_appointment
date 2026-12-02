@@ -38,6 +38,7 @@ use App\Models\OrganizationUser;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\Plan;
+use App\Models\ProgressNote;
 use App\Models\Provider;
 use App\Models\Role;
 use App\Models\ScheduleTemplate;
@@ -110,6 +111,8 @@ class WiseMindClinicSeeder extends Seeder
             'urgent_alert_phone' => $mobile,    // a crisis: texted at once
             'request_alert_phone' => $mobile,   // requests about to run out of time
             'late_cancel_hours' => 24,
+            'notes_from' => now()->subWeeks(4)->toDateString(),   // her notes before Vistora stay in SessionsHealth
+            'note_format' => 'soap',
             'late_cancel_policy' => 'Cancelling with less than 24 hours\' notice, or not logging in within 15 minutes of the start, is charged 100% of the session fee.',
             'text_reply' => 'Thanks for your text. We typically respond within one business day. This is not a crisis service: if you are in danger, call 911, or call or text 988.',
         ]);
@@ -135,6 +138,7 @@ class WiseMindClinicSeeder extends Seeder
             'referral_source' => self::REFERRALS[$index % count(self::REFERRALS)],   // how a private-pay practice fills: mostly Psychology Today and word of mouth
         ]));
         $this->sessions($danielle, $elijah, $online, $types, $clients, $danielleUser);
+        $this->notes($danielle, $danielleUser);
         $clients->get(self::FINISHED)->update(['status' => 'inactive', 'ended_care_on' => now()->subWeeks(6)->toDateString(), 'ended_care_reason' => 'finished_treatment']);
         $this->inbox($clients, $types['INTAKE'], $danielle, $online);
 
@@ -183,6 +187,36 @@ class WiseMindClinicSeeder extends Seeder
                 }
             }
         }
+    }
+
+    /**
+     * Danielle's signed notes for her sessions until a few days ago; the last few are still to write
+     * (Notes). Fictional and general: no real client, no real clinical detail.
+     */
+    private function notes(Provider $danielle, User $danielleUser): void
+    {
+        $themes = ['work stress and sleep', 'a conflict with their partner', 'grief around a parent\'s illness', 'anxiety before a career change', 'setting boundaries with family', 'burnout and chronic pain'];
+        Appointment::query()
+            ->where('provider_id', $danielle->id)
+            ->where('status', AppointmentStatus::Completed)
+            ->where('starts_at', '<', now()->subDays(4))
+            ->where('starts_at', '>=', now()->subWeeks(4))
+            ->orderBy('starts_at')
+            ->get()
+            ->each(function (Appointment $visit, int $i) use ($danielleUser, $themes) {
+                $theme = $themes[$visit->patient_id % count($themes)];
+                ProgressNote::create([
+                    'appointment_id' => $visit->id, 'patient_id' => $visit->patient_id, 'provider_id' => $visit->provider_id, 'format' => 'soap',
+                    'content' => [
+                        'subjective' => "Client reported continued focus on {$theme}. Described the week as ".['somewhat better', 'mixed', 'harder than usual'][$i % 3].'.',
+                        'objective' => 'Engaged and on time (telehealth). Affect congruent; speech normal; no signs of acute distress.',
+                        'assessment' => 'Making gradual progress toward goals. No safety concerns raised; denies SI/HI.',
+                        'plan' => 'Continue weekly sessions. Practice the grounding exercise between sessions; revisit next week.',
+                    ],
+                    'signed_at' => $visit->ends_at->addHours(2), 'signed_by_user_id' => $danielleUser->id,
+                    'created_by_user_id' => $danielleUser->id,
+                ]);
+            });
     }
 
     /**

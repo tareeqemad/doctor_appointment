@@ -201,6 +201,22 @@
     white-space: nowrap;
     text-overflow: ellipsis;
 }
+/* its note: signed (quiet), a draft, or still to write (stands out) */
+.calendar-note {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.3rem;
+    font-size: 0.85rem;
+}
+.calendar-note.is-signed {
+    color: rgb(var(--success-rgb));
+}
+.calendar-note.is-draft {
+    color: rgb(var(--warning-rgb));
+}
+.calendar-note.is-due {
+    color: rgb(var(--danger-rgb));
+}
 /* where a visit stands: dashed while waiting for approval or the patient, a tick once seen */
 .calendar-visit.is-requested,
 .calendar-visit.is-pending {

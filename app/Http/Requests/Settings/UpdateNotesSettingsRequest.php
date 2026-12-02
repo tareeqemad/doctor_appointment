@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Http\Requests\Settings;
+
+use App\Enums\NoteFormat;
+use Illuminate\Validation\Rule;
+
+/** Settings → Progress notes. */
+class UpdateNotesSettingsRequest extends SettingsPageRequest
+{
+    public const FIELDS = ['note_format', 'notes_from'];
+
+    protected function fieldRules(): array
+    {
+        return [
+            'note_format' => ['required', Rule::enum(NoteFormat::class)],
+            'notes_from' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return ['notes_from.before_or_equal' => 'Pick today or a day before.'];
+    }
+}

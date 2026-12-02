@@ -12,6 +12,7 @@ enum Permission: string
     case PatientsEdit = 'patients.edit';
     case AppointmentsView = 'appointments.view';
     case AppointmentsBook = 'appointments.book';
+    case NotesWrite = 'notes.write';
     case SchedulesManage = 'schedules.manage';
     case TasksWork = 'tasks.work';
     case AgentReview = 'agent.review';
@@ -27,6 +28,7 @@ enum Permission: string
             self::PatientsEdit => 'Edit patients',
             self::AppointmentsView => 'View appointments',
             self::AppointmentsBook => 'Book and change appointments',
+            self::NotesWrite => 'Read and write clinical notes',
             self::SchedulesManage => 'Manage provider schedules',
             self::TasksWork => 'Work on tasks',
             self::AgentReview => 'Review AI agent conversations',

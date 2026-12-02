@@ -169,6 +169,12 @@ class Patient extends Model
         return $this->hasMany(Task::class);
     }
 
+    /** @return HasMany<ProgressNote, $this> */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(ProgressNote::class);
+    }
+
     /**
      * The latest time the clinic reached out to them as a follow-up (open or done): Patients → Journey.
      *

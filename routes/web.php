@@ -24,6 +24,7 @@ use App\Http\Controllers\Inbox\TaskController;
 use App\Http\Controllers\Inbox\TaskTextController;
 use App\Http\Controllers\Inbox\TextTimesController;
 use App\Http\Controllers\Inbox\VisitRequestController;
+use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDuplicateController;
 use App\Http\Controllers\PatientLinks\TimesLinkController;
@@ -46,6 +47,7 @@ use App\Http\Controllers\Settings\EscalationRuleController;
 use App\Http\Controllers\Settings\ImportController;
 use App\Http\Controllers\Settings\LocationController;
 use App\Http\Controllers\Settings\MoveConstantDetailController;
+use App\Http\Controllers\Settings\NotesSettingsController;
 use App\Http\Controllers\Settings\PatientTextsController;
 use App\Http\Controllers\Settings\PulseOverviewController;
 use App\Http\Controllers\Settings\SettingsHomeController;
@@ -139,6 +141,14 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/inbox/requests/{appointment:ulid}/withdraw', [VisitRequestController::class, 'withdraw'])->name('inbox.requests.withdraw');
         });
 
+        // Progress notes: who writes clinical notes (providers, admins) only
+        Route::middleware('can:notes.write')->group(function () {
+            Route::get('/notes', [NoteController::class, 'index'])->name('notes.index');
+            Route::get('/visits/{appointment:ulid}/note', [NoteController::class, 'edit'])->name('notes.edit');
+            Route::put('/visits/{appointment:ulid}/note', [NoteController::class, 'update'])->name('notes.update');
+            Route::post('/visits/{appointment:ulid}/note/sign', [NoteController::class, 'sign'])->name('notes.sign');
+            Route::post('/visits/{appointment:ulid}/note/addenda', [NoteController::class, 'addendum'])->name('notes.addenda.store');
+        });
         Route::get('/appointments/calendar', CalendarController::class)->middleware('can:appointments.view')->name('appointments.calendar');
         Route::middleware('can:appointments.book')->group(function () {
             Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
@@ -202,6 +212,8 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::patch('profile', [ClinicProfileController::class, 'update'])->name('profile.update');
             Route::get('booking', [BookingSettingsController::class, 'show'])->name('booking');
             Route::patch('booking', [BookingSettingsController::class, 'update'])->name('booking.update');
+            Route::get('notes', [NotesSettingsController::class, 'show'])->name('notes');
+            Route::patch('notes', [NotesSettingsController::class, 'update'])->name('notes.update');
             Route::get('texts', [PatientTextsController::class, 'show'])->name('texts');
             Route::patch('texts', [PatientTextsController::class, 'update'])->name('texts.update');
             Route::get('pulse', [PulseOverviewController::class, 'show'])->name('pulse');

@@ -1,0 +1,169 @@
+<?php
+
+namespace App\Http\Controllers\Notes;
+
+use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Notes\AddAddendum;
+use App\Actions\Notes\NoteAuthor;
+use App\Actions\Notes\SaveNote;
+use App\Actions\Notes\SignNote;
+use App\Enums\AppointmentStatus;
+use App\Enums\AuditAction;
+use App\Enums\NoteFormat;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Notes\AddAddendumRequest;
+use App\Http\Requests\Notes\SaveNoteRequest;
+use App\Models\Appointment;
+use App\Models\ClinicSettings;
+use App\Models\ProgressNote;
+use App\Models\ProgressNoteAddendum;
+use App\Models\Provider;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Notes: the visits still needing a signed note (oldest first), and a visit's note: written in a format,
+ * saved as a draft as it's typed, signed once (then final; addenda after).
+ */
+class NoteController extends Controller
+{
+    /** Earlier signed notes of the client shown beside the one being written. */
+    private const EARLIER_NOTES = 5;
+
+    public function index(Request $request): Response
+    {
+        $providers = Provider::where('is_active', true)->orderBy('last_name')->get();
+        // a provider sees their own by default; anyone may look at everyone's or another's
+        $provider = $request->query('provider') === 'all'
+            ? null
+            : ($providers->firstWhere('ulid', (string) $request->query('provider')) ?? $providers->firstWhere('user_id', $request->user()->id));
+
+        $due = Appointment::query()
+            ->needsNote(ClinicSettings::current()->notes_from)
+            ->when($provider, fn (Builder $q) => $q->where('provider_id', $provider->id))
+            ->with('patient', 'appointmentType', 'provider', 'location', 'note:id,appointment_id,updated_at')
+            ->orderBy('starts_at')
+            ->orderBy('id');
+
+        return Inertia::render('notes/Index', [
+            'provider' => $provider?->ulid ?? 'all',
+            'providers' => $providers->map(fn (Provider $p) => ['value' => $p->ulid, 'label' => $this->providerName($p)]),
+            'total' => fn () => (clone $due)->count(),
+            'visits' => Inertia::scroll(fn () => $due->simplePaginate(config('ui.index.per_page'))->through(fn (Appointment $visit) => [
+                'ulid' => $visit->ulid,
+                'client' => $visit->patient->full_name,
+                'initials' => $visit->patient->initials,
+                'mrn' => $visit->patient->mrn,
+                'when' => $this->local($visit)->format('D, M j · g:i A'),
+                'ago' => $visit->starts_at->diffForHumans(),
+                'days' => (int) $visit->starts_at->diffInDays(now()),
+                'what' => $visit->appointmentType->name,
+                'with' => $this->providerName($visit->provider),
+                'draft' => $visit->note ? 'Draft saved '.$visit->note->updated_at->diffForHumans() : null,
+            ]))->matchOn('data.ulid'),
+        ]);
+    }
+
+    public function edit(Request $request, Appointment $appointment, RecordAuditEvent $recordAuditEvent): Response
+    {
+        $appointment->load('patient', 'appointmentType', 'provider', 'location', 'note.addenda.createdBy', 'note.signedBy');
+        $note = $appointment->note;
+        $recordAuditEvent->handle(AuditAction::View, $note ?? $appointment);
+
+        $earlier = ProgressNote::query()
+            ->where('progress_notes.patient_id', $appointment->patient_id)
+            ->whereNotNull('progress_notes.signed_at')
+            ->where('progress_notes.id', '<>', $note?->id ?? 0)
+            ->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
+            ->where('appointments.starts_at', '<', $appointment->starts_at)
+            ->orderByDesc('appointments.starts_at')
+            ->select('progress_notes.*', 'appointments.starts_at as visit_at')
+            ->with('provider')
+            ->limit(self::EARLIER_NOTES)
+            ->get();
+        $earlier->each(fn (ProgressNote $shown) => $recordAuditEvent->handle(AuditAction::View, $shown));
+
+        // a new note starts in the format this provider last used for this client, else the clinic's
+        $format = $note?->format
+            ?? $earlier->firstWhere('provider_id', $appointment->provider_id)?->format
+            ?? ClinicSettings::current()->note_format;
+
+        return Inertia::render('notes/Edit', [
+            'visit' => [
+                'ulid' => $appointment->ulid,
+                'when' => $this->local($appointment)->format('l, F j, Y · g:i A'),
+                'what' => $appointment->appointmentType->name,
+                'with' => $this->providerName($appointment->provider),
+                'status' => badge($appointment->status),
+                'session' => $appointment->patient->appointments()->where('status', AppointmentStatus::Completed)->where('starts_at', '<', $appointment->starts_at)->count() + 1,
+            ],
+            'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->patient->full_name, 'mrn' => $appointment->patient->mrn],
+            'note' => [
+                'format' => $format->value,
+                'content' => $note?->content ?? (object) [],
+                'saved' => $note?->updated_at?->diffForHumans(),
+                'signed' => $note?->isSigned() ? ['at' => $note->signed_at->setTimezone($appointment->location->timezone)->format('M j, Y g:i A'), 'by' => $note->signedBy?->name] : null,
+                'addenda' => $note?->addenda->map(fn (ProgressNoteAddendum $addendum) => [
+                    'body' => $addendum->body,
+                    'by' => $addendum->createdBy?->name,
+                    'at' => $addendum->created_at->setTimezone($appointment->location->timezone)->format('M j, Y g:i A'),
+                ]) ?? [],
+            ],
+            'earlier' => $earlier->map(fn (ProgressNote $shown) => [
+                'when' => CarbonImmutable::parse($shown->visit_at)->setTimezone($appointment->location->timezone)->format('M j, Y'),
+                'by' => $this->providerName($shown->provider),
+                'format' => $shown->format->value,
+                'content' => $shown->content,
+            ]),
+            'formats' => NoteFormat::forEditor(),
+            'canWrite' => NoteAuthor::canWrite($request->user(), $appointment),
+            'sectionMax' => SaveNoteRequest::SECTION_MAX,
+        ]);
+    }
+
+    /** Saves the draft (the editor saves as it's typed). */
+    public function update(SaveNoteRequest $request, Appointment $appointment, SaveNote $saveNote): RedirectResponse
+    {
+        abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, 'Only the visit\'s provider writes its note.');
+        $saveNote->handle($appointment, $request->noteFormat(), $request->content());
+
+        return back();
+    }
+
+    /** Saves what's on screen and signs it; then the next note this provider owes opens. */
+    public function sign(SaveNoteRequest $request, Appointment $appointment, SaveNote $saveNote, SignNote $signNote): RedirectResponse
+    {
+        abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, 'Only the visit\'s provider signs its note.');
+
+        DB::transaction(fn () => $signNote->handle($saveNote->handle($appointment, $request->noteFormat(), $request->content())));
+
+        $next = Appointment::query()->needsNote(ClinicSettings::current()->notes_from)->where('provider_id', $appointment->provider_id)->orderBy('starts_at')->first();
+
+        return $next
+            ? to_route('notes.edit', $next->ulid)->with('success', "Signed. Next: {$next->patient->full_name}'s note.")
+            : to_route('notes.index')->with('success', 'Signed. No notes left to write.');
+    }
+
+    public function addendum(AddAddendumRequest $request, Appointment $appointment, AddAddendum $addAddendum): RedirectResponse
+    {
+        abort_unless($appointment->note !== null && NoteAuthor::canWrite($request->user(), $appointment), 403);
+        $addAddendum->handle($appointment->note, $request->validated('body'));
+
+        return back()->with('success', 'Addendum added.');
+    }
+
+    private function local(Appointment $visit): CarbonImmutable
+    {
+        return CarbonImmutable::instance($visit->starts_at)->setTimezone($visit->location->timezone);
+    }
+
+    private function providerName(Provider $provider): string
+    {
+        return trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', ');
+    }
+}

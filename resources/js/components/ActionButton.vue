@@ -42,6 +42,8 @@ const ACTIONS = {
     upload: { label: 'Upload', icon: 'ti-upload', tone: 'primary' },
     check: { label: 'Check', icon: 'ti-list-check', tone: 'neutral' },
     import: { label: 'Import', icon: 'ti-file-import', tone: 'primary' },
+    sign: { label: 'Sign', icon: 'ti-signature', tone: 'primary' },
+    write: { label: 'Write', icon: 'ti-writing', tone: 'primary' },
     history: { label: 'History', icon: 'ti-history', tone: 'neutral' },
     'send-code': { label: 'Text a code to the phone on the chart', icon: 'ti-shield-lock', tone: 'neutral' },
     today: { label: 'Today', icon: null, tone: 'neutral' },

@@ -26,6 +26,7 @@ const props = defineProps({
     endedCare: Object,
     canEdit: Boolean,
     canBook: Boolean,
+    notes: Array,
 });
 
 // ── Care ending, or coming back ──
@@ -166,6 +167,16 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     <p v-if="visitCounts.past > past.length" class="chart-more">
                         The latest {{ past.length }} of {{ visitCounts.past }}. <Link :href="`/patients/${patient.ulid}?visits=all`" preserve-scroll class="plain-link">Show all</Link>
                     </p>
+                </Card>
+
+                <Card v-if="notes" title="Progress notes" class="mt-3">
+                    <ul v-if="notes.length" class="chart-list">
+                        <li v-for="n in notes" :key="n.visit">
+                            <Link :href="`/visits/${n.visit}/note`" class="plain-link">{{ n.when }}</Link>
+                            <small>{{ n.format }} · {{ n.signed ? 'signed' : 'draft' }}</small>
+                        </li>
+                    </ul>
+                    <p v-else class="chart-empty">No notes yet.</p>
                 </Card>
 
                 <Card title="Texts" class="mt-3">

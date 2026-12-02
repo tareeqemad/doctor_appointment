@@ -291,6 +291,13 @@ const isLateCancel = computed(
     () => visit.value && statusForm.cancelled_by === 'patient' && props.lateCancel.hours > 0 && new Date(visit.value.starts_at) - Date.now() < props.lateCancel.hours * 3_600_000,
 );
 
+/** A held visit's note on the calendar: written and signed, a draft, or still to write. */
+const NOTE_MARKS = {
+    signed: { icon: 'ti-file-check', label: 'Note signed' },
+    draft: { icon: 'ti-file-pencil', label: 'Note started, not signed' },
+    due: { icon: 'ti-file-alert', label: 'Note to write' },
+};
+
 /** Each next status → the button that sets it. */
 const STATUS_ACTIONS = {
     confirmed: 'confirm',
@@ -431,6 +438,7 @@ function setStatus(status) {
                         >
                             <strong><i v-if="appointment.series" class="ti ti-repeat" aria-label="Repeats"></i> {{ shownName(appointment) }}</strong>
                             <span>{{ appointment.time }} · {{ appointment.type }}</span>
+                            <i v-if="appointment.note" class="ti calendar-note" :class="[NOTE_MARKS[appointment.note].icon, `is-${appointment.note}`]" :title="NOTE_MARKS[appointment.note].label"></i>
                         </button>
 
                         <span
@@ -642,6 +650,9 @@ function setStatus(status) {
 
             <template #footer>
                 <ActionButton action="close" @click="isVisitOpen = false" />
+                <ActionButton v-if="visit?.note" :action="visit.note === 'signed' ? 'open' : 'write'" @click="router.get(`/visits/${visit.ulid}/note`)">
+                    {{ { signed: 'Open note', draft: 'Finish note', due: 'Write note' }[visit.note] }}
+                </ActionButton>
                 <ActionButton v-if="canBook && visit?.can_move" action="edit" @click="openMove(visit)">Move</ActionButton>
                 <template v-if="canBook && visit">
                     <ActionButton

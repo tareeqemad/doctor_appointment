@@ -21,6 +21,7 @@ use App\Models\Patient;
 use App\Models\PatientConsent;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
+use App\Models\ProgressNote;
 use App\Models\Task;
 use App\Support\Patients\PossibleDuplicates;
 use Carbon\CarbonImmutable;
@@ -128,6 +129,18 @@ class PatientController extends Controller
                 'why' => collect(constants('ended_care_reasons'))->firstWhere('value', $chart->ended_care_reason)['label'] ?? $chart->ended_care_reason,
             ] : null,
             'canEdit' => request()->user()->can('patients.edit'),
+            // their notes, for whoever writes notes (the front desk never sees them): the latest first
+            'notes' => request()->user()->can('notes.write') ? $chart->notes()
+                ->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
+                ->orderByDesc('appointments.starts_at')
+                ->limit(self::VISITS_SHOWN)
+                ->get(['progress_notes.format', 'progress_notes.signed_at', 'appointments.ulid as visit_ulid', 'appointments.starts_at as visit_at'])
+                ->map(fn (ProgressNote $note) => [
+                    'visit' => $note->visit_ulid,
+                    'when' => CarbonImmutable::parse($note->visit_at)->setTimezone(Organization::current()->timezone)->format('D, M j, Y'),
+                    'format' => $note->format->label(),
+                    'signed' => $note->signed_at !== null,
+                ]) : null,
             'canBook' => request()->user()->can('appointments.book') && $chart->status === PatientStatus::Active,
             'phones' => $chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
                 'number' => $phone->formatted,
