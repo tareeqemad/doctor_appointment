@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\Schema;
  * plan_features    which features a plan unlocks
  * subscriptions    a clinic's plan over time; one that is not cancelled per clinic
  * usage_records    one row per clinic, metric and month (the agent adds to it as it works)
+ * platform_message_wordings  the platform's suggested words for each client message, every version kept
+ * message_wordings           a clinic's own words for a message, in place of the suggestion
  *
  * Money is in cents (integers). Stripe ids are filled in once Stripe Billing is connected.
  * Clinics may read their own subscription, never change it (see the RLS migration).
@@ -98,11 +100,40 @@ return new class extends Migration
             $table->unique(['organization_id', 'metric', 'month_starts_on']);
         });
 
+        // A new version is a new row: what clinics were told before stays readable (and restorable).
+        Schema::create('platform_message_wordings', function (Blueprint $table) {
+            $table->id();
+            $table->string('kind', 30);
+            $table->smallInteger('version');
+            $table->string('subject', 80);
+            $table->string('body', 320);
+            $table->auditColumns();
+
+            $table->unique(['kind', 'version']);
+        });
+
+        // based_on_version: the suggestion it was written against (0: the built-in one), to tell the clinic when it changes.
+        Schema::create('message_wordings', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->string('kind', 30);
+            $table->string('subject', 80);
+            $table->string('body', 320);
+            $table->smallInteger('based_on_version')->default(0);
+            $table->auditColumns();
+
+            $table->unique(['organization_id', 'kind']);
+        });
+
         Constraint::in('platform_staff', 'role', ['owner', 'billing', 'support']);
         Constraint::in('plan_features', 'feature', ['voice_agent', 'sms_agent', 'web_booking', 'data_import', 'api_access']);
         Constraint::in('subscriptions', 'status', ['trialing', 'active', 'past_due', 'paused', 'cancelled']);
         Constraint::in('subscription_changes', 'status', ['trialing', 'active', 'past_due', 'paused', 'cancelled']);
         Constraint::in('usage_records', 'metric', ['ai_minutes', 'sms_segments']);
+        Constraint::in('platform_message_wordings', 'kind', ['booked', 'first_booked', 'requested', 'moved', 'reminder', 'join', 'declined', 'move_declined', 'called_off', 'cancelled', 'series_cancelled']);
+        Constraint::in('message_wordings', 'kind', ['booked', 'first_booked', 'requested', 'moved', 'reminder', 'join', 'declined', 'move_declined', 'called_off', 'cancelled', 'series_cancelled']);
+        Constraint::check('platform_message_wordings', 'valid_version', 'version > 0');
+        Constraint::check('message_wordings', 'valid_based_on_version', 'based_on_version >= 0');
 
         Constraint::check('plans', 'valid_amounts', 'price_per_provider_cents >= 0 AND included_ai_minutes >= 0 AND included_sms_segments >= 0 AND ai_minute_overage_cents >= 0 AND sms_segment_overage_cents >= 0 AND trial_days >= 0');
         Constraint::check('subscriptions', 'valid_seats', 'provider_seats > 0');
@@ -163,6 +194,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        Schema::dropIfExists('message_wordings');
+        Schema::dropIfExists('platform_message_wordings');
         Schema::dropIfExists('usage_records');
         Schema::dropIfExists('subscription_changes');
         Schema::dropIfExists('subscriptions');

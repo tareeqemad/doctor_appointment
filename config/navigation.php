@@ -71,5 +71,6 @@ return [
         ['label' => 'Plans', 'icon' => 'ti ti-receipt-2', 'route' => 'platform.plans.index', 'active' => 'platform.plans.*', 'can' => 'platform.billing'],
         ['label' => 'System health', 'icon' => 'ti ti-heart-rate-monitor', 'route' => 'platform.system', 'can' => 'platform.support'],
         ['label' => 'Security', 'icon' => 'ti ti-shield-lock', 'route' => 'platform.security', 'can' => 'platform.security'],
+        ['label' => 'Message wording', 'icon' => 'ti ti-message-2', 'route' => 'platform.messages.index', 'can' => 'platform.messages'],
     ],
 ];

@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Http\Controllers\Messages;
+
+use App\Enums\MessageKind;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Messages\PreviewMessageWordingRequest;
+use App\Models\ClinicSettings;
+use App\Support\Messaging\MessageWords;
+use Illuminate\Http\JsonResponse;
+
+/** As they're typed (Settings → Message wording, or the platform's): the words at each privacy level, what they cost, what's wrong. */
+class PreviewMessageWordingController extends Controller
+{
+    public function __invoke(PreviewMessageWordingRequest $request): JsonResponse
+    {
+        $kind = MessageKind::from($request->input('kind'));
+        $words = ['subject' => (string) $request->input('subject'), 'body' => (string) $request->input('body')];
+
+        return response()->json([
+            'levels' => MessageWords::preview($kind, $words, tenant_id() !== null ? ClinicSettings::current()->messageName() : 'Your clinic'),
+            'problems' => MessageWords::problems($kind, $words['subject'], $words['body']),
+        ]);
+    }
+}

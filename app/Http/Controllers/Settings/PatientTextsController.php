@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Settings;
 
-use App\Actions\Appointments\MessageAboutAppointment;
 use App\Actions\Settings\SaveSettings;
+use App\Enums\MessageKind;
 use App\Enums\MessagePrivacy;
 use App\Enums\TextKeyword;
 use App\Http\Controllers\Controller;
@@ -12,6 +12,7 @@ use App\Models\AgentEscalationRule;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Services\Pulse\PulseModel;
+use App\Support\Messaging\MessageWords;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Response;
 
@@ -27,8 +28,8 @@ class PatientTextsController extends Controller
             // each level as a client would read it, from the words the messages are made of
             'privacyLevels' => collect(MessagePrivacy::cases())->map(fn (MessagePrivacy $level) => [
                 'value' => $level->value, 'label' => $level->label(), 'description' => $level->description(),
-                'booked' => MessageAboutAppointment::example(MessageAboutAppointment::BOOKED, $level, ClinicSettings::current()),
-                'reminder' => MessageAboutAppointment::example(MessageAboutAppointment::REMINDER, $level, ClinicSettings::current()),
+                'booked' => MessageWords::sample(MessageKind::Booked, $level, MessageWords::for(MessageKind::Booked, tenant_id()), ClinicSettings::current()->messageName()),
+                'reminder' => MessageWords::sample(MessageKind::Reminder, $level, MessageWords::for(MessageKind::Reminder, tenant_id()), ClinicSettings::current()->messageName()),
             ]),
             'suggestedReply' => ClinicSettings::DEFAULT_TEXT_REPLY,
             'pulseNotReady' => self::pulseNotReady(),

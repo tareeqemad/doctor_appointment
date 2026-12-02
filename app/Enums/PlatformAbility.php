@@ -16,4 +16,7 @@ enum PlatformAbility: string
 
     /** Sign-ins, lockouts and two-step verification across the platform. */
     case Security = 'platform.security';
+
+    /** The words every clinic's messages to clients start from (owner only: they reach every clinic at once). */
+    case Messages = 'platform.messages';
 }

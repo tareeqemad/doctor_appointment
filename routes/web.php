@@ -26,6 +26,7 @@ use App\Http\Controllers\Inbox\TaskController;
 use App\Http\Controllers\Inbox\TaskTextController;
 use App\Http\Controllers\Inbox\TextTimesController;
 use App\Http\Controllers\Inbox\VisitRequestController;
+use App\Http\Controllers\Messages\PreviewMessageWordingController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDuplicateController;
@@ -56,6 +57,7 @@ use App\Http\Controllers\Settings\EscalationRuleController;
 use App\Http\Controllers\Settings\FormTemplateController;
 use App\Http\Controllers\Settings\ImportController;
 use App\Http\Controllers\Settings\LocationController;
+use App\Http\Controllers\Settings\MessageWordingController;
 use App\Http\Controllers\Settings\MoveConstantDetailController;
 use App\Http\Controllers\Settings\NotesSettingsController;
 use App\Http\Controllers\Settings\PatientTextsController;
@@ -257,6 +259,11 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::patch('notes', [NotesSettingsController::class, 'update'])->name('notes.update');
             Route::get('texts', [PatientTextsController::class, 'show'])->name('texts');
             Route::patch('texts', [PatientTextsController::class, 'update'])->name('texts.update');
+            Route::get('messages', [MessageWordingController::class, 'index'])->name('messages');
+            Route::post('messages/preview', PreviewMessageWordingController::class)->name('messages.preview');
+            Route::put('messages/{kind}', [MessageWordingController::class, 'update'])->name('messages.update');
+            Route::delete('messages/{kind}', [MessageWordingController::class, 'destroy'])->name('messages.destroy');
+            Route::post('messages/{kind}/keep', [MessageWordingController::class, 'keep'])->name('messages.keep');
             Route::get('pulse', [PulseOverviewController::class, 'show'])->name('pulse');
             Route::post('pulse/connections', [PulseOverviewController::class, 'store'])->middleware('throttle:pulse-connections')->name('pulse.connections.store');
             Route::patch('pulse/connections/{apiClient:ulid}/deactivate', [PulseOverviewController::class, 'deactivate'])->name('pulse.connections.deactivate');
@@ -356,5 +363,11 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
         });
 
         Route::get('security', Platform\SecurityController::class)->middleware('can:platform.security')->name('security');
+
+        Route::middleware('can:platform.messages')->group(function () {
+            Route::get('messages', [Platform\MessageWordingController::class, 'index'])->name('messages.index');
+            Route::post('messages/preview', PreviewMessageWordingController::class)->name('messages.preview');
+            Route::put('messages/{kind}', [Platform\MessageWordingController::class, 'update'])->name('messages.update');
+        });
     });
 });

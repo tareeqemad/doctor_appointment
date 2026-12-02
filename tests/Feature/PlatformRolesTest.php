@@ -32,7 +32,7 @@ class PlatformRolesTest extends TestCase
         $subscription = Subscription::factory()->create();
         $this->as(PlatformRole::Support);
 
-        $this->get('/platform/clinics')->assertOk()->assertInertia(fn (Assert $page) => $page->where('platformCan', ['billing' => false, 'support' => true, 'security' => false]));
+        $this->get('/platform/clinics')->assertOk()->assertInertia(fn (Assert $page) => $page->where('platformCan', ['billing' => false, 'support' => true, 'security' => false, 'messages' => false]));
         $this->get('/platform/system')->assertOk();
         $this->get('/platform/plans')->assertForbidden();
         $this->put("/platform/clinics/{$subscription->organization->ulid}/subscription", ['plan_id' => $subscription->plan_id, 'status' => 'active', 'provider_seats' => 9])->assertForbidden();

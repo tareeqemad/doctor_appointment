@@ -5,7 +5,7 @@ namespace App\Actions\Appointments;
 use App\Actions\Messages\MessagePatient;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
-use App\Enums\MessagePrivacy;
+use App\Enums\MessageKind;
 use App\Enums\TokenPurpose;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
@@ -14,6 +14,7 @@ use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\PatientMessage;
 use App\Support\Messaging\ClientTime;
+use App\Support\Messaging\MessageWords;
 use App\Support\Messaging\PatientNotice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -22,7 +23,7 @@ use Illuminate\Support\Str;
  * What a session's people are told about it: booked (or moved), reminded, answered, cancelled. Each by the
  * way that reaches them (MessagePatient: a text, or an email with the session's calendar entry), each
  * with a private link of their own (valid until the session starts) to confirm or cancel; the link holds
- * no patient data. The words are the minimum: clinic, day, time, provider.
+ * no patient data. What each says is the clinic's to word (MessageWords), never more than the client's privacy allows.
  */
 class MessageAboutAppointment
 {
@@ -42,12 +43,6 @@ class MessageAboutAppointment
 
     /** A video session about to start: the way in. */
     public const JOIN = 'join';
-
-    /** A request's "we got it" (a BOOKED request says this). */
-    public const REQUESTED = 'requested';
-
-    /** A move booked (a BOOKED session that replaces one says this). */
-    public const MOVED = 'moved';
 
     /** The clinic cancelled the session (from the calendar): everyone in it is told. */
     public const CANCELLED = 'cancelled';
@@ -100,81 +95,43 @@ class MessageAboutAppointment
     }
 
     /**
-     * What this person is told, once: a text and an email are both made from it (the words: wording()).
-     * Their own time, never "tomorrow" (a message can wait overnight), and their own link.
+     * What this person is told, once: a text and an email are both made from it, in the clinic's words
+     * (MessageWords). Their own time, never "tomorrow" (a message can wait overnight), and their own link.
      */
-    private function notice(Appointment $appointment, Patient $person, string $kind): PatientNotice
+    private function notice(Appointment $appointment, Patient $person, string $event): PatientNotice
     {
         $privacy = $person->messagePrivacy();
-        $kind = match (true) {
-            $appointment->status === AppointmentStatus::Requested && $kind === self::BOOKED => self::REQUESTED,
-            $kind === self::BOOKED && $appointment->rescheduled_from_appointment_id !== null => self::MOVED,
-            default => $kind,
-        };
-        $words = self::wording($kind, $privacy, [
+        $isContact = $person->id === $appointment->patient_id;
+        $kind = self::kindOf($appointment, $event, $isContact);
+        $words = MessageWords::compose($kind, MessageWords::for($kind, $appointment->organization_id), $privacy, [
             'when' => ClientTime::say($appointment->starts_at, $person, $appointment->location->timezone),   // their time, not the clinic's
             'time' => ClientTime::say($appointment->starts_at, $person, $appointment->location->timezone, 'g:i A'),
-            'is_first' => $person->id === $appointment->patient_id && $appointment->isClientsFirst(),   // the contact's first; a partner's may not be
             'provider' => $appointment->provider->full_name,
             'first_name' => $person->preferred_name ?: $person->first_name,
             'video' => $appointment->visit_mode === VisitMode::Telehealth ? $appointment->provider->telehealth_url : null,
             'phone' => phone_format($appointment->location->phone),
-            'is_contact' => $person->id === $appointment->patient_id,
+            'visit' => clinic_words(':visit'),
+            'visits' => clinic_words(':visits'),
         ]);
+        $action = $kind->actionLabel($isContact);
 
         return new PatientNotice(
             clinic: ClinicSettings::for($appointment->organization_id)->messageName(), subject: $words['subject'], body: $words['body'],
-            actionLabel: $words['action'], actionUrl: $words['action'] ? $this->link($appointment, $person) : null,
-            appointment: $appointment, withOptOut: $words['opt_out'], privacy: $privacy,
+            actionLabel: $action, actionUrl: $action ? $this->link($appointment, $person) : null,
+            appointment: $appointment, withOptOut: $kind->saysHowToOptOut(), privacy: $privacy,
         );
     }
 
-    /**
-     * The words of each message, at each MessagePrivacy: written for someone in therapy reading it anywhere.
-     * Discreet says the day, the time and nothing to read into ("appointment", no one's name); all of them
-     * are calm, never make them feel at fault, and give an easy next step (the link to change it, the
-     * clinic's number where only a call will do). The same words make the messages and the examples in
-     * Settings.
-     *
-     * @param  array{when: string, time: string, is_first: bool, provider: string, first_name: string, video: ?string, phone: ?string, is_contact: bool}  $facts
-     * @return array{subject: string, body: string, action: ?string, opt_out: bool}
-     */
-    public static function wording(string $kind, MessagePrivacy $privacy, array $facts): array
+    /** Which message an event is: a request's "we got it", a move, the contact's first session, or the event's own. */
+    private static function kindOf(Appointment $appointment, string $event, bool $isContact): MessageKind
     {
-        ['when' => $when] = $facts;
-        [$visit, $visits] = $privacy === MessagePrivacy::Discreet ? ['appointment', 'appointments'] : [clinic_words(':visit'), clinic_words(':visits')];
-        $aVisit = (preg_match('/^[aeiou]/i', $visit) ? 'an ' : 'a ').$visit;
-        $with = $privacy->namesProvider() ? " with {$facts['provider']}" : '';
-        $video = $privacy === MessagePrivacy::Detailed && $facts['video'] ? " Video: {$facts['video']}" : '';
-        $call = $facts['phone'] ? "call us at {$facts['phone']}" : 'call us';
-        // the contact may change or cancel it; a partner or family member confirms they're coming
-        $act = fn (string $contactSays) => $facts['is_contact'] ? $contactSays : 'Confirm';
-
-        [$subject, $body, $action, $optOut] = match ($kind) {
-            self::DECLINED => ['About your request', "we couldn't confirm the time you asked for ({$when}). Please {$call} and we'll find another.", null, false],
-            self::MOVE_DECLINED => ["Your {$visit} stays as it was", "we couldn't change your {$visit}, so it stays {$when}{$with}. If that doesn't work, {$call}.", null, false],
-            self::CALLED_OFF => ["{$visit} cancelled", "your {$visit} {$when}{$with} is cancelled. If you have questions, {$call}.", null, false],
-            self::WITHDRAWN, self::CANCELLED => ["{$visit} cancelled", "we're sorry, we need to cancel your {$visit} {$when}{$with}. Please {$call} and we'll find a new time.", null, false],
-            self::SERIES_CANCELLED => ["{$visits} cancelled", "we're sorry, we need to cancel your {$visits} from {$when} on{$with}. Please {$call} and we'll plan what's next.", null, false],
-            self::REQUESTED => ['Your request', "we got your request for {$when}{$with}. We'll confirm it soon.", 'See or withdraw it', true],
-            self::MOVED => ["{$visit} changed", "your {$visit}{$with} is now {$when}.{$video}", $act('Details or changes'), true],
-            self::BOOKED => $facts['is_first']
-                ? ["Your first {$visit}", "you have your first {$visit} {$when}{$with}. Your link has what to expect.{$video}", $act('Details or changes'), true]
-                : ["{$visit} booked", "you have {$aVisit} {$when}{$with}.{$video}", $act('Details or changes'), true],
-            self::JOIN => ['Starting soon', "your {$visit}{$with} starts at {$facts['time']}. Join from your link when you're ready.{$video}", 'Join', false],
-            self::REMINDER => ["Reminder: {$when}", "a reminder of your {$visit} {$when}{$with}.{$video}", $act('Confirm or change'), false],
+        return match (true) {
+            $event === self::BOOKED && $appointment->status === AppointmentStatus::Requested => MessageKind::Requested,
+            $event === self::BOOKED && $appointment->rescheduled_from_appointment_id !== null => MessageKind::Moved,
+            $event === self::BOOKED && $isContact && $appointment->isClientsFirst() => MessageKind::FirstBooked,   // the contact's first; a partner's may not be
+            $event === self::WITHDRAWN => MessageKind::Cancelled,
+            default => MessageKind::from($event),
         };
-        $hi = $privacy === MessagePrivacy::Detailed ? "Hi {$facts['first_name']}, " : '';
-
-        return ['subject' => ucfirst($subject), 'body' => $hi === '' ? ucfirst($body) : $hi.$body, 'action' => $action, 'opt_out' => $optOut];
-    }
-
-    /** A message as a client would get it by text, with made-up facts: the examples in Settings. */
-    public static function example(string $kind, MessagePrivacy $privacy, ClinicSettings $settings): string
-    {
-        $words = self::wording($kind, $privacy, ['when' => 'Tue, Mar 2 at 9:00 AM', 'time' => '9:00 AM', 'is_first' => false, 'provider' => 'Dana Hart', 'first_name' => 'Jordan', 'video' => 'https://zoom.us/j/123', 'phone' => '(801) 555-0100', 'is_contact' => true]);
-
-        return (new PatientNotice(clinic: $settings->messageName(), subject: $words['subject'], body: $words['body'], actionLabel: $words['action'], actionUrl: $words['action'] ? '[link]' : null, withOptOut: $words['opt_out']))->text();
     }
 
     /**

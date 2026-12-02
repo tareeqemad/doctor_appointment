@@ -42,6 +42,7 @@
 @import './components/otp.css';
 @import './components/segmented.css';
 @import './components/transcript.css';
+@import './components/wording.css';
 @import './pages/account.css';
 @import './pages/auth.css';
 @import './pages/booking.css';

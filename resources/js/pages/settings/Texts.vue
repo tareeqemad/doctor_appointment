@@ -68,6 +68,7 @@ const example = computed(() => (chosen.value ? named(chosen.value.reminder) : ''
                 </FilterField>
             </div>
             <p class="settings-hint">A short, plain name (initials, say) keeps even the sender from telling much. Empty: {{ clinic }}.</p>
+            <p class="settings-hint"><Link href="/settings/messages">Change what each message says</Link>: in your words, at every level.</p>
         </SettingsSection>
 
         <SettingsSection
