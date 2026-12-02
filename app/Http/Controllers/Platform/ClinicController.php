@@ -16,6 +16,7 @@ use App\Http\Resources\Platform\ClinicResource;
 use App\Models\Appointment;
 use App\Models\DataImport;
 use App\Models\Organization;
+use App\Models\OrganizationUser;
 use App\Models\Patient;
 use App\Models\Plan;
 use App\Models\UsageRecord;
@@ -82,6 +83,18 @@ class ClinicController extends Controller
         return [
             'health' => self::health($report),
             'setup' => array_map(fn (array $step) => ['label' => $step['label'], 'done' => $step['done']], SetupChecklist::forClinic($clinic->id)),
+            // who works there: support can send an invitation again, hand a password, turn access off or on
+            'staff' => OrganizationUser::where('organization_id', $clinic->id)->with('user', 'roles')->orderByDesc('is_active')->orderBy('id')->get()
+                ->map(fn (OrganizationUser $member) => [
+                    'id' => $member->id,
+                    'name' => $member->user->name,
+                    'email' => $member->user->email,
+                    'roles' => $member->roles->pluck('name')->join(', '),
+                    'is_active' => $member->is_active,
+                    'last_sign_in' => $member->user->last_login_at?->diffForHumans(),
+                    'has_two_factor' => $member->user->hasTwoFactor(),
+                    'is_platform_staff' => $member->user->isPlatformStaff(),
+                ]),
             'activity' => [
                 'clients' => Patient::where('organization_id', $clinic->id)->count(),
                 'booked_last_30_days' => (clone $sessions)->where('created_at', '>=', now()->subDays(30))->count(),

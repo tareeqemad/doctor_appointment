@@ -10,7 +10,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import Meter from '@/components/charts/Meter.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { money, num_format } from '@/helpers';
-import { router, useForm } from '@inertiajs/vue3';
+import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
 const props = defineProps({
@@ -24,7 +24,20 @@ const props = defineProps({
     setup: Array,
     activity: Object,
     imports: Array,
+    staff: Array,
 });
+
+/** A password support just issued: on this page once, to read out by phone (never emailed). */
+const handedOver = computed(() => usePage().props.flash?.temporary_password);
+
+const staffUrl = (member) => `${url}/staff/${member.id}`;
+const resend = (member) => router.post(`${staffUrl(member)}/invitation`, {}, { preserveScroll: true });
+const issuePassword = (member) =>
+    confirm(`Give ${member.name} a new password for one sign-in? They are signed out everywhere, choose their own at once, and two-step verification stays on.`) &&
+    router.post(`${staffUrl(member)}/temporary-password`, {}, { preserveScroll: true });
+const setAccess = (member, isActive) =>
+    (isActive || confirm(`Turn off ${member.name}'s access to ${props.clinic.name}? Their account and history stay.`)) &&
+    router.patch(`${staffUrl(member)}/access`, { is_active: isActive }, { preserveScroll: true });
 
 const setupDone = computed(() => props.setup.filter((step) => step.done).length);
 
@@ -149,6 +162,47 @@ function toggleSuspension() {
                 </Card>
             </div>
         </div>
+
+        <Card title="Staff" class="mb-3" flush>
+            <p v-if="handedOver" class="form-note is-warning m-3" role="alert">
+                <i class="ti ti-key" aria-hidden="true"></i>
+                {{ handedOver.name }}'s password for one sign-in: <code class="fs-14 user-select-all">{{ handedOver.password }}</code>. Read it to them by phone; it isn't shown again.
+            </p>
+            <div class="data-table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Person</th>
+                            <th>Role</th>
+                            <th>Last sign-in</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="member in staff" :key="member.id" :class="{ 'text-muted': !member.is_active }">
+                            <td>
+                                <span class="cell-main">{{ member.name }}</span>
+                                <span class="cell-sub">{{ member.email }}</span>
+                            </td>
+                            <td>
+                                <span class="cell-main">{{ member.roles }}</span>
+                                <span v-if="!member.is_active" class="cell-sub">Access off</span>
+                                <span v-else-if="!member.has_two_factor" class="cell-sub">No two-step verification</span>
+                            </td>
+                            <td>{{ member.last_sign_in ?? 'Never' }}</td>
+                            <td class="text-end text-nowrap">
+                                <template v-if="member.is_active">
+                                    <ActionButton v-if="!member.last_sign_in" action="send" size="sm" subtle @click="resend(member)">Send invitation again</ActionButton>
+                                    <ActionButton v-if="!member.is_platform_staff" action="renew" size="sm" subtle @click="issuePassword(member)">Password for one sign-in</ActionButton>
+                                    <ActionButton action="disable" size="sm" subtle @click="setAccess(member, false)">Turn off</ActionButton>
+                                </template>
+                                <ActionButton v-else action="restore" size="sm" subtle @click="setAccess(member, true)">Turn back on</ActionButton>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </Card>
 
         <div class="row g-3">
             <div class="col-xl-7">

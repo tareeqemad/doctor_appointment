@@ -331,6 +331,9 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
         Route::get('clinics/{organization:ulid}', [Platform\ClinicController::class, 'show'])->name('clinics.show');
         Route::patch('clinics/{organization:ulid}/status', [Platform\ClinicController::class, 'updateStatus'])->name('clinics.status');
         Route::put('clinics/{organization:ulid}/subscription', [Platform\SubscriptionController::class, 'update'])->name('clinics.subscription');
+        Route::post('clinics/{organization:ulid}/staff/{member}/invitation', [Platform\ClinicStaffController::class, 'resend'])->whereNumber('member')->name('clinics.staff.invitation');
+        Route::post('clinics/{organization:ulid}/staff/{member}/temporary-password', [Platform\ClinicStaffController::class, 'temporaryPassword'])->whereNumber('member')->name('clinics.staff.temporary-password');
+        Route::patch('clinics/{organization:ulid}/staff/{member}/access', [Platform\ClinicStaffController::class, 'access'])->whereNumber('member')->name('clinics.staff.access');
 
         Route::get('system', Platform\SystemHealthController::class)->name('system');
         Route::post('system/failed-jobs/{uuid}/retry', [Platform\FailedJobController::class, 'retry'])->whereUuid('uuid')->name('failed-jobs.retry');
