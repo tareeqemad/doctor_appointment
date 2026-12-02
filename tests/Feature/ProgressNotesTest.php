@@ -158,8 +158,8 @@ class ProgressNotesTest extends TestCase
         $this->get('/settings/notes')->assertInertia(fn (Assert $page) => $page->where('values.note_format', 'dap')->where('values.notes_from', now()->subDays(30)->toDateString()));
 
         $version = $this->get('/settings/notes')->viewData('page')['props']['version'];
-        $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->addDay()->toDateString(), 'ai_note_drafts' => false, 'version' => $version])->assertSessionHasErrors('notes_from');
-        $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->toDateString(), 'ai_note_drafts' => true, 'version' => $version])->assertSessionHas('success');
+        $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->addDay()->toDateString(), 'note_due_days' => 3, 'ai_note_drafts' => false, 'version' => $version])->assertSessionHasErrors('notes_from');
+        $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->toDateString(), 'note_due_days' => 5, 'ai_note_drafts' => true, 'version' => $version])->assertSessionHas('success');
 
         $this->assertSame('birp', ClinicSettings::for($this->clinic->id)->note_format->value);
     }

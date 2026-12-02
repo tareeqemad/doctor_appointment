@@ -2,6 +2,7 @@
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
+import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { get_data } from '@/helpers';
 import { Link, useForm } from '@inertiajs/vue3';
@@ -63,6 +64,7 @@ watch(
         editing = ulid;
         form.defaults({ format: props.note.format, content: { ...props.note.content }, ai_drafted: props.note.ai_drafted });
         summary.value = '';
+        copiedFrom.value = null;
         form.reset();
         form.clearErrors();
         status.value = savedStatus();
@@ -72,17 +74,21 @@ watch(
 
 /** The sections still empty: signing needs them all. */
 const missing = computed(() => format.value.sections.filter((s) => !(form.content[s.key] ?? '').trim()).map((s) => s.label));
-const sign = () => {
+const confirmingSign = ref(false);
+const askToSign = () => {
     clearTimeout(timer);
-    // a full new page after: the next note opens from scratch, nothing carried over
-    if (confirm('Sign this note? A signed note can\'t be changed; anything later is an addendum.')) form.post(`${noteUrl(editing)}/sign`, { preserveState: false });
+    confirmingSign.value = true;
 };
+// a full new page after: the next note opens from scratch, nothing carried over
+const sign = () => form.post(`${noteUrl(editing)}/sign`, { preserveState: false, onFinish: () => (confirmingSign.value = false) });
 
 /**
  * "Load last note": the client's last signed note as a starting point. The same sections are copied;
  * from another format, its text goes into the first section. Text already written is kept unless replaced.
  */
 const last = computed(() => props.earlier[0] ?? null);
+/** Set once the last note was copied in: a reminder stays until every copied line was read and changed. */
+const copiedFrom = ref(null);
 function loadLast() {
     const written = Object.values(form.content).some((text) => (text ?? '').trim());
     if (written && !confirm('Replace what you wrote with the last note?')) return;
@@ -94,6 +100,7 @@ function loadLast() {
     } else {
         form.content[sections[0]] = Object.values(last.value.content).filter(Boolean).join('\n\n');
     }
+    copiedFrom.value = last.value.when;
 }
 
 // ── A draft from the provider's own lines about the session (only those go; the name is taken out) ──
@@ -179,7 +186,11 @@ const opened = ref(0); // the earlier note shown in full
                     </p>
 
                     <!-- writing -->
-                    <form v-if="!isSigned && canWrite" id="noteForm" class="note-sections" novalidate @submit.prevent="sign">
+                    <form v-if="!isSigned && canWrite" id="noteForm" class="note-sections" novalidate @submit.prevent="askToSign">
+                        <p v-if="copiedFrom" class="note-copied">
+                            <i class="ti ti-copy" aria-hidden="true"></i>
+                            <span>Copied from the note of <b>{{ copiedFrom }}</b>. Update every section to today's session before you sign.</span>
+                        </p>
                         <label v-for="section in format.sections" :key="section.key" class="note-section">
                             <span>{{ section.label }}</span>
                             <textarea
@@ -216,6 +227,19 @@ const opened = ref(0); // the earlier note shown in full
                         <small v-else class="text-muted">{{ isHeld ? "Only the visit's provider writes this note." : 'A note is written once the session has happened.' }}</small>
                     </template>
                 </Card>
+
+                <Modal v-model="confirmingSign" title="Sign this note?" size="sm">
+                    <p class="mb-2">
+                        {{ client.name }} · {{ visit.when }}<br />
+                        <small class="text-muted">{{ format.label }}<template v-if="form.ai_drafted"> · started from an AI draft</template></small>
+                    </p>
+                    <p class="note-sign-final"><i class="ti ti-lock" aria-hidden="true"></i> Once signed it can't be changed. Anything later is added as a dated addendum.</p>
+                    <p v-if="copiedFrom" class="note-copied mb-0"><i class="ti ti-copy" aria-hidden="true"></i> Parts were copied from {{ copiedFrom }}: be sure they describe today.</p>
+                    <template #footer>
+                        <ActionButton action="cancel" @click="confirmingSign = false">Keep writing</ActionButton>
+                        <ActionButton action="sign" :disabled="form.processing" @click="sign">{{ form.processing ? 'Signing…' : 'Sign note' }}</ActionButton>
+                    </template>
+                </Modal>
 
                 <Card v-if="isSigned" title="Addenda" class="mt-3">
                     <ul v-if="note.addenda.length" class="note-addenda">

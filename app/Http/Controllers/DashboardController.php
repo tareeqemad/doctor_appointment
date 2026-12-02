@@ -78,7 +78,7 @@ class DashboardController extends Controller
      * "Needs you": what is waiting for this person, most pressing first, each a link to where it's done.
      * Only what there is (an empty list reads as "all caught up").
      *
-     * @return list<array{key: string, count: int, label: string, url: string, tone: string, icon: string}>
+     * @return list<array{key: string, count: int, label: string, detail: ?string, url: string, tone: string, icon: string}>
      */
     private function needs(WaitingWork $waiting): array
     {
@@ -88,9 +88,10 @@ class DashboardController extends Controller
             ['key' => 'urgent', 'label' => 'in crisis, call now', 'url' => route('inbox', ['tab' => 'urgent']), 'tone' => 'danger', 'icon' => 'ti-urgent'],
             ['key' => 'callbacks', 'label' => 'calls to return', 'url' => route('inbox', ['tab' => 'callbacks']), 'tone' => 'primary', 'icon' => 'ti-phone-call'],
             ['key' => 'approvals', 'label' => 'visit requests to answer', 'url' => route('inbox', ['tab' => 'approvals']), 'tone' => 'warning', 'icon' => 'ti-calendar-time'],
-            ['key' => 'notes', 'label' => 'notes to write', 'url' => route('notes.index'), 'tone' => 'primary', 'icon' => 'ti-notes'],
+            ['key' => 'notes', 'label' => 'notes to write', 'url' => route('notes.index'), 'tone' => $counts['notes_overdue'] ? 'warning' : 'primary', 'icon' => 'ti-notes',
+                'detail' => $counts['notes_overdue'] ? "{$counts['notes_overdue']} overdue" : null],
         ])
-            ->map(fn (array $item) => ['count' => $counts[$item['key']], ...$item])
+            ->map(fn (array $item) => ['count' => $counts[$item['key']], 'detail' => null, ...$item])
             ->filter(fn (array $item) => $item['count'] > 0)
             ->values()
             ->all();

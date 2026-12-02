@@ -32,7 +32,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
             <Link v-for="item in needs" :key="item.key" :href="item.url" class="needs-item" :class="`tone-${item.tone}`">
                 <span class="needs-icon"><i class="ti" :class="item.icon" aria-hidden="true"></i></span>
                 <b class="tabular-nums">{{ item.count }}</b>
-                <span>{{ item.label }}</span>
+                <span>{{ item.label }}<small v-if="item.detail" class="needs-detail">{{ item.detail }}</small></span>
                 <i class="ti ti-chevron-right needs-go" aria-hidden="true"></i>
             </Link>
             <p v-if="!needs.length" class="needs-clear"><i class="ti ti-circle-check" aria-hidden="true"></i> All caught up: no calls, requests or notes waiting for you.</p>

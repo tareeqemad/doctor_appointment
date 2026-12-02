@@ -26,6 +26,7 @@ use RuntimeException;
  * @property bool $follow_up_to_inbox
  * @property NoteFormat $note_format
  * @property Carbon $notes_from
+ * @property int $note_due_days
  * @property ?string $late_cancel_policy
  * @property int $reminder_hours
  * @property ?string $urgent_alert_phone
@@ -101,6 +102,7 @@ class ClinicSettings extends Model
             'note_format' => NoteFormat::class,
             'notes_from' => 'date',
             'ai_note_drafts' => 'boolean',
+            'note_due_days' => 'integer',
             'reminder_hours' => 'integer',
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',

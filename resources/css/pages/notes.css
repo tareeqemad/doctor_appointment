@@ -180,3 +180,26 @@
     background: rgba(var(--warning-rgb), 0.1);
     font-size: 0.82rem;
 }
+
+/* the last note copied in: stays until signed, so a copied line isn't signed by mistake */
+.note-copied {
+    display: flex;
+    gap: 0.45rem;
+    align-items: flex-start;
+    margin-bottom: 0.75rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: var(--app-radius-sm);
+    background: rgba(var(--warning-rgb), 0.1);
+    color: var(--app-heading);
+    font-size: 0.8rem;
+}
+.note-copied .ti {
+    margin-top: 0.1rem;
+    color: rgb(var(--warning-rgb));
+}
+.note-sign-final {
+    display: flex;
+    gap: 0.45rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}

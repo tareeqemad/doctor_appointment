@@ -40,12 +40,15 @@ const show = (field, value) =>
         </SettingsSection>
 
         <SettingsSection
-            title="Which sessions need a note"
-            description="Every session held from this day on needs a signed note (Notes). Notes from before stay in your old system."
+            title="Which sessions need a note, and by when"
+            description="Every session held from this day on needs a signed note (Notes). Notes from before stay in your old system. A note not signed in time shows as overdue."
         >
             <div class="form-grid">
                 <FilterField label="Notes tracked from" for="notesFrom" :error="form.errors.notes_from">
                     <DateInput id="notesFrom" v-model="form.notes_from" max-date="today" />
+                </FilterField>
+                <FilterField label="Due within (days)" for="noteDueDays" :error="form.errors.note_due_days">
+                    <input id="noteDueDays" v-model.number="form.note_due_days" type="number" min="1" max="30" class="form-control" :class="{ 'is-invalid': form.errors.note_due_days }" />
                 </FilterField>
             </div>
         </SettingsSection>

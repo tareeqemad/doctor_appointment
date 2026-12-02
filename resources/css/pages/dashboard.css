@@ -38,6 +38,12 @@
     font-size: 1.25rem;
     line-height: 1;
 }
+.needs-detail {
+    display: block;
+    color: rgb(var(--tone-rgb));
+    font-size: 0.72rem;
+    font-weight: 600;
+}
 .needs-go {
     margin-inline-start: auto;
     color: var(--text-muted);

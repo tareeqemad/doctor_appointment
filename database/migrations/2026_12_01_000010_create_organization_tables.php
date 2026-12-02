@@ -32,10 +32,11 @@ return new class extends Migration
             $table->smallInteger('slot_step_minutes')->default(15);           // booking times start every n minutes
             $table->smallInteger('late_cancel_hours')->default(0);            // closer than this is a late cancellation (0 = no policy)
             $table->smallInteger('follow_up_after_days')->default(21);        // an active client with no visit ahead this long after the last one needs a follow-up (0 = off)
-            $table->boolean('follow_up_to_inbox')->default(true);
+            $table->boolean('follow_up_to_inbox')->default(true);              // those clients go to the inbox on their own each morning (QueueClientFollowUps)
             $table->string('note_format', 15)->default('soap');               // NoteFormat a new progress note starts in (the provider can switch)
             $table->date('notes_from')->default(DB::raw('CURRENT_DATE'));     // visits from this day need a note (earlier ones live in the old system)
-            $table->boolean('ai_note_drafts')->default(false);              // a provider may have the model draft a note from their own summary (DraftNote); off until the clinic turns it on            // those clients go to the inbox on their own each morning (QueueClientFollowUps)
+            $table->boolean('ai_note_drafts')->default(false);              // a provider may have the model draft a note from their own summary (DraftNote); off until the clinic turns it on
+            $table->smallInteger('note_due_days')->default(3);                // a session's note is overdue this many days after it (Notes, the dashboard)
             $table->string('late_cancel_policy', 200)->nullable();            // what applies then, in the clinic's words
             $table->smallInteger('reminder_hours')->default(24);              // a text this long before each visit (0 = none)
             $table->time('texts_from')->default('08:00');                     // texts the clinic sends on its own (reminders, answers by its rules)
@@ -170,6 +171,7 @@ return new class extends Migration
         Constraint::in('clinic_settings', 'unanswered_request', ['offer_times', 'decline', 'approve']);
         Constraint::check('clinic_settings', 'valid_returning_window', 'returning_within_months IN (6, 12, 24, 36, 60)');
         Constraint::check('clinic_settings', 'valid_crisis_pause', 'crisis_pause_days IN (0, 7, 14, 30, 90)');
+        Constraint::check('clinic_settings', 'note_due_in_range', 'note_due_days BETWEEN 1 AND 30');
         Constraint::check('clinic_settings', 'valid_upcoming_limit', 'auto_approve_upcoming_limit BETWEEN 1 AND 10');
         Constraint::check('clinic_settings', 'valid_online_request_limit', 'online_request_limit BETWEEN 1 AND 10');
         Constraint::check('clinic_settings', 'valid_request_alert_minutes', 'request_alert_minutes IN (30, 60, 120, 240)');

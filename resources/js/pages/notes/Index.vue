@@ -34,7 +34,7 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
                 :rows="visits.data"
                 :total="total"
                 noun="note"
-                :columns="['Client', 'Session', 'Visit', 'Provider', 'Waiting', '']"
+                :columns="['Client', 'Session', 'Visit', 'Provider', 'Note due', '']"
                 empty-icon="ti ti-notes"
                 empty-message="All caught up: every session has a signed note."
                 clickable
@@ -45,8 +45,8 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
                     <td class="text-nowrap">{{ row.when }}</td>
                     <td>{{ row.what }}</td>
                     <td>{{ row.with }}</td>
-                    <td class="text-nowrap" :class="{ 'notes-late': row.days >= 3 }">
-                        {{ row.ago }}
+                    <td class="text-nowrap" :class="{ 'notes-late': row.overdue }">
+                        <i v-if="row.overdue" class="ti ti-alert-triangle" aria-hidden="true"></i> {{ row.due }}
                         <small v-if="row.draft" class="notes-draft">{{ row.draft }}</small>
                     </td>
                     <td class="text-end" @click.stop>

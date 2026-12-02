@@ -21,6 +21,7 @@ class NotesSettingsController extends Controller
     private const LABELS = [
         'note_format' => 'New notes start as',
         'notes_from' => 'Notes tracked from',
+        'note_due_days' => 'Notes due within (days)',
         'ai_note_drafts' => 'Drafts from your own notes (AI)',
     ];
 

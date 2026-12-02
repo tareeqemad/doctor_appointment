@@ -16,17 +16,17 @@ use App\Models\User;
  */
 class WaitingWork
 {
-    /** @var array{urgent: int, callbacks: int, approvals: int, notes: int}|null */
+    /** @var array{urgent: int, callbacks: int, approvals: int, notes: int, notes_overdue: int}|null */
     private ?array $counts = null;
 
     public function __construct(private User $user) {}
 
-    /** @return array{urgent: int, callbacks: int, approvals: int, notes: int} */
+    /** @return array{urgent: int, callbacks: int, approvals: int, notes: int, notes_overdue: int} */
     public function counts(): array
     {
         return $this->counts ??= [
             ...$this->inbox(),
-            'notes' => $this->notesDue(),
+            ...$this->notesDue(),
         ];
     }
 
@@ -62,14 +62,25 @@ class WaitingWork
         return ['urgent' => (int) $open->urgent, 'callbacks' => (int) $open->callbacks, 'approvals' => (int) $open->approvals];
     }
 
-    /** The notes this person owes as a provider (an admin without a provider owes none). */
-    private function notesDue(): int
+    /**
+     * The notes this person owes as a provider, and how many are past the clinic's due days
+     * (an admin without a provider owes none).
+     *
+     * @return array{notes: int, notes_overdue: int}
+     */
+    private function notesDue(): array
     {
         $provider = $this->user->provider;
         if (! $provider || $this->user->cannot('notes.write')) {
-            return 0;
+            return ['notes' => 0, 'notes_overdue' => 0];
         }
 
-        return Appointment::query()->needsNote(ClinicSettings::current()->notes_from)->where('provider_id', $provider->id)->count();
+        $settings = ClinicSettings::current();
+        $owed = Appointment::query()->needsNote($settings->notes_from)->where('provider_id', $provider->id)
+            ->selectRaw('COUNT(*) AS notes, COUNT(*) FILTER (WHERE starts_at < ?) AS overdue', [now()->subDays($settings->note_due_days + 1)])
+            ->toBase()
+            ->first();
+
+        return ['notes' => (int) $owed->notes, 'notes_overdue' => (int) $owed->overdue];
     }
 }

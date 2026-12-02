@@ -52,8 +52,9 @@ class NoteController extends Controller
             ? null
             : ($providers->firstWhere('ulid', (string) $request->query('provider')) ?? $providers->firstWhere('user_id', $request->user()->id));
 
+        $settings = ClinicSettings::current();
         $due = Appointment::query()
-            ->needsNote(ClinicSettings::current()->notes_from)
+            ->needsNote($settings->notes_from)
             ->when($provider, fn (Builder $q) => $q->where('provider_id', $provider->id))
             ->with('patient', 'appointmentType', 'provider', 'location', 'note:id,appointment_id,updated_at')
             ->orderBy('starts_at')
@@ -69,8 +70,7 @@ class NoteController extends Controller
                 'initials' => $visit->patient->initials,
                 'mrn' => $visit->patient->mrn,
                 'when' => $this->local($visit)->format('D, M j · g:i A'),
-                'ago' => $visit->starts_at->diffForHumans(),
-                'days' => (int) $visit->starts_at->diffInDays(now()),
+                ...$this->dueBy($visit, $settings->note_due_days),
                 'what' => $visit->appointmentType->name,
                 'with' => $visit->provider->display_name,
                 'draft' => $visit->note ? 'Draft saved '.$visit->note->updated_at->diffForHumans() : null,
@@ -156,11 +156,13 @@ class NoteController extends Controller
 
         DB::transaction(fn () => $signNote->handle($saveNote->handle($appointment, $request->noteFormat(), $request->content(), $this->wasDrafted($request, $appointment))));
 
-        $next = Appointment::query()->needsNote(ClinicSettings::current()->notes_from)->where('provider_id', $appointment->provider_id)->orderBy('starts_at')->first();
+        $owed = Appointment::query()->needsNote(ClinicSettings::current()->notes_from)->where('provider_id', $appointment->provider_id);
+        $next = (clone $owed)->orderBy('starts_at')->first();
+        $left = $next ? (clone $owed)->count() : 0;
 
         return $next
-            ? to_route('notes.edit', $next->ulid)->with('success', "Signed. Next: {$next->patient->full_name}'s note.")
-            : to_route('notes.index')->with('success', 'Signed. No notes left to write.');
+            ? to_route('notes.edit', $next->ulid)->with('success', "{$appointment->patient->full_name}'s note is signed. {$left} left; next: {$next->patient->full_name}.")
+            : to_route('notes.index')->with('success', "{$appointment->patient->full_name}'s note is signed. All caught up.");
     }
 
     /** A draft of the note from the provider's own summary (only that summary goes, without the client's name). */
@@ -183,6 +185,25 @@ class NoteController extends Controller
         $addAddendum->handle($appointment->note, $request->validated('body'));
 
         return back()->with('success', 'Addendum added.');
+    }
+
+    /**
+     * When the note is due, in words, and whether it's late: the clinic gives a provider n days after the session.
+     *
+     * @return array{due: string, overdue: bool}
+     */
+    private function dueBy(Appointment $visit, int $dueDays): array
+    {
+        $daysLeft = $dueDays - (int) $visit->starts_at->diffInDays(now());
+
+        return [
+            'due' => match (true) {
+                $daysLeft < 0 => 'Overdue by '.trans_choice('{1} 1 day|[2,*] :count days', -$daysLeft),
+                $daysLeft === 0 => 'Due today',
+                default => 'Due in '.trans_choice('{1} 1 day|[2,*] :count days', $daysLeft),
+            },
+            'overdue' => $daysLeft < 0,
+        ];
     }
 
     private function local(Appointment $visit): CarbonImmutable
