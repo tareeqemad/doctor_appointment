@@ -346,3 +346,51 @@
 .chart-card.is-expired {
     color: rgb(var(--danger-rgb));
 }
+
+/* the client details form (components/patients/ClientDetailsModal) */
+.client-phones {
+    display: grid;
+    gap: 0.5rem;
+}
+.client-phone {
+    display: grid;
+    grid-template-columns: minmax(9rem, 1fr) 7rem repeat(3, auto);
+    justify-content: start;
+    gap: 0.5rem 0.75rem;
+    align-items: center;
+}
+.client-phone .form-check {
+    margin: 0;
+    white-space: nowrap;
+}
+.client-phone-error {
+    grid-column: 1 / -1;
+    margin-top: -0.25rem;
+}
+.client-add {
+    justify-self: start;
+    font-size: 0.85rem;
+}
+.client-state-zip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.25rem;
+}
+.client-matches {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.client-matches li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+@media (max-width: 575.98px) {
+    .client-phone {
+        grid-template-columns: minmax(0, 1fr) 7rem;
+    }
+}

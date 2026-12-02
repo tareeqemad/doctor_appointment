@@ -90,6 +90,22 @@ const saveReferral = () => referral.patch(url('referral'), { ...options, onSucce
                 </dd>
             </template>
 
+            <template v-if="patient.address">
+                <dt>Home</dt>
+                <dd>{{ patient.address }}</dd>
+            </template>
+            <template v-if="patient.emergency">
+                <dt>In an emergency</dt>
+                <dd>
+                    {{ patient.emergency.name }}<small class="text-muted"> · {{ patient.emergency.relationship }}</small>
+                    <a v-if="patient.emergency.phone" :href="`tel:${patient.emergency.phone}`" class="plain-link d-block">{{ patient.emergency.phone }}</a>
+                </dd>
+            </template>
+            <template v-if="patient.language">
+                <dt>Language</dt>
+                <dd>{{ patient.language }}</dd>
+            </template>
+
             <dt>Messages say</dt>
             <dd>
                 {{ patient.message_privacy_label }}

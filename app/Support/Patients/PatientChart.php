@@ -35,6 +35,7 @@ use App\Models\User;
 use App\Services\SmsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Inertia\Inertia;
 
 /**
  * What a client's chart shows, section by section, for the person looking (what they may see and do):
@@ -90,6 +91,8 @@ final class PatientChart
                 'why' => collect(constants('ended_care_reasons'))->firstWhere('value', $this->chart->ended_care_reason)['label'] ?? $this->chart->ended_care_reason,
             ] : null,
             'canEdit' => $canEdit,
+            // the details form, when it opens (Edit)
+            'clientForm' => Inertia::optional(fn () => $canEdit ? ['values' => ClientForm::values($this->chart), ...ClientForm::options()] : null),
             'canBook' => $this->viewer->can('appointments.book') && $this->chart->status === PatientStatus::Active,
             'canReadForms' => $this->viewer->can('notes.write'),
             // what the chart's own dialogs offer, for whoever may change it
@@ -116,6 +119,12 @@ final class PatientChart
             'age' => $chart->age,
             'born' => $chart->date_of_birth->format('m/d/Y'),
             'sex' => $chart->sex_at_birth->label(),
+            'gender' => constant_name('gender_identities', $chart->gender_identity),
+            'preferred_name' => $chart->preferred_name,
+            'pronouns' => $chart->pronouns,
+            'language' => $chart->preferred_language === 'en' ? null : constant_name('languages', $chart->preferred_language),   // English goes without saying
+            'address' => $this->address(),
+            'emergency' => $this->emergencyContact(),
             'status' => badge($chart->status),
             'provider' => $chart->primaryProvider?->display_name,
             'since' => $chart->created_at->format('M j, Y'),
@@ -129,6 +138,27 @@ final class PatientChart
             'referral' => $chart->referral_source ? collect(constants('referral_sources'))->firstWhere('value', $chart->referral_source)['label'] ?? $chart->referral_source : null,
             'referral_note' => $chart->referral_note,
         ];
+    }
+
+    /** Their home address on one line, or null. */
+    private function address(): ?string
+    {
+        $home = $this->chart->addresses()->where('is_primary', true)->first();
+        $place = $home ? trim(collect([$home->city, trim("{$home->state} {$home->postal_code}")])->filter()->join(', ')) : '';
+
+        return $home ? collect([$home->address_line1, $home->address_line2, $place])->filter()->join(', ') ?: null : null;
+    }
+
+    /** @return ?array{name: string, relationship: ?string, phone: ?string} who to call in an emergency */
+    private function emergencyContact(): ?array
+    {
+        $contact = $this->chart->contacts()->where('is_emergency_contact', true)->first();
+
+        return $contact ? [
+            'name' => $contact->full_name,
+            'relationship' => constant_name('contact_relationships', $contact->relationship),
+            'phone' => $contact->phone ? phone_format($contact->phone) : null,
+        ] : null;
     }
 
     /**

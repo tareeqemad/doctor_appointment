@@ -9,6 +9,7 @@ use App\Filters\PatientFilter;
 use App\Http\Resources\PatientResource;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Support\Patients\ClientForm;
 use App\Support\Patients\PatientChart;
 use App\Support\Patients\PossibleDuplicates;
 use Illuminate\Http\RedirectResponse;
@@ -43,6 +44,9 @@ class PatientController extends Controller
             'statuses' => enum_options(PatientStatus::class),
             // charts that may be one person, for someone who can merge them
             'possibleDuplicates' => fn () => request()->user()->can('patients.edit') ? PossibleDuplicates::count() : 0,
+            'canAdd' => request()->user()->can('patients.edit'),
+            // the new client form, when it opens
+            'clientForm' => Inertia::optional(fn () => request()->user()->can('patients.edit') ? ['values' => null, ...ClientForm::options()] : null),
             'figures' => fn () => [
                 ['label' => clinic_words('Total :people'), 'value' => Patient::count()],
                 ['label' => 'Active', 'value' => Patient::where('status', PatientStatus::Active)->count(), 'tone' => 'success'],

@@ -52,4 +52,22 @@ final class PossibleDuplicates
     {
         return self::find(self::LIMIT + 1)->count();
     }
+
+    /**
+     * The open charts a new client may already have, by the same rule: their date of birth and their
+     * last name, or a phone number in common.
+     *
+     * @param  list<string>  $phoneHashes
+     * @return Collection<int, Patient>
+     */
+    public static function of(string $dateOfBirth, string $lastName, array $phoneHashes): Collection
+    {
+        return Patient::query()
+            ->whereDate('date_of_birth', $dateOfBirth)
+            ->where(fn ($q) => $q->whereRaw('lower(last_name) = lower(?)', [$lastName])
+                ->orWhereHas('phones', fn ($phones) => $phones->whereIn('number_hash', $phoneHashes)))
+            ->orderBy('id')
+            ->limit(5)
+            ->get();
+    }
 }

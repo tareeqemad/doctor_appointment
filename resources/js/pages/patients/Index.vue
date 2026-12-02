@@ -3,15 +3,17 @@ import { useWords } from '@/composables/useWords';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import DateInput from '@/components/DateInput.vue';
+import ActionButton from '@/components/ActionButton.vue';
 import PatientCell from '@/components/PatientCell.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import IndexFigures from '@/components/index/IndexFigures.vue';
 import IndexFilters from '@/components/index/IndexFilters.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
+import ClientDetailsModal from '@/components/patients/ClientDetailsModal.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
-import { Link } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 
 const { w, showMrn } = useWords();
 
@@ -22,7 +24,14 @@ const props = defineProps({
     statuses: Array,
     figures: Array,
     possibleDuplicates: Number,
+    canAdd: Boolean,
+    clientForm: Object,
 });
+
+/** A new client: the form's lists come when it opens. */
+const adding = ref(false);
+const opening = ref(false);
+const addClient = () => router.reload({ only: ['clientForm'], onStart: () => (opening.value = true), onFinish: () => (opening.value = false), onSuccess: () => (adding.value = true) });
 
 const filters = useIndexFilters('/patients/filter', props.filters, ['search', 'date_of_birth', 'status']);
 const hasFilters = computed(() => Object.keys(props.filters).length > 0);
@@ -30,6 +39,9 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 
 <template>
     <AppPage :title="w(':People')" trail>
+        <template v-if="canAdd" #actions>
+            <ActionButton action="add" size="sm" :disabled="opening" @click="addClient">{{ w('New :person') }}</ActionButton>
+        </template>
         <Card class="index-card" flush>
             <template v-if="possibleDuplicates" #actions>
                 <Link href="/patients/duplicates" class="plain-link"
@@ -104,5 +116,6 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                 </template>
             </IndexTable>
         </Card>
+        <ClientDetailsModal v-if="clientForm && adding" v-model="adding" :form="clientForm" />
     </AppPage>
 </template>

@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Http\Controllers\Patients;
+
+use App\Actions\Patients\SaveClient;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Patients\SaveClientRequest;
+use App\Models\Patient;
+use App\Support\BlindIndex;
+use App\Support\Patients\PossibleDuplicates;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * A client's details, entered by staff: a new chart (after a look for one they may already have), or
+ * changes to theirs.
+ */
+class ClientDetailsController extends Controller
+{
+    /** A new client: not made while they may already have a chart, unless staff looked and said it's someone else. */
+    public function store(SaveClientRequest $request, SaveClient $save): RedirectResponse
+    {
+        if (! $request->boolean('confirm_new') && ($matches = $this->possibleCharts($request->validated()))->isNotEmpty()) {
+            throw ValidationException::withMessages(['confirm_new' => clinic_words('They may already have a chart: ').$matches->map(fn (Patient $chart) => "{$chart->full_name}, born {$chart->date_of_birth->format('m/d/Y')}")->join('; ').'.']);
+        }
+
+        $patient = $save->handle(null, $request->validated());
+
+        return to_route('patients.show', $patient->ulid)->with('success', "{$patient->full_name}'s chart is ready.");
+    }
+
+    public function update(SaveClientRequest $request, Patient $patient, SaveClient $save): RedirectResponse
+    {
+        $save->handle($patient, $request->validated());
+
+        return to_route('patients.show', $patient->ulid)->with('success', 'Details saved.');
+    }
+
+    /** While a new client is typed in: the charts they may already have (same date of birth, and the same last name or a phone in common). */
+    public function matches(Request $request): JsonResponse
+    {
+        $details = $request->validate([
+            'last_name' => ['required', 'string', 'max:100'],
+            'date_of_birth' => ['required', 'date_format:Y-m-d'],
+            'phones' => ['array', 'max:4'],
+            'phones.*' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        return response()->json($this->possibleCharts($details)->map(fn (Patient $chart) => [
+            'ulid' => $chart->ulid,
+            'name' => $chart->full_name,
+            'born' => $chart->date_of_birth->format('m/d/Y'),
+            'status' => badge($chart->status),
+        ]));
+    }
+
+    /** @param  array<string, mixed>  $details */
+    private function possibleCharts(array $details): Collection
+    {
+        $numbers = collect($details['phones'] ?? [])->map(fn ($phone) => is_array($phone) ? ($phone['number'] ?? null) : $phone)
+            ->filter(fn (?string $number) => $number !== null && strlen((string) preg_replace('/\D/', '', $number)) >= 10);
+
+        return PossibleDuplicates::of($details['date_of_birth'], $details['last_name'], $numbers->map(fn (string $number) => BlindIndex::phone($number))->values()->all());
+    }
+}

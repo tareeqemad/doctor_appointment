@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Http\Requests\Patients;
+
+use App\Actions\Messages\ChangeTextConsent;
+use App\Enums\SexAtBirth;
+use App\Support\BlindIndex;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+/**
+ * A client's details, new or changed: who they are, their numbers (the main one, and which agreed to
+ * texts), their home address and emergency contact. A new client may come with an email they agreed
+ * to; after that, emails are changed on the chart, with their agreement.
+ */
+class SaveClientRequest extends FormRequest
+{
+    /** Who may edit charts (route middleware). */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        $isNew = $this->route('patient') === null;
+
+        return [
+            'first_name' => ['required', 'string', 'max:100'],
+            'middle_name' => ['nullable', 'string', 'max:100'],
+            'last_name' => ['required', 'string', 'max:100'],
+            'preferred_name' => ['nullable', 'string', 'max:100'],
+            'pronouns' => ['nullable', 'string', 'max:40'],
+            'date_of_birth' => ['required', 'date_format:Y-m-d', 'before_or_equal:today', 'after:1900-01-01'],
+            'sex_at_birth' => ['required', Rule::enum(SexAtBirth::class)],
+            'gender_identity' => ['nullable', Rule::in(constant_codes('gender_identities'))],
+            'preferred_language' => ['required', Rule::in(constant_codes('languages'))],
+            'provider' => ['nullable', 'string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())],
+
+            'phones' => ['required', 'array', 'min:1', 'max:4'],
+            'phones.*.number' => ['required', 'string', 'regex:/^\+1\d{10}$/', 'distinct'],
+            'phones.*.type' => ['required', Rule::in(constant_codes('phone_types'))],
+            'phones.*.texts' => ['boolean'],
+            'main' => ['required', 'integer', 'min:0', 'lt:'.count((array) $this->input('phones'))],
+
+            'address.line1' => ['nullable', 'string', 'max:200'],
+            'address.line2' => ['nullable', 'string', 'max:200'],
+            'address.city' => ['nullable', 'string', 'max:100'],
+            'address.state' => ['nullable', Rule::in(array_keys(config('ui.us_states')))],
+            'address.postal_code' => ['nullable', 'regex:/^\d{5}(-\d{4})?$/'],
+
+            'emergency.name' => ['nullable', 'string', 'max:150', 'required_with:emergency.phone'],
+            'emergency.relationship' => ['nullable', 'required_with:emergency.name', Rule::in(constant_codes('contact_relationships'))],
+            'emergency.phone' => ['nullable', 'string', 'regex:/^\+1\d{10}$/'],
+
+            'email' => $isNew ? ['nullable', 'email:rfc', 'max:254'] : ['prohibited'],   // after that, on the chart, with their agreement
+            'email_agreed' => ['boolean'],
+            'confirm_new' => ['boolean'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'phones.required' => 'Add a phone number: it is how the clinic reaches them.',
+            'phones.*.number.regex' => 'A 10-digit US number.',
+            'phones.*.number.distinct' => 'This number is here twice.',
+            'emergency.phone.regex' => 'A 10-digit US number.',
+            'emergency.name.required_with' => 'Whose number is it?',
+            'emergency.relationship.required_with' => 'How are they related?',
+            'date_of_birth.before_or_equal' => 'A date of birth can’t be in the future.',
+            'address.postal_code.regex' => 'A 5-digit ZIP code.',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return ['date_of_birth' => 'date of birth', 'emergency.relationship' => 'relationship'];
+    }
+
+    /** A number that texted STOP takes texts again only when it texts START: staff can't turn it back on. */
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            $organizationId = tenant_id();
+            foreach ((array) $this->input('phones') as $i => $phone) {
+                $agrees = filter_var($phone['texts'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                if ($agrees && is_string($phone['number'] ?? null) && ChangeTextConsent::stoppedByText(BlindIndex::phone($phone['number'], $organizationId))) {
+                    $validator->errors()->add("phones.{$i}.texts", 'This number texted STOP: it takes texts again when it texts START.');
+                }
+            }
+        }];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $phone = fn (mixed $number) => blank($number) ? null : BlindIndex::normalizePhone((string) $number);
+        $trim = fn (mixed $value) => is_string($value) && trim($value) !== '' ? trim($value) : null;
+
+        $this->merge([
+            'first_name' => $trim($this->input('first_name')),
+            'middle_name' => $trim($this->input('middle_name')),
+            'last_name' => $trim($this->input('last_name')),
+            'preferred_name' => $trim($this->input('preferred_name')),
+            'pronouns' => $trim($this->input('pronouns')),
+            'phones' => collect((array) $this->input('phones'))->map(fn ($row) => [...(array) $row, 'number' => $phone($row['number'] ?? null)])->values()->all(),
+            'address' => array_map($trim, (array) $this->input('address')),
+            'emergency' => [...array_map($trim, (array) $this->input('emergency')), 'phone' => $phone($this->input('emergency.phone'))],
+            'email' => $trim($this->input('email')) ? mb_strtolower($trim($this->input('email'))) : null,
+        ]);
+    }
+}

@@ -34,6 +34,7 @@ use App\Http\Controllers\PatientLinks\FormsLinkController;
 use App\Http\Controllers\PatientLinks\TimesLinkController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Patients\ClientCareController;
+use App\Http\Controllers\Patients\ClientDetailsController;
 use App\Http\Controllers\Patients\ClientGroupController;
 use App\Http\Controllers\Patients\ClientJourneyController;
 use App\Http\Controllers\Patients\ClientPaymentController;
@@ -203,6 +204,10 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
         Route::delete('/patients/{patient}/email-consent', [EmailConsentController::class, 'destroy'])->middleware('can:patients.edit')->name('patients.email-consent.destroy');
         Route::post('/patients/{patient}/reach-out', ReachOutToClientController::class)->middleware('can:tasks.work')->name('patients.reach-out');
         Route::middleware('can:patients.edit')->group(function () {
+            // a client's details: a new chart (the charts they may already have looked up as they're typed), or changes to one
+            Route::post('/patients', [ClientDetailsController::class, 'store'])->name('patients.store');
+            Route::post('/patients/matches', [ClientDetailsController::class, 'matches'])->middleware('throttle:60,1')->name('patients.matches');
+            Route::put('/patients/{patient:ulid}', [ClientDetailsController::class, 'update'])->name('patients.update');
             Route::post('/patients/{patient}/care', [ClientCareController::class, 'store'])->name('patients.care.resume');
             Route::delete('/patients/{patient}/care', [ClientCareController::class, 'destroy'])->name('patients.care.end');
             // couples and families seen together

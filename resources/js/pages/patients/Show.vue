@@ -9,6 +9,7 @@ import ChartContact from '@/components/patients/ChartContact.vue';
 import ChartForms from '@/components/patients/ChartForms.vue';
 import ChartPayments from '@/components/patients/ChartPayments.vue';
 import ChartSessions from '@/components/patients/ChartSessions.vue';
+import ClientDetailsModal from '@/components/patients/ClientDetailsModal.vue';
 import { useWords } from '@/composables/useWords';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
@@ -39,19 +40,27 @@ const props = defineProps({
     endedCareReasons: Array,
     groupKinds: Array,
     formTemplates: Array,
+    clientForm: Object,
 });
 
 /** Who they are, in one line under their name; their provider here, so nowhere else on the chart. */
 const identity = computed(() =>
     [
+        props.patient.preferred_name && `Goes by ${props.patient.preferred_name}`,
+        props.patient.pronouns,
         `Age ${props.patient.age} · born ${props.patient.born}`,
-        props.patient.sex,
+        props.patient.gender ?? props.patient.sex,
         props.patient.provider ? `with ${props.patient.provider}` : 'No provider yet',
         showMrn() && props.patient.mrn,
     ]
         .filter(Boolean)
         .join(' · '),
 );
+
+/** The details form: its lists and their values come when it opens. */
+const editing = ref(false);
+const opening = ref(false);
+const editDetails = () => router.reload({ only: ['clientForm'], onStart: () => (opening.value = true), onFinish: () => (opening.value = false), onSuccess: () => (editing.value = true) });
 
 const book = () => router.get('/appointments/calendar', { view: 'week', book: props.patient.ulid });
 const endingCare = ref(false);
@@ -63,6 +72,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
         <template #actions>
             <StatusBadge :status="patient.status" />
             <template v-if="canEdit">
+                <ActionButton action="edit" size="sm" subtle :disabled="opening" @click="editDetails">Edit details</ActionButton>
                 <ActionButton v-if="patient.status.value === 'active'" action="close" size="sm" subtle @click="endingCare = true">End care</ActionButton>
                 <ActionButton v-else-if="patient.status.value === 'inactive'" action="restore" size="sm" subtle @click="resumeCare">Resume care</ActionButton>
             </template>
@@ -128,6 +138,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
             </aside>
         </div>
 
+        <ClientDetailsModal v-if="clientForm && editing" v-model="editing" :form="clientForm" :client-ulid="patient.ulid" />
         <EndCareModal v-model="endingCare" :client="{ ulid: patient.ulid, name: patient.name }" :reasons="endedCareReasons" />
     </AppPage>
 </template>

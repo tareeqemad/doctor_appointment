@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
 /**
  * A patient texted STOP or START: the number stops or starts taking the clinic's texts on every chart
  * it is on (consent goes with the number: a family phone stops for all of them), and each patient's
- * choice is recorded with their text as the evidence. Phones are saved one by one, so each change
+ * choice is recorded with their text as the evidence. Or a client told staff (byStaff), for one number. Phones are saved one by one, so each change
  * is in the audit trail.
  */
 class ChangeTextConsent
@@ -39,6 +39,26 @@ class ChangeTextConsent
                 'evidence_patient_message_id' => $evidence->id,
             ]);
         }
+    }
+
+    /** The wording staff read or show a client who agrees to texts: kept with the consent by its version. */
+    public const STAFF_DISCLOSURE = 'Appointment texts from the clinic (confirmations, reminders, changes, forms to fill in) hold only the day and time and a private link. '
+        .'Msg & data rates may apply. Reply STOP to stop them at any time, HELP for help.';
+
+    public const STAFF_DISCLOSURE_VERSION = 'sms-staff-2026-12';
+
+    /** A client told staff they agree to texts on this number, or no longer do: kept with who recorded it and when. */
+    public function byStaff(PatientPhone $phone, bool $takesTexts): void
+    {
+        $phone->update(['can_receive_sms' => $takesTexts]);
+        $phone->patient->consents()->create([
+            'consent_type' => ConsentType::Sms,
+            'purpose' => ConsentPurpose::Appointment,
+            'is_granted' => $takesTexts,
+            'disclosure_version' => $takesTexts ? self::STAFF_DISCLOSURE_VERSION : null,
+            'source' => ConsentSource::Staff,
+            'decided_at' => now(),
+        ]);
     }
 
     /** The number's last word by text was STOP: nobody texts it until it says START. */
