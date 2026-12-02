@@ -27,31 +27,11 @@ use Illuminate\Support\Str;
  */
 class MessageAboutAppointment
 {
-    public const BOOKED = 'booked';
-
-    public const REMINDER = 'reminder';
-
-    public const DECLINED = 'declined';
-
-    public const WITHDRAWN = 'withdrawn';
-
-    /** A session together its contact cancelled: told to the others in it. */
-    public const CALLED_OFF = 'called_off';
-
-    /** A move that needed approval and was turned down: the visit it would have replaced stands. */
-    public const MOVE_DECLINED = 'move_declined';
-
-    /** A video session about to start: the way in. */
-    public const JOIN = 'join';
-
-    /** The clinic cancelled the session (from the calendar): everyone in it is told. */
-    public const CANCELLED = 'cancelled';
-
-    /** The clinic cancelled the session and the later ones of its series. */
-    public const SERIES_CANCELLED = 'series_cancelled';
-
     /** Answers that change what the patient expects: if a message can't carry them, a person calls. */
-    private const MUST_REACH = [self::DECLINED, self::MOVE_DECLINED, self::WITHDRAWN, self::CANCELLED, self::SERIES_CANCELLED];
+    private const MUST_REACH = [MessageKind::Declined, MessageKind::MoveDeclined, MessageKind::Cancelled, MessageKind::SeriesCancelled];
+
+    /** @var array<string, array{subject: string, body: string}> a clinic's words for a kind ("{clinic}.{kind}"), read once per run */
+    private array $words = [];
 
     public function __construct(private MessagePatient $messagePatient) {}
 
@@ -66,13 +46,13 @@ class MessageAboutAppointment
      *
      * @return Collection<int, PatientMessage|null> keyed by patient id, the contact first: the message each got (null: no way to reach them)
      */
-    public function handle(Appointment $appointment, string $kind, bool $politely = false): Collection
+    public function handle(Appointment $appointment, MessageKind $kind, bool $politely = false): Collection
     {
         $appointment->loadMissing('patient', 'provider', 'location', 'attendees.patient');
-        $isRequest = $appointment->status === AppointmentStatus::Requested && $kind === self::BOOKED;
+        $isRequest = $appointment->status === AppointmentStatus::Requested && $kind === MessageKind::Booked;
         $people = match (true) {
             $isRequest => collect([$appointment->patient]),
-            $kind === self::CALLED_OFF => $this->peopleOf($appointment)->reject(fn (Patient $person) => $person->id === $appointment->patient_id),
+            $kind === MessageKind::CalledOff => $this->peopleOf($appointment)->reject(fn (Patient $person) => $person->id === $appointment->patient_id),
             default => $this->peopleOf($appointment),
         };
 
@@ -85,10 +65,10 @@ class MessageAboutAppointment
         return $appointment->attendees->pluck('patient')->sortByDesc(fn (Patient $person) => $person->id === $appointment->patient_id)->values();
     }
 
-    private function tellOne(Appointment $appointment, Patient $person, string $kind, bool $politely): ?PatientMessage
+    private function tellOne(Appointment $appointment, Patient $person, MessageKind $kind, bool $politely): ?PatientMessage
     {
         $isContact = $person->id === $appointment->patient_id;
-        $mustReach = $isContact && (in_array($kind, self::MUST_REACH, true) || ($kind === self::BOOKED && $appointment->approved_at !== null));
+        $mustReach = $isContact && (in_array($kind, self::MUST_REACH, true) || ($kind === MessageKind::Booked && $appointment->approved_at !== null));
 
         // waiting, if it must, for the clinic's hours where they are
         return $this->messagePatient->handle($person, $this->notice($appointment, $person, $kind), politely: $politely, mustReach: $mustReach, timezone: ClientTime::zone($person, $appointment->location->timezone));
@@ -98,12 +78,12 @@ class MessageAboutAppointment
      * What this person is told, once: a text and an email are both made from it, in the clinic's words
      * (MessageWords). Their own time, never "tomorrow" (a message can wait overnight), and their own link.
      */
-    private function notice(Appointment $appointment, Patient $person, string $event): PatientNotice
+    private function notice(Appointment $appointment, Patient $person, MessageKind $event): PatientNotice
     {
         $privacy = $person->messagePrivacy();
         $isContact = $person->id === $appointment->patient_id;
         $kind = self::kindOf($appointment, $event, $isContact);
-        $words = MessageWords::compose($kind, MessageWords::for($kind, $appointment->organization_id), $privacy, [
+        $words = MessageWords::compose($kind, $this->words["{$appointment->organization_id}.{$kind->value}"] ??= MessageWords::for($kind, $appointment->organization_id), $privacy, [
             'when' => ClientTime::say($appointment->starts_at, $person, $appointment->location->timezone),   // their time, not the clinic's
             'time' => ClientTime::say($appointment->starts_at, $person, $appointment->location->timezone, 'g:i A'),
             'provider' => $appointment->provider->full_name,
@@ -122,15 +102,15 @@ class MessageAboutAppointment
         );
     }
 
-    /** Which message an event is: a request's "we got it", a move, the contact's first session, or the event's own. */
-    private static function kindOf(Appointment $appointment, string $event, bool $isContact): MessageKind
+    /** A booking says what it is: a request's "we got it", a move, or the contact's first session. */
+    private static function kindOf(Appointment $appointment, MessageKind $kind, bool $isContact): MessageKind
     {
         return match (true) {
-            $event === self::BOOKED && $appointment->status === AppointmentStatus::Requested => MessageKind::Requested,
-            $event === self::BOOKED && $appointment->rescheduled_from_appointment_id !== null => MessageKind::Moved,
-            $event === self::BOOKED && $isContact && $appointment->isClientsFirst() => MessageKind::FirstBooked,   // the contact's first; a partner's may not be
-            $event === self::WITHDRAWN => MessageKind::Cancelled,
-            default => MessageKind::from($event),
+            $kind !== MessageKind::Booked => $kind,
+            $appointment->status === AppointmentStatus::Requested => MessageKind::Requested,
+            $appointment->rescheduled_from_appointment_id !== null => MessageKind::Moved,
+            $isContact && $appointment->isClientsFirst() => MessageKind::FirstBooked,   // the contact's first; a partner's may not be
+            default => $kind,
         };
     }
 

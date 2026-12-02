@@ -8,6 +8,7 @@ use App\Actions\Appointments\MessageAboutAppointment;
 use App\Actions\Appointments\VisitRequestTask;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\MessageKind;
 use App\Http\Resources\Agent\VisitResource;
 use App\Models\AgentConversation;
 use App\Models\Appointment;
@@ -56,7 +57,7 @@ class ConfirmHold extends Tool
             };
 
             $this->bookAppointment->booked($visit);
-            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageAboutAppointment::BOOKED));
+            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageKind::Booked));
 
             return (new VisitResource($visit->fresh()))->resolve();
         });

@@ -3,6 +3,7 @@
 namespace App\Actions\Appointments;
 
 use App\Enums\Actor;
+use App\Enums\MessageKind;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\AppointmentSeries;
@@ -56,7 +57,7 @@ class BookAppointmentSeries
                 }
             }
 
-            DB::afterCommit(fn () => $this->messageAbout->handle($booked->first(), MessageAboutAppointment::BOOKED));
+            DB::afterCommit(fn () => $this->messageAbout->handle($booked->first(), MessageKind::Booked));
 
             return ['series' => $series, 'booked' => $booked, 'skipped' => $skipped];
         });

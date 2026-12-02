@@ -12,6 +12,7 @@ use App\Enums\AuditAction;
 use App\Enums\AutoApprovalReason;
 use App\Enums\BlockType;
 use App\Enums\CancellationParty;
+use App\Enums\MessageKind;
 use App\Enums\MessageStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
@@ -524,7 +525,7 @@ class InboxTest extends TestCase
     public function test_a_patient_withdraws_a_request_from_its_text_and_it_leaves_the_inbox(): void
     {
         $visit = $this->requested();
-        $text = app(MessageAboutAppointment::class)->handle($visit, MessageAboutAppointment::BOOKED)->sole();
+        $text = app(MessageAboutAppointment::class)->handle($visit, MessageKind::Booked)->sole();
         $this->assertStringContainsString("We'll confirm it soon. See or withdraw it:", $text->body);
         preg_match('#/v/([A-Za-z0-9]{40})#', $text->body, $link);
 

@@ -7,6 +7,7 @@ use App\Actions\Appointments\MessageAboutAppointment;
 use App\Actions\Appointments\StopAppointmentSeries;
 use App\Enums\AppointmentStatus;
 use App\Enums\CancellationParty;
+use App\Enums\MessageKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Appointments\ChangeAppointmentStatusRequest;
 use App\Models\Appointment;
@@ -27,7 +28,7 @@ class ChangeAppointmentStatusController extends Controller
         if ($next === AppointmentStatus::Cancelled && $request->boolean('whole_series') && $appointment->series) {
             $count = $stopSeries->handle($appointment, $request->input('cancellation_reason'), $by);
             if ($tellThem) {
-                $messageAbout->handle($appointment->refresh(), $count > 1 ? MessageAboutAppointment::SERIES_CANCELLED : MessageAboutAppointment::CANCELLED);
+                $messageAbout->handle($appointment->refresh(), $count > 1 ? MessageKind::SeriesCancelled : MessageKind::Cancelled);
             }
 
             return back()->with('success', clinic_words("Cancelled this and the later :visits ({$count})."));
@@ -35,7 +36,7 @@ class ChangeAppointmentStatusController extends Controller
 
         $changeStatus->handle($appointment, $next, $request->input('cancellation_reason'), $by);
         if ($tellThem) {
-            $messageAbout->handle($appointment, MessageAboutAppointment::CANCELLED);
+            $messageAbout->handle($appointment, MessageKind::Cancelled);
         }
 
         return $appointment->is_late_cancellation

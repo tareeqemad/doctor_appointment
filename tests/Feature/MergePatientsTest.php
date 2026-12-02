@@ -7,6 +7,7 @@ use App\Actions\Appointments\VisitRequestTask;
 use App\Actions\Patients\MergePatients;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\MessageKind;
 use App\Models\Appointment;
 use App\Models\Organization;
 use App\Models\Patient;
@@ -72,7 +73,7 @@ class MergePatientsTest extends TestCase
         $duplicate->phones()->create(['organization_id' => $this->clinic->id, 'phone_type' => 'mobile', 'number' => '+18015550188', 'is_primary' => false, 'can_receive_sms' => true]);
         $visit = Appointment::factory()->create(['organization_id' => $this->clinic->id, 'patient_id' => $duplicate->id, 'status' => AppointmentStatus::Requested, 'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHour()]);
         app(VisitRequestTask::class)->open($visit, Actor::Agent, now()->addDay());   // a row that must name the visit's patient
-        app(MessageAboutAppointment::class)->handle($visit, MessageAboutAppointment::BOOKED);   // a message (history) and a link (in use)
+        app(MessageAboutAppointment::class)->handle($visit, MessageKind::Booked);   // a message (history) and a link (in use)
 
         $this->post('/patients/duplicates/merge', ['keep' => $keep->ulid, 'duplicate' => $duplicate->ulid])->assertSessionHas('success', "Jordon Lee ({$duplicate->mrn}) merged into {$keep->mrn}.");
 

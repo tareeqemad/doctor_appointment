@@ -68,12 +68,14 @@ class Patient extends Model
         return $this->message_privacy ?? ClinicSettings::for($this->organization_id)->message_privacy;
     }
 
-    /** Their time zone, from the state of their main address (config ui.us_state_timezones); null when it isn't known. */
+    /** Their time zone, from the state of their main address (config ui.us_state_timezones); null when it isn't known. Read once per chart loaded. */
     public function timezone(): ?string
     {
-        $state = $this->addresses()->orderByDesc('is_primary')->value('state');
+        return once(function () {
+            $state = $this->addresses()->orderByDesc('is_primary')->value('state');
 
-        return $state ? config("ui.us_state_timezones.{$state}") : null;
+            return $state ? config("ui.us_state_timezones.{$state}") : null;
+        });
     }
 
     /** The address the patient agreed to get the clinic's emails at (their main one first), or null. */

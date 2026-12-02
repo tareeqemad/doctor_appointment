@@ -5,6 +5,7 @@ namespace App\Actions\Appointments;
 use App\Enums\AppointmentStatus;
 use App\Enums\AutoApprovalReason;
 use App\Enums\CancellationParty;
+use App\Enums\MessageKind;
 use App\Models\Appointment;
 use App\Services\AvailabilityService;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,7 @@ class AnswerVisitRequest
                 $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient, isMove: true);
             }
             // answered by the rules, on their own: the text waits for the texting hours
-            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageAboutAppointment::BOOKED, politely: $because !== null));
+            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageKind::Booked, politely: $because !== null));
 
             return $visit;
         });
@@ -62,8 +63,8 @@ class AnswerVisitRequest
             $this->requestTask->close($visit, ($unanswered ? 'Declined: no one answered in time' : 'Declined').($old ? ' (their first time stands)' : ''));
             $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
             DB::afterCommit(fn () => $old
-                ? $this->messageAbout->handle($old, MessageAboutAppointment::MOVE_DECLINED, politely: $unanswered)
-                : $this->messageAbout->handle($visit, MessageAboutAppointment::DECLINED, politely: $unanswered));
+                ? $this->messageAbout->handle($old, MessageKind::MoveDeclined, politely: $unanswered)
+                : $this->messageAbout->handle($visit, MessageKind::Declined, politely: $unanswered));
 
             return $visit;
         });
@@ -74,7 +75,7 @@ class AnswerVisitRequest
     {
         return DB::transaction(function () use ($visit) {
             $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
-            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageAboutAppointment::WITHDRAWN));
+            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageKind::Cancelled));
 
             return $visit;
         });

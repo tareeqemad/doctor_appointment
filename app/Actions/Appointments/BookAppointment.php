@@ -8,6 +8,7 @@ use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AutoApprovalReason;
 use App\Enums\ConfirmationMethod;
+use App\Enums\MessageKind;
 use App\Enums\ReminderKind;
 use App\Enums\ReminderStatus;
 use App\Enums\VisitMode;
@@ -125,7 +126,7 @@ class BookAppointment
 
         // A series texts once, for its first visit (BookAppointmentSeries); texts leave after the commit.
         if ($series === null) {
-            DB::afterCommit(fn () => $this->messageAbout->handle($appointment, MessageAboutAppointment::BOOKED));
+            DB::afterCommit(fn () => $this->messageAbout->handle($appointment, MessageKind::Booked));
         }
 
         return $appointment;

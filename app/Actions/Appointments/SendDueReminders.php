@@ -3,6 +3,7 @@
 namespace App\Actions\Appointments;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\MessageKind;
 use App\Enums\ReminderKind;
 use App\Enums\ReminderStatus;
 use App\Models\AppointmentReminder;
@@ -24,7 +25,7 @@ class SendDueReminders
         $handled = 0;
 
         // In batches: a busy clinic can have hundreds due at once (e.g. after the job was stopped).
-        AppointmentReminder::with('appointment')
+        AppointmentReminder::with('appointment.patient', 'appointment.provider', 'appointment.location', 'appointment.attendees.patient')   // what each message needs, for the whole batch
             ->where('status', ReminderStatus::Scheduled)
             ->where('scheduled_at', '<=', now())
             ->chunkById(200, function ($due) use (&$handled) {
@@ -47,8 +48,8 @@ class SendDueReminders
             // ahead: in the clinic's hours where they are; to join: now, it's the session's own time
             $texts = match (true) {
                 ! $stillOn => collect(),
-                $reminder->kind === ReminderKind::Join => $this->messageAbout->handle($visit, MessageAboutAppointment::JOIN),
-                default => $this->messageAbout->handle($visit, MessageAboutAppointment::REMINDER, politely: true),
+                $reminder->kind === ReminderKind::Join => $this->messageAbout->handle($visit, MessageKind::Join),
+                default => $this->messageAbout->handle($visit, MessageKind::Reminder, politely: true),
             };
             // a text waiting for the texting hours is on its way (messages:send-queued); whether it reached them is its own status
             $texts->each(fn (?PatientMessage $text, int $patientId) => $reminder->recipients()->create(['patient_id' => $patientId, 'patient_message_id' => $text?->id]));
