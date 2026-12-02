@@ -4,6 +4,7 @@ namespace App\Support\Messaging;
 
 use App\Enums\MessageKind;
 use App\Enums\MessagePrivacy;
+use App\Enums\VisitTerm;
 use App\Enums\WordingStatus;
 use App\Models\MessageWording;
 use App\Models\PlatformMessageWording;
@@ -18,8 +19,9 @@ use Illuminate\Support\Collection;
  *
  * Privacy is never the words' to decide: a fact the client's MessagePrivacy keeps out fills in as
  * nothing ({with_provider} when discreet), "appointment" stands in for the clinic's {visit}, and the
- * greeting and the video room come only at Detailed, added here. Whoever writes the words writes one
- * version that reads right at every level; the link and "Reply STOP" follow them in PatientNotice.
+ * greeting and the video room come only at Detailed, added here. Each fact fills in as a whole phrase
+ * ({a_visit}: "an appointment"; {call_us}: "call us at …", or "call us" with no number), so one version
+ * reads right at every level with no rewriting; the link and "Reply STOP" follow in PatientNotice.
  */
 final class MessageWords
 {
@@ -28,13 +30,18 @@ final class MessageWords
         'when' => ['Day and time', 'Tue, Mar 2 at 9:00 AM, in their own time zone'],
         'time' => ['Time', '9:00 AM'],
         'visit' => [':Visit', 'Your word for it; "appointment" when discreet'],
+        'a_visit' => [':A_visit', 'The same with "a" or "an": "an appointment", "a session"'],
         'visits' => [':Visits', 'The same, plural'],
         'with_provider' => ['With whom', '"with Dana Hart"; left out when discreet'],
+        'call_us' => ['Call us', '"call us at (801) 555-0100"; "call us" where the location has no number'],
         'clinic_phone' => ['Phone', "The location's number"],
     ];
 
     /** Made-up facts the examples and previews are filled in with. */
     public const SAMPLE = ['when' => 'Tue, Mar 2 at 9:00 AM', 'time' => '9:00 AM', 'provider' => 'Dana Hart', 'first_name' => 'Jordan', 'video' => 'https://zoom.us/j/123', 'phone' => '(801) 555-0100'];
+
+    /** The name the platform's previews start with: no clinic yet. */
+    public const SAMPLE_CLINIC = 'Your clinic';
 
     /**
      * The GSM-7 alphabet a text is sent in when it can be (160 characters a part); one character outside
@@ -96,7 +103,7 @@ final class MessageWords
     {
         $own = MessageWording::where('organization_id', $organizationId)->where('kind', $kind)->first(['subject', 'body']);
 
-        return $own ? $own->only('subject', 'body') : self::suggestion($kind);
+        return $own?->only('subject', 'body') ?? array_intersect_key(self::suggestions()[$kind->value], array_flip(['subject', 'body']));
     }
 
     /**
@@ -114,65 +121,41 @@ final class MessageWords
         ])->all();
     }
 
-    /** @return array{subject: string, body: string} */
-    private static function suggestion(MessageKind $kind): array
-    {
-        $latest = PlatformMessageWording::where('kind', $kind)->orderByDesc('version')->first(['subject', 'body']);
-
-        return $latest ? $latest->only('subject', 'body') : $kind->builtIn();
-    }
-
     /**
      * The message's subject and words for one person, at their privacy level.
      *
      * @param  array{subject: string, body: string}  $words
-     * @param  array{when: string, time: string, provider: string, first_name: string, video: ?string, phone: ?string, visit: string, visits: string}  $facts
+     * @param  array{when: string, time: string, provider: string, first_name: string, video: ?string, phone: ?string, visit: string, a_visit: string, visits: string}  $facts
      * @return array{subject: string, body: string}
      */
     public static function compose(MessageKind $kind, array $words, MessagePrivacy $privacy, array $facts): array
     {
         $body = self::fill($words['body'], $privacy, $facts);
-        if ($privacy === MessagePrivacy::Detailed) {
-            $body = "Hi {$facts['first_name']}, ".self::lowerFirstWord($body)
-                .($kind->carriesVideo() && $facts['video'] ? " Video: {$facts['video']}" : '');
+        if ($privacy === MessagePrivacy::Detailed) {   // a greeting of its own: the words stay as written
+            $body = "Hi {$facts['first_name']}. {$body}".($kind->carriesVideo() && $facts['video'] ? " Video: {$facts['video']}" : '');
         }
 
         return ['subject' => self::fill($words['subject'], $privacy, $facts), 'body' => $body];
     }
 
-    /**
-     * Words with the facts filled in. Small kindnesses keep one version right at every level:
-     * "a {visit}" takes the article its word needs (an appointment, a session), and "us at {clinic_phone}"
-     * is just "us" where the location has no number. Spaces a missing fact leaves are tidied away.
-     */
+    /** Words with the facts filled in; a fact left out ({with_provider} when discreet) leaves no gap behind. */
     private static function fill(string $words, MessagePrivacy $privacy, array $facts): string
     {
-        [$visit, $visits] = $privacy === MessagePrivacy::Discreet ? ['appointment', 'appointments'] : [$facts['visit'], $facts['visits']];
-
-        $words = str_replace('}{', '} {', $words);   // two facts side by side read as two words
-        $article = preg_match('/^[aeiou]/i', $visit) ? 'an' : 'a';
-        $text = preg_replace_callback('/\b(a|an) \{visit\}/i', fn (array $match) => ($match[1][0] === 'A' ? ucfirst($article) : $article).' {visit}', $words);
-        if (! $facts['phone']) {
-            $text = str_ireplace('us at {clinic_phone}', 'us', $text);
-        }
-        $text = strtr($text, [
-            '{when}' => $facts['when'],
-            '{time}' => $facts['time'],
-            '{visit}' => $visit,
-            '{visits}' => $visits,
-            '{with_provider}' => $privacy->namesProvider() ? "with {$facts['provider']}" : '',
-            '{clinic_phone}' => $facts['phone'] ?: 'the clinic',
+        $visit = $privacy === MessagePrivacy::Discreet ? VisitTerm::Appointment->words() : ['visit' => $facts['visit'], 'a_visit' => $facts['a_visit'], 'visits' => $facts['visits']];
+        $values = collect([
+            'when' => $facts['when'],
+            'time' => $facts['time'],
+            'visit' => $visit['visit'],
+            'a_visit' => $visit['a_visit'],
+            'visits' => $visit['visits'],
+            'with_provider' => $privacy->namesProvider() ? "with {$facts['provider']}" : '',
+            'call_us' => $facts['phone'] ? "call us at {$facts['phone']}" : 'call us',
+            'clinic_phone' => $facts['phone'] ?: 'the clinic',
         ]);
+        // {call_us} as written, {Call_us} to start a sentence: as the app's own words do (:visit, :Visit)
+        $text = strtr($words, $values->mapWithKeys(fn (string $value, string $token) => ["{{$token}}" => $value, '{'.ucfirst($token).'}' => ucfirst($value)])->all());
 
-        return ucfirst(trim(preg_replace(['/\s+/', '/\s+([.,!?;:)])/', '/\(\s+/'], [' ', '$1', '('], $text)));
-    }
-
-    /** "We're sorry…" after a greeting: "Hi Jordan, we're sorry…" ("I" and "OK" stay as they are). */
-    private static function lowerFirstWord(string $text): string
-    {
-        $first = strtok($text, " ,.'’");
-
-        return $first === 'I' || (mb_strlen($first) > 1 && mb_strtoupper($first) === $first) ? $text : lcfirst($text);
+        return ucfirst(trim(preg_replace(['/\s+/', '/\s+([.,!?;:)])/'], [' ', '$1'], $text)));
     }
 
     /**
@@ -184,11 +167,14 @@ final class MessageWords
     {
         $problems = [];
         preg_match_all('/\{([^{}]*)\}/', "{$subject} {$body}", $tokens);
-        foreach (array_unique(array_diff($tokens[1], array_keys(self::TOKENS))) as $unknown) {
+        foreach (array_unique(array_diff(array_map('lcfirst', $tokens[1]), array_keys(self::TOKENS))) as $unknown) {
             $problems[] = "{{$unknown}} isn't something a message can fill in.";
         }
         if (preg_match('/[{}]/', preg_replace('/\{[^{}]*\}/', '', "{$subject} {$body}"))) {
             $problems[] = 'A { or } is left over: a fact is written {like_this}.';
+        }
+        if (str_contains("{$subject} {$body}", '}{')) {
+            $problems[] = 'Put a space between two facts: {when} {with_provider}.';
         }
         if (! str_contains($body, "{{$kind->requiredToken()}}")) {
             $problems[] = "The message needs {{$kind->requiredToken()}}: it's what the message is about.";
@@ -231,30 +217,38 @@ final class MessageWords
      */
     public static function preview(MessageKind $kind, array $words, string $clinicName): array
     {
-        return collect(MessagePrivacy::cases())->map(function (MessagePrivacy $privacy) use ($kind, $words, $clinicName) {
+        $realLink = route('visit-link.show', str_repeat('x', 40));
+
+        return collect(MessagePrivacy::cases())->map(function (MessagePrivacy $privacy) use ($kind, $words, $clinicName, $realLink) {
+            $composed = self::compose($kind, $words, $privacy, self::sampleFacts());
+
             return [
                 'level' => $privacy->value,
                 'label' => $privacy->label(),
-                'text' => self::sample($kind, $privacy, $words, $clinicName),
-                'subject' => "{$clinicName}: ".self::compose($kind, $words, $privacy, self::sampleFacts())['subject'],
-                // counted with a link as long as a real one
-                'segments' => self::segments(self::sample($kind, $privacy, $words, $clinicName, route('visit-link.show', str_repeat('x', 40)))),
+                'text' => self::asText($kind, $composed, $clinicName, '[link]'),
+                'subject' => "{$clinicName}: {$composed['subject']}",
+                'segments' => self::segments(self::asText($kind, $composed, $clinicName, $realLink)),   // counted with a link as long as a real one
             ];
         })->all();
     }
 
     /** One text as a client at this level would get it, from made-up facts. */
-    public static function sample(MessageKind $kind, MessagePrivacy $privacy, array $words, string $clinicName, string $link = '[link]'): string
+    public static function sample(MessageKind $kind, MessagePrivacy $privacy, array $words, string $clinicName): string
     {
-        $composed = self::compose($kind, $words, $privacy, self::sampleFacts());
+        return self::asText($kind, self::compose($kind, $words, $privacy, self::sampleFacts()), $clinicName, '[link]');
+    }
+
+    /** @param  array{subject: string, body: string}  $composed */
+    private static function asText(MessageKind $kind, array $composed, string $clinicName, string $link): string
+    {
         $action = $kind->actionLabel(isContact: true);
 
         return (new PatientNotice(clinic: $clinicName, subject: $composed['subject'], body: $composed['body'], actionLabel: $action, actionUrl: $action ? $link : null, withOptOut: $kind->saysHowToOptOut()))->text();
     }
 
-    /** @return array{when: string, time: string, provider: string, first_name: string, video: ?string, phone: ?string, visit: string, visits: string} */
+    /** @return array{when: string, time: string, provider: string, first_name: string, video: ?string, phone: ?string, visit: string, a_visit: string, visits: string} */
     private static function sampleFacts(): array
     {
-        return [...self::SAMPLE, 'visit' => clinic_words(':visit'), 'visits' => clinic_words(':visits')];
+        return [...self::SAMPLE, 'visit' => clinic_words(':visit'), 'a_visit' => clinic_words(':a_visit'), 'visits' => clinic_words(':visits')];
     }
 }

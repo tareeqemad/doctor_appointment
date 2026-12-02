@@ -70,17 +70,17 @@ enum MessageKind: string
     public function builtIn(): array
     {
         [$subject, $body] = match ($this) {
-            self::Booked => ['{visit} booked', 'You have a {visit} {when} {with_provider}.'],
+            self::Booked => ['{visit} booked', 'You have {a_visit} {when} {with_provider}.'],
             self::FirstBooked => ['Your first {visit}', 'You have your first {visit} {when} {with_provider}. Your link has what to expect.'],
             self::Requested => ['Your request', "We got your request for {when} {with_provider}. We'll confirm it soon."],
             self::Moved => ['{visit} changed', 'Your {visit} {with_provider} is now {when}.'],
             self::Reminder => ['Reminder: {when}', 'A reminder of your {visit} {when} {with_provider}.'],
             self::Join => ['Starting soon', "Your {visit} {with_provider} starts at {time}. Join from your link when you're ready."],
-            self::Declined => ['About your request', "We couldn't confirm the time you asked for ({when}). Please call us at {clinic_phone} and we'll find another."],
-            self::MoveDeclined => ['Your {visit} stays as it was', "We couldn't change your {visit}, so it stays {when} {with_provider}. If that doesn't work, call us at {clinic_phone}."],
-            self::CalledOff => ['{visit} cancelled', 'Your {visit} {when} {with_provider} is cancelled. If you have questions, call us at {clinic_phone}.'],
-            self::Cancelled => ['{visit} cancelled', "We're sorry, we need to cancel your {visit} {when} {with_provider}. Please call us at {clinic_phone} and we'll find a new time."],
-            self::SeriesCancelled => ['{visits} cancelled', "We're sorry, we need to cancel your {visits} from {when} on {with_provider}. Please call us at {clinic_phone} and we'll plan what's next."],
+            self::Declined => ['About your request', "We couldn't confirm the time you asked for ({when}). Please {call_us} and we'll find another."],
+            self::MoveDeclined => ['Your {visit} stays as it was', "We couldn't change your {visit}, so it stays {when} {with_provider}. If that doesn't work, {call_us}."],
+            self::CalledOff => ['{visit} cancelled', 'Your {visit} {when} {with_provider} is cancelled. If you have questions, {call_us}.'],
+            self::Cancelled => ['{visit} cancelled', "We're sorry, we need to cancel your {visit} {when} {with_provider}. Please {call_us} and we'll find a new time."],
+            self::SeriesCancelled => ['{visits} cancelled', "We're sorry, we need to cancel your {visits} from {when} on {with_provider}. Please {call_us} and we'll plan what's next."],
         };
 
         return compact('subject', 'body');

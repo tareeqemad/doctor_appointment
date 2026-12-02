@@ -91,6 +91,7 @@ class MessageAboutAppointment
             'video' => $appointment->visit_mode === VisitMode::Telehealth ? $appointment->provider->telehealth_url : null,
             'phone' => phone_format($appointment->location->phone),
             'visit' => clinic_words(':visit'),
+            'a_visit' => clinic_words(':a_visit'),
             'visits' => clinic_words(':visits'),
         ]);
         $action = $kind->actionLabel($isContact);

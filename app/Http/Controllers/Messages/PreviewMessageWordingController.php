@@ -18,7 +18,7 @@ class PreviewMessageWordingController extends Controller
         $words = ['subject' => (string) $request->input('subject'), 'body' => (string) $request->input('body')];
 
         return response()->json([
-            'levels' => MessageWords::preview($kind, $words, tenant_id() !== null ? ClinicSettings::current()->messageName() : 'Your clinic'),
+            'levels' => MessageWords::preview($kind, $words, tenant_id() !== null ? ClinicSettings::current()->messageName() : MessageWords::SAMPLE_CLINIC),
             'problems' => MessageWords::problems($kind, $words['subject'], $words['body']),
         ]);
     }

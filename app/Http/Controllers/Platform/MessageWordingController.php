@@ -38,7 +38,7 @@ class MessageWordingController extends Controller
                 ...($words = $suggestions[$kind->value]),
                 'at' => $words['at']?->diffForHumans(),
                 'seen' => (string) $words['version'],
-                'example' => MessageWords::sample($kind, MessagePrivacy::Discreet, $words, 'Your clinic'),
+                'example' => MessageWords::sample($kind, MessagePrivacy::Discreet, $words, MessageWords::SAMPLE_CLINIC),
                 'own_clinics' => (int) ($ownWords[$kind->value] ?? 0),
             ]),
             'clinics' => Organization::where('is_active', true)->count(),

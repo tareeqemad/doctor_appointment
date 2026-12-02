@@ -88,7 +88,7 @@ class MessageWordingTest extends TestCase
         $this->assertStringStartsWith('Calm Mind: See you Wed, Mar 3 at 10:00 AM! Bring a coffee. Details or changes: http', $this->book());   // discreet: no provider
 
         $this->client->update(['message_privacy' => MessagePrivacy::Detailed]);
-        $this->assertStringStartsWith('Calm Mind: Hi Jordan, see you Thu, Mar 4 at 10:00 AM with Dana Hart! Bring a coffee. Video: https://zoom.us/j/42 Details or changes: http', $this->book('2027-03-04 10:00'));
+        $this->assertStringStartsWith('Calm Mind: Hi Jordan. See you Thu, Mar 4 at 10:00 AM with Dana Hart! Bring a coffee. Video: https://zoom.us/j/42 Details or changes: http', $this->book('2027-03-04 10:00'));
     }
 
     public function test_only_words_a_message_can_fill_in_and_never_a_link(): void
@@ -149,14 +149,14 @@ class MessageWordingTest extends TestCase
         $this->assertSame(2, $preview['levels'][2]['segments']['parts']);
     }
 
-    public function test_the_words_read_right_whatever_the_facts(): void
+    public function test_each_fact_fills_in_as_a_whole_phrase_whatever_the_facts(): void
     {
-        $facts = [...MessageWords::SAMPLE, 'phone' => null, 'visit' => 'session', 'visits' => 'sessions'];
-        $words = ['subject' => 'x', 'body' => 'You have a {visit} {when}. Questions? Call us at {clinic_phone}.'];
+        $facts = [...MessageWords::SAMPLE, 'phone' => null, 'visit' => 'session', 'a_visit' => 'a session', 'visits' => 'sessions'];
+        $words = ['subject' => 'x', 'body' => 'You have {a_visit} {when} {with_provider}. Questions? {Call_us}.'];
 
         $this->assertSame('You have an appointment Tue, Mar 2 at 9:00 AM. Questions? Call us.', MessageWords::compose(MessageKind::Booked, $words, MessagePrivacy::Discreet, $facts)['body']);
-        $this->assertSame('You have a session Tue, Mar 2 at 9:00 AM. Questions? Call us.', MessageWords::compose(MessageKind::Booked, $words, MessagePrivacy::Standard, $facts)['body']);
-        $this->assertSame('See you Tue, Mar 2 at 9:00 AM with Dana Hart.', MessageWords::compose(MessageKind::Booked, ['subject' => 'x', 'body' => 'See you {when}{with_provider}.'], MessagePrivacy::Standard, $facts)['body']);
+        $this->assertSame('You have a session Tue, Mar 2 at 9:00 AM with Dana Hart. Questions? Call us.', MessageWords::compose(MessageKind::Booked, $words, MessagePrivacy::Standard, $facts)['body']);
+        $this->assertContains('Put a space between two facts: {when} {with_provider}.', MessageWords::problems(MessageKind::Booked, 'x', 'See you {when}{with_provider}.'));
     }
 
     public function test_the_platform_owner_saves_a_new_version_and_no_one_else_can(): void

@@ -94,7 +94,7 @@ class ClientMessagePrivacyTest extends TestCase
 
         $this->patch("/patients/{$this->client->ulid}/message-privacy", ['message_privacy' => 'detailed']);
         $visit = $this->book('2027-03-04 10:00');
-        $this->assertStringContainsString('Hi Jordan, you have a session Thu, Mar 4 at 10:00 AM with Dana Hart. Video: https://zoom.us/j/42', PatientMessage::latest('id')->first()->body);
+        $this->assertStringContainsString('Hi Jordan. You have a session Thu, Mar 4 at 10:00 AM with Dana Hart. Video: https://zoom.us/j/42', PatientMessage::latest('id')->first()->body);
         $this->assertStringContainsString('SUMMARY:Session with Dana Hart', CalendarEntry::for($visit, MessagePrivacy::Detailed));
 
         $this->patch("/patients/{$this->client->ulid}/message-privacy", ['message_privacy' => '']);   // back to the clinic's way
@@ -117,7 +117,7 @@ class ClientMessagePrivacyTest extends TestCase
         $this->get('/settings/texts')->assertInertia(fn (Assert $page) => $page
             ->where('values.message_privacy', 'discreet')
             ->where('privacyLevels.0.booked', 'The Wise Mind Group: You have an appointment Tue, Mar 2 at 9:00 AM. Details or changes: [link] Reply STOP to opt out.')
-            ->where('privacyLevels.2.booked', 'The Wise Mind Group: Hi Jordan, you have a session Tue, Mar 2 at 9:00 AM with Dana Hart. Video: https://zoom.us/j/123 Details or changes: [link] Reply STOP to opt out.'));
+            ->where('privacyLevels.2.booked', 'The Wise Mind Group: Hi Jordan. You have a session Tue, Mar 2 at 9:00 AM with Dana Hart. Video: https://zoom.us/j/123 Details or changes: [link] Reply STOP to opt out.'));
 
         $settings = ClinicSettings::for($this->clinic->id);
         $page = fn () => $this->get('/settings/texts')->viewData('page')['props'];
