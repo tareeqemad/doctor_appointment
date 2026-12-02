@@ -115,6 +115,31 @@ class ImportClientsTest extends TestCase
         $this->assertNull(Patient::firstWhere('last_name', 'Stone')->primary_provider_id);   // no provider of that name: set by hand
     }
 
+    public function test_a_sessions_health_list_comes_in_as_its_template_writes_it(): void
+    {
+        $danielle = Provider::factory()->for($this->clinic)->create(['first_name' => 'Danielle', 'last_name' => 'Szasz', 'credential_suffix' => 'LMFT']);
+        $import = $this->upload(implode("\n", [
+            'Internal ID,Type,First Name,Last Name,Birth Date,Sex,Email,Phone Number,Street Address,City,State,Zip Code,Diagnosis,Active,Assigned Practitioner',
+            'SH00011,Individual,Jordan,Reyes,03/21/1987,Female,jordan@example.com,(801) 555-0177,12 Elm St,Salt Lake City,UT,84101,F41.1,TRUE,Danielle Szasz',
+            'SH00012,Individual,Sam,Lee,04/02/1990,Prefer not to say,,,,,CA,,,FALSE,Danielle Szasz',
+            'SH00013,Couple / Family / Conjoint,Reyes,,,,,,,,,,,TRUE,Danielle Szasz',
+        ]));
+
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('current.columns.0.field', 'external_id')->where('current.columns.1.field', 'chart_type')->where('current.columns.4.field', 'date_of_birth')
+            ->where('current.columns.8.field', 'street')->where('current.columns.11.field', 'zip')->where('current.columns.12.field', null)
+            ->where('current.columns.13.field', 'status')->where('current.columns.14.field', 'provider'));
+        $mapping = collect(['Internal ID' => 'external_id', 'Type' => 'chart_type', 'First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth', 'Sex' => 'sex', 'Email' => 'email', 'Phone Number' => 'phone',
+            'Street Address' => 'street', 'City' => 'city', 'State' => 'state', 'Zip Code' => 'zip', 'Active' => 'status', 'Assigned Practitioner' => 'provider'])->all();
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => $mapping])->assertSessionHas('success', '2 ready to import, 1 left out (see why below).');
+        $this->post("/settings/import/{$import->id}/run");
+
+        $jordan = Patient::firstWhere('last_name', 'Reyes');
+        $this->assertSame([$danielle->id, PatientStatus::Active, '12 Elm St', 'Salt Lake City', '84101'], [$jordan->primary_provider_id, $jordan->status, $jordan->addresses()->sole()->address_line1, $jordan->addresses()->sole()->city, $jordan->addresses()->sole()->postal_code]);
+        $this->assertSame(PatientStatus::Inactive, Patient::firstWhere('last_name', 'Lee')->status);   // Active: FALSE
+        $this->assertSame('SH00011', $jordan->identifiers()->sole()->value);
+    }
+
     public function test_a_list_needs_a_name_and_a_date_of_birth(): void
     {
         $import = $this->upload("Name,Phone\nJordan Reyes,8015550177");

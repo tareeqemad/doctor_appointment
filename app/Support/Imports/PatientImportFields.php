@@ -24,17 +24,24 @@ final class PatientImportFields
         'date_of_birth' => 'Date of birth',
         'phone' => 'Mobile phone',
         'email' => 'Email',
+        'street' => 'Street address',
+        'city' => 'City',
         'state' => 'State',
+        'zip' => 'ZIP code',
         'sex' => 'Sex',
         'external_id' => 'ID in the old system',
         'texts_allowed' => 'Agreed to texts (yes / no)',
         'referral' => 'How they found you',
         'provider' => 'Who sees them',
         'status' => 'Active or not',
+        'chart_type' => 'One person, or a couple or family',
     ];
 
     /** What an old system calls a client no longer seen (any other status, or none, is active). */
-    private const INACTIVE = ['inactive', 'discharged', 'closed', 'archived', 'former', 'ended'];
+    private const INACTIVE = ['inactive', 'discharged', 'closed', 'archived', 'former', 'ended', 'false', 'no', 'n', '0'];
+
+    /** What an old system calls a chart shared by a couple or family (its people have their own charts, their own rows). */
+    private const SHARED_CHART = ['couple', 'family', 'conjoint', 'couple/family', 'couple / family / conjoint', 'group'];
 
     /** Header words that mean a field (lower case, letters only). */
     private const ALIASES = [
@@ -44,13 +51,17 @@ final class PatientImportFields
         'date_of_birth' => ['dateofbirth', 'dob', 'birthdate', 'birthday', 'born'],
         'phone' => ['phone', 'mobile', 'mobilephone', 'cell', 'cellphone', 'phonenumber', 'primaryphone'],
         'email' => ['email', 'emailaddress', 'mail'],
+        'street' => ['street', 'streetaddress', 'address', 'addressline', 'addressline1', 'address1'],
+        'city' => ['city', 'town'],
         'state' => ['state', 'stateprovince', 'region'],
+        'zip' => ['zip', 'zipcode', 'postalcode', 'postcode'],
         'sex' => ['sex', 'gender', 'sexatbirth'],
-        'external_id' => ['id', 'clientid', 'patientid', 'recordid', 'mrn', 'chartnumber'],
+        'external_id' => ['id', 'clientid', 'patientid', 'recordid', 'mrn', 'chartnumber', 'internalid'],
         'texts_allowed' => ['smsconsent', 'textconsent', 'okaytotext', 'oktotext', 'textsallowed', 'allowtexts', 'sms'],
         'referral' => ['referral', 'referralsource', 'referredby', 'leadsource', 'howdidyouhear', 'howdidyouhearaboutus', 'howtheyfoundus'],
         'provider' => ['practitioner', 'provider', 'therapist', 'clinician', 'counselor', 'coach', 'assignedpractitioner', 'assignedprovider', 'primarypractitioner', 'primaryprovider'],
-        'status' => ['status', 'clientstatus', 'patientstatus'],
+        'status' => ['status', 'clientstatus', 'patientstatus', 'active'],
+        'chart_type' => ['type', 'clienttype', 'charttype'],
     ];
 
     /** The field a header most likely means, or null. */
@@ -76,6 +87,9 @@ final class PatientImportFields
     public static function read(array $row, array $mapping): array
     {
         $value = fn (string $field) => trim((string) ($row[array_search($field, $mapping, true)] ?? ''));
+        if (in_array(Str::lower($value('chart_type')), self::SHARED_CHART, true)) {
+            return ['person' => null, 'error' => 'A couple\'s or family\'s shared chart: each of them comes in on their own row; then set them up as seen together'];
+        }
         [$first, $last] = [$value('first_name'), $value('last_name')];
         if (($first === '' || $last === '') && $value('full_name') !== '') {
             [$first, $last] = self::splitName($value('full_name'));
@@ -103,7 +117,10 @@ final class PatientImportFields
             'phone' => $phone,
             'phone_is_mobile' => $phone !== null && UsPhone::canBePersonal($phone),
             'email' => filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null,   // a bad email is left out, not a reason to skip the client
+            'street' => Str::limit(Str::squish($value('street')), 200, '') ?: null,
+            'city' => Str::limit(Str::squish($value('city')), 100, '') ?: null,
             'state' => self::state($value('state')),
+            'zip' => preg_match('/^\d{5}(-\d{4})?$/', $value('zip')) ? $value('zip') : null,
             'sex' => self::sex($value('sex')),
             'external_id' => $value('external_id') ?: null,
             'texts_allowed' => in_array(Str::lower($value('texts_allowed')), ['yes', 'y', 'true', '1', 'x', 'opt in', 'opted in'], true),

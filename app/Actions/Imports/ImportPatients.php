@@ -103,8 +103,11 @@ class ImportPatients
         if ($person['email']) {
             $patient->emails()->create(['email' => $person['email'], 'is_primary' => true]);
         }
-        if ($person['state']) {
-            $patient->addresses()->create(['address_type' => 'home', 'state' => $person['state'], 'is_primary' => true]);
+        if ($person['state'] || ($person['street'] ?? null) || ($person['city'] ?? null)) {
+            $patient->addresses()->create([
+                'address_type' => 'home', 'address_line1' => $person['street'] ?? null, 'city' => $person['city'] ?? null,
+                'state' => $person['state'], 'postal_code' => $person['zip'] ?? null, 'is_primary' => true,
+            ]);
         }
         if ($takesTexts) {
             $patient->consents()->create([
