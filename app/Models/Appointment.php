@@ -11,6 +11,7 @@ use App\Enums\ConfirmationMethod;
 use App\Enums\ContinuityMatch;
 use App\Enums\VisitMode;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HappensAtALocation;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
@@ -28,7 +29,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Appointment extends Model
 {
     /** @use HasFactory<AppointmentFactory> */
-    use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuditTrail, RecordsAuthors, SoftDeletes;
+    use BelongsToOrganization, HappensAtALocation, HasFactory, HasPublicUlid, RecordsAuditTrail, RecordsAuthors, SoftDeletes;
 
     protected $guarded = ['id'];
 
@@ -42,8 +43,8 @@ class Appointment extends Model
             'status' => AppointmentStatus::class,
             'visit_mode' => VisitMode::class,
             'booked_by_type' => Actor::class,
-            'starts_at' => 'datetime',
-            'ends_at' => 'datetime',
+            'starts_at' => 'immutable_datetime',   // immutable: showing a time in a zone never changes the visit's own
+            'ends_at' => 'immutable_datetime',
             'hold_expires_at' => 'datetime',
             'approved_at' => 'datetime',
             'auto_approved_because' => AutoApprovalReason::class,

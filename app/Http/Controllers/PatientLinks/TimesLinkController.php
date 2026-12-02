@@ -85,7 +85,7 @@ class TimesLinkController extends Controller
     {
         return [
             'ulid' => $offer->ulid,
-            'when' => $offer->starts_at->setTimezone($offer->location->timezone)->format('l, F j \a\t g:i A'),
+            'when' => $offer->localStart()->format('l, F j \a\t g:i A'),
             'with' => $offer->provider->display_name,
             'where' => $offer->visit_mode->placeForPatients($offer->location),
         ];

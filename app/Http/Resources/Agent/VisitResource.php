@@ -22,7 +22,7 @@ class VisitResource extends JsonResource
             'appointment' => $this->ulid,
             'status' => $this->status->value,
             'starts_at' => $this->starts_at->toIso8601String(),
-            'says' => $this->starts_at->setTimezone($this->location->timezone)->format('l, F j \a\t g:i A'),
+            'says' => $this->localStart()->format('l, F j \a\t g:i A'),
             'visit_type' => $this->appointmentType->name,
             'provider_name' => $this->provider->full_name,
             'location_name' => $this->location->name,

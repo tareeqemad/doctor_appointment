@@ -45,7 +45,7 @@ class TextAboutAppointment
     {
         $appointment->loadMissing('patient', 'provider', 'location');
         $clinic = Organization::findOrFail($appointment->organization_id);
-        $when = $appointment->starts_at->setTimezone($appointment->location->timezone)->format('D, M j \a\t g:i A');
+        $when = $appointment->localStart()->format('D, M j \a\t g:i A');
         $with = $appointment->provider->full_name;
         $video = $appointment->visit_mode === VisitMode::Telehealth && $appointment->provider->telehealth_url ? " Video room: {$appointment->provider->telehealth_url}" : '';
         $answersARequest = $kind === self::BOOKED && $appointment->approved_at !== null;

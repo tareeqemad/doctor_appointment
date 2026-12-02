@@ -39,7 +39,7 @@ class VisitLinkController extends Controller
             'clinic' => $clinic->name,
             'visit' => [
                 'first_name' => $link->patient->preferred_name ?: $link->patient->first_name,
-                'when' => $visit->starts_at->setTimezone($visit->location->timezone)->format('l, F j \a\t g:i A'),
+                'when' => $visit->localStart()->format('l, F j \a\t g:i A'),
                 'with' => $visit->provider->display_name,
                 'where' => $visit->visit_mode->placeForPatients($visit->location),
                 'video_url' => $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,

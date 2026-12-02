@@ -97,7 +97,7 @@ class PatientController extends Controller
             ->get()
             ->map(fn (Appointment $visit) => [
                 'ulid' => $visit->ulid,
-                'when' => $visit->starts_at->setTimezone($visit->location->timezone)->format('D, M j, Y g:i A'),
+                'when' => $visit->localStart()->format('D, M j, Y g:i A'),
                 'what' => $visit->appointmentType->name,
                 'with' => $visit->provider->display_name,
                 'where' => $visit->visit_mode === VisitMode::Telehealth ? 'Video' : $visit->location->name,

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\VisitMode;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HappensAtALocation;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** One time texted to a patient instead of a callback; the one they pick gets its visit. */
 class SlotOffer extends Model
 {
-    use BelongsToOrganization, HasPublicUlid, RecordsAuthors;
+    use BelongsToOrganization, HappensAtALocation, HasPublicUlid, RecordsAuthors;
 
     protected $guarded = ['id'];
 

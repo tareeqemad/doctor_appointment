@@ -142,7 +142,7 @@ class InboxItemController extends Controller
     private function visitRequest(Task $task): array
     {
         $visit = $task->appointment;
-        $when = fn (Appointment $at) => $at->starts_at->setTimezone($at->location->timezone)->format('l, F j \a\t g:i A');
+        $when = fn (Appointment $at) => $at->localStart()->format('l, F j \a\t g:i A');
         $movesFrom = $visit->rescheduledFrom?->status === AppointmentStatus::Confirmed ? $visit->rescheduledFrom : null;
 
         return [
@@ -175,7 +175,7 @@ class InboxItemController extends Controller
             'sent' => $latest->first()->created_at->diffForHumans(),
             'is_expired' => $latest->first()->link->expires_at->isPast(),
             'times' => $latest->map(fn (SlotOffer $offer) => [
-                'when' => $offer->starts_at->setTimezone($offer->location->timezone)->format('D, M j g:i A'),
+                'when' => $offer->localStart()->format('D, M j g:i A'),
                 'is_picked' => $offer->appointment_id !== null,
             ])->values()->all(),
         ] : null;

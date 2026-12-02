@@ -72,7 +72,7 @@ class OfferOtherTimes
                 'task_type' => TaskType::Callback,
                 'work_queue_id' => WorkQueue::frontDesk($visit->organization_id)->id,
                 'patient_id' => $visit->patient_id,
-                'title' => "Picking another time: their request for {$visit->starts_at->setTimezone($visit->location->timezone)->format('D, M j g:i A')} couldn't be kept",
+                'title' => "Picking another time: their request for {$visit->localStart()->format('D, M j g:i A')} couldn't be kept",
                 'status' => TaskStatus::Open,
                 'priority' => TaskPriority::Normal,
                 'due_at' => now(),

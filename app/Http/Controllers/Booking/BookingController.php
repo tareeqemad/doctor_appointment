@@ -102,7 +102,7 @@ class BookingController extends Controller
 
         // Shown once on the next page (the session, never the URL).
         return to_route('booking.booked', $clinic)->with('booking', [
-            'when' => $appointment->starts_at->setTimezone($location->timezone)->format('l, F j \a\t g:i A'),
+            'when' => $appointment->localStart()->format('l, F j \a\t g:i A'),
             'with' => $provider->display_name,
             'where' => $appointment->visit_mode === VisitMode::Telehealth ? 'Video visit: the link comes with your reminder' : $location->name,
             'needs_approval' => $appointment->status === AppointmentStatus::Requested,

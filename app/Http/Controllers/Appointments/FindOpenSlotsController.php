@@ -28,13 +28,17 @@ class FindOpenSlotsController extends Controller
 
         return response()->json([
             'why_none' => $slots->isEmpty() ? $this->whyNone($availability, $provider, $location, $day) : null,
-            'slots' => $slots->map(fn (array $slot) => [
-                'starts_at' => $slot['starts_at']->toIso8601String(),
-                'time' => $slot['starts_at']->setTimezone($location->timezone)->format('g:i A'),
-                'minute' => (int) $slot['starts_at']->setTimezone($location->timezone)->format('G') * 60 + (int) $slot['starts_at']->setTimezone($location->timezone)->format('i'),
-                'provider' => $providers[$slot['provider_id']]->ulid,
-                'provider_name' => $providers[$slot['provider_id']]->full_name,
-            ])->values(),
+            'slots' => $slots->map(function (array $slot) use ($location, $providers) {
+                $local = $slot['starts_at']->setTimezone($location->timezone);
+
+                return [
+                    'starts_at' => $slot['starts_at']->toIso8601String(),
+                    'time' => $local->format('g:i A'),
+                    'minute' => $local->hour * 60 + $local->minute,
+                    'provider' => $providers[$slot['provider_id']]->ulid,
+                    'provider_name' => $providers[$slot['provider_id']]->full_name,
+                ];
+            })->values(),
         ]);
     }
 

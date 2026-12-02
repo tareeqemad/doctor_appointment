@@ -21,7 +21,7 @@ class WaitlistOffer extends Model
         return [
             'response' => OfferResponse::class,
             'channel' => Channel::class,
-            'starts_at' => 'datetime',
+            'starts_at' => 'immutable_datetime',
             'expires_at' => 'datetime',
             'responded_at' => 'datetime',
         ];

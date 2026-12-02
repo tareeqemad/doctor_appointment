@@ -63,7 +63,7 @@ class VisitRequestTask
             'work_queue_id' => WorkQueue::frontDesk($visit->organization_id)->id,
             'patient_id' => $visit->patient_id,
             'appointment_id' => $visit->id,
-            'title' => "{$visit->appointmentType->name} · {$visit->starts_at->setTimezone($visit->location->timezone)->format('D, M j g:i A')}",
+            'title' => "{$visit->appointmentType->name} · {$visit->localStart()->format('D, M j g:i A')}",
             'created_by_type' => $requestedBy,
         ];
     }

@@ -69,7 +69,7 @@ class NoteController extends Controller
                 'client' => $visit->patient->full_name,
                 'initials' => $visit->patient->initials,
                 'mrn' => $visit->patient->mrn,
-                'when' => $this->local($visit)->format('D, M j · g:i A'),
+                'when' => $visit->localStart()->format('D, M j · g:i A'),
                 ...$this->dueBy($visit, $settings->note_due_days),
                 'what' => $visit->appointmentType->name,
                 'with' => $visit->provider->display_name,
@@ -105,7 +105,7 @@ class NoteController extends Controller
         return Inertia::render('notes/Edit', [
             'visit' => [
                 'ulid' => $appointment->ulid,
-                'when' => $this->local($appointment)->format('l, F j, Y · g:i A'),
+                'when' => $appointment->localStart()->format('l, F j, Y · g:i A'),
                 'what' => $appointment->appointmentType->name,
                 'with' => $appointment->provider->display_name,
                 'status' => badge($appointment->status),
@@ -117,15 +117,15 @@ class NoteController extends Controller
                 'content' => $note?->content ?? (object) [],
                 'saved' => $note?->updated_at?->diffForHumans(),
                 'ai_drafted' => (bool) $note?->ai_drafted,
-                'signed' => $note?->isSigned() ? ['at' => $note->signed_at->setTimezone($appointment->location->timezone)->format('M j, Y g:i A'), 'by' => $note->signedBy?->name] : null,
+                'signed' => $note?->isSigned() ? ['at' => $appointment->inLocalTime($note->signed_at)->format('M j, Y g:i A'), 'by' => $note->signedBy?->name] : null,
                 'addenda' => $note?->addenda->map(fn (ProgressNoteAddendum $addendum) => [
                     'body' => $addendum->body,
                     'by' => $addendum->createdBy?->name,
-                    'at' => $addendum->created_at->setTimezone($appointment->location->timezone)->format('M j, Y g:i A'),
+                    'at' => $appointment->inLocalTime($addendum->created_at)->format('M j, Y g:i A'),
                 ]) ?? [],
             ],
             'earlier' => $earlier->map(fn (ProgressNote $shown) => [
-                'when' => CarbonImmutable::parse($shown->visit_at)->setTimezone($appointment->location->timezone)->format('M j, Y'),
+                'when' => $appointment->inLocalTime(CarbonImmutable::parse($shown->visit_at))->format('M j, Y'),
                 'by' => $shown->provider->display_name,
                 'format' => $shown->format->value,
                 'content' => $shown->content,
@@ -204,11 +204,6 @@ class NoteController extends Controller
             },
             'overdue' => $daysLeft < 0,
         ];
-    }
-
-    private function local(Appointment $visit): CarbonImmutable
-    {
-        return CarbonImmutable::instance($visit->starts_at)->setTimezone($visit->location->timezone);
     }
 
     private function wasDrafted(Request $request, Appointment $visit): bool

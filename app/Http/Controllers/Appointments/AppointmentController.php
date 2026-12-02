@@ -35,7 +35,7 @@ class AppointmentController extends Controller
         if (! $request->filled('repeat_every_weeks')) {
             $appointment = $bookAppointment->handle(...$visit, patientNote: $request->input('patient_note'));
 
-            return back()->with('success', 'Booked for '.$appointment->starts_at->setTimezone($location->timezone)->format('D, M j \a\t g:i A').'.');
+            return back()->with('success', 'Booked for '.$appointment->localStart()->format('D, M j \a\t g:i A').'.');
         }
 
         $result = $bookSeries->handle(...$visit, everyWeeks: $request->integer('repeat_every_weeks'), visits: $request->integer('visits'), patientNote: $request->input('patient_note'));

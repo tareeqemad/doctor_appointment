@@ -87,7 +87,7 @@ class VisitsInTimeOff
                 'work_queue_id' => WorkQueue::frontDesk($visit->organization_id)->id,
                 'patient_id' => $visit->patient_id,
                 'appointment_id' => $visit->id,
-                'title' => "Move their visit {$visit->starts_at->setTimezone($visit->location->timezone)->format('D, M j g:i A')}: {$why}",
+                'title' => "Move their visit {$visit->localStart()->format('D, M j g:i A')}: {$why}",
                 'status' => TaskStatus::Open,
                 'priority' => TaskPriority::High,
                 'due_at' => now(),

@@ -141,6 +141,16 @@ class CalendarTest extends TestCase
             ->assertJsonPath('slots.0.provider', $this->provider->ulid);
     }
 
+    public function test_showing_a_visit_in_its_locations_time_never_changes_the_visit(): void
+    {
+        $this->post('/appointments', $this->booking());
+        $visit = Appointment::with('location')->latest('id')->first();
+
+        $this->assertSame('9:00 AM', $visit->localStart()->format('g:i A'));   // New York
+        $this->assertSame(0, $visit->starts_at->utcOffset());                  // the visit's own time is untouched
+        $this->assertSame('14:00', $visit->starts_at->format('H:i'));
+    }
+
     public function test_a_day_without_open_time_says_why(): void
     {
         $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-06', 'provider' => $this->provider->ulid])
