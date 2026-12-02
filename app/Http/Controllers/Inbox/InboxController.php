@@ -82,7 +82,7 @@ class InboxController extends Controller
                 'label' => $type->name,
                 'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? enum_options(VisitMode::class) : [['value' => $type->allowed_visit_mode->value, 'label' => $type->allowed_visit_mode->label()]],
             ]),
-            'offerProviders' => fn () => Provider::where('is_active', true)->orderBy('last_name')->get()->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => "{$provider->first_name} {$provider->last_name}"]),
+            'offerProviders' => fn () => Provider::options(),
             'assignedOptions' => collect(InboxFilter::ASSIGNED)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
         ]);
     }
@@ -104,7 +104,7 @@ class InboxController extends Controller
      */
     private function tasks(string $tab): Builder
     {
-        $open = [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting];
+        $open = Task::OPEN_STATUSES;
         $decided = in_array($tab, ['done', 'approved_by_rules'], true);
 
         return InboxContext::withVisitFacts(Task::query()->select('tasks.*'), 'tasks')
@@ -147,7 +147,7 @@ class InboxController extends Controller
             // a visit request: the visit to answer, and how it was answered when the rules did
             'appointment' => $task->appointment?->ulid,
             'auto_approved' => $task->appointment?->auto_approved_because?->label(),
-            'status_label' => $task->appointment && ! in_array($task->appointment->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? $task->appointment->status->label() : null,
+            'status_label' => $task->appointment && ! in_array($task->appointment->status, AppointmentStatus::stillToCome(), true) ? $task->appointment->status->label() : null,
             'priority' => $task->priority->value,
             'waiting_minutes' => (int) $task->created_at->diffInMinutes(now()),
             'due_in_minutes' => $task->due_at ? (int) now()->diffInMinutes($task->due_at, false) : null,

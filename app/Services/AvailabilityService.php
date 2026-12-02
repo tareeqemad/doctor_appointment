@@ -211,8 +211,8 @@ class AvailabilityService
 
         return match (true) {
             $open => null,
-            ! $visit->provider->is_active => "{$visit->provider->first_name} {$visit->provider->last_name} no longer sees patients here",
-            ProviderAbsence::where('provider_id', $visit->provider_id)->where('starts_at', '<', $visit->ends_at)->where('ends_at', '>', $visit->starts_at)->exists() => "{$visit->provider->first_name} {$visit->provider->last_name} is off then",
+            ! $visit->provider->is_active => "{$visit->provider->full_name} no longer sees patients here",
+            ProviderAbsence::where('provider_id', $visit->provider_id)->where('starts_at', '<', $visit->ends_at)->where('ends_at', '>', $visit->starts_at)->exists() => "{$visit->provider->full_name} is off then",
             LocationClosure::where(fn ($q) => $q->whereNull('location_id')->orWhere('location_id', $visit->location_id))
                 ->where('starts_on', '<=', $startsAt->setTimezone($visit->location->timezone)->toDateString())
                 ->where('ends_on', '>=', $startsAt->setTimezone($visit->location->timezone)->toDateString())->exists() => 'The office is closed that day',

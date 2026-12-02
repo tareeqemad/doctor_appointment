@@ -159,7 +159,7 @@ class BookAppointment
 
         if ($states !== [] && $home !== null && ! in_array($home, $states, true)) {
             throw ValidationException::withMessages([
-                'visit_mode' => "{$provider->first_name} {$provider->last_name} isn't licensed in {$home}, where the patient lives. Book in person, or with a provider licensed there.",
+                'visit_mode' => "{$provider->full_name} isn't licensed in {$home}, where the patient lives. Book in person, or with a provider licensed there.",
             ]);
         }
     }

@@ -51,6 +51,14 @@ if (! function_exists('phone_format')) {
     }
 }
 
+if (! function_exists('phone_hint')) {
+    /** A number shown without giving it away: "+15550101234" → "ending in 1234". */
+    function phone_hint(string $number): string
+    {
+        return 'ending in '.substr($number, -4);
+    }
+}
+
 if (! function_exists('tenant_id')) {
     /** The current organization's id (App\Support\Tenancy\TenantContext), or null outside a request. */
     function tenant_id(): ?int

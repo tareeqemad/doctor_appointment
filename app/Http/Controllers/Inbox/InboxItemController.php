@@ -145,7 +145,7 @@ class InboxItemController extends Controller
 
         return [
             'appointment' => $visit->ulid,
-            'title' => "{$visit->appointmentType->name} with {$visit->provider->first_name} {$visit->provider->last_name}",
+            'title' => "{$visit->appointmentType->name} with {$visit->provider->full_name}",
             'when' => $when($visit),
             'where' => $visit->visit_mode->value === 'telehealth' ? 'Video visit' : $visit->location->name,
             'booked_by' => $visit->booked_by_type->label(),
@@ -159,7 +159,7 @@ class InboxItemController extends Controller
             'cant_keep' => $canAnswer ? $this->availability->whyNotOpen($visit) : null,
             // approved by the clinic's rules: why, and whether it can still be turned down
             'auto_approved' => $visit->auto_approved_because?->label(),
-            'status_label' => in_array($visit->status, [AppointmentStatus::Requested, AppointmentStatus::Confirmed], true) ? null : $visit->status->label(),
+            'status_label' => in_array($visit->status, AppointmentStatus::stillToCome(), true) ? null : $visit->status->label(),
             'can_withdraw' => $visit->auto_approved_because !== null && $visit->status === AppointmentStatus::Confirmed && $visit->starts_at->isFuture(),
         ];
     }

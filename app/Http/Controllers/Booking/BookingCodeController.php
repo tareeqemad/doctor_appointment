@@ -28,7 +28,7 @@ class BookingCodeController extends Controller
             return response()->json(['message' => $refused->getMessage(), 'errors' => ['code' => [$refused->getMessage()]]], 422);
         }
 
-        return response()->json(['sent_to' => 'ending in '.substr($phone, -4)]);
+        return response()->json(['sent_to' => phone_hint($phone)]);
     }
 
     public function check(Request $request, CheckBookingCode $checkCode): JsonResponse

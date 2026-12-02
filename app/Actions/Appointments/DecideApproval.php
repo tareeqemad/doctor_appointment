@@ -91,9 +91,9 @@ class DecideApproval
     {
         $settings = ClinicSettings::for($patient->organization_id);
         $months = $settings->returning_within_months;
-        $withWhom = $settings->returning_same_provider && $provider ? " by {$provider->first_name} {$provider->last_name}" : '';
+        $withWhom = $settings->returning_same_provider && $provider ? " by {$provider->full_name}" : '';
         $ahead = $patient->appointments()
-            ->whereIn('status', [AppointmentStatus::Confirmed, AppointmentStatus::Requested])
+            ->whereIn('status', AppointmentStatus::stillToCome())
             ->where('starts_at', '>', now())
             ->when($replaces, fn (Builder $q) => $q->whereKeyNot($replaces->id))
             ->count();

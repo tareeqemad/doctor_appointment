@@ -30,7 +30,7 @@ class AppointmentTypeResource extends JsonResource
             'min_notice_hours' => intdiv($this->min_notice_minutes, 60),
             'providers' => $this->providers->map(fn (Provider $provider) => [
                 'ulid' => $provider->ulid,
-                'name' => "{$provider->first_name} {$provider->last_name}",
+                'name' => $provider->display_name,
                 'color' => $provider->color,
             ]),
         ];

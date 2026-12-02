@@ -63,14 +63,14 @@ class ProviderController extends Controller
     {
         $provider = $this->save(new Provider, $request);
 
-        return back()->with('success', "{$provider->first_name} {$provider->last_name} added.");
+        return back()->with('success', "{$provider->full_name} added.");
     }
 
     public function update(ProviderRequest $request, Provider $provider): RedirectResponse
     {
         $this->save($provider, $request);
 
-        return back()->with('success', "{$provider->first_name} {$provider->last_name} saved.");
+        return back()->with('success', "{$provider->full_name} saved.");
     }
 
     private function save(Provider $provider, ProviderRequest $request): Provider

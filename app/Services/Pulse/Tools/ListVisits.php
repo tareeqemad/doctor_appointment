@@ -23,7 +23,7 @@ class ListVisits extends Tool
     {
         $visits = $this->confirmedPatient($conversation)->appointments()
             ->with('appointmentType', 'provider', 'location')
-            ->whereIn('status', [AppointmentStatus::Confirmed, AppointmentStatus::Requested])
+            ->whereIn('status', AppointmentStatus::stillToCome())
             ->where('starts_at', '>', now())
             ->orderBy('starts_at')
             ->limit(self::LIMIT)

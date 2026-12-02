@@ -72,6 +72,12 @@ enum AppointmentStatus: string implements HasBadge
     }
 
     /** Statuses that occupy a time slot (used by availability & overlap checks). */
+    /** A booked visit that can still be moved, cancelled or listed as coming up: requested or confirmed. */
+    public static function stillToCome(): array
+    {
+        return [self::Requested, self::Confirmed];
+    }
+
     public static function blocking(): array
     {
         return [self::Requested, self::Pending, self::Confirmed, self::CheckedIn];

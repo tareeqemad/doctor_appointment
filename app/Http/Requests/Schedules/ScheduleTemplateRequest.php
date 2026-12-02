@@ -73,7 +73,7 @@ class ScheduleTemplateRequest extends FormRequest
 
             $provider = Provider::firstWhere('ulid', $this->input('provider'));
             if (! $provider->locations()->where('locations.ulid', $this->input('location'))->exists()) {
-                $validator->errors()->add('location', "{$provider->first_name} {$provider->last_name} doesn't work at this location. Add it on the Providers page first.");
+                $validator->errors()->add('location', "{$provider->full_name} doesn't work at this location. Add it on the Providers page first.");
 
                 return;
             }

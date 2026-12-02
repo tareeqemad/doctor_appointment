@@ -61,7 +61,7 @@ class NoteController extends Controller
 
         return Inertia::render('notes/Index', [
             'provider' => $provider?->ulid ?? 'all',
-            'providers' => $providers->map(fn (Provider $p) => ['value' => $p->ulid, 'label' => $this->providerName($p)]),
+            'providers' => Provider::options(),
             'total' => fn () => (clone $due)->count(),
             'visits' => Inertia::scroll(fn () => $due->simplePaginate(config('ui.index.per_page'))->through(fn (Appointment $visit) => [
                 'ulid' => $visit->ulid,
@@ -72,7 +72,7 @@ class NoteController extends Controller
                 'ago' => $visit->starts_at->diffForHumans(),
                 'days' => (int) $visit->starts_at->diffInDays(now()),
                 'what' => $visit->appointmentType->name,
-                'with' => $this->providerName($visit->provider),
+                'with' => $visit->provider->display_name,
                 'draft' => $visit->note ? 'Draft saved '.$visit->note->updated_at->diffForHumans() : null,
             ]))->matchOn('data.ulid'),
         ]);
@@ -107,7 +107,7 @@ class NoteController extends Controller
                 'ulid' => $appointment->ulid,
                 'when' => $this->local($appointment)->format('l, F j, Y · g:i A'),
                 'what' => $appointment->appointmentType->name,
-                'with' => $this->providerName($appointment->provider),
+                'with' => $appointment->provider->display_name,
                 'status' => badge($appointment->status),
                 'session' => $appointment->patient->appointments()->where('status', AppointmentStatus::Completed)->where('starts_at', '<', $appointment->starts_at)->count() + 1,
             ],
@@ -126,7 +126,7 @@ class NoteController extends Controller
             ],
             'earlier' => $earlier->map(fn (ProgressNote $shown) => [
                 'when' => CarbonImmutable::parse($shown->visit_at)->setTimezone($appointment->location->timezone)->format('M j, Y'),
-                'by' => $this->providerName($shown->provider),
+                'by' => $shown->provider->display_name,
                 'format' => $shown->format->value,
                 'content' => $shown->content,
             ]),
@@ -188,11 +188,6 @@ class NoteController extends Controller
     private function local(Appointment $visit): CarbonImmutable
     {
         return CarbonImmutable::instance($visit->starts_at)->setTimezone($visit->location->timezone);
-    }
-
-    private function providerName(Provider $provider): string
-    {
-        return trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', ');
     }
 
     private function wasDrafted(Request $request, Appointment $visit): bool

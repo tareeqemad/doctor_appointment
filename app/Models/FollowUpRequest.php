@@ -7,7 +7,6 @@ use App\Enums\FollowUpStatus;
 use App\Enums\Urgency;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -81,11 +80,5 @@ class FollowUpRequest extends Model
     public function outreachAttempts(): HasMany
     {
         return $this->hasMany(FollowUpOutreachAttempt::class);
-    }
-
-    /** Requests still waiting for a booking. */
-    public function scopeOutstanding(Builder $query): Builder
-    {
-        return $query->whereIn('status', [FollowUpStatus::Open, FollowUpStatus::Contacted]);
     }
 }

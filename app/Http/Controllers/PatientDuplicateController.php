@@ -34,7 +34,7 @@ class PatientDuplicateController extends Controller
                     'name' => $chart->full_name,
                     'mrn' => $chart->mrn,
                     'date_of_birth' => $chart->date_of_birth->format('m/d/Y'),
-                    'phones' => $chart->phones->map(fn ($phone) => 'ending in '.substr($phone->number, -4))->all(),
+                    'phones' => $chart->phones->map(fn ($phone) => phone_hint($phone->number))->all(),
                     'visits' => $chart->appointments_count,
                     'since' => $chart->created_at->format('M j, Y'),
                 ])->all(),

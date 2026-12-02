@@ -62,7 +62,7 @@ class VisitsInTimeOff
                 ->map(fn (Appointment $visit) => ['visit' => $visit, 'why' => "office closed: {$closure->name}"]));
         $onAbsences = ProviderAbsence::with('provider')->where('ends_at', '>', now())->get()
             ->flatMap(fn (ProviderAbsence $absence) => $this->forAbsence($absence->provider, CarbonImmutable::instance($absence->starts_at), CarbonImmutable::instance($absence->ends_at))
-                ->map(fn (Appointment $visit) => ['visit' => $visit, 'why' => "{$absence->provider->first_name} {$absence->provider->last_name} is off"]));
+                ->map(fn (Appointment $visit) => ['visit' => $visit, 'why' => "{$absence->provider->full_name} is off"]));
 
         return $onClosures->concat($onAbsences)->unique(fn (array $hit) => $hit['visit']->id)->sortBy(fn (array $hit) => $hit['visit']->starts_at)->values();
     }
@@ -110,7 +110,7 @@ class VisitsInTimeOff
     {
         return Appointment::query()
             ->with('patient', 'provider', 'location')
-            ->whereIn('status', [AppointmentStatus::Confirmed, AppointmentStatus::Requested])
+            ->whereIn('status', AppointmentStatus::stillToCome())
             ->where('starts_at', '>', now())
             ->orderBy('starts_at');
     }

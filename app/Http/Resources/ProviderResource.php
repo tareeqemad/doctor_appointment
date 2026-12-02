@@ -20,7 +20,7 @@ class ProviderResource extends JsonResource
     {
         return [
             ...$this->only('ulid', 'first_name', 'last_name', 'credential_suffix', 'specialty', 'npi', 'color', 'target_panel_size', 'is_bookable', 'is_active'),
-            'name' => trim("{$this->first_name} {$this->last_name}".($this->credential_suffix ? ", {$this->credential_suffix}" : '')),
+            'name' => $this->display_name,
             'initials' => mb_strtoupper(mb_substr($this->first_name, 0, 1).mb_substr($this->last_name, 0, 1)),
             'new_patient_policy' => $this->new_patient_policy->value,
             'new_patient_policy_label' => $this->new_patient_policy->label(),

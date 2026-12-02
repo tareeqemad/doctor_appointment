@@ -99,7 +99,7 @@ class CalendarController extends Controller
             ],
             'location' => $location->only('ulid', 'name', 'timezone'),
             'locations' => $locations->map(fn (Location $l) => ['value' => $l->ulid, 'label' => $l->name]),
-            'providers' => $providers->map(fn (Provider $p) => ['ulid' => $p->ulid, 'name' => $this->providerName($p)]),
+            'providers' => $providers->map(fn (Provider $p) => ['ulid' => $p->ulid, 'name' => $p->display_name]),
             'provider' => $provider?->ulid,
             'columns' => $view === 'week'
                 ? $this->dayColumns($provider, $days, $location, $today, $availability)
@@ -140,7 +140,7 @@ class CalendarController extends Controller
                 // what "Move" starts from: the same visit, another time (MoveAppointment)
                 'type_code' => $appointment->appointmentType->code,
                 'visit_mode_value' => $appointment->visit_mode->value,
-                'can_move' => in_array($appointment->status, [AppointmentStatus::Confirmed, AppointmentStatus::Requested], true) && $appointment->starts_at->isFuture(),
+                'can_move' => in_array($appointment->status, AppointmentStatus::stillToCome(), true) && $appointment->starts_at->isFuture(),
                 'note' => $noteOf($appointment),
             ]),
             'types' => fn () => AppointmentType::query()->where('is_active', true)->orderBy('name')->get()
@@ -170,7 +170,7 @@ class CalendarController extends Controller
 
         return $providers->map(fn (Provider $provider) => [
             'key' => $provider->ulid,
-            'title' => $this->providerName($provider),
+            'title' => $provider->display_name,
             'mark' => mb_strtoupper(mb_substr($provider->first_name, 0, 1).mb_substr($provider->last_name, 0, 1)),
             'color' => $provider->color,
             'provider' => $provider->ulid,
@@ -231,11 +231,6 @@ class CalendarController extends Controller
             'type' => $block->block_type->value,
             'label' => $block->label,
         ])->values();
-    }
-
-    private function providerName(Provider $provider): string
-    {
-        return trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', ');
     }
 
     /** "Nov 29 – Dec 5, 2026", or "Dec 6 – 12, 2026" within one month. */

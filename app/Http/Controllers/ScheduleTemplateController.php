@@ -41,7 +41,7 @@ class ScheduleTemplateController extends Controller
             'providers' => fn () => Provider::query()->with('locations:id,ulid')->where('is_active', true)->orderBy('last_name')->get()
                 ->map(fn (Provider $provider) => [
                     'value' => $provider->ulid,
-                    'label' => trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', '),
+                    'label' => $provider->display_name,
                     'locations' => $provider->locations->pluck('ulid'),
                 ]),
             'locations' => fn () => Location::query()->where('is_active', true)->orderBy('name')->get()

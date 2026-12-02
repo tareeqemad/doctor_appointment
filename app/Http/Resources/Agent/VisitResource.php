@@ -24,7 +24,7 @@ class VisitResource extends JsonResource
             'starts_at' => $this->starts_at->toIso8601String(),
             'says' => $this->starts_at->setTimezone($this->location->timezone)->format('l, F j \a\t g:i A'),
             'visit_type' => $this->appointmentType->name,
-            'provider_name' => "{$this->provider->first_name} {$this->provider->last_name}",
+            'provider_name' => $this->provider->full_name,
             'location_name' => $this->location->name,
             'visit_mode' => $this->visit_mode->value,
             'hold_expires_at' => $this->status->value === 'pending' ? $this->hold_expires_at?->toIso8601String() : null,

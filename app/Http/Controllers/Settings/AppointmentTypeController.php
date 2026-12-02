@@ -49,7 +49,7 @@ class AppointmentTypeController extends Controller
             'approvalPolicies' => collect(ApprovalPolicy::cases())->map(fn (ApprovalPolicy $policy) => ['value' => $policy->value, 'label' => $policy->label(), 'description' => $policy->description()]),
             'colors' => config('ui.calendar_colors'),
             'providers' => fn () => Provider::query()->where('is_active', true)->orderBy('last_name')->get()
-                ->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', ')]),
+                ->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => $provider->display_name]),
             'figures' => fn () => [
                 ['label' => 'Visit types', 'value' => AppointmentType::count()],
                 ['label' => 'Offered', 'value' => AppointmentType::where('is_active', true)->count(), 'tone' => 'success'],

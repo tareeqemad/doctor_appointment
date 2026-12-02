@@ -54,12 +54,6 @@ class AppointmentType extends Model
         return $this->hasMany(Appointment::class);
     }
 
-    /** Minutes this type takes with a provider: the provider's own duration, otherwise the default. */
-    public function durationFor(Provider $provider): int
-    {
-        return $this->providers()->whereKey($provider->id)->value('duration_minutes') ?? $this->default_duration_minutes;
-    }
-
     /** @return HasMany<SchedulingRule, $this> */
     public function schedulingRules(): HasMany
     {

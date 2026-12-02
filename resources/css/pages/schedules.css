@@ -119,15 +119,6 @@
 .week-block.has-error .form-select {
     border-color: rgb(var(--danger-rgb));
 }
-/* one remove button per row: quiet until hovered, so a week of rows isn't a wall of red */
-.week-block .btn-danger {
-    --bs-btn-color: var(--text-muted);
-    --bs-btn-bg: transparent;
-    --bs-btn-border-color: transparent;
-    --bs-btn-hover-color: rgb(var(--danger-rgb));
-    --bs-btn-hover-bg: rgba(var(--danger-rgb), 0.1);
-    --bs-btn-hover-border-color: transparent;
-}
 .week-block-to {
     color: var(--text-muted);
     font-size: 0.8rem;

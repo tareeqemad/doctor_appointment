@@ -40,7 +40,7 @@ class MoveAppointment
         return DB::transaction(function () use ($old, $provider, $startsAt, $movedBy, $conversation, $provenPhoneHash) {
             // two people moving it at once: the second waits, then finds it already moved
             $old = Appointment::whereKey($old->id)->lockForUpdate()->firstOrFail();
-            if (! in_array($old->status, [AppointmentStatus::Confirmed, AppointmentStatus::Requested], true)) {
+            if (! in_array($old->status, AppointmentStatus::stillToCome(), true)) {
                 throw ValidationException::withMessages(['starts_at' => 'This visit was just moved or changed. Look at the calendar again.']);
             }
             $approval = $this->decideApproval->handle($old->appointmentType, $old->patient, $movedBy, $conversation, $old, $provider, $provenPhoneHash);

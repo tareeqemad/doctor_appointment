@@ -40,7 +40,7 @@ class TextTimesController extends Controller
                 'provider' => $time['provider']->ulid,
                 'location' => $time['location']->ulid,
                 'when' => $time['starts_at']->setTimezone($time['location']->timezone)->format('D, M j g:i A'),
-                'with' => "{$time['provider']->first_name} {$time['provider']->last_name}",
+                'with' => $time['provider']->full_name,
             ])->values(),
             'message' => $times->isEmpty() ? null : TextOpenTimes::message(Organization::current()->name, $times, '[link]', $request->boolean('tried_calling')),
         ]);

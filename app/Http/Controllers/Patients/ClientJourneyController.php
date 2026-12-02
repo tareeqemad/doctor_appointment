@@ -68,7 +68,7 @@ class ClientJourneyController extends Controller
         return Inertia::render('patients/Journey', [
             'stage' => $stage->value,
             'provider' => $this->provider?->ulid,
-            'providers' => $providers->map(fn (Provider $p) => ['value' => $p->ulid, 'label' => trim("{$p->first_name} {$p->last_name}, {$p->credential_suffix}", ', ')]),
+            'providers' => Provider::options(),
             // closures: loading more rows (infinite scroll reloads only "clients") doesn't count them again
             'stages' => fn () => collect(ClientStage::cases())->map(fn (ClientStage $s) => [
                 'value' => $s->value,

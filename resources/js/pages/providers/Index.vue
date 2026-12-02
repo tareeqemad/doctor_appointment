@@ -255,7 +255,7 @@ const save = () => {
                             </select>
                             <input v-model="license.license_number" class="form-control" maxlength="50" placeholder="License number" :aria-label="`License ${index + 1} number`" />
                             <DateInput v-model="license.expires_on" placeholder="Expires (MM/DD/YYYY)" />
-                            <ActionButton action="delete" size="sm" icon-only :label="`Remove license ${index + 1}`" @click="form.licenses.splice(index, 1)" />
+                            <ActionButton action="delete" size="sm" icon-only subtle :label="`Remove license ${index + 1}`" @click="form.licenses.splice(index, 1)" />
                             <small v-if="form.errors[`licenses.${index}.state`]" class="invalid-feedback d-block">{{ form.errors[`licenses.${index}.state`] }}</small>
                         </div>
                         <ActionButton action="add" size="sm" @click="form.licenses.push({ state: '', license_number: '', expires_on: '' })">Add a state</ActionButton>

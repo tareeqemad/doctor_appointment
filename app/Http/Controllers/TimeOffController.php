@@ -49,7 +49,7 @@ class TimeOffController extends Controller
             'absences' => ProviderAbsence::with('provider')->where('ends_at', '>', now())->orderBy('starts_at')->get()->map(fn (ProviderAbsence $absence) => [
                 'ulid' => $absence->ulid,
                 'provider' => $absence->provider->ulid,
-                'who' => "{$absence->provider->first_name} {$absence->provider->last_name}",
+                'who' => $absence->provider->display_name,
                 'reason' => $absence->reason,
                 ...$this->absenceTimes($absence, $absence->provider->timezone()),
             ]),
@@ -57,7 +57,7 @@ class TimeOffController extends Controller
                 'ulid' => $hit['visit']->ulid,
                 'who' => $hit['visit']->patient->full_name,
                 'when' => $hit['visit']->starts_at->setTimezone($hit['visit']->location->timezone)->format('D, M j g:i A'),
-                'with' => "{$hit['visit']->provider->first_name} {$hit['visit']->provider->last_name}",
+                'with' => $hit['visit']->provider->display_name,
                 'why' => ucfirst($hit['why']),
                 'is_request' => $hit['visit']->status->value === 'requested',
                 'asked' => $asked->has($hit['visit']->id),
@@ -67,7 +67,7 @@ class TimeOffController extends Controller
                 ->filter(fn (array $day) => $day['date'] >= now($zone)->toDateString())
                 ->map(fn (array $day) => [...$day, 'when' => $this->days($day['date'], $day['date']), 'added' => $closedOn->has($day['date'])])
                 ->values()]),
-            'providers' => Provider::where('is_active', true)->orderBy('last_name')->get()->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => "{$provider->first_name} {$provider->last_name}", 'timezone' => $provider->timezone()]),
+            'providers' => Provider::options(),
             'locations' => Location::where('is_active', true)->orderBy('name')->get()->map(fn (Location $location) => ['value' => $location->ulid, 'label' => $location->name]),
             'timezone' => $zone,
             'rollover' => $this->rollover($year, now($zone)),

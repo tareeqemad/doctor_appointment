@@ -35,7 +35,7 @@ class ScheduleTemplateResource extends JsonResource
             'name' => $this->name,
             'provider' => [
                 'ulid' => $this->provider->ulid,
-                'name' => trim("{$this->provider->first_name} {$this->provider->last_name}, {$this->provider->credential_suffix}", ', '),
+                'name' => $this->provider->display_name,
                 'initials' => mb_strtoupper(mb_substr($this->provider->first_name, 0, 1).mb_substr($this->provider->last_name, 0, 1)),
                 'color' => $this->provider->color,
             ],

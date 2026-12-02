@@ -40,7 +40,7 @@ class VisitLinkController extends Controller
             'visit' => [
                 'first_name' => $link->patient->preferred_name ?: $link->patient->first_name,
                 'when' => $visit->starts_at->setTimezone($visit->location->timezone)->format('l, F j \a\t g:i A'),
-                'with' => trim("{$visit->provider->first_name} {$visit->provider->last_name}, {$visit->provider->credential_suffix}", ', '),
+                'with' => $visit->provider->display_name,
                 'where' => $visit->visit_mode->value === 'telehealth' ? 'Video visit' : $visit->location->name,
                 'video_url' => $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,
                 'status' => $visit->status->value,
@@ -114,7 +114,7 @@ class VisitLinkController extends Controller
     /** A visit still to come, of a type the clinic books online. */
     private function canMove(Appointment $visit): bool
     {
-        return in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::Requested], true)
+        return in_array($visit->status, AppointmentStatus::stillToCome(), true)
             && $visit->starts_at->isFuture()
             && $visit->appointmentType->can_patient_book
             && $visit->appointmentType->is_active;

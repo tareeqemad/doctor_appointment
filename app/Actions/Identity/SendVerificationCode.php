@@ -58,7 +58,7 @@ class SendVerificationCode
             keptAs: "{$clinic}: a one-time code was texted to confirm a call (the code is not kept).",
         );
 
-        return 'ending in '.substr($phone->number, -4);
+        return phone_hint($phone->number);
     }
 
     public static function hash(string $code): string

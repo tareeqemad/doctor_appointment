@@ -323,7 +323,7 @@ const save = () => {
                                     <input v-model="form.blocks[b.index].can_patient_book" class="form-check-input" type="checkbox" :disabled="b.block_type === 'non_bookable'" />
                                     <span class="form-check-label"><i class="ti ti-world" aria-hidden="true"></i> Online</span>
                                 </label>
-                                <ActionButton action="delete" size="sm" icon-only :label="`Remove ${clock(b.start_time)} on ${day.name}`" @click="removeBlock(b.index)" />
+                                <ActionButton action="delete" size="sm" icon-only subtle :label="`Remove ${clock(b.start_time)} on ${day.name}`" @click="removeBlock(b.index)" />
                                 <div v-if="b.block_type === 'reserved'" class="week-block-categories">
                                     <span class="text-muted">Only for</span>
                                     <label v-for="category in categories" :key="category.value" class="form-check">

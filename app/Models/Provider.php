@@ -121,7 +121,20 @@ class Provider extends Model
         return $this->hasMany(Patient::class, 'primary_provider_id');
     }
 
-    /** "Ada Lovelace, MD" */
+    /** @return list<array{value: string, label: string}> the active providers for a select, by last name */
+    public static function options(): array
+    {
+        return self::query()->where('is_active', true)->orderBy('last_name')->orderBy('first_name')->get()
+            ->map(fn (self $provider) => ['value' => $provider->ulid, 'label' => $provider->display_name])->all();
+    }
+
+    /** "Ada Lovelace": in a sentence ("Ada Lovelace is off"), and to patients in texts */
+    protected function fullName(): Attribute
+    {
+        return Attribute::get(fn () => "{$this->first_name} {$this->last_name}");
+    }
+
+    /** "Ada Lovelace, MD": wherever staff pick or see a provider (lists, selects, the calendar) */
     protected function displayName(): Attribute
     {
         return Attribute::get(fn () => trim("{$this->first_name} {$this->last_name}".($this->credential_suffix ? ", {$this->credential_suffix}" : '')));

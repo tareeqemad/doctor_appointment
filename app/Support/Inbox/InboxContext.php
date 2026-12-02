@@ -46,7 +46,7 @@ final class InboxContext
         return $query
             ->addSelect([
                 'last_visit_at' => $visits()->select('visits.starts_at')->where('visits.status', AppointmentStatus::Completed)->orderByDesc('visits.starts_at')->limit(1),
-                'next_visit_at' => $visits()->select('visits.starts_at')->whereIn('visits.status', [AppointmentStatus::Requested, AppointmentStatus::Confirmed])->where('visits.starts_at', '>', now())->orderBy('visits.starts_at')->limit(1),
+                'next_visit_at' => $visits()->select('visits.starts_at')->whereIn('visits.status', AppointmentStatus::stillToCome())->where('visits.starts_at', '>', now())->orderBy('visits.starts_at')->limit(1),
             ])
             ->withCasts(['last_visit_at' => 'datetime', 'next_visit_at' => 'datetime']);
     }

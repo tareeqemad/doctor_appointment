@@ -38,9 +38,6 @@ class PatientController extends Controller
     /** "Show all" on the chart: every visit, up to this many each way (years of weekly sessions). */
     private const VISITS_ALL = 500;
 
-    /** Visits still ahead of them: a cancelled or expired one is history. */
-    private const AHEAD = [AppointmentStatus::Requested, AppointmentStatus::Pending, AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn];
-
     /** The latest texts shown on the chart. */
     private const TEXTS_SHOWN = 30;
 
@@ -91,8 +88,7 @@ class PatientController extends Controller
 
         $visits = fn (bool $ahead) => $chart->appointments()
             ->with('appointmentType', 'provider', 'location')
-            ->where('starts_at', $ahead ? '>=' : '<', now())
-            ->when($ahead, fn ($q) => $q->whereIn('status', self::AHEAD))
+            ->when($ahead, fn ($q) => $q->ahead(), fn ($q) => $q->where('starts_at', '<', now()))
             ->orderBy('starts_at', $ahead ? 'asc' : 'desc')
             ->limit(request()->query('visits') === 'all' ? self::VISITS_ALL : self::VISITS_SHOWN)
             ->get()
@@ -100,7 +96,7 @@ class PatientController extends Controller
                 'ulid' => $visit->ulid,
                 'when' => $visit->starts_at->setTimezone($visit->location->timezone)->format('D, M j, Y g:i A'),
                 'what' => $visit->appointmentType->name,
-                'with' => "{$visit->provider->first_name} {$visit->provider->last_name}",
+                'with' => $visit->provider->display_name,
                 'where' => $visit->visit_mode === VisitMode::Telehealth ? 'Video' : $visit->location->name,
                 'status' => badge($visit->status),
                 'is_late' => $visit->is_late_cancellation,
@@ -115,7 +111,7 @@ class PatientController extends Controller
                 'born' => $chart->date_of_birth->format('m/d/Y')." ({$chart->age})",
                 'sex' => $chart->sex_at_birth->label(),
                 'status' => badge($chart->status),
-                'provider' => $chart->primaryProvider ? "{$chart->primaryProvider->first_name} {$chart->primaryProvider->last_name}" : null,
+                'provider' => $chart->primaryProvider?->display_name,
                 'since' => $chart->created_at->format('M j, Y'),
                 'emails' => $chart->emails->pluck('email'),
                 'referral_source' => $chart->referral_source,
@@ -155,7 +151,7 @@ class PatientController extends Controller
             'glance' => $this->glance($chart),
             'upcoming' => $visits(true),
             'past' => $visits(false),
-            'visitCounts' => ['upcoming' => $chart->appointments()->where('starts_at', '>=', now())->whereIn('status', self::AHEAD)->count(), 'past' => $chart->appointments()->where('starts_at', '<', now())->count()],
+            'visitCounts' => ['upcoming' => $chart->appointments()->ahead()->count(), 'past' => $chart->appointments()->where('starts_at', '<', now())->count()],
             'texts' => $chart->messages()->where('channel', Channel::Sms)->latest('id')->limit(self::TEXTS_SHOWN)->get()->reverse()->values()->map(fn (PatientMessage $text) => [
                 'from' => $text->direction === Direction::Inbound ? 'patient' : ($text->author_type === MessageAuthor::Staff ? 'staff' : 'clinic'),
                 'body' => $text->body,
@@ -201,7 +197,7 @@ class PatientController extends Controller
      */
     private function glance(Patient $chart): array
     {
-        $ahead = collect(self::AHEAD)->map(fn (AppointmentStatus $s) => "'{$s->value}'")->implode(',');
+        $ahead = collect(AppointmentStatus::blocking())->map(fn (AppointmentStatus $s) => "'{$s->value}'")->implode(',');
         $row = $chart->appointments()->reorder()->toBase()->selectRaw("
             count(*) filter (where status = 'completed') as completed,
             count(*) filter (where status = 'no_show') as no_shows,

@@ -86,7 +86,7 @@ class TimesLinkController extends Controller
         return [
             'ulid' => $offer->ulid,
             'when' => $offer->starts_at->setTimezone($offer->location->timezone)->format('l, F j \a\t g:i A'),
-            'with' => trim("{$offer->provider->first_name} {$offer->provider->last_name}, {$offer->provider->credential_suffix}", ', '),
+            'with' => $offer->provider->display_name,
             'where' => $offer->visit_mode->value === 'telehealth' ? 'Video visit' : $offer->location->name,
         ];
     }

@@ -105,6 +105,14 @@
     --bs-btn-active-color: var(--btn-tone);
     --bs-btn-active-bg: color-mix(in srgb, var(--btn-tone) 12%, var(--app-surface));
 }
+/* subtle and icon-only: a remove button repeated on every row stays quiet until hovered,
+   so a list of rows isn't a wall of colour (<ActionButton action="delete" icon-only subtle>) */
+.btn-subtle.btn-icon {
+    --bs-btn-color: var(--text-muted);
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: transparent;
+    --bs-btn-hover-border-color: transparent;
+}
 .btn-neutral {
     --bs-btn-color: var(--app-heading);
     --bs-btn-bg: var(--app-surface);

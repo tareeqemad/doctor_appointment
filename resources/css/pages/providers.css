@@ -65,14 +65,6 @@
 .license-row small {
     grid-column: 1 / -1;
 }
-.license-row .btn-danger {
-    --bs-btn-color: var(--text-muted);
-    --bs-btn-bg: transparent;
-    --bs-btn-border-color: transparent;
-    --bs-btn-hover-color: rgb(var(--danger-rgb));
-    --bs-btn-hover-bg: rgba(var(--danger-rgb), 0.1);
-    --bs-btn-hover-border-color: transparent;
-}
 @media (max-width: 767.98px) {
     .license-row {
         grid-template-columns: 1fr auto;
