@@ -9,6 +9,7 @@ use App\Enums\PatientStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Appointment;
+use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\Task;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,7 @@ class EndCare
 
     /**
      * @param  Task|null  $from  the inbox item it was decided on (a call back, say): done with the reason too
-     * @param  bool  $cancelVisitsAhead  the person asked: their visits still ahead are cancelled with it (by them)
+     * @param  bool  $cancelVisitsAhead  the person asked: their visits still ahead are cancelled with it (by the clinic)
      *
      * @throws ValidationException when they still have visits ahead and no one said to cancel them
      */
@@ -37,10 +38,11 @@ class EndCare
         }
 
         return DB::transaction(function () use ($client, $reason, $from, $ahead) {
-            // ended by the client: their cancellations count like any of theirs (late inside the clinic's window)
-            $ahead->each(fn (Appointment $visit) => $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient));
+            // the clinic closes the file: its cancellations, never a late cancellation charged to the client
+            $ahead->each(fn (Appointment $visit) => $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'other', CancellationParty::Clinic));
 
-            $client->update(['status' => PatientStatus::Inactive, 'ended_care_on' => now()->toDateString(), 'ended_care_reason' => $reason]);   // audited with the chart
+            // the clinic's day; audited with the chart
+            $client->update(['status' => PatientStatus::Inactive, 'ended_care_on' => now(Organization::current()->timezone)->toDateString(), 'ended_care_reason' => $reason]);
 
             Task::query()->where('patient_id', $client->id)->open()
                 ->where(fn ($q) => $q->where('task_type', TaskType::FollowUpOutreach)->when($from, fn ($q) => $q->orWhere('id', $from->id)))

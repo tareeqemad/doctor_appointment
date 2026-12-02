@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Patients;
 use App\Actions\Clients\ReachOutToClient;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Patients\ReachOutToClientRequest;
+use App\Models\ClinicSettings;
 use App\Models\Patient;
 use Illuminate\Http\RedirectResponse;
 
@@ -13,7 +14,9 @@ class ReachOutToClientController extends Controller
 {
     public function __invoke(ReachOutToClientRequest $request, Patient $patient, ReachOutToClient $reachOut): RedirectResponse
     {
-        $result = $reachOut->handle($patient, $request->stage());
+        $stage = $request->stage();
+        abort_unless($stage->apply(Patient::query(), ClinicSettings::current()->follow_up_after_days)->whereKey($patient->id)->exists(), 409, "They aren't {$stage->label()} any more.");
+        $result = $reachOut->handle($patient, $stage);
 
         return back()->with('success', $result['is_new'] ? "{$patient->full_name} is in the inbox to call or text (Call back)." : "{$patient->full_name} is already in the inbox.");
     }

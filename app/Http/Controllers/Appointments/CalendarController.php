@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Appointments;
 
+use App\Actions\Notes\NoteAuthor;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentStatus;
 use App\Enums\CancellationParty;
@@ -79,7 +80,7 @@ class CalendarController extends Controller
             ! $writesNotes => null,
             $visit->note?->signed_at !== null => 'signed',
             $visit->note !== null => 'draft',
-            $visit->starts_at->isPast() && $visit->starts_at->gte($notesFrom) && in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn, AppointmentStatus::Completed], true) => 'due',
+            NoteAuthor::isHeld($visit) && $visit->starts_at->gte($notesFrom) => 'due',
             default => null,
         };
 

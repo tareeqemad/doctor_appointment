@@ -160,6 +160,9 @@ class Appointment extends Model
         return $this->hasMany(AppointmentReminder::class);
     }
 
+    /** Statuses of a visit that took place (or is taking place): it gets a note. */
+    public const HELD = [AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn, AppointmentStatus::Completed];
+
     /** @return HasOne<ProgressNote, $this> its progress note (a draft or signed) */
     public function note(): HasOne
     {
@@ -172,7 +175,7 @@ class Appointment extends Model
      */
     public function scopeNeedsNote(Builder $query, CarbonInterface $since): Builder
     {
-        return $query->whereIn('status', [AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn, AppointmentStatus::Completed])
+        return $query->whereIn('status', self::HELD)
             ->where('starts_at', '<', now())
             ->where('starts_at', '>=', $since)
             ->whereDoesntHave('note', fn (Builder $q) => $q->whereNotNull('signed_at'));

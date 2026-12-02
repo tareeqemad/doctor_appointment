@@ -14,6 +14,7 @@ const props = defineProps({
     earlier: Array,
     formats: Array,
     canWrite: Boolean,
+    isHeld: Boolean,
     sectionMax: Number,
     aiDrafts: Boolean,
     summaryMax: Number,
@@ -212,7 +213,7 @@ const opened = ref(0); // the earlier note shown in full
                         <small v-else-if="isSigned" class="text-muted">
                             <i class="ti ti-lock" aria-hidden="true"></i> Signed {{ note.signed.at }}{{ note.signed.by ? ` by ${note.signed.by}` : '' }}. A signed note doesn't change.
                         </small>
-                        <small v-else class="text-muted">Only the visit's provider writes this note.</small>
+                        <small v-else class="text-muted">{{ isHeld ? "Only the visit's provider writes this note." : 'A note is written once the session has happened.' }}</small>
                     </template>
                 </Card>
 

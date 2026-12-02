@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Database\Constraint;
+use App\Support\Tenancy\RowLevelSecurity;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +67,7 @@ return new class extends Migration
                 RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
             END $$
             SQL);
+        DB::statement('REVOKE TRUNCATE ON progress_notes FROM '.RowLevelSecurity::RUNTIME_ROLE);   // the trigger doesn't see a TRUNCATE
         DB::statement('CREATE TRIGGER progress_notes_signed_is_final BEFORE UPDATE OR DELETE ON progress_notes FOR EACH ROW EXECUTE FUNCTION progress_note_signed_is_final()');
     }
 

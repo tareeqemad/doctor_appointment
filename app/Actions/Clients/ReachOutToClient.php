@@ -9,9 +9,12 @@ use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Appointment;
 use App\Models\Patient;
+use App\Models\PatientPhone;
 use App\Models\Task;
 use App\Models\WorkQueue;
 use App\Services\BusinessClock;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Puts a client who needs a nudge in the inbox (Call back) as a follow-up: the inbox already knows
@@ -35,7 +38,17 @@ class ReachOutToClient
 
         $phone = $client->primaryPhone()->first();
 
-        return ['task' => Task::create([
+        try {
+            return DB::transaction(fn () => ['task' => $this->create($client, $stage, $by, $phone), 'is_new' => true]);
+        } catch (UniqueConstraintViolationException) {
+            // someone (or the morning run) just made it: that one stands
+            return ['task' => Task::query()->open()->where('patient_id', $client->id)->where('task_type', TaskType::FollowUpOutreach)->firstOrFail(), 'is_new' => false];
+        }
+    }
+
+    private function create(Patient $client, ClientStage $stage, Actor $by, ?PatientPhone $phone): Task
+    {
+        return Task::create([
             'task_type' => TaskType::FollowUpOutreach,
             'work_queue_id' => WorkQueue::frontDesk()->id,
             'patient_id' => $client->id,
@@ -49,7 +62,7 @@ class ReachOutToClient
             'priority' => TaskPriority::Normal,
             'due_at' => $this->clock->dueWithin(self::REACH_WITHIN_HOURS),
             'created_by_type' => $by,
-        ]), 'is_new' => true];
+        ]);
     }
 
     /** They booked (however: the desk, Pulse, online): their open follow-up is done. */

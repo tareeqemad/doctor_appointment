@@ -38,6 +38,9 @@ class NoteController extends Controller
 {
     public function __construct(private PulseModel $model) {}
 
+    /** Session key: a draft was written for this visit's note (the note is then marked ai_drafted, whatever the page sends). */
+    private const DRAFTED = 'notes.drafted.';
+
     /** Earlier signed notes of the client shown beside the one being written. */
     private const EARLIER_NOTES = 5;
 
@@ -129,6 +132,7 @@ class NoteController extends Controller
             ]),
             'formats' => NoteFormat::forEditor(),
             'canWrite' => $canWrite = NoteAuthor::canWrite($request->user(), $appointment),
+            'isHeld' => NoteAuthor::isHeld($appointment),
             // a draft from the provider's own summary: when the clinic turned it on and a model key is set
             'aiDrafts' => $canWrite && ! $note?->isSigned() && ClinicSettings::current()->ai_note_drafts && $this->model->isConfigured(),
             'summaryMax' => DraftNote::SUMMARY_MAX,
@@ -140,7 +144,7 @@ class NoteController extends Controller
     public function update(SaveNoteRequest $request, Appointment $appointment, SaveNote $saveNote): RedirectResponse
     {
         abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, 'Only the visit\'s provider writes its note.');
-        $saveNote->handle($appointment, $request->noteFormat(), $request->content(), $request->boolean('ai_drafted'));
+        $saveNote->handle($appointment, $request->noteFormat(), $request->content(), $this->wasDrafted($request, $appointment));
 
         return back();
     }
@@ -150,7 +154,7 @@ class NoteController extends Controller
     {
         abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, 'Only the visit\'s provider signs its note.');
 
-        DB::transaction(fn () => $signNote->handle($saveNote->handle($appointment, $request->noteFormat(), $request->content(), $request->boolean('ai_drafted'))));
+        DB::transaction(fn () => $signNote->handle($saveNote->handle($appointment, $request->noteFormat(), $request->content(), $this->wasDrafted($request, $appointment))));
 
         $next = Appointment::query()->needsNote(ClinicSettings::current()->notes_from)->where('provider_id', $appointment->provider_id)->orderBy('starts_at')->first();
 
@@ -166,6 +170,7 @@ class NoteController extends Controller
         abort_if($appointment->note?->isSigned(), 409, 'This note is signed.');
 
         $content = $draftNote->handle($appointment, $request->noteFormat(), $request->validated('summary'));
+        $request->session()->put(self::DRAFTED.$appointment->ulid, true);   // the server's own record that this note started from a draft
         // what left for the model, logged like any disclosure of patient data
         $recordAuditEvent->handle(AuditAction::Export, $appointment, ['to' => 'note draft model', 'format' => $request->noteFormat()->value]);
 
@@ -188,5 +193,10 @@ class NoteController extends Controller
     private function providerName(Provider $provider): string
     {
         return trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', ');
+    }
+
+    private function wasDrafted(Request $request, Appointment $visit): bool
+    {
+        return $request->boolean('ai_drafted') || $request->session()->get(self::DRAFTED.$visit->ulid, false);
     }
 }

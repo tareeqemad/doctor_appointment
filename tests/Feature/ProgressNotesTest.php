@@ -189,4 +189,25 @@ class ProgressNotesTest extends TestCase
         $this->assertTrue(ProgressNote::sole()->ai_drafted);
         $this->postJson("/visits/{$visit->ulid}/note/draft", $summary)->assertStatus(409);
     }
+
+    public function test_a_visit_still_to_come_has_no_note_so_signing_cant_complete_it(): void
+    {
+        $ahead = $this->visit(3);
+
+        $this->put("/visits/{$ahead->ulid}/note", $this->dap())->assertForbidden();
+        $this->post("/visits/{$ahead->ulid}/note/sign", $this->dap())->assertForbidden();
+        $this->assertSame(AppointmentStatus::Confirmed, $ahead->fresh()->status);   // its time stays taken
+        $this->get("/visits/{$ahead->ulid}/note")->assertInertia(fn (Assert $page) => $page->where('canWrite', false)->where('isHeld', false));
+    }
+
+    public function test_switching_format_in_a_draft_loses_no_text_and_the_signed_note_keeps_only_its_format(): void
+    {
+        $visit = $this->visit(-1);
+        $this->put("/visits/{$visit->ulid}/note", ['format' => 'soap', 'content' => ['subjective' => 'Said the week was hard.', 'plan' => 'Next week.']]);
+        $this->put("/visits/{$visit->ulid}/note", ['format' => 'dap', 'content' => ['subjective' => 'Said the week was hard.', 'data' => 'Talked about work.', 'plan' => 'Next week.']]);
+        $this->assertSame('Said the week was hard.', ProgressNote::sole()->content['subjective']);   // kept while it's a draft
+
+        $this->post("/visits/{$visit->ulid}/note/sign", ['format' => 'dap', 'content' => ['subjective' => 'Said the week was hard.', ...$this->dap()['content']]]);
+        $this->assertSame(['data', 'assessment', 'plan'], array_keys(ProgressNote::sole()->content));
+    }
 }

@@ -51,6 +51,12 @@ enum NoteFormat: string
         };
     }
 
+    /** @return list<string> every section key of every format (a draft keeps them all until signed) */
+    public static function allSectionKeys(): array
+    {
+        return array_values(array_unique(array_merge(...array_map(fn (self $format) => array_keys($format->sections()), self::cases()))));
+    }
+
     /** @return list<array{value: string, label: string, sections: list<array{key: string, label: string, hint: string}>}> for the editor */
     public static function forEditor(): array
     {

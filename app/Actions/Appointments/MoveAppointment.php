@@ -38,6 +38,11 @@ class MoveAppointment
     public function handle(Appointment $old, Provider $provider, CarbonImmutable $startsAt, Actor $movedBy, ?AgentConversation $conversation = null, ?string $provenPhoneHash = null): Appointment
     {
         return DB::transaction(function () use ($old, $provider, $startsAt, $movedBy, $conversation, $provenPhoneHash) {
+            // two people moving it at once: the second waits, then finds it already moved
+            $old = Appointment::whereKey($old->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($old->status, [AppointmentStatus::Confirmed, AppointmentStatus::Requested], true)) {
+                throw ValidationException::withMessages(['starts_at' => 'This visit was just moved or changed. Look at the calendar again.']);
+            }
             $approval = $this->decideApproval->handle($old->appointmentType, $old->patient, $movedBy, $conversation, $old, $provider, $provenPhoneHash);
             $keepOldUntilAnswered = $approval['status'] === AppointmentStatus::Requested && $old->status === AppointmentStatus::Confirmed;
 

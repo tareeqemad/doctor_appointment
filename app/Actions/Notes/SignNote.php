@@ -28,7 +28,8 @@ class SignNote
         }
 
         return DB::transaction(function () use ($note) {
-            $note->update(['signed_at' => now(), 'signed_by_user_id' => auth()->id()]);
+            // final with only its format's sections: text left from another format goes
+            $note->update(['content' => array_intersect_key($note->content, $note->format->sections()), 'signed_at' => now(), 'signed_by_user_id' => auth()->id()]);
 
             $visit = $note->appointment;
             if ($visit->status === AppointmentStatus::Confirmed) {

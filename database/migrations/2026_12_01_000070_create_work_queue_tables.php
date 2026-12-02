@@ -98,6 +98,8 @@ return new class extends Migration
         // A visit request is a booking_approval task: one open at a time per visit, and the deadline
         // sweeper (appointments:answer-overdue-requests) finds the overdue ones by due time.
         DB::statement("CREATE UNIQUE INDEX tasks_one_open_approval ON tasks (appointment_id) WHERE task_type = 'booking_approval' AND status IN ('open', 'claimed', 'waiting')");
+        // A client has one open follow-up at a time (ReachOutToClient; a double click or the morning run can't add a second).
+        DB::statement("CREATE UNIQUE INDEX tasks_one_open_follow_up ON tasks (patient_id) WHERE task_type = 'follow_up_outreach' AND status IN ('open', 'claimed', 'waiting')");
         DB::statement("CREATE INDEX tasks_open_approvals ON tasks (organization_id, due_at) WHERE task_type = 'booking_approval' AND status IN ('open', 'claimed', 'waiting')");
         // Approvals → "Approved by rules": decided approvals, the latest first.
         DB::statement("CREATE INDEX tasks_decided_approvals ON tasks (organization_id, completed_at) WHERE task_type = 'booking_approval' AND status = 'done'");

@@ -18,6 +18,7 @@ use App\Models\Provider;
 use App\Models\Task;
 use App\Models\WorkQueue;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -177,7 +178,8 @@ class ClientJourneyTest extends TestCase
         $this->visit($client, 5, AppointmentStatus::Confirmed);
 
         $this->delete("/patients/{$client->ulid}/care", ['reason' => 'moved'])->assertSessionHasErrors(['cancel_visits' => 'They have 1 visit ahead.']);
-        $this->post("/patients/{$client->ulid}/reach-out", ['stage' => 'follow_up']);
+        $this->post("/patients/{$client->ulid}/reach-out", ['stage' => 'follow_up'])->assertStatus(409);   // not due a follow-up: a visit is booked
+        Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => WorkQueue::frontDesk($this->clinic->id)->id, 'patient_id' => $client->id, 'task_type' => TaskType::FollowUpOutreach, 'title' => 'Follow up', 'status' => TaskStatus::Open]);
 
         $this->delete("/patients/{$client->ulid}/care", ['reason' => 'nope'])->assertSessionHasErrors('reason');
         $this->delete("/patients/{$client->ulid}/care", ['reason' => 'moved', 'cancel_visits' => true])->assertSessionHas('success');
@@ -238,5 +240,25 @@ class ClientJourneyTest extends TestCase
         }
 
         $this->get('/patients/journey?stage=inquiry')->assertInertia(fn (Assert $page) => $page->where('notOnFile', 2));   // a crisis is not an inquiry
+    }
+
+    public function test_ending_care_cancels_visits_as_the_clinic_never_as_a_late_cancel_and_a_client_has_one_open_follow_up(): void
+    {
+        ClinicSettings::for($this->clinic->id)->update(['late_cancel_hours' => 48, 'late_cancel_policy' => 'Full fee']);
+        $client = $this->client();
+        $this->visit($client, -40, AppointmentStatus::Completed);
+        $this->visit($client, 1, AppointmentStatus::Confirmed);   // inside the late window
+
+        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'referred_out', 'cancel_visits' => true])->assertSessionHas('success');
+        $cancelled = Appointment::where('patient_id', $client->id)->where('status', AppointmentStatus::Cancelled)->sole();
+        $this->assertFalse($cancelled->is_late_cancellation);
+        $this->assertSame('clinic', $cancelled->cancelled_by_party->value);
+
+        $other = $this->client();
+        $this->visit($other, -40, AppointmentStatus::Completed);
+        $desk = WorkQueue::frontDesk($this->clinic->id)->id;
+        Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => $desk, 'patient_id' => $other->id, 'task_type' => TaskType::FollowUpOutreach, 'title' => 'Follow up', 'status' => TaskStatus::Open]);
+        $this->expectException(UniqueConstraintViolationException::class);   // the database keeps it to one
+        Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => $desk, 'patient_id' => $other->id, 'task_type' => TaskType::FollowUpOutreach, 'title' => 'Again', 'status' => TaskStatus::Open]);
     }
 }
