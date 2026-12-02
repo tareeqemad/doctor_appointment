@@ -2,10 +2,13 @@
 
 use App\Actions\Agent\IssuePulseToken;
 use App\Enums\ClinicChore;
+use App\Jobs\RecordQueueHeartbeat;
 use App\Jobs\RunClinicChore;
+use App\Support\Platform\SystemHealth;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
@@ -31,6 +34,15 @@ foreach (ClinicChore::cases() as $chore) {
 
     $chore->schedule(Schedule::command($chore->command())->withoutOverlapping());
 }
+
+/*
+ | The system's heartbeat, every minute: the scheduler says it ran, and queues a job that says a worker
+ | ran it. The platform console (System health) reads both: a stale one is a part that stopped.
+ */
+Schedule::call(function () {
+    Cache::forever(SystemHealth::SCHEDULER_RAN_AT, now()->toIso8601String());
+    RecordQueueHeartbeat::dispatch();
+})->everyMinute()->name('heartbeat');
 
 /*
  | A token for Pulse to call the API as one clinic. Shown once; only its hash is kept.

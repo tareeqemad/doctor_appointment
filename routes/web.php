@@ -332,6 +332,10 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
         Route::patch('clinics/{organization:ulid}/status', [Platform\ClinicController::class, 'updateStatus'])->name('clinics.status');
         Route::put('clinics/{organization:ulid}/subscription', [Platform\SubscriptionController::class, 'update'])->name('clinics.subscription');
 
+        Route::get('system', Platform\SystemHealthController::class)->name('system');
+        Route::post('system/failed-jobs/{uuid}/retry', [Platform\FailedJobController::class, 'retry'])->whereUuid('uuid')->name('failed-jobs.retry');
+        Route::delete('system/failed-jobs/{uuid}', [Platform\FailedJobController::class, 'destroy'])->whereUuid('uuid')->name('failed-jobs.destroy');
+
         Route::get('plans', [Platform\PlanController::class, 'index'])->name('plans.index');
         Route::post('plans', [Platform\PlanController::class, 'store'])->name('plans.store');
         Route::put('plans/{plan:code}', [Platform\PlanController::class, 'update'])->name('plans.update');

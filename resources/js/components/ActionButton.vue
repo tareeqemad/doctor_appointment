@@ -30,6 +30,7 @@ const ACTIONS = {
     open: { label: 'Open', icon: 'ti-list-check', tone: 'neutral' },
     copy: { label: 'Copy', icon: 'ti-copy', tone: 'neutral' },
     download: { label: 'Download', icon: 'ti-download', tone: 'neutral' },
+    retry: { label: 'Retry', icon: 'ti-refresh', tone: 'neutral' },
     renew: { label: 'New recovery codes', icon: 'ti-refresh', tone: 'neutral' },
     'move-up': { label: 'Move up', icon: 'ti-arrow-up', tone: 'neutral' },
     'move-down': { label: 'Move down', icon: 'ti-arrow-down', tone: 'neutral' },
