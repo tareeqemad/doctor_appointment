@@ -455,6 +455,18 @@
     content: ' ?';
     color: var(--text-muted);
 }
+.inbox-end-care {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+.inbox-end-care:hover {
+    color: rgb(var(--danger-rgb));
+    text-decoration: underline;
+}
 .inbox-unlink,
 .inbox-book,
 .inbox-hint-inline {

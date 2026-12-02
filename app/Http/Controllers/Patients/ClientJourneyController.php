@@ -6,6 +6,8 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\ClientStage;
+use App\Enums\TaskPriority;
+use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\ClinicSettings;
@@ -93,6 +95,12 @@ class ClientJourneyController extends Controller
             'endedCareReasons' => $reasons,
             'whyTheyLeft' => fn () => $this->whyClientsLeave($reasons),
             'funnel' => fn () => $this->funnel(),
+            // people who called or texted but aren't on file yet (no chart): waiting in the inbox, not in the stages
+            'notOnFile' => fn () => $this->provider ? 0 : Task::query()->open()
+                ->whereNull('patient_id')
+                ->whereIn('task_type', [TaskType::Callback, TaskType::AgentHandoff])
+                ->where('priority', '<>', TaskPriority::Stat)   // a crisis is the urgent tab's, not an inquiry
+                ->count(),
             'cameFrom' => fn () => $this->whereClientsComeFrom($sources),
         ]);
     }

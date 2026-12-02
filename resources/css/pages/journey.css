@@ -60,6 +60,28 @@
 .journey-stage.is-ended {
     --stage-color: rgb(var(--secondary-rgb));
 }
+.journey-stage b .journey-plus {
+    color: rgb(var(--info-rgb));
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+.journey-note {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: center;
+    margin: 0 0 0.75rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--app-radius-sm);
+    background: rgba(var(--info-rgb), 0.08);
+}
+.journey-note span {
+    flex: 1 1 18rem;
+}
+.journey-note .ti {
+    color: rgb(var(--info-rgb));
+    font-size: 1.15rem;
+}
 .journey-provider {
     width: 15rem;
 }

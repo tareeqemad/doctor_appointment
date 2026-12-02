@@ -75,6 +75,7 @@ class InboxController extends Controller
             'crisis' => fn () => $oldestCrisis ? ['count' => $this->tasks('urgent')->count(), 'oldest' => $oldestCrisis->diffForHumans(syntax: true)] : null,
             'filters' => $filters->values(),
             'reasons' => enum_options(HandoffReason::class),
+            'endedCareReasons' => fn () => constants('ended_care_reasons'),
             // what "Text times" can offer: the visits the clinic runs and who sees them
             'offerTypes' => fn () => AppointmentType::where('is_active', true)->orderBy('name')->get()->map(fn (AppointmentType $type) => [
                 'value' => $type->code,

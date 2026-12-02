@@ -22,6 +22,7 @@ const props = defineProps({
     endedCareReasons: Array,
     whyTheyLeft: Array,
     funnel: Object,
+    notOnFile: Number,
 });
 
 const current = computed(() => props.stages.find((s) => s.value === props.stage));
@@ -90,7 +91,7 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                 :aria-current="s.value === stage ? 'page' : undefined"
                 preserve-scroll
             >
-                <b>{{ s.count }}</b>
+                <b>{{ s.count }}<small v-if="s.value === 'inquiry' && notOnFile" class="journey-plus"> +{{ notOnFile }} not on file</small></b>
                 <span>{{ s.label }}</span>
                 <small>{{ s.hint }}</small>
             </Link>
@@ -98,6 +99,14 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
 
         <div class="row g-3">
             <div class="col-xl-8">
+                <p v-if="stage === 'inquiry' && notOnFile" class="journey-note">
+                    <i class="ti ti-phone-incoming" aria-hidden="true"></i>
+                    <span>
+                        <b>{{ notOnFile }} {{ notOnFile === 1 ? 'person' : 'people' }} not on file yet</b> called or texted and wait in the inbox. Booking them makes their chart,
+                        and they join this list.
+                    </span>
+                    <Link href="/inbox?tab=callbacks" class="plain-link">Open the inbox</Link>
+                </p>
                 <Card class="index-card" :title="current.label" flush>
                     <!-- :key restarts the infinite scroll for each stage -->
                     <IndexTable

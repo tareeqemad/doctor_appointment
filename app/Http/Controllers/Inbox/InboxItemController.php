@@ -9,6 +9,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\Direction;
 use App\Enums\MessageStatus;
+use App\Enums\PatientStatus;
 use App\Enums\Speaker;
 use App\Enums\TaskOutcome;
 use App\Enums\TaskStatus;
@@ -109,6 +110,8 @@ class InboxItemController extends Controller
             'can_text' => $task->callback_phone !== null && ! $isRequest,
             // a person on file who isn't a request: book them from here (the calendar opens with them picked)
             'can_book' => $task->patient !== null && ! $isRequest && $task->status !== TaskStatus::Done && request()->user()->can('appointments.book'),
+            // they say they won't continue: end their care, with why, right from the call
+            'can_end_care' => $task->patient?->status === PatientStatus::Active && ! $isRequest && $task->status !== TaskStatus::Done && request()->user()->can('patients.edit'),
             'text_blocked' => $isRequest ? null : ReplyByText::whyNot($task),
             'text_max' => ReplyByTextRequest::MAX_LENGTH,
             // what Vistora and people noted on the task (a crisis read, a text that couldn't reach them)

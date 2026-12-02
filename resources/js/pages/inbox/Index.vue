@@ -3,6 +3,7 @@ import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
+import EndCareModal from '@/components/EndCareModal.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import IndexFilters from '@/components/index/IndexFilters.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
@@ -11,6 +12,7 @@ import { InfiniteScroll, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
+    endedCareReasons: Array,
     tab: String,
     showAutoApproved: Boolean,
     autoApprovedCount: Number,
@@ -103,6 +105,8 @@ const recordOutcome = (outcome) =>
  * and exactly those times are sent. A time taken meanwhile comes back as an error and a fresh preview.
  */
 const offering = ref(false);
+/** "Not continuing": their care ends with why, and this item closes with it. */
+const endingCare = ref(false);
 const offerForm = useForm({ appointment_type: '', provider: '', visit_mode: '', tried_calling: false });
 const offerPreview = ref(null);
 const offerModes = computed(() => props.offerTypes.find((t) => t.value === offerForm.appointment_type)?.modes ?? []);
@@ -684,6 +688,9 @@ watch(
                                     placeholder="Note (optional), e.g. booked Thursday at 10"
                                     aria-label="Note"
                                 />
+                                <button v-if="detail.can_end_care" type="button" class="inbox-end-care" @click="endingCare = true">
+                                    <i class="ti ti-door-exit" aria-hidden="true"></i> Not continuing? End their care
+                                </button>
 
                                 <form v-if="offering" class="inbox-offer" novalidate @submit.prevent="textTimes">
                                     <div class="inbox-offer-choices">
@@ -733,5 +740,14 @@ watch(
                 </div>
             </Card>
         </div>
+
+        <EndCareModal
+            v-if="detail?.patient"
+            v-model="endingCare"
+            :client="{ ulid: detail.patient.ulid, name: detail.patient.name }"
+            :task="detail.ulid"
+            :reasons="endedCareReasons ?? []"
+            @ended="afterAction"
+        />
     </AppPage>
 </template>

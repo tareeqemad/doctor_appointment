@@ -176,17 +176,17 @@ class ClientJourneyTest extends TestCase
         $this->visit($client, -40, AppointmentStatus::Completed);
         $this->visit($client, 5, AppointmentStatus::Confirmed);
 
-        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'moved'])->assertSessionHasErrors(['reason' => 'They have 1 visit ahead. Cancel it on the calendar first.']);
-        Appointment::where('patient_id', $client->id)->where('status', AppointmentStatus::Confirmed)->update(['status' => AppointmentStatus::Cancelled, 'cancelled_at' => now(), 'updated_by_user_id' => null]);
+        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'moved'])->assertSessionHasErrors(['cancel_visits' => 'They have 1 visit ahead.']);
         $this->post("/patients/{$client->ulid}/reach-out", ['stage' => 'follow_up']);
 
         $this->delete("/patients/{$client->ulid}/care", ['reason' => 'nope'])->assertSessionHasErrors('reason');
-        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'moved'])->assertSessionHas('success');
+        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'moved', 'cancel_visits' => true])->assertSessionHas('success');
 
+        $this->assertSame(0, Appointment::where('patient_id', $client->id)->ahead()->count());   // their visit ahead, cancelled with it
         $client->refresh();
         $this->assertSame(PatientStatus::Inactive, $client->status);
         $this->assertSame(['moved', now()->toDateString()], [$client->ended_care_reason, $client->ended_care_on->toDateString()]);
-        $this->assertSame('Care ended', Task::sole()->resolution);   // the follow-up waiting for them closed
+        $this->assertSame('Care ended: Moved away', Task::sole()->resolution);   // the follow-up waiting for them closed
         $this->get('/patients/journey?stage=ended')->assertInertia(fn (Assert $page) => $page
             ->where('clients.data.0.why', 'Moved away')
             ->where('whyTheyLeft', [['label' => 'Moved away', 'value' => 1]])
@@ -212,5 +212,31 @@ class ClientJourneyTest extends TestCase
             ->where('clients.data.0.ulid', $mine->ulid)
             ->has('clients.data', 1));
         $this->get('/patients/journey')->assertInertia(fn (Assert $page) => $page->where('stages.3.count', 2));
+    }
+
+    public function test_care_ended_from_an_inbox_call_closes_that_call_with_why(): void
+    {
+        $client = $this->client();
+        $this->visit($client, -40, AppointmentStatus::Completed);
+        $call = Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => WorkQueue::frontDesk($this->clinic->id)->id, 'patient_id' => $client->id, 'task_type' => TaskType::Callback, 'title' => 'Wants to talk', 'status' => TaskStatus::Open]);
+        $someoneElses = Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => WorkQueue::frontDesk($this->clinic->id)->id, 'patient_id' => $this->client()->id, 'task_type' => TaskType::Callback, 'title' => 'Other', 'status' => TaskStatus::Open]);
+
+        $this->postJson("/inbox/tasks/{$call->ulid}")->assertJsonPath('can_end_care', true);
+        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'cost', 'task' => $someoneElses->ulid])->assertSessionHas('success');
+        $this->assertTrue($someoneElses->fresh()->isOpen());   // only an item of theirs closes
+
+        $client->refresh()->update(['status' => 'active', 'ended_care_on' => null, 'ended_care_reason' => null]);   // back in care, to end it from the call
+        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'cost', 'task' => $call->ulid])->assertSessionHas('success');
+        $this->assertSame([TaskStatus::Done, 'Care ended: Cost'], [$call->fresh()->status, $call->fresh()->resolution]);
+    }
+
+    public function test_people_not_on_file_who_reached_out_are_counted_with_the_inquiries(): void
+    {
+        $desk = WorkQueue::frontDesk($this->clinic->id)->id;
+        foreach ([[TaskType::AgentHandoff, 'normal'], [TaskType::Callback, 'high'], [TaskType::AgentHandoff, 'stat']] as [$type, $priority]) {
+            Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => $desk, 'patient_id' => null, 'task_type' => $type, 'title' => 'New caller', 'status' => TaskStatus::Open, 'priority' => $priority]);
+        }
+
+        $this->get('/patients/journey?stage=inquiry')->assertInertia(fn (Assert $page) => $page->where('notOnFile', 2));   // a crisis is not an inquiry
     }
 }

@@ -16,7 +16,7 @@ class ClientCareController extends Controller
     public function destroy(EndCareRequest $request, Patient $patient, EndCare $endCare): RedirectResponse
     {
         abort_unless($patient->status === PatientStatus::Active, 409, 'Only an active client\'s care can end.');
-        $endCare->handle($patient, $request->validated('reason'));
+        $endCare->handle($patient, $request->validated('reason'), $request->task($patient), $request->boolean('cancel_visits'));
 
         return back()->with('success', "{$patient->full_name}'s care ended. Their chart stays, and you can resume care anytime.");
     }
