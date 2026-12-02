@@ -228,6 +228,37 @@ class ClientGroupsTest extends TestCase
         $session->update(['client_group_id' => $other->id]);
     }
 
+    public function test_the_database_reads_attendance_from_the_same_rule_as_the_code(): void
+    {
+        foreach (AppointmentStatus::cases() as $status) {
+            $this->assertSame($status->attendance()->value, DB::selectOne('select attendance_for(?) as a', [$status->value])->a, $status->value);
+        }
+    }
+
+    public function test_the_database_keeps_each_session_to_its_own_people(): void
+    {
+        $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
+        $alone = $this->visit($this->alex, 2, null, AppointmentStatus::Confirmed);
+        $together = $this->visit($this->alex, 3, $couple, AppointmentStatus::Confirmed);
+        $stranger = Patient::factory()->for($this->clinic)->create();
+        $refused = function (callable $write) {
+            try {
+                DB::transaction(function () use ($write) {
+                    $write();
+                    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');   // what a commit checks
+                });
+            } catch (QueryException) {
+                return true;
+            }
+
+            return false;
+        };
+
+        $this->assertTrue($refused(fn () => $alone->attendees()->create(['patient_id' => $this->sam->id])));          // someone else in an individual session
+        $this->assertTrue($refused(fn () => $together->attendees()->create(['patient_id' => $stranger->id])));       // someone outside the couple
+        $this->assertTrue($refused(fn () => $couple->members()->detach($this->sam->id)));                            // leaving while in its sessions
+    }
+
     private function visit(Patient $who, int $daysFromNow, ?ClientGroup $group = null, AppointmentStatus $status = AppointmentStatus::Completed): Appointment
     {
         static $hour = 0;

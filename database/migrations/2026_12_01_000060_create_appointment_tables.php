@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AppointmentStatus;
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -109,13 +110,11 @@ return new class extends Migration
         // absent; cancelled or expired: cancelled; otherwise expected); staff then mark one who didn't come.
         // A group's row is locked while its people or its sessions change, so a person added while a session
         // is booked is in it either way; a group no longer seen together can't be booked, and a session
-        // doesn't move from one group to another. The statuses ahead mirror AppointmentStatus::blocking().
-        DB::statement(<<<'SQL'
-            CREATE OR REPLACE FUNCTION attendance_for(status varchar) RETURNS varchar LANGUAGE sql IMMUTABLE AS $$
-                SELECT CASE status WHEN 'completed' THEN 'attended' WHEN 'no_show' THEN 'absent'
-                                   WHEN 'cancelled' THEN 'cancelled' WHEN 'expired' THEN 'cancelled' ELSE 'expected' END
-            $$
-            SQL);
+        // doesn't move from one group to another.
+        // written from the enums: AppointmentStatus::attendance() and ::blocking() are the one source
+        $whenStatus = collect(AppointmentStatus::cases())->map(fn (AppointmentStatus $status) => "WHEN '{$status->value}' THEN '{$status->attendance()->value}'")->implode(' ');
+        DB::statement("CREATE OR REPLACE FUNCTION attendance_for(status varchar) RETURNS varchar LANGUAGE sql IMMUTABLE AS \$\$ SELECT CASE status {$whenStatus} END \$\$");
+        $ahead = collect(AppointmentStatus::blocking())->map(fn (AppointmentStatus $status) => "'{$status->value}'")->implode(', ');
         DB::statement(<<<'SQL'
             CREATE OR REPLACE FUNCTION appointment_attendees_follow_the_session() RETURNS trigger LANGUAGE plpgsql AS $$
             DECLARE ended date;
@@ -151,20 +150,54 @@ return new class extends Migration
         DB::statement('CREATE TRIGGER appointments_attendees AFTER INSERT OR UPDATE OF status, client_group_id ON appointments FOR EACH ROW EXECUTE FUNCTION appointment_attendees_follow_the_session()');
 
         // Someone who joins a couple or family is expected at its sessions still ahead.
-        DB::statement(<<<'SQL'
-            CREATE OR REPLACE FUNCTION appointment_attendees_follow_the_group() RETURNS trigger LANGUAGE plpgsql AS $$
+        DB::statement(<<<SQL
+            CREATE OR REPLACE FUNCTION appointment_attendees_follow_the_group() RETURNS trigger LANGUAGE plpgsql AS \$\$
             BEGIN
                 PERFORM 1 FROM client_groups WHERE organization_id = NEW.organization_id AND id = NEW.client_group_id FOR UPDATE;
                 INSERT INTO appointment_attendees (organization_id, appointment_id, patient_id, attendance, created_by_user_id, created_at, updated_by_user_id, updated_at)
                 SELECT a.organization_id, a.id, NEW.patient_id, 'expected', NEW.created_by_user_id, now(), NEW.created_by_user_id, now()
                 FROM appointments a
                 WHERE a.organization_id = NEW.organization_id AND a.client_group_id = NEW.client_group_id
-                  AND a.status IN ('requested', 'pending', 'confirmed', 'checked_in') AND a.starts_at >= now()
+                  AND a.status IN ({$ahead}) AND a.starts_at >= now()
                 ON CONFLICT DO NOTHING;
+                RETURN NULL;
+            END \$\$
+            SQL);
+        DB::statement('CREATE TRIGGER client_group_members_attendees AFTER INSERT ON client_group_members FOR EACH ROW EXECUTE FUNCTION appointment_attendees_follow_the_group()');
+
+        // Whoever writes them, a session's people are right, checked at commit (a merge of charts moves a
+        // session, its people and memberships in one go): an individual session's one person is its contact;
+        // a session together's are people of its group; and no one leaves a group while in its sessions.
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION appointment_attendees_belong() RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE session appointments%ROWTYPE; person appointment_attendees%ROWTYPE;
+            BEGIN
+                IF TG_TABLE_NAME = 'client_group_members' THEN
+                    IF EXISTS (SELECT 1 FROM appointment_attendees p JOIN appointments a ON a.id = p.appointment_id
+                               WHERE a.organization_id = OLD.organization_id AND a.client_group_id = OLD.client_group_id AND p.patient_id = OLD.patient_id
+                                 AND NOT EXISTS (SELECT 1 FROM client_group_members m WHERE m.client_group_id = OLD.client_group_id AND m.patient_id = OLD.patient_id)) THEN
+                        RAISE EXCEPTION 'They are in this group''s sessions: they stay in the group';
+                    END IF;
+                    RETURN NULL;
+                END IF;
+                -- checked as things stand at commit (the row may have moved or gone since, as in a merge)
+                SELECT * INTO person FROM appointment_attendees WHERE id = NEW.id;
+                IF NOT FOUND THEN
+                    RETURN NULL;
+                END IF;
+                SELECT * INTO session FROM appointments WHERE id = person.appointment_id;
+                IF session.client_group_id IS NULL AND person.patient_id <> session.patient_id THEN
+                    RAISE EXCEPTION 'An individual session''s person is its contact';
+                END IF;
+                IF session.client_group_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM client_group_members m WHERE m.client_group_id = session.client_group_id AND m.patient_id = person.patient_id) THEN
+                    RAISE EXCEPTION 'Only people of its couple or family are in a session together';
+                END IF;
                 RETURN NULL;
             END $$
             SQL);
-        DB::statement('CREATE TRIGGER client_group_members_attendees AFTER INSERT ON client_group_members FOR EACH ROW EXECUTE FUNCTION appointment_attendees_follow_the_group()');
+        DB::statement('CREATE CONSTRAINT TRIGGER appointment_attendees_belong AFTER INSERT OR UPDATE OF appointment_id, patient_id ON appointment_attendees DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION appointment_attendees_belong()');
+        DB::statement('CREATE CONSTRAINT TRIGGER client_group_members_stay AFTER DELETE ON client_group_members DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION appointment_attendees_belong()');
 
         // Sessions together are few among many individual ones: only theirs are indexed.
         DB::statement('CREATE INDEX appointments_client_group ON appointments (organization_id, client_group_id, starts_at) WHERE client_group_id IS NOT NULL');
@@ -381,6 +414,7 @@ return new class extends Migration
         Schema::dropIfExists('appointment_attendees');
         DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_follow_the_session() CASCADE');
         DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_follow_the_group() CASCADE');
+        DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_belong() CASCADE');
         DB::statement('DROP FUNCTION IF EXISTS attendance_for(varchar)');
         Schema::dropIfExists('appointments');
         Schema::dropIfExists('appointment_series');

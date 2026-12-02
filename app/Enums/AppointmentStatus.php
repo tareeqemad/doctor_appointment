@@ -82,4 +82,19 @@ enum AppointmentStatus: string implements HasBadge
     {
         return [self::Requested, self::Pending, self::Confirmed, self::CheckedIn];
     }
+
+    /**
+     * What a session in this status means for each person in it: held, they came; a no-show, they didn't;
+     * called off, nobody did; otherwise they're expected. The database applies it on every change (the
+     * appointment tables' triggers are written from this), so it's stated here once.
+     */
+    public function attendance(): Attendance
+    {
+        return match ($this) {
+            self::Completed => Attendance::Attended,
+            self::NoShow => Attendance::Absent,
+            self::Cancelled, self::Expired => Attendance::Cancelled,
+            default => Attendance::Expected,
+        };
+    }
 }
