@@ -10,6 +10,8 @@ use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Models\PatientMessage;
+use App\Models\PatientPhone;
+use App\Services\Sms\TwilioError;
 use App\Services\SmsService;
 use Throwable;
 
@@ -75,6 +77,12 @@ class TextPatient
 
         try {
             $message->update(['external_message_id' => $this->sms->send($phone->number, $body ?? $message->body), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
+        } catch (TwilioError $error) {
+            if ($error->twilioCode === TwilioError::UNSUBSCRIBED) {
+                // the number said STOP: no more tries, here or on any chart with it, until it says START
+                PatientPhone::where('number_hash', $phone->number_hash)->get()->each->update(['can_receive_sms' => false]);
+            }
+            $this->markFailed->handle($message, "the text failed: {$error->getMessage()}");
         } catch (Throwable $failure) {
             report($failure);
             $this->markFailed->handle($message, 'the text failed to send');

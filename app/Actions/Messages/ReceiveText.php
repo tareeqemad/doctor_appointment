@@ -124,7 +124,7 @@ class ReceiveText
     /** STOP / START / HELP are answered by us unless the provider answers them itself. */
     private function answerKeyword(InboundText $text, string $reply): void
     {
-        if (! config('services.sms.provider_answers_keywords')) {
+        if (! SmsService::providerAnswersKeywords()) {
             $this->reply($text, $reply);
         }
     }

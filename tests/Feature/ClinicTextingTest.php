@@ -72,7 +72,7 @@ class ClinicTextingTest extends TestCase
             self::API.'/IncomingPhoneNumbers/*' => Http::response(['sid' => self::NUMBER_SID]),
             self::API.'/Messages.json' => Http::response(['sid' => 'SM'.str_repeat('a', 32)], 201),
             self::API.'.json' => Http::response(['friendly_name' => 'Calm Mind LLC', 'status' => 'active']),
-            self::MESSAGING.'/Services?*' => Http::response(['services' => [['sid' => self::SERVICE_SID]]]),
+            self::MESSAGING.'/Services?*' => Http::response(['services' => [['sid' => self::SERVICE_SID, 'friendly_name' => 'Calm Mind texts', 'use_inbound_webhook_on_number' => true]]]),
             self::MESSAGING.'/Services/'.self::SERVICE_SID.'/PhoneNumbers*' => Http::response(['phone_numbers' => [['sid' => self::NUMBER_SID, 'phone_number' => '+18015550100']]]),
             self::MESSAGING.'/Services/'.self::SERVICE_SID.'/Compliance/Usa2p' => Http::response(['compliance' => [['campaign_status' => 'VERIFIED']]]),
         ], $overrides));
@@ -204,6 +204,32 @@ class ClinicTextingTest extends TestCase
 
         $post('inbound', ['MessageSid' => 'SM2', 'From' => '+18015550142', 'To' => '+18015550100', 'Body' => 'Can I move my appointment?'])->assertNoContent();
         $this->assertTrue(PatientMessage::where('external_message_id', 'SM2')->exists());
+    }
+
+    public function test_a_number_whose_messaging_service_keeps_its_texts_is_refused_with_the_setting_to_change(): void
+    {
+        ClinicMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN]);
+        $this->twilio([self::MESSAGING.'/Services?*' => Http::response(['services' => [['sid' => self::SERVICE_SID, 'friendly_name' => 'Calm Mind texts', 'use_inbound_webhook_on_number' => false]]])]);
+
+        $this->post('/settings/texting/number', ['number_sid' => self::NUMBER_SID])
+            ->assertSessionHasErrors(['number_sid' => 'This number is in the Messaging Service "Calm Mind texts", which keeps incoming texts to itself. In Twilio → Messaging → Services → Calm Mind texts → Integration, choose "Defer to sender\'s webhook", then choose the number here again.']);
+        $this->assertNull(ClinicMessagingAccount::sole()->phone_number_id);
+    }
+
+    public function test_twilio_answers_stop_itself_and_a_number_it_stopped_is_stopped_here_too(): void
+    {
+        $account = $this->connected();
+        $this->twilio([self::API.'/Messages.json' => Http::response(['code' => 21610, 'message' => 'Attempt to send to unsubscribed recipient'], 400)]);
+        $stop = ['MessageSid' => 'SM9', 'From' => '+18015550142', 'To' => '+18015550100', 'Body' => 'STOP'];
+
+        $this->withHeaders(['X-Twilio-Signature' => TwilioWebhooks::sign(self::TOKEN, TwilioWebhooks::url('inbound'), $stop)])->post('/api/sms/twilio/inbound', $stop)->assertNoContent();
+        $this->assertFalse($this->client->phones()->sole()->can_receive_sms);
+        Http::assertNotSent(fn (Request $request) => str_ends_with($request->url(), '/Messages.json'));   // Twilio sent the confirmation
+
+        $this->client->phones()->sole()->update(['can_receive_sms' => true]);   // a STOP Twilio heard and we didn't
+        $this->assertSame(MessageStatus::Failed, app(TextPatient::class)->handle($this->client, 'Calm Mind: a reminder.')->status);
+        $this->assertFalse($this->client->phones()->sole()->fresh()->can_receive_sms);   // never tried again
+        $this->assertSame(TextingStatus::On, $account->fresh()->status);   // one person's choice, not the account
     }
 
     public function test_a_number_another_clinic_uses_cant_be_chosen(): void

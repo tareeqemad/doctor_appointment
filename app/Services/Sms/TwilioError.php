@@ -7,6 +7,9 @@ use RuntimeException;
 /** Twilio said no: its HTTP status and error code, and what that means in plain words. */
 final class TwilioError extends RuntimeException
 {
+    /** They replied STOP to the clinic's number: Twilio texts them nothing until they reply START. */
+    public const UNSUBSCRIBED = 21610;
+
     /** Error codes about the account, not one message: sending stops until it's fixed. */
     private const ACCOUNT_CODES = [20003, 20005, 20006, 20008];
 

@@ -57,6 +57,16 @@ class SmsService
         }
     }
 
+    /**
+     * The provider sends the STOP / START / HELP replies itself, so the clinic sends none of its own:
+     * Twilio does on every clinic's number (and lets nothing through to a number after STOP), a relay
+     * when services.sms.provider_answers_keywords says so.
+     */
+    public static function providerAnswersKeywords(): bool
+    {
+        return config('services.sms.driver') === 'clinic' || config('services.sms.provider_answers_keywords');
+    }
+
     private function log(string $toE164): string
     {
         $id = 'log-'.Str::lower(Str::ulid());

@@ -64,31 +64,49 @@ final class TwilioClient
             return NumberRegistration::TollFree;
         }
 
-        foreach ($this->call(fn () => $this->http()->get(self::MESSAGING.'/Services', ['PageSize' => 50]))['services'] ?? [] as $service) {
-            $numbers = $this->call(fn () => $this->http()->get(self::MESSAGING."/Services/{$service['sid']}/PhoneNumbers", ['PageSize' => 1000]))['phone_numbers'] ?? [];
-            if (! collect($numbers)->contains('sid', $numberSid)) {
-                continue;
-            }
-            $campaign = $this->call(fn () => $this->http()->get(self::MESSAGING."/Services/{$service['sid']}/Compliance/Usa2p"))['compliance'][0] ?? null;
-
-            return match ($campaign['campaign_status'] ?? null) {
-                null => NumberRegistration::NotRegistered,
-                'VERIFIED' => NumberRegistration::Registered,
-                'FAILED', 'SUSPENDED' => NumberRegistration::Failed,
-                default => NumberRegistration::Pending,
-            };
+        $service = $this->serviceHolding($numberSid);
+        if ($service === null) {
+            return NumberRegistration::NotRegistered;   // in no Messaging Service: nothing registers it
         }
+        $campaign = $this->call(fn () => $this->http()->get(self::MESSAGING."/Services/{$service['sid']}/Compliance/Usa2p"))['compliance'][0] ?? null;
 
-        return NumberRegistration::NotRegistered;   // in no Messaging Service: nothing registers it
+        return match ($campaign['campaign_status'] ?? null) {
+            null => NumberRegistration::NotRegistered,
+            'VERIFIED' => NumberRegistration::Registered,
+            'FAILED', 'SUSPENDED' => NumberRegistration::Failed,
+            default => NumberRegistration::Pending,
+        };
     }
 
-    /** Texts to this number come to us (TwilioWebhooks). */
+    /** @return ?array<string, mixed> the Messaging Service the number is in, as Twilio lists it; null: none */
+    private function serviceHolding(string $numberSid): ?array
+    {
+        foreach ($this->call(fn () => $this->http()->get(self::MESSAGING.'/Services', ['PageSize' => 50]))['services'] ?? [] as $service) {
+            $numbers = $this->call(fn () => $this->http()->get(self::MESSAGING."/Services/{$service['sid']}/PhoneNumbers", ['PageSize' => 1000]))['phone_numbers'] ?? [];
+            if (collect($numbers)->contains('sid', $numberSid)) {
+                return $service;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Texts to this number come to us (TwilioWebhooks). A number in a Messaging Service (as A2P 10DLC
+     * registration needs) gets its texts there unless the service defers to the number's own webhook:
+     * then they'd never reach us, so the number is refused with the one setting to change.
+     */
     public function pointTextsHere(string $numberSid): void
     {
         $this->call(fn () => $this->http()->asForm()->post($this->url("/IncomingPhoneNumbers/{$numberSid}.json"), [
             'SmsUrl' => TwilioWebhooks::url('inbound'),
             'SmsMethod' => 'POST',
         ]));
+
+        $service = $this->serviceHolding($numberSid);
+        if ($service !== null && ($service['use_inbound_webhook_on_number'] ?? false) !== true) {
+            throw new TwilioError(409, null, "This number is in the Messaging Service \"{$service['friendly_name']}\", which keeps incoming texts to itself. In Twilio → Messaging → Services → {$service['friendly_name']} → Integration, choose \"Defer to sender's webhook\", then choose the number here again.");
+        }
     }
 
     /** @return string Twilio's id for the text (SM…) */

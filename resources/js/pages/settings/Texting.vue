@@ -68,6 +68,7 @@ const TWILIO = {
     numbers: 'https://console.twilio.com/us1/develop/phone-numbers/manage/search',
     registration: 'https://console.twilio.com/us1/develop/sms/regulatory-compliance/a2p-10dlc-overview',
     billing: 'https://console.twilio.com/us1/billing/manage-billing/billing-overview',
+    services: 'https://console.twilio.com/us1/develop/sms/services',
 };
 </script>
 
@@ -85,7 +86,7 @@ const TWILIO = {
             </li>
         </ol>
 
-        <SettingsSection v-if="current === 'before'" title="Before you start" description="Four things in Twilio, once. Each opens the page in Twilio where it’s done.">
+        <SettingsSection v-if="current === 'before'" title="Before you start" description="Five things in Twilio, once. Each opens the page in Twilio where it’s done.">
             <ul class="texting-checklist">
                 <li>
                     <b>A Twilio account</b> on the Security or Enterprise edition: the ones Twilio signs a BAA for.
@@ -102,6 +103,11 @@ const TWILIO = {
                 <li>
                     <b>The number registered for business texting</b> (A2P 10DLC). US carriers block texts from numbers that aren’t.
                     <a :href="TWILIO.registration" target="_blank" rel="noopener" class="plain-link">Register <i class="ti ti-external-link" aria-hidden="true"></i></a>
+                </li>
+                <li>
+                    <b>Its HELP reply</b>: Twilio answers STOP, START and HELP itself. In its Messaging Service (Opt-Out Management), make the HELP reply name your clinic, how to reach you, and
+                    <i>“If this is an emergency, call 911, or call or text 988.”</i>
+                    <a :href="TWILIO.services" target="_blank" rel="noopener" class="plain-link">Open <i class="ti ti-external-link" aria-hidden="true"></i></a>
                 </li>
             </ul>
             <div class="connect-actions mt-3">
