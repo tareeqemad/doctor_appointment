@@ -41,6 +41,12 @@ class PatientMessage extends Model
         return $this->belongsTo(Patient::class);
     }
 
+    /** @return BelongsTo<Appointment, $this> the session it is about, if any */
+    public function appointment(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class);
+    }
+
     /** @return BelongsTo<Task, $this> an inbound text: the inbox task it went to */
     public function task(): BelongsTo
     {

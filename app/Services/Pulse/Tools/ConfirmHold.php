@@ -4,7 +4,7 @@ namespace App\Services\Pulse\Tools;
 
 use App\Actions\Appointments\BookAppointment;
 use App\Actions\Appointments\DecideApproval;
-use App\Actions\Appointments\TextAboutAppointment;
+use App\Actions\Appointments\MessageAboutAppointment;
 use App\Actions\Appointments\VisitRequestTask;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 /** The caller said yes to the time Pulse is holding: it is booked (or requested, when the type's policy asks for approval: DecideApproval). */
 class ConfirmHold extends Tool
 {
-    public function __construct(private BookAppointment $bookAppointment, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask) {}
+    public function __construct(private BookAppointment $bookAppointment, private MessageAboutAppointment $messageAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask) {}
 
     public function description(): string
     {
@@ -56,7 +56,7 @@ class ConfirmHold extends Tool
             };
 
             $this->bookAppointment->booked($visit);
-            DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED));
+            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageAboutAppointment::BOOKED));
 
             return (new VisitResource($visit->fresh()))->resolve();
         });

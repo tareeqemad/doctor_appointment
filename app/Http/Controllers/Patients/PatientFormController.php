@@ -26,7 +26,7 @@ class PatientFormController extends Controller
     {
         $sent = $sendForms->handle($patient, $request->templates());
 
-        return $this->sent($patient, $sent['forms']->count(), $sent['text'] !== null);
+        return $this->sent($patient, $sent['forms']->count(), $sent['message'] !== null);
     }
 
     /** The link again, for whatever they still have to fill in. */
@@ -34,7 +34,7 @@ class PatientFormController extends Controller
     {
         abort_unless($patient->forms()->open()->exists(), 409, 'Nothing is waiting for them.');
 
-        return $this->sent($patient, $patient->forms()->open()->count(), $sendForms->text($patient) !== null);
+        return $this->sent($patient, $patient->forms()->open()->count(), $sendForms->tell($patient) !== null);
     }
 
     public function destroy(Patient $patient, PatientForm $form): RedirectResponse
@@ -67,12 +67,12 @@ class PatientFormController extends Controller
         ]);
     }
 
-    private function sent(Patient $patient, int $forms, bool $texted): RedirectResponse
+    private function sent(Patient $patient, int $forms, bool $reached): RedirectResponse
     {
         $what = $forms === 1 ? 'One form waits' : "{$forms} forms wait";
 
-        return $texted
-            ? back()->with('success', "{$what} for {$patient->first_name}: texted them the link.")
-            : back()->with('warning', "{$what} for {$patient->first_name}, but they have no number that takes texts: ask them to call, or add a mobile number.");
+        return $reached
+            ? back()->with('success', "{$what} for {$patient->first_name}: sent them the link.")
+            : back()->with('warning', "{$what} for {$patient->first_name}, but no text or email reaches them: add a mobile number, or record that they agreed to emails.");
     }
 }

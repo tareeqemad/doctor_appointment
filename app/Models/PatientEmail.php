@@ -16,11 +16,15 @@ class PatientEmail extends Model
 
     protected $guarded = ['id'];
 
+    /** As the database defaults it: nobody is emailed until they agree. */
+    protected $attributes = ['can_receive_email' => false];
+
     protected function casts(): array
     {
         return [
             'email' => 'encrypted',
             'is_primary' => 'boolean',
+            'can_receive_email' => 'boolean',
         ];
     }
 

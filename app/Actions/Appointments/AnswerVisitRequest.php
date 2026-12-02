@@ -21,7 +21,7 @@ class AnswerVisitRequest
     public function __construct(
         private ChangeAppointmentStatus $changeStatus,
         private BookAppointment $bookAppointment,
-        private TextAboutAppointment $textAbout,
+        private MessageAboutAppointment $messageAbout,
         private VisitRequestTask $requestTask,
         private AvailabilityService $availability,
     ) {}
@@ -48,7 +48,7 @@ class AnswerVisitRequest
                 $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient, isMove: true);
             }
             // answered by the rules, on their own: the text waits for the texting hours
-            DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED, politely: $because !== null));
+            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageAboutAppointment::BOOKED, politely: $because !== null));
 
             return $visit;
         });
@@ -62,8 +62,8 @@ class AnswerVisitRequest
             $this->requestTask->close($visit, ($unanswered ? 'Declined: no one answered in time' : 'Declined').($old ? ' (their first time stands)' : ''));
             $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
             DB::afterCommit(fn () => $old
-                ? $this->textAbout->handle($old, TextAboutAppointment::MOVE_DECLINED, politely: $unanswered)
-                : $this->textAbout->handle($visit, TextAboutAppointment::DECLINED, politely: $unanswered));
+                ? $this->messageAbout->handle($old, MessageAboutAppointment::MOVE_DECLINED, politely: $unanswered)
+                : $this->messageAbout->handle($visit, MessageAboutAppointment::DECLINED, politely: $unanswered));
 
             return $visit;
         });
@@ -74,7 +74,7 @@ class AnswerVisitRequest
     {
         return DB::transaction(function () use ($visit) {
             $this->changeStatus->handle($visit, AppointmentStatus::Cancelled, 'provider_unavailable', CancellationParty::Clinic);
-            DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::WITHDRAWN));
+            DB::afterCommit(fn () => $this->messageAbout->handle($visit, MessageAboutAppointment::WITHDRAWN));
 
             return $visit;
         });

@@ -22,6 +22,7 @@ const props = defineProps({
     visitCounts: Object,
     glance: Object,
     texts: Array,
+    emailConsent: Object,
     tasks: Array,
     consents: Array,
     mergedFrom: Array,
@@ -41,6 +42,18 @@ const props = defineProps({
 // ── Care ending, or coming back ──
 const endingCare = ref(false);
 const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && router.post(`/patients/${props.patient.ulid}/care`, {}, { preserveScroll: true });
+
+// ── Emails: only to an address the client agreed to, after hearing what they are ──
+const recordingEmail = ref(false);
+const emailForm = useForm({ email: '', agreed: false, instead_of_texts: false });
+function recordEmailConsent(email) {
+    emailForm.defaults({ email, agreed: false, instead_of_texts: !props.emailConsent.takes_texts }).reset();
+    emailForm.clearErrors();
+    recordingEmail.value = true;
+}
+const saveEmailConsent = () =>
+    emailForm.post(`/patients/${props.patient.ulid}/email-consent`, { preserveScroll: true, onSuccess: () => (recordingEmail.value = false), onError: () => focus_first_error() });
+const stopEmails = () => confirm(`Stop the clinic's emails to ${props.patient.name}?`) && router.delete(`/patients/${props.patient.ulid}/email-consent`, { preserveScroll: true });
 
 // ── How they found the clinic (Clients → Journey counts it) ──
 const editingReferral = ref(false);
@@ -116,9 +129,21 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                                 <small :class="{ 'chart-texts-no': phone.texts === 'Texted STOP' }"> · {{ phone.texts }}</small>
                             </dd>
                         </template>
-                        <template v-for="email in patient.emails" :key="email">
+                        <template v-for="email in patient.emails" :key="email.email">
                             <dt>Email</dt>
-                            <dd>{{ email }}</dd>
+                            <dd>
+                                {{ email.email }}
+                                <small> · {{ email.takes_email ? (patient.prefers_email ? 'Messages come here' : 'Takes emails') : 'No emails' }}</small>
+                                <button v-if="emailConsent && !email.takes_email" type="button" class="chart-edit" @click="recordEmailConsent(email.email)">They agreed</button>
+                                <button v-else-if="emailConsent" type="button" class="chart-edit" @click="stopEmails">Stop emails</button>
+                            </dd>
+                        </template>
+                        <template v-if="!patient.emails.length && emailConsent">
+                            <dt>Email</dt>
+                            <dd>
+                                <span class="text-muted">None on file</span>
+                                <button type="button" class="chart-edit" @click="recordEmailConsent('')">Add, with their agreement</button>
+                            </dd>
                         </template>
                         <dt>Provider</dt>
                         <dd>{{ patient.provider ?? 'None yet' }}</dd>
@@ -182,14 +207,14 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     <p v-else class="chart-empty">None recorded.</p>
                 </Card>
 
-                <Card title="Texts" class="mt-3">
+                <Card title="Messages" class="mt-3">
                     <div v-if="texts.length" class="transcript">
                         <p v-for="(text, index) in texts" :key="index" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
-                            <b>{{ textAuthor(text) }} · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
+                            <b>{{ textAuthor(text) }}<template v-if="text.is_email"> · by email</template> · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
                             {{ text.body }}
                         </p>
                     </div>
-                    <p v-else class="chart-empty">No texts yet.</p>
+                    <p v-else class="chart-empty">No texts or emails yet.</p>
                 </Card>
             </div>
 
@@ -261,6 +286,28 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
         </Modal>
 
         <EndCareModal v-model="endingCare" :client="{ ulid: patient.ulid, name: patient.name }" :reasons="endedCareReasons" />
+
+        <Modal v-model="recordingEmail" :title="`Emails to ${patient.name}`">
+            <form id="emailConsentForm" class="form-grid" novalidate @submit.prevent="saveEmailConsent">
+                <FilterField label="Email" for="consentEmail" :error="emailForm.errors.email" class="is-wide">
+                    <input id="consentEmail" v-model="emailForm.email" v-autofocus type="email" class="form-control" :class="{ 'is-invalid': emailForm.errors.email }" maxlength="254" />
+                </FilterField>
+                <p class="form-note is-wide"><i class="ti ti-info-circle" aria-hidden="true"></i> Read or show them this first: “{{ emailConsent?.disclosure }}”</p>
+                <label class="form-check is-wide">
+                    <input v-model="emailForm.agreed" class="form-check-input" type="checkbox" :class="{ 'is-invalid': emailForm.errors.agreed }" />
+                    <span class="form-check-label">They heard it and agreed to the clinic's emails</span>
+                </label>
+                <p v-if="emailForm.errors.agreed" class="invalid-feedback d-block is-wide">{{ emailForm.errors.agreed }}</p>
+                <label v-if="emailConsent?.takes_texts" class="form-check is-wide">
+                    <input v-model="emailForm.instead_of_texts" class="form-check-input" type="checkbox" />
+                    <span class="form-check-label">Email them instead of texting</span>
+                </label>
+            </form>
+            <template #footer>
+                <ActionButton action="cancel" @click="recordingEmail = false" />
+                <ActionButton action="save" type="submit" form="emailConsentForm" :disabled="emailForm.processing || !emailForm.agreed">Record</ActionButton>
+            </template>
+        </Modal>
 
         <Modal v-model="editingReferral" title="How they found you">
             <form id="referralForm" class="form-grid" novalidate @submit.prevent="saveReferral">

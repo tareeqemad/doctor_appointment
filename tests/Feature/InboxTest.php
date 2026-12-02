@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Actions\Appointments\TextAboutAppointment;
+use App\Actions\Appointments\MessageAboutAppointment;
 use App\Actions\Appointments\VisitRequestTask;
 use App\Actions\Messages\CallInstead;
 use App\Enums\Actor;
@@ -524,8 +524,8 @@ class InboxTest extends TestCase
     public function test_a_patient_withdraws_a_request_from_its_text_and_it_leaves_the_inbox(): void
     {
         $visit = $this->requested();
-        $text = app(TextAboutAppointment::class)->handle($visit, TextAboutAppointment::BOOKED)->sole();
-        $this->assertStringContainsString("We'll text you once it's confirmed. See or withdraw it:", $text->body);
+        $text = app(MessageAboutAppointment::class)->handle($visit, MessageAboutAppointment::BOOKED)->sole();
+        $this->assertStringContainsString("We'll let you know once it's confirmed. See or withdraw it:", $text->body);
         preg_match('#/v/([A-Za-z0-9]{40})#', $text->body, $link);
 
         $this->get("/v/{$link[1]}")->assertInertia(fn (Assert $page) => $page->where('visit.status', 'requested')->where('visit.late_cancel', null));

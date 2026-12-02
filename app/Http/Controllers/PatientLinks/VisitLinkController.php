@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\PatientLinks;
 
 use App\Actions\Appointments\ChangeAppointmentStatus;
+use App\Actions\Appointments\MessageAboutAppointment;
 use App\Actions\Appointments\MoveAppointment;
-use App\Actions\Appointments\TextAboutAppointment;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\CancellationParty;
@@ -102,7 +102,7 @@ class VisitLinkController extends Controller
      * provider). The link was texted to the phone on their chart, so whoever holds it proved that
      * phone. They land on the new visit's page.
      */
-    public function move(Request $request, MoveAppointment $move, TextAboutAppointment $textAbout): RedirectResponse
+    public function move(Request $request, MoveAppointment $move, MessageAboutAppointment $messageAbout): RedirectResponse
     {
         $link = $this->link($request);
         $visit = $link->appointment;
@@ -111,12 +111,12 @@ class VisitLinkController extends Controller
 
         $moved = $move->handle($visit, $visit->provider, $startsAt, Actor::PatientLink, provenPhoneHash: $visit->patient->textablePhone()?->number_hash);
 
-        return to_route('visit-link.show', $textAbout->link($moved))->with('success', $moved->status === AppointmentStatus::Requested
+        return to_route('visit-link.show', $messageAbout->link($moved))->with('success', $moved->status === AppointmentStatus::Requested
             ? clinic_words('Asked for the new time: your :visit stays as it was until the clinic answers.')
             : 'Moved. See you then!');
     }
 
-    /** What this link lets its holder do (TextAboutAppointment::link): the contact all of it, anyone with them confirm. */
+    /** What this link lets its holder do (MessageAboutAppointment::link): the contact all of it, anyone with them confirm. */
     private function may(PatientAccessToken $link, string $action): bool
     {
         return in_array($action, $link->scopes, true);

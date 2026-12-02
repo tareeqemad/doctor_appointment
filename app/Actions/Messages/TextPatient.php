@@ -6,6 +6,7 @@ use App\Enums\Channel;
 use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
+use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Models\PatientMessage;
@@ -25,10 +26,10 @@ use Throwable;
  */
 class TextPatient
 {
-    public function __construct(private SmsService $sms, private CallInstead $callInstead) {}
+    public function __construct(private SmsService $sms, private CallInstead $callInstead, private MarkMessageFailed $markFailed) {}
 
     /** @return PatientMessage|null null when the patient has no number to text */
-    public function handle(Patient $patient, string $body, ?string $keptAs = null, bool $politely = false, bool $mustReach = false, ?string $timezone = null): ?PatientMessage
+    public function handle(Patient $patient, string $body, ?string $keptAs = null, bool $politely = false, bool $mustReach = false, ?string $timezone = null, ?Appointment $about = null): ?PatientMessage
     {
         if ($patient->textablePhone() === null) {
             if ($mustReach) {
@@ -49,6 +50,7 @@ class TextPatient
             'status' => MessageStatus::Queued,
             'send_after' => $sendAt->isFuture() ? $sendAt : null,
             'must_reach' => $mustReach,
+            'appointment_id' => $about?->id,
         ]);
 
         if ($message->send_after === null) {
@@ -66,7 +68,7 @@ class TextPatient
     {
         $phone = $message->patient->textablePhone();
         if ($phone === null) {
-            $this->failed($message, 'no number that takes texts');
+            $this->markFailed->handle($message, 'no number that takes texts');
 
             return;
         }
@@ -75,17 +77,7 @@ class TextPatient
             $message->update(['external_message_id' => $this->sms->send($phone->number, $body ?? $message->body), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
         } catch (Throwable $failure) {
             report($failure);
-            $this->failed($message, 'the text failed to send');
-        }
-    }
-
-    /** It didn't go (or the provider later said it wasn't delivered): marked failed, and a person calls when it had to reach them. */
-    public function failed(PatientMessage $message, string $why): void
-    {
-        $message->update(['status' => MessageStatus::Failed, 'send_after' => null]);
-
-        if ($message->must_reach) {
-            $this->callInstead->handle($message->patient, $message->body, $why);
+            $this->markFailed->handle($message, 'the text failed to send');
         }
     }
 }

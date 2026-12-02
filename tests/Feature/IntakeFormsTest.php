@@ -128,7 +128,7 @@ class IntakeFormsTest extends TestCase
     public function test_a_person_opens_their_link_with_their_birth_date_and_signs_a_sealed_form(): void
     {
         $intake = $this->intake();
-        $this->post("/patients/{$this->alex->ulid}/forms", ['forms' => [$intake->ulid]])->assertSessionHas('success', 'One form waits for Alex: texted them the link.');
+        $this->post("/patients/{$this->alex->ulid}/forms", ['forms' => [$intake->ulid]])->assertSessionHas('success', 'One form waits for Alex: sent them the link.');
         $this->assertStringNotContainsString('intake', Str::lower($this->sent->last()['body']));   // the text names no form, only the clinic
         $link = $this->linkTo('+12125550101');
         $form = PatientForm::sole();

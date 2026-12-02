@@ -10,12 +10,12 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The provider's word on a text we sent (the current clinic's): delivered, or not, and then it is a
- * failed text like any other (TextPatient::failed: a person calls when it had to reach them). A text
+ * failed text like any other (MarkMessageFailed: a person calls when it had to reach them). A text
  * still on its way changes nothing, and a late or repeated report never undoes the final word.
  */
 class RecordDeliveryReport
 {
-    public function __construct(private TextPatient $textPatient) {}
+    public function __construct(private MarkMessageFailed $markFailed) {}
 
     public function handle(DeliveryReport $report): void
     {
@@ -37,7 +37,7 @@ class RecordDeliveryReport
             if ($report->delivered) {
                 $message->update(['status' => MessageStatus::Delivered]);
             } else {
-                $this->textPatient->failed($message, $report->reason ? "the text wasn't delivered: {$report->reason}" : "the text wasn't delivered");
+                $this->markFailed->handle($message, $report->reason ? "the text wasn't delivered: {$report->reason}" : "the text wasn't delivered");
             }
         });
     }

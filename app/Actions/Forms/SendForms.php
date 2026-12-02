@@ -2,7 +2,7 @@
 
 namespace App\Actions\Forms;
 
-use App\Actions\Messages\TextPatient;
+use App\Actions\Messages\MessagePatient;
 use App\Enums\Actor;
 use App\Enums\PatientFormStatus;
 use App\Enums\TokenPurpose;
@@ -13,26 +13,27 @@ use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\PatientForm;
 use App\Models\PatientMessage;
+use App\Support\Messaging\PatientNotice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * Sends forms to one person: each form waits for them once (sent again, it's the same one), at its
- * latest version, and one text carries a private link to all they still have to fill in (/f/{token}).
- * The link opens only after they give their date of birth (the forms hold health information), and
- * the text says nothing but the clinic's name.
+ * latest version, and one message (a text, or an email for someone who agreed to them) carries a private
+ * link to all they still have to fill in (/f/{token}). The link opens only after they give their date of
+ * birth (the forms hold health information), and the message says nothing but the clinic's name.
  */
 class SendForms
 {
     /** How long a forms link works. */
     public const LINK_DAYS = 14;
 
-    public function __construct(private TextPatient $textPatient) {}
+    public function __construct(private MessagePatient $messagePatient) {}
 
     /**
      * @param  Collection<int, FormTemplate>  $templates
-     * @return array{forms: Collection<int, PatientForm>, text: ?PatientMessage} text: null when they have no number that takes texts
+     * @return array{forms: Collection<int, PatientForm>, message: ?PatientMessage} message: null when no text or email reaches them
      */
     public function handle(Patient $person, Collection $templates, ?Appointment $before = null): array
     {
@@ -46,16 +47,22 @@ class SendForms
                 'status' => PatientFormStatus::Sent,
             ])));
 
-        return ['forms' => $forms, 'text' => $this->text($person, $before)];
+        return ['forms' => $forms, 'message' => $this->tell($person, $before)];
     }
 
-    /** One text with their link, to fill in everything still open. */
-    public function text(Patient $person, ?Appointment $before = null): ?PatientMessage
+    /** One message with their link, to fill in everything still open: a text, or an email for someone who agreed to them. */
+    public function tell(Patient $person, ?Appointment $before = null): ?PatientMessage
     {
-        $clinic = Organization::findOrFail($person->organization_id);
         $when = $before ? ' before your '.clinic_words(':visit').' on '.$before->localStart()->format('D, M j') : '';
 
-        return $this->textPatient->handle($person, "{$clinic->name}: please fill in your forms{$when}: {$this->link($person)} Reply STOP to opt out.");
+        return $this->messagePatient->handle($person, new PatientNotice(
+            clinic: Organization::findOrFail($person->organization_id)->name,
+            subject: 'Your forms',
+            body: "please fill in your forms{$when}.",
+            actionLabel: 'Fill them in',
+            actionUrl: $this->link($person),
+            withOptOut: true,
+        ));
     }
 
     /** A new link to their forms; only its hash is stored. */

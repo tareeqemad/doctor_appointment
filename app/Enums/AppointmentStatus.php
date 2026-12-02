@@ -71,13 +71,13 @@ enum AppointmentStatus: string implements HasBadge
         return in_array($next, $this->nextStatuses(), true);
     }
 
-    /** Statuses that occupy a time slot (used by availability & overlap checks). */
     /** A booked visit that can still be moved, cancelled or listed as coming up: requested or confirmed. */
     public static function stillToCome(): array
     {
         return [self::Requested, self::Confirmed];
     }
 
+    /** Statuses that occupy a time slot (used by availability & overlap checks). */
     public static function blocking(): array
     {
         return [self::Requested, self::Pending, self::Confirmed, self::CheckedIn];

@@ -35,6 +35,7 @@ use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Patients\ClientCareController;
 use App\Http\Controllers\Patients\ClientGroupController;
 use App\Http\Controllers\Patients\ClientJourneyController;
+use App\Http\Controllers\Patients\EmailConsentController;
 use App\Http\Controllers\Patients\PatientFormController;
 use App\Http\Controllers\Patients\ReachOutToClientController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
@@ -188,6 +189,8 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::get('/client-groups/{clientGroup}', [ClientGroupController::class, 'show'])->whereUlid('clientGroup')->name('client-groups.show');
         });
         Route::patch('/patients/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('patients.referral');
+        Route::post('/patients/{patient}/email-consent', [EmailConsentController::class, 'store'])->middleware('can:patients.edit')->name('patients.email-consent.store');
+        Route::delete('/patients/{patient}/email-consent', [EmailConsentController::class, 'destroy'])->middleware('can:patients.edit')->name('patients.email-consent.destroy');
         Route::post('/patients/{patient}/reach-out', ReachOutToClientController::class)->middleware('can:tasks.work')->name('patients.reach-out');
         Route::middleware('can:patients.edit')->group(function () {
             Route::post('/patients/{patient}/care', [ClientCareController::class, 'store'])->name('patients.care.resume');

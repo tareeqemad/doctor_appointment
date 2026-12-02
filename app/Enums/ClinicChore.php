@@ -8,7 +8,7 @@ use App\Actions\Appointments\EscalateRequests;
 use App\Actions\Appointments\ExpireHolds;
 use App\Actions\Appointments\SendDueReminders;
 use App\Actions\Clients\QueueClientFollowUps;
-use App\Actions\Messages\SendQueuedTexts;
+use App\Actions\Messages\SendQueuedMessages;
 use Illuminate\Console\Scheduling\Event;
 
 /**
@@ -18,7 +18,7 @@ use Illuminate\Console\Scheduling\Event;
 enum ClinicChore: string
 {
     case SendReminders = 'send_reminders';
-    case SendQueuedTexts = 'send_queued_texts';
+    case SendQueuedMessages = 'send_queued_messages';
     case ExpireHolds = 'expire_holds';
     case AnswerOverdueRequests = 'answer_overdue_requests';
     case EscalateRequests = 'escalate_requests';
@@ -30,7 +30,7 @@ enum ClinicChore: string
     {
         return match ($this) {
             self::SendReminders => 'appointments:send-reminders',
-            self::SendQueuedTexts => 'messages:send-queued',
+            self::SendQueuedMessages => 'messages:send-queued',
             self::ExpireHolds => 'appointments:expire-holds',
             self::AnswerOverdueRequests => 'appointments:answer-overdue-requests',
             self::EscalateRequests => 'appointments:escalate-requests',
@@ -43,7 +43,7 @@ enum ClinicChore: string
     {
         return match ($this) {
             self::SendReminders => 'Text patients the reminders that are due',
-            self::SendQueuedTexts => "Send the texts that waited for each clinic's texting hours",
+            self::SendQueuedMessages => "Send the texts and emails that waited for each clinic's hours",
             self::ExpireHolds => 'Free the times Pulse held that were never confirmed',
             self::AnswerOverdueRequests => 'Answer the visit requests no one answered in time, as each clinic chose',
             self::EscalateRequests => 'Raise the visit requests about to run out of time, and tell the clinic',
@@ -57,7 +57,7 @@ enum ClinicChore: string
     {
         return match ($this) {
             self::SendReminders, self::EscalateRequests => $event->everyFiveMinutes(),
-            self::SendQueuedTexts, self::ExpireHolds, self::AnswerOverdueRequests => $event->everyMinute(),
+            self::SendQueuedMessages, self::ExpireHolds, self::AnswerOverdueRequests => $event->everyMinute(),
             self::PruneIdempotencyKeys => $event->dailyAt('03:17'),
             self::QueueClientFollowUps => $event->dailyAt('12:43'),   // UTC: early morning across the US, waiting when the desk opens
         };
@@ -74,7 +74,7 @@ enum ClinicChore: string
     {
         return app(match ($this) {
             self::SendReminders => SendDueReminders::class,
-            self::SendQueuedTexts => SendQueuedTexts::class,
+            self::SendQueuedMessages => SendQueuedMessages::class,
             self::ExpireHolds => ExpireHolds::class,
             self::AnswerOverdueRequests => AnswerOverdueRequests::class,
             self::EscalateRequests => EscalateRequests::class,

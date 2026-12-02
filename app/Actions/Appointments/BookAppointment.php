@@ -7,7 +7,6 @@ use App\Actions\Forms\SendFormsToNewClients;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AutoApprovalReason;
-use App\Enums\Channel;
 use App\Enums\ConfirmationMethod;
 use App\Enums\ReminderStatus;
 use App\Enums\VisitMode;
@@ -43,7 +42,7 @@ class BookAppointment
     /** How long Pulse may keep a time while the caller makes up their mind. */
     public const HOLD_MINUTES = 5;
 
-    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask, private ReachOutToClient $reachOut, private SendFormsToNewClients $sendForms) {}
+    public function __construct(private AvailabilityService $availability, private MessageAboutAppointment $messageAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask, private ReachOutToClient $reachOut, private SendFormsToNewClients $sendForms) {}
 
     /**
      * @param  array{status: AppointmentStatus, because: ?AutoApprovalReason, checks: list<array{key: string, label: string, passed: bool}>}|null  $approval  already decided by the caller (DecideApproval), else decided here
@@ -124,7 +123,7 @@ class BookAppointment
 
         // A series texts once, for its first visit (BookAppointmentSeries); texts leave after the commit.
         if ($series === null) {
-            DB::afterCommit(fn () => $this->textAbout->handle($appointment, TextAboutAppointment::BOOKED));
+            DB::afterCommit(fn () => $this->messageAbout->handle($appointment, MessageAboutAppointment::BOOKED));
         }
 
         return $appointment;
@@ -159,7 +158,7 @@ class BookAppointment
         $at = $hours > 0 ? $settings->lastTextingMoment($appointment->starts_at->copy()->subHours($hours), $appointment->location->timezone) : null;
 
         if ($at?->isFuture() && ! $appointment->reminders()->where('status', ReminderStatus::Scheduled)->exists()) {   // one at a time (the database holds it)
-            $appointment->reminders()->create(['channel' => Channel::Sms, 'scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);
+            $appointment->reminders()->create(['scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);
         }
     }
 

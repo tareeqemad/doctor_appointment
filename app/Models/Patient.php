@@ -61,6 +61,12 @@ class Patient extends Model
     }
 
     /** The number to text: one the patient allowed texts on, the primary one first. */
+    /** The address the patient agreed to get the clinic's emails at (their main one first), or null. */
+    public function emailableAddress(): ?PatientEmail
+    {
+        return $this->emails()->where('can_receive_email', true)->orderByDesc('is_primary')->first();
+    }
+
     public function textablePhone(): ?PatientPhone
     {
         return $this->phones()->where('can_receive_sms', true)->orderByDesc('is_primary')->first();

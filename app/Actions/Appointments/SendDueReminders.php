@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 class SendDueReminders
 {
-    public function __construct(private TextAboutAppointment $textAbout) {}
+    public function __construct(private MessageAboutAppointment $messageAbout) {}
 
     /** @return int reminders handled */
     public function handle(): int
@@ -43,7 +43,7 @@ class SendDueReminders
         $stillOn = in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::Pending], true) && $visit->starts_at->isFuture();
 
         DB::transaction(function () use ($reminder, $visit, $stillOn) {
-            $texts = $stillOn ? $this->textAbout->handle($visit, TextAboutAppointment::REMINDER, politely: true) : collect();
+            $texts = $stillOn ? $this->messageAbout->handle($visit, MessageAboutAppointment::REMINDER, politely: true) : collect();
             // a text waiting for the texting hours is on its way (messages:send-queued); whether it reached them is its own status
             $texts->each(fn (?PatientMessage $text, int $patientId) => $reminder->recipients()->create(['patient_id' => $patientId, 'patient_message_id' => $text?->id]));
             $reminder->update(['status' => $stillOn ? ReminderStatus::Sent : ReminderStatus::Skipped]);

@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  * A patient's cancellation inside the clinic's late-cancellation window is stamped as late then, so a
  * later change of the window doesn't rewrite history. A move to another time ($isMove) is not one.
  *
- * A session together its contact cancels is texted to the others in it (TextAboutAppointment::CALLED_OFF).
+ * A session together its contact cancels is texted to the others in it (MessageAboutAppointment::CALLED_OFF).
  *
  * A visit that leaves "requested" any way (the patient withdraws it by link, Pulse or the front desk
  * cancels it) closes its request task, so nothing waits in the inbox for a visit that's gone. An
@@ -27,7 +27,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ChangeAppointmentStatus
 {
-    public function __construct(private VisitRequestTask $requestTask, private TextAboutAppointment $textAbout) {}
+    public function __construct(private VisitRequestTask $requestTask, private MessageAboutAppointment $messageAbout) {}
 
     /** @throws ValidationException when the visit can't go there from where it is */
     public function handle(Appointment $appointment, AppointmentStatus $next, ?string $cancellationReason = null, ?CancellationParty $cancelledBy = null, bool $isMove = false): Appointment
@@ -65,7 +65,7 @@ class ChangeAppointmentStatus
 
         // a session together the contact called off: the others hear it from the clinic, not by surprise
         if ($next === AppointmentStatus::Cancelled && ! $isMove && ! $wasRequested && $appointment->client_group_id !== null && $appointment->cancelled_by_party === CancellationParty::Patient) {
-            DB::afterCommit(fn () => $this->textAbout->handle($appointment, TextAboutAppointment::CALLED_OFF));
+            DB::afterCommit(fn () => $this->messageAbout->handle($appointment, MessageAboutAppointment::CALLED_OFF));
         }
 
         if ($wasRequested) {

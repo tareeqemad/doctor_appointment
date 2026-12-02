@@ -107,7 +107,7 @@ class VisitTextsTest extends TestCase
         $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);
         $this->assertSame($visit->id, $moved->rescheduled_from_appointment_id);
         $this->assertSame(AppointmentStatus::Confirmed, $moved->status);
-        $this->assertStringContainsString("you're booked for Wed, Mar 3 at 11:00 AM", PatientMessage::latest('id')->first()->body);
+        $this->assertStringContainsString('your visit moved to Wed, Mar 3 at 11:00 AM', PatientMessage::latest('id')->first()->body);   // the new time, said as a move
         $this->patch("/appointments/{$visit->ulid}/move", ['starts_at' => CarbonImmutable::parse('2027-03-03 13:00', 'America/Denver')->toIso8601String(), 'provider' => $this->provider->ulid])->assertStatus(409);
     }
 

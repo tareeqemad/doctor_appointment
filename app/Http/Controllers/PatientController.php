@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Messages\ChangeEmailConsent;
 use App\Actions\Messages\ChangeTextConsent;
 use App\Enums\AppointmentStatus;
 use App\Enums\Attendance;
@@ -24,6 +25,7 @@ use App\Models\FormTemplate;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientConsent;
+use App\Models\PatientEmail;
 use App\Models\PatientForm;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
@@ -131,11 +133,14 @@ class PatientController extends Controller
                 'status' => badge($chart->status),
                 'provider' => $chart->primaryProvider?->display_name,
                 'since' => $chart->created_at->format('M j, Y'),
-                'emails' => $chart->emails->pluck('email'),
+                // each address, and whether they agreed to the clinic's emails there; how messages reach them
+                'emails' => $chart->emails->sortByDesc('is_primary')->values()->map(fn (PatientEmail $email) => ['email' => $email->email, 'takes_email' => $email->can_receive_email]),
+                'prefers_email' => $chart->preferred_contact_channel === Channel::Email,
                 'referral_source' => $chart->referral_source,
                 'referral' => $chart->referral_source ? collect(constants('referral_sources'))->firstWhere('value', $chart->referral_source)['label'] ?? $chart->referral_source : null,
                 'referral_note' => $chart->referral_note,
             ],
+            'emailConsent' => fn () => request()->user()->can('patients.edit') ? ['disclosure' => ChangeEmailConsent::DISCLOSURE, 'takes_texts' => $chart->textablePhone() !== null] : null,
             'referralSources' => fn () => constants('referral_sources'),
             'endedCareReasons' => fn () => constants('ended_care_reasons'),
             'endedCare' => $chart->ended_care_on ? [
@@ -198,7 +203,9 @@ class PatientController extends Controller
                 'upcoming' => $chart->sessions()->expectedAhead()->count(),
                 'past' => $chart->sessions()->where('appointments.starts_at', '<', now())->count(),
             ],
-            'texts' => $chart->messages()->where('channel', Channel::Sms)->latest('id')->limit(self::TEXTS_SHOWN)->get()->reverse()->values()->map(fn (PatientMessage $text) => [
+            // what passed between them and the clinic, texts and emails, in order
+            'texts' => $chart->messages()->whereIn('channel', [Channel::Sms, Channel::Email])->latest('id')->limit(self::TEXTS_SHOWN)->get()->reverse()->values()->map(fn (PatientMessage $text) => [
+                'is_email' => $text->channel === Channel::Email,
                 'from' => $text->direction === Direction::Inbound ? 'patient' : ($text->author_type === MessageAuthor::Staff ? 'staff' : 'clinic'),
                 'body' => $text->body,
                 'at' => $text->created_at->diffForHumans(),

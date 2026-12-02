@@ -326,7 +326,7 @@ class DatabaseConstraintsTest extends TestCase
     {
         $appointmentId = $this->book('2026-12-07 09:00', '2026-12-07 09:30');
         $reminder = fn (string $status) => DB::table('appointment_reminders')->insertGetId([
-            'organization_id' => $this->clinic['organization_id'], 'appointment_id' => $appointmentId, 'channel' => 'sms', 'scheduled_at' => '2026-12-06 09:00', 'status' => $status,
+            'organization_id' => $this->clinic['organization_id'], 'appointment_id' => $appointmentId, 'scheduled_at' => '2026-12-06 09:00', 'status' => $status,
         ]);
 
         $this->assertRejected('23514', fn () => $reminder('failed'));   // whether a text failed is its message's status, not the reminder's

@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\Channel;
 use App\Enums\ReminderStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
@@ -21,7 +20,6 @@ class AppointmentReminder extends Model
     {
         return [
             'status' => ReminderStatus::class,
-            'channel' => Channel::class,
             'scheduled_at' => 'datetime',
         ];
     }

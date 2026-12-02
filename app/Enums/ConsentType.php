@@ -6,6 +6,7 @@ namespace App\Enums;
 enum ConsentType: string
 {
     case Sms = 'sms';
+    case Email = 'email';
     case VoiceCalls = 'voice_calls';
     case CallRecording = 'call_recording';
     case AiCommunication = 'ai_communication';
@@ -15,6 +16,7 @@ enum ConsentType: string
     {
         return match ($this) {
             self::Sms => 'Texts',
+            self::Email => 'Emails',
             self::VoiceCalls => 'Calls',
             self::CallRecording => 'Call recording',
             self::AiCommunication => 'Talking with Pulse',
