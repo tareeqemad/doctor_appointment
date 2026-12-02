@@ -33,6 +33,7 @@ class BookingSettingsController extends Controller
         'late_cancel_hours' => 'Late within (hours)',
         'late_cancel_policy' => 'What applies',
         'follow_up_after_days' => 'Follow up after (days)',
+        'follow_up_to_inbox' => 'Put them in the inbox each morning',
     ];
 
     public function show(): Response

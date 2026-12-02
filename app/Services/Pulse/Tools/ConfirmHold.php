@@ -55,7 +55,7 @@ class ConfirmHold extends Tool
                 default => null,
             };
 
-            $this->bookAppointment->scheduleReminder($visit);
+            $this->bookAppointment->booked($visit);
             DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED));
 
             return (new VisitResource($visit->fresh()))->resolve();

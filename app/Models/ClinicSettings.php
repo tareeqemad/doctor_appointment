@@ -21,6 +21,7 @@ use RuntimeException;
  * @property int $slot_step_minutes
  * @property int $late_cancel_hours
  * @property int $follow_up_after_days
+ * @property bool $follow_up_to_inbox
  * @property ?string $late_cancel_policy
  * @property int $reminder_hours
  * @property ?string $urgent_alert_phone
@@ -92,6 +93,7 @@ class ClinicSettings extends Model
             'slot_step_minutes' => 'integer',
             'late_cancel_hours' => 'integer',
             'follow_up_after_days' => 'integer',
+            'follow_up_to_inbox' => 'boolean',
             'reminder_hours' => 'integer',
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',

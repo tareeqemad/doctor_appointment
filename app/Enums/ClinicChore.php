@@ -7,6 +7,7 @@ use App\Actions\Appointments\AnswerOverdueRequests;
 use App\Actions\Appointments\EscalateRequests;
 use App\Actions\Appointments\ExpireHolds;
 use App\Actions\Appointments\SendDueReminders;
+use App\Actions\Clients\QueueClientFollowUps;
 use App\Actions\Messages\SendQueuedTexts;
 use Illuminate\Console\Scheduling\Event;
 
@@ -22,6 +23,7 @@ enum ClinicChore: string
     case AnswerOverdueRequests = 'answer_overdue_requests';
     case EscalateRequests = 'escalate_requests';
     case PruneIdempotencyKeys = 'prune_idempotency_keys';
+    case QueueClientFollowUps = 'queue_client_follow_ups';
 
     /** The artisan command that queues it for every clinic. */
     public function command(): string
@@ -33,6 +35,7 @@ enum ClinicChore: string
             self::AnswerOverdueRequests => 'appointments:answer-overdue-requests',
             self::EscalateRequests => 'appointments:escalate-requests',
             self::PruneIdempotencyKeys => 'api:prune-idempotency-keys',
+            self::QueueClientFollowUps => 'clients:queue-follow-ups',
         };
     }
 
@@ -45,6 +48,7 @@ enum ClinicChore: string
             self::AnswerOverdueRequests => 'Answer the visit requests no one answered in time, as each clinic chose',
             self::EscalateRequests => 'Raise the visit requests about to run out of time, and tell the clinic',
             self::PruneIdempotencyKeys => 'Delete idempotency keys (and their stored answers) that have expired',
+            self::QueueClientFollowUps => 'Put the clients due a follow-up in each clinic\'s inbox',
         };
     }
 
@@ -55,6 +59,7 @@ enum ClinicChore: string
             self::SendReminders, self::EscalateRequests => $event->everyFiveMinutes(),
             self::SendQueuedTexts, self::ExpireHolds, self::AnswerOverdueRequests => $event->everyMinute(),
             self::PruneIdempotencyKeys => $event->dailyAt('03:17'),
+            self::QueueClientFollowUps => $event->dailyAt('12:43'),   // UTC: early morning across the US, waiting when the desk opens
         };
     }
 
@@ -74,6 +79,7 @@ enum ClinicChore: string
             self::AnswerOverdueRequests => AnswerOverdueRequests::class,
             self::EscalateRequests => EscalateRequests::class,
             self::PruneIdempotencyKeys => PruneIdempotencyKeys::class,
+            self::QueueClientFollowUps => QueueClientFollowUps::class,
         })->handle();
     }
 }

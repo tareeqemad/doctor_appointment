@@ -2,6 +2,7 @@
 
 namespace App\Actions\Appointments;
 
+use App\Actions\Clients\ReachOutToClient;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AutoApprovalReason;
@@ -40,7 +41,7 @@ class BookAppointment
     /** How long Pulse may keep a time while the caller makes up their mind. */
     public const HOLD_MINUTES = 5;
 
-    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask) {}
+    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask, private ReachOutToClient $reachOut) {}
 
     /**
      * @param  array{status: AppointmentStatus, because: ?AutoApprovalReason, checks: list<array{key: string, label: string, passed: bool}>}|null  $approval  already decided by the caller (DecideApproval), else decided here
@@ -116,7 +117,7 @@ class BookAppointment
             default => null,
         };
 
-        $this->scheduleReminder($appointment);
+        $this->booked($appointment);
 
         // A series texts once, for its first visit (BookAppointmentSeries); texts leave after the commit.
         if ($series === null) {
@@ -124,6 +125,13 @@ class BookAppointment
         }
 
         return $appointment;
+    }
+
+    /** What follows a visit being booked (here, or a hold confirmed): its reminder, and the client's follow-up answered. */
+    public function booked(Appointment $appointment): void
+    {
+        $this->scheduleReminder($appointment);
+        $this->reachOut->settle($appointment);
     }
 
     /**

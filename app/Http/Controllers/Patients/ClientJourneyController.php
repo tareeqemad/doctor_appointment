@@ -11,6 +11,7 @@ use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\Task;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -35,6 +36,7 @@ class ClientJourneyController extends Controller
         $sources = collect(constants('referral_sources'))->pluck('label', 'value');
 
         $query = $stage->apply(Patient::query(), $followUpDays)
+            ->with('latestFollowUp.latestAttempt')
             ->addSelect([
                 'patients.*',
                 'last_seen_at' => Appointment::query()->select(DB::raw('max(starts_at)'))->whereColumn('patient_id', 'patients.id')->where('status', AppointmentStatus::Completed),
@@ -67,7 +69,9 @@ class ClientJourneyController extends Controller
                 'last_seen' => $date($client->last_seen_at)?->diffForHumans(),
                 'next_visit' => $date($client->next_visit_at)?->format('D, M j · g:i A'),
                 'since' => $client->created_at->diffForHumans(),
+                'outreach' => $this->outreach($client->latestFollowUp),
             ]))->matchOn('data.ulid'),
+            'canReachOut' => $request->user()->can('tasks.work'),
             'cameFrom' => fn () => $this->whereClientsComeFrom($sources),
         ]);
     }
@@ -95,5 +99,23 @@ class ClientJourneyController extends Controller
             ->sortByDesc('value')
             ->values()
             ->all();
+    }
+
+    /**
+     * Where the clinic's last follow-up with them stands: in the inbox now (and the last try), or how it ended.
+     *
+     * @return array{open: bool, text: string}|null
+     */
+    private function outreach(?Task $followUp): ?array
+    {
+        if ($followUp === null) {
+            return null;
+        }
+        $try = $followUp->latestAttempt;
+
+        return match (true) {
+            $followUp->isOpen() => ['open' => true, 'text' => $try ? "In the inbox · {$try->outcome->label()} {$try->created_at->diffForHumans()}" : 'In the inbox'],
+            default => ['open' => false, 'text' => ($try?->outcome->label() ?? 'Closed').' · '.($followUp->completed_at ?? $followUp->updated_at)->diffForHumans()],
+        };
     }
 }

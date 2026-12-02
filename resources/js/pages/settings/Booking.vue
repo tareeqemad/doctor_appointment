@@ -190,7 +190,7 @@ const show = (field, value) =>
 
         <SettingsSection
             title="Clients to follow up"
-            description="An active client whose last visit was this long ago, with nothing booked ahead, shows on their chart and in Clients → Follow up, so no one quietly drops off."
+            description="An active client whose last visit was this long ago, with nothing booked ahead, shows on their chart and in Patients → Journey, so no one quietly drops off."
         >
             <div class="form-grid">
                 <FilterField label="Follow up after" for="bookingFollowUp" :error="form.errors.follow_up_after_days">
@@ -198,7 +198,12 @@ const show = (field, value) =>
                         <option v-for="days in followUpAfter" :key="days" :value="days">{{ days ? `${days} days without a visit ahead` : 'Off' }}</option>
                     </select>
                 </FilterField>
+                <label class="form-check form-switch align-self-end">
+                    <input v-model="form.follow_up_to_inbox" class="form-check-input" type="checkbox" role="switch" :disabled="!form.follow_up_after_days" />
+                    <span class="form-check-label">Put them in the inbox each morning, to call or text</span>
+                </label>
             </div>
+            <p class="settings-hint">Someone the desk already tried waits a full {{ form.follow_up_after_days || '—' }} days before coming back.</p>
         </SettingsSection>
 
         <SaveBar :form="form" @save="save" />

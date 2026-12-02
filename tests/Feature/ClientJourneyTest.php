@@ -2,14 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Appointments\BookAppointment;
+use App\Actions\Clients\QueueClientFollowUps;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\AppointmentStatus;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\Provider;
+use App\Models\Task;
+use App\Models\WorkQueue;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -117,5 +124,44 @@ class ClientJourneyTest extends TestCase
         $this->signInToClinic($this->clinic, 'billing');
 
         $this->patch("/patients/{$client->ulid}/referral", ['referral_source' => 'search'])->assertForbidden();
+    }
+
+    public function test_reaching_out_puts_the_client_in_the_inbox_once_and_booking_closes_it(): void
+    {
+        $client = $this->client();
+        $client->phones()->update(['can_receive_sms' => true]);
+        $this->visit($client, -40, AppointmentStatus::Completed);
+
+        $this->post("/patients/{$client->ulid}/reach-out", ['stage' => 'follow_up'])->assertSessionHas('success');
+        $this->post("/patients/{$client->ulid}/reach-out", ['stage' => 'follow_up'])->assertSessionHas('success', "{$client->full_name} is already in the inbox.");
+
+        $task = Task::sole();
+        $this->assertSame(TaskType::FollowUpOutreach, $task->task_type);
+        $this->assertSame($client->primaryPhone->number, $task->callback_phone);
+        $this->get('/inbox?tab=callbacks')->assertInertia(fn (Assert $page) => $page->where('items.data.0.ulid', $task->ulid));
+        $this->get('/patients/journey')->assertInertia(fn (Assert $page) => $page->where('clients.data.0.outreach', ['open' => true, 'text' => 'In the inbox']));
+
+        // they book (however they do it): the follow-up is answered
+        app(BookAppointment::class)->booked(Appointment::factory()->for($this->clinic)->create(['patient_id' => $client->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id, 'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHour()]));
+        $this->assertSame(TaskStatus::Done, $task->fresh()->status);
+        $this->assertSame('Booked a visit', $task->fresh()->resolution);
+    }
+
+    public function test_each_morning_clients_due_a_follow_up_go_to_the_inbox_unless_tried_lately(): void
+    {
+        $due = $this->client();
+        $this->visit($due, -40, AppointmentStatus::Completed);
+        $triedLately = $this->client();
+        $this->visit($triedLately, -40, AppointmentStatus::Completed);
+        Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => WorkQueue::frontDesk($this->clinic->id)->id, 'patient_id' => $triedLately->id, 'task_type' => TaskType::FollowUpOutreach, 'title' => 'No session booked since the last one', 'status' => TaskStatus::Done, 'completed_at' => now()->subDays(5)]);
+
+        app(TenantContext::class)->enter($this->clinic->id);
+        $this->assertSame(1, app(QueueClientFollowUps::class)->handle());
+        $this->assertSame(0, app(QueueClientFollowUps::class)->handle());   // already there
+        $this->assertTrue(Task::open()->where('patient_id', $due->id)->exists());
+
+        ClinicSettings::for($this->clinic->id)->update(['follow_up_to_inbox' => false]);
+        Task::open()->update(['status' => TaskStatus::Cancelled, 'updated_by_user_id' => null]);
+        $this->assertSame(0, app(QueueClientFollowUps::class)->handle());   // the clinic turned it off
     }
 }

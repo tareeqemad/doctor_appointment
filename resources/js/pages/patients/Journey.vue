@@ -1,11 +1,12 @@
 <script setup>
+import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import PatientCell from '@/components/PatientCell.vue';
 import BarList from '@/components/charts/BarList.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
-import { Link } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Link, router } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     stage: String,
@@ -13,6 +14,7 @@ const props = defineProps({
     followUpDays: Number,
     clients: Object,
     cameFrom: Array,
+    canReachOut: Boolean,
 });
 
 const current = computed(() => props.stages.find((s) => s.value === props.stage));
@@ -26,6 +28,15 @@ const COLUMNS = {
     ended: [['Last session', 'last_seen'], ['How they found you', 'source']],
 };
 const columns = computed(() => COLUMNS[props.stage]);
+
+/** New inquiries and clients due a follow-up can be sent to the inbox, to call or text. */
+const canNudge = computed(() => props.canReachOut && ['inquiry', 'follow_up'].includes(props.stage));
+const headers = computed(() => ['Client', ...columns.value.map(([label]) => label), ...(canNudge.value ? ['Follow-up'] : [])]);
+const sending = ref(null);
+const reachOut = (row) => {
+    sending.value = row.ulid;
+    router.post(`/patients/${row.ulid}/reach-out`, { stage: props.stage }, { preserveScroll: true, onFinish: () => (sending.value = null) });
+};
 
 const EMPTY = {
     inquiry: 'No one is waiting to book. New people who reach out by phone, text or online show here.',
@@ -68,13 +79,20 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                         :rows="clients.data"
                         :total="current.count"
                         noun="client"
-                        :columns="['Client', ...columns.map(([label]) => label)]"
+                        :columns="headers"
                         empty-icon="ti ti-route"
                         :empty-message="emptyMessage"
                     >
                         <template #row="{ row }">
                             <td><PatientCell :name="row.name" :mrn="row.mrn" :initials="row.initials" :href="`/patients/${row.ulid}`" /></td>
                             <td v-for="[label, field] in columns" :key="label" :class="{ 'text-muted': !row[field] }">{{ row[field] ?? '—' }}</td>
+                            <td v-if="canNudge" class="journey-outreach">
+                                <span v-if="row.outreach?.open" class="journey-in-inbox"><i class="ti ti-inbox" aria-hidden="true"></i> {{ row.outreach.text }}</span>
+                                <template v-else>
+                                    <ActionButton action="send" size="sm" :disabled="sending === row.ulid" @click="reachOut(row)">Reach out</ActionButton>
+                                    <small v-if="row.outreach" class="text-muted">Last: {{ row.outreach.text }}</small>
+                                </template>
+                            </td>
                         </template>
                     </IndexTable>
                 </Card>

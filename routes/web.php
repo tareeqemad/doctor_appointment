@@ -29,6 +29,7 @@ use App\Http\Controllers\PatientDuplicateController;
 use App\Http\Controllers\PatientLinks\TimesLinkController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Patients\ClientJourneyController;
+use App\Http\Controllers\Patients\ReachOutToClientController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
 use App\Http\Controllers\Platform;
 use App\Http\Controllers\ProviderController;
@@ -153,6 +154,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::get('/patients/journey', ClientJourneyController::class)->name('patients.journey');
         });
         Route::patch('/patients/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('patients.referral');
+        Route::post('/patients/{patient}/reach-out', ReachOutToClientController::class)->middleware('can:tasks.work')->name('patients.reach-out');
 
         // Possible duplicate charts: merged or set aside by a person
         Route::prefix('patients/duplicates')->name('patients.duplicates.')->middleware('can:patients.edit')->group(function () {

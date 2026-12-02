@@ -54,11 +54,11 @@ class TextToInbox
         ]), 'is_new' => true];
     }
 
-    /** The open call-back of this chart or number from the last few days, if there is one. */
+    /** The open call-back (or follow-up the clinic started) of this chart or number from the last few days, if there is one. */
     public static function openTaskOf(string $numberHash, ?int $patientId): ?Task
     {
         return Task::query()
-            ->whereIn('task_type', [TaskType::Callback, TaskType::AgentHandoff])
+            ->whereIn('task_type', [TaskType::Callback, TaskType::AgentHandoff, TaskType::FollowUpOutreach])
             ->open()
             ->where('created_at', '>=', now()->subDays(HandOffToClinic::SAME_CALLER_DAYS))
             ->where(fn ($q) => $q

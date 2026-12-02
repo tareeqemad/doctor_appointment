@@ -25,6 +25,9 @@ class Task extends Model
     /** @use HasFactory<TaskFactory> */
     use BelongsToOrganization, Filterable, HasFactory, HasPublicUlid, RecordsAuthors;
 
+    /** Statuses of a task still to be done. */
+    public const OPEN_STATUSES = [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting];
+
     protected $guarded = ['id'];
 
     protected static function booted(): void
@@ -177,9 +180,15 @@ class Task extends Model
     }
 
     /** Tasks someone still has to finish. */
+    /** Still to be done: open, claimed or waiting (the same as scopeOpen). */
+    public function isOpen(): bool
+    {
+        return in_array($this->status, self::OPEN_STATUSES, true);
+    }
+
     public function scopeOpen(Builder $query): Builder
     {
-        return $query->whereIn('status', [TaskStatus::Open, TaskStatus::Claimed, TaskStatus::Waiting]);
+        return $query->whereIn('status', self::OPEN_STATUSES);
     }
 
     /** Open tasks this person can call about now: not someone else's, not waiting for a later try, not a visit request (answered, not called). */

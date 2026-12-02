@@ -60,6 +60,18 @@
 .journey-stage.is-ended {
     --stage-color: rgb(var(--secondary-rgb));
 }
+.journey-outreach {
+    white-space: nowrap;
+}
+.journey-outreach small {
+    display: block;
+    margin-top: 0.2rem;
+}
+.journey-in-inbox {
+    color: rgb(var(--primary-rgb));
+    font-size: 0.8rem;
+    font-weight: 500;
+}
 @media (max-width: 991.98px) {
     .journey-stages {
         grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -6,6 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\Channel;
 use App\Enums\PatientStatus;
 use App\Enums\SexAtBirth;
+use App\Enums\TaskType;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\HasPublicUlid;
@@ -165,6 +166,16 @@ class Patient extends Model
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class);
+    }
+
+    /**
+     * The latest time the clinic reached out to them as a follow-up (open or done): Patients → Journey.
+     *
+     * @return HasOne<Task, $this>
+     */
+    public function latestFollowUp(): HasOne
+    {
+        return $this->hasOne(Task::class)->ofMany(['id' => 'max'], fn (Builder $q) => $q->where('task_type', TaskType::FollowUpOutreach));
     }
 
     /** @return HasMany<FormRequest, $this> */
