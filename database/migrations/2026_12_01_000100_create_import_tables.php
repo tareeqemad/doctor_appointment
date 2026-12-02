@@ -19,6 +19,7 @@ return new class extends Migration
             $table->string('entity', 30);                            // patients | appointments | insurance_policies | providers
             $table->text('file_path');
             $table->string('status', 15);                            // uploaded | mapping | validating | importing | done | failed
+            $table->jsonb('settings')->nullable();                   // what the import was told: a calendar's provider, location, default type, how, whether to remind
             $table->timestampTz('started_at')->nullable();
             $table->timestampTz('finished_at')->nullable();
             $table->auditColumns();

@@ -21,6 +21,7 @@ class DataImport extends Model
         return [
             'entity' => ImportEntity::class,
             'status' => ImportStatus::class,
+            'settings' => 'array',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
         ];

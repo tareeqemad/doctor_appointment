@@ -43,6 +43,7 @@ use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\ScheduleTemplateController;
 use App\Http\Controllers\Settings\AppointmentTypeController;
 use App\Http\Controllers\Settings\BookingSettingsController;
+use App\Http\Controllers\Settings\CalendarImportController;
 use App\Http\Controllers\Settings\CallerIdentityController;
 use App\Http\Controllers\Settings\ClinicProfileController;
 use App\Http\Controllers\Settings\ConstantController;
@@ -271,6 +272,10 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::get('/', [ImportController::class, 'index'])->name('index');
             Route::post('/', [ImportController::class, 'store'])->name('store');
             Route::get('{import}', [ImportController::class, 'show'])->whereNumber('import')->name('show');
+            // the sessions ahead, from the old system's calendar
+            Route::post('calendar', [CalendarImportController::class, 'store'])->name('calendar.store');
+            Route::get('calendar/{import}', [CalendarImportController::class, 'show'])->whereNumber('import')->name('calendar.show');
+            Route::post('calendar/{import}/run', [CalendarImportController::class, 'run'])->whereNumber('import')->name('calendar.run');
             Route::post('{import}/check', [ImportController::class, 'check'])->whereNumber('import')->name('check');
             Route::post('{import}/run', [ImportController::class, 'run'])->whereNumber('import')->name('run');
             Route::delete('{import}', [ImportController::class, 'destroy'])->whereNumber('import')->name('destroy');

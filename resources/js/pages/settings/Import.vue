@@ -15,6 +15,7 @@ const props = defineProps({
     sources: Array,
     current: Object,
     fields: Array,
+    calendar: Object,
 });
 
 const STATUS = { mapping: 'Not imported yet', importing: 'Importing…', done: 'Imported', failed: 'Stopped: run it again', uploaded: 'Uploaded', validating: 'Checking' };
@@ -23,6 +24,25 @@ const count = (counts, key) => counts?.[key] ?? 0;
 // ── Upload ────────────────────────────────────────────────────────────────
 const upload = useForm({ source_system: props.sources?.[0] ?? '', file: null });
 const sendFile = () => upload.post('/settings/import', { forceFormData: true, onError: () => focus_first_error() });
+
+// ── The sessions ahead, from the old calendar ──
+const sessions = useForm({
+    link: '',
+    file: null,
+    provider: props.calendar?.providers[0]?.value ?? '',
+    location: props.calendar?.locations[0]?.value ?? '',
+    type: props.calendar?.types[0]?.value ?? '',
+    visit_mode: props.calendar?.modes.at(-1)?.value ?? '',
+    remind: false,
+});
+/** The types the chosen provider offers; their regular session picked to start with. */
+const providerTypes = computed(() => props.calendar?.types.filter((t) => t.providers.includes(sessions.provider)) ?? []);
+watch(
+    () => sessions.provider,
+    () => providerTypes.value.some((t) => t.value === sessions.type) || (sessions.type = providerTypes.value[0]?.value ?? ''),
+    { immediate: true },
+);
+const readCalendar = () => sessions.post('/settings/import/calendar', { forceFormData: true, onError: () => focus_first_error() });
 
 // ── Match columns, check, import ──────────────────────────────────────────
 /** The matching starts from the guesses (or what this system's last list used); a new list on the same page starts afresh. */
@@ -83,11 +103,53 @@ onBeforeUnmount(() => clearInterval(timer));
                 </template>
             </Card>
 
-            <Card v-if="imports.length" title="Earlier lists" class="mt-3">
+            <Card :title="w('Bring the :visits ahead from the old calendar')" class="mt-3">
+                <form id="calendarForm" class="form-grid" novalidate @submit.prevent="readCalendar">
+                    <p class="form-note is-wide">
+                        <i class="ti ti-calendar-event" aria-hidden="true"></i>
+                        {{ w('In SessionsHealth: Calendar → the gear → Sync Calendar → "One-Way Sync using a URL", and copy the link (to find each :person by their ID, set client names to show their Internal ID). Import the :people first. You see every :visit before anything is booked.') }}
+                    </p>
+                    <FilterField label="Calendar link" for="calendarLink" :error="sessions.errors.link" class="is-wide">
+                        <input id="calendarLink" v-model="sessions.link" class="form-control" :class="{ 'is-invalid': sessions.errors.link }" placeholder="https://… or webcal://…" autocomplete="off" />
+                    </FilterField>
+                    <FilterField label="Or its .ics file" for="calendarFile" :error="sessions.errors.file">
+                        <input id="calendarFile" type="file" accept=".ics,text/calendar" class="form-control" :class="{ 'is-invalid': sessions.errors.file }" @input="sessions.file = $event.target.files[0]" />
+                    </FilterField>
+                    <FilterField label="Whose calendar" for="calendarProvider" :error="sessions.errors.provider">
+                        <select id="calendarProvider" v-model="sessions.provider" class="form-select">
+                            <option v-for="p in calendar.providers" :key="p.value" :value="p.value">{{ p.label }}</option>
+                        </select>
+                    </FilterField>
+                    <FilterField :label="w(':Visit type, unless the entry names one')" for="calendarType" :error="sessions.errors.type">
+                        <select id="calendarType" v-model="sessions.type" class="form-select">
+                            <option v-for="t in providerTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
+                        </select>
+                    </FilterField>
+                    <FilterField v-if="calendar.locations.length > 1" label="Where" for="calendarLocation" :error="sessions.errors.location">
+                        <select id="calendarLocation" v-model="sessions.location" class="form-select">
+                            <option v-for="l in calendar.locations" :key="l.value" :value="l.value">{{ l.label }}</option>
+                        </select>
+                    </FilterField>
+                    <FilterField label="How" for="calendarMode" :error="sessions.errors.visit_mode">
+                        <select id="calendarMode" v-model="sessions.visit_mode" class="form-select">
+                            <option v-for="m in calendar.modes" :key="m.value" :value="m.value">{{ m.label }}</option>
+                        </select>
+                    </FilterField>
+                    <label class="form-check is-wide">
+                        <input v-model="sessions.remind" class="form-check-input" type="checkbox" />
+                        <span class="form-check-label">{{ w('Vistora texts their reminders (turn off the old system\'s reminders first, or :people get two)') }}</span>
+                    </label>
+                </form>
+                <template #footer>
+                    <ActionButton action="upload" type="submit" form="calendarForm" :disabled="sessions.processing || (!sessions.link && !sessions.file)">{{ w('Read the :visits') }}</ActionButton>
+                </template>
+            </Card>
+
+            <Card v-if="imports.length" title="Earlier imports" class="mt-3">
                 <ul class="import-history">
                     <li v-for="item in imports" :key="item.id">
-                        <Link :href="`/settings/import/${item.id}`" class="plain-link">{{ item.file }}</Link>
-                        <small>{{ item.source }} · {{ item.when }} · {{ STATUS[item.status] }} · {{ count(item.counts, 'imported') }} imported</small>
+                        <Link :href="item.url" class="plain-link">{{ item.file }}</Link>
+                        <small>{{ item.what }} · {{ item.source }} · {{ item.when }} · {{ STATUS[item.status] }} · {{ count(item.counts, 'imported') }} imported</small>
                     </li>
                 </ul>
             </Card>

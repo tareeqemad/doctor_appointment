@@ -9,13 +9,18 @@ use App\Enums\AuditAction;
 use App\Enums\ImportEntity;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportStatus;
+use App\Enums\TypeAudience;
+use App\Enums\VisitMode;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\CheckImportRequest;
 use App\Http\Requests\Settings\UploadImportRequest;
 use App\Jobs\RunPatientImport;
+use App\Models\AppointmentType;
 use App\Models\DataImport;
 use App\Models\DataImportRow;
 use App\Models\ImportColumnMapping;
+use App\Models\Location;
+use App\Models\Provider;
 use App\Support\Imports\PatientImportFields;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -36,6 +41,8 @@ class ImportController extends Controller
         return Inertia::render('settings/Import', [
             'imports' => DataImport::query()->latest('id')->limit(20)->get()->map(fn (DataImport $import) => [
                 'id' => $import->id,
+                'url' => $import->entity === ImportEntity::Appointments ? route('settings.import.calendar.show', $import) : route('settings.import.show', $import),
+                'what' => $import->entity === ImportEntity::Appointments ? clinic_words(':visits ahead') : clinic_words(':people'),
                 'file' => $import->file_path,
                 'source' => $import->source_system_name,
                 'status' => $import->status->value,
@@ -44,6 +51,15 @@ class ImportController extends Controller
             ]),
             'sources' => ImportColumnMapping::query()->distinct()->orderBy('source_system_name')->pluck('source_system_name'),
             'current' => null,
+            // the sessions ahead, from the old calendar: whose calendar, where, and what they are by default
+            'calendar' => [
+                'providers' => Provider::options(),
+                'locations' => Location::where('is_active', true)->orderBy('name')->get()->map(fn (Location $location) => ['value' => $location->ulid, 'label' => $location->name]),
+                // each with who offers it; a provider's regular sessions (follow-ups) first, what most of a calendar is
+                'types' => AppointmentType::where('is_active', true)->for(TypeAudience::Individual)->with('providers:id,ulid')->orderByRaw("category = 'follow_up' DESC")->orderBy('name')->get()
+                    ->map(fn (AppointmentType $type) => ['value' => $type->code, 'label' => $type->name, 'providers' => $type->providers->pluck('ulid')]),
+                'modes' => enum_options(VisitMode::class),
+            ],
         ]);
     }
 
@@ -54,8 +70,11 @@ class ImportController extends Controller
         return to_route('settings.import.show', $import);
     }
 
-    public function show(DataImport $import, RecordAuditEvent $audit): Response
+    public function show(DataImport $import, RecordAuditEvent $audit): Response|RedirectResponse
     {
+        if ($import->entity === ImportEntity::Appointments) {
+            return to_route('settings.import.calendar.show', $import);
+        }
         $audit->handle(AuditAction::View, $import);
         $samples = $import->rows()->limit(3)->get()->pluck('raw_data');
         $headers = array_keys($samples->first() ?? []);
