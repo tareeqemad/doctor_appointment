@@ -412,6 +412,9 @@ const NOTE_MARKS = {
 };
 
 /** Each next status → the button that sets it. */
+/** The video room opens in its own tab (it's the provider's link, outside Vistora). */
+const openVideo = (url) => window.open(url, '_blank', 'noopener');
+
 const STATUS_ACTIONS = {
     confirmed: 'confirm',
     checked_in: 'check-in',
@@ -818,9 +821,7 @@ function setStatus(status) {
                 <div class="visit-footer">
                     <div class="visit-actions">
                         <!-- the session itself: join it, write its note -->
-                        <a v-if="visit?.telehealth_url && visit.is_active" :href="visit.telehealth_url" target="_blank" rel="noopener" class="btn btn-primary"
-                            ><i class="ti ti-video" aria-hidden="true"></i> Start video</a
-                        >
+                        <ActionButton v-if="visit?.telehealth_url && visit.is_active" action="video" @click="openVideo(visit.telehealth_url)" />
                         <ActionButton v-if="visit?.note" :action="visit.note === 'signed' ? 'open' : 'write'" @click="router.get(`/visits/${visit.ulid}/note`)">
                             {{ { signed: 'Open note', draft: 'Finish note', due: 'Write note' }[visit.note] }}
                         </ActionButton>
