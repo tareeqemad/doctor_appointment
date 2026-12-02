@@ -40,6 +40,7 @@ class Patient extends Model
             'sex_at_birth' => SexAtBirth::class,
             'status' => PatientStatus::class,
             'deceased_on' => 'date',
+            'ended_care_on' => 'date',
             'merged_at' => 'datetime',
             'referral_note' => 'encrypted',
         ];
@@ -205,9 +206,7 @@ class Patient extends Model
     /** With a visit still ahead (requested, pending, confirmed or checked in). */
     public function scopeHasVisitAhead(Builder $query, bool $has = true): Builder
     {
-        $ahead = fn (Builder $q) => $q->whereIn('status', AppointmentStatus::blocking())->where('starts_at', '>=', now());
-
-        return $has ? $query->whereHas('appointments', $ahead) : $query->whereDoesntHave('appointments', $ahead);
+        return $has ? $query->whereHas('appointments', fn (Builder $q) => $q->ahead()) : $query->whereDoesntHave('appointments', fn (Builder $q) => $q->ahead());
     }
 
     /**

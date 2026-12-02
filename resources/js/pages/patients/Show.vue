@@ -3,10 +3,11 @@ import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
+import EndCareModal from '@/components/EndCareModal.vue';
 import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
-import { Link, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
 const props = defineProps({
@@ -21,8 +22,14 @@ const props = defineProps({
     consents: Array,
     mergedFrom: Array,
     referralSources: Array,
+    endedCareReasons: Array,
+    endedCare: Object,
     canEdit: Boolean,
 });
+
+// ── Care ending, or coming back ──
+const endingCare = ref(false);
+const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && router.post(`/patients/${props.patient.ulid}/care`, {}, { preserveScroll: true });
 
 // ── How they found the clinic (Clients → Journey counts it) ──
 const editingReferral = ref(false);
@@ -42,7 +49,16 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
     <AppPage :title="patient.name" :subtitle="`${patient.mrn} · born ${patient.born} · ${patient.sex}`" :breadcrumbs="[{ label: 'Patients', url: '/patients' }]" trail>
         <template #actions>
             <StatusBadge :status="patient.status" />
+            <template v-if="canEdit">
+                <ActionButton v-if="patient.status.value === 'active'" action="close" size="sm" @click="endingCare = true">End care</ActionButton>
+                <ActionButton v-else-if="patient.status.value === 'inactive'" action="add" size="sm" @click="resumeCare">Resume care</ActionButton>
+            </template>
         </template>
+
+        <p v-if="endedCare" class="chart-ended">
+            <i class="ti ti-door-exit" aria-hidden="true"></i>
+            <span><b>Care ended {{ endedCare.on }}.</b> {{ endedCare.why }}</span>
+        </p>
 
         <p v-if="glance.follow_up" class="chart-follow-up">
             <i class="ti ti-calendar-time" aria-hidden="true"></i>
@@ -157,6 +173,8 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                 </Card>
             </div>
         </div>
+
+        <EndCareModal v-model="endingCare" :client="{ ulid: patient.ulid, name: patient.name }" :reasons="endedCareReasons" />
 
         <Modal v-model="editingReferral" title="How they found you">
             <form id="referralForm" class="form-grid" novalidate @submit.prevent="saveReferral">

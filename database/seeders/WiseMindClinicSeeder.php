@@ -76,6 +76,9 @@ class WiseMindClinicSeeder extends Seeder
     /** Referral sources, in turn, for the seeded clients (null: never asked). */
     private const REFERRALS = ['psychology_today', 'psychology_today', 'another_provider', 'friend_family', 'psychology_today', 'search', 'current_client', null];
 
+    /** The client (by position) who finished treatment six weeks ago: Journey → Ended care. */
+    private const FINISHED = 16;
+
     /** Clients (by position) whose sessions stopped five weeks ago: due a follow-up. */
     private const DRIFTED_OFF = [17, 18];
 
@@ -132,6 +135,7 @@ class WiseMindClinicSeeder extends Seeder
             'referral_source' => self::REFERRALS[$index % count(self::REFERRALS)],   // how a private-pay practice fills: mostly Psychology Today and word of mouth
         ]));
         $this->sessions($danielle, $elijah, $online, $types, $clients, $danielleUser);
+        $clients->get(self::FINISHED)->update(['status' => 'inactive', 'ended_care_on' => now()->subWeeks(6)->toDateString(), 'ended_care_reason' => 'finished_treatment']);
         $this->inbox($clients, $types['INTAKE'], $danielle, $online);
 
         Subscription::create([
@@ -197,7 +201,12 @@ class WiseMindClinicSeeder extends Seeder
         foreach ($clients as $index => $client) {
             $coaching = $index >= 20;
             [$weekday, $hour] = $coaching ? self::COACHING_HOURS[$index - 20] : $hours[$index];
-            foreach (in_array($index, self::DRIFTED_OFF, true) ? range(-6, -5) : range(-3, 3) as $weekOffset) {
+            $weeks = match (true) {
+                in_array($index, self::DRIFTED_OFF, true) => range(-6, -5),
+                $index === self::FINISHED => range(-8, -6),
+                default => range(-3, 3),
+            };
+            foreach ($weeks as $weekOffset) {
                 $startsAt = $now->startOfWeek()->addWeeks($weekOffset)->addDays($weekday - 1)->setTimeFromTimeString($hour);
                 $status = match (true) {
                     $startsAt->isFuture() => AppointmentStatus::Confirmed,

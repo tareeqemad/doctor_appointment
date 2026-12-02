@@ -165,6 +165,12 @@ class Appointment extends Model
         return $this->hasMany(FormRequest::class);
     }
 
+    /** Visits still ahead of the patient: not yet started, and requested, pending, confirmed or checked in. */
+    public function scopeAhead(Builder $query): Builder
+    {
+        return $query->whereIn('status', AppointmentStatus::blocking())->where('starts_at', '>=', now());
+    }
+
     /** Appointments that hold their time: requested, pending, confirmed or checked in. */
     public function scopeBlocking(Builder $query): Builder
     {

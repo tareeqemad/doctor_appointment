@@ -28,6 +28,7 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDuplicateController;
 use App\Http\Controllers\PatientLinks\TimesLinkController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
+use App\Http\Controllers\Patients\ClientCareController;
 use App\Http\Controllers\Patients\ClientJourneyController;
 use App\Http\Controllers\Patients\ReachOutToClientController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
@@ -155,6 +156,10 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         });
         Route::patch('/patients/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('patients.referral');
         Route::post('/patients/{patient}/reach-out', ReachOutToClientController::class)->middleware('can:tasks.work')->name('patients.reach-out');
+        Route::middleware('can:patients.edit')->group(function () {
+            Route::post('/patients/{patient}/care', [ClientCareController::class, 'store'])->name('patients.care.resume');
+            Route::delete('/patients/{patient}/care', [ClientCareController::class, 'destroy'])->name('patients.care.end');
+        });
 
         // Possible duplicate charts: merged or set aside by a person
         Route::prefix('patients/duplicates')->name('patients.duplicates.')->middleware('can:patients.edit')->group(function () {

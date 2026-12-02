@@ -125,6 +125,19 @@ class InstallDefaultConstants
                 'other' => 'Other',
             ],
         ],
+        'ended_care_reasons' => [
+            'name' => 'Reasons care ended',
+            'values' => [
+                'finished_treatment' => 'Finished treatment',
+                'moved' => 'Moved away',
+                'cost' => 'Cost',
+                'not_a_fit' => 'Not a good fit',
+                'referred_out' => 'Referred to someone else',
+                'schedule' => "Schedule didn't work",
+                'stopped_responding' => 'Stopped responding',
+                'other' => 'Other',
+            ],
+        ],
     ];
 
     public function handle(Organization $organization): void

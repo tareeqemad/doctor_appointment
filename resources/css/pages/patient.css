@@ -91,6 +91,19 @@
 .chart-glance .is-flag b {
     color: rgb(var(--warning-rgb));
 }
+.chart-ended {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    margin: 0 0 0.75rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface-muted);
+}
+.chart-ended .ti {
+    color: var(--text-muted);
+    font-size: 1.15rem;
+}
 .chart-follow-up {
     display: flex;
     gap: 0.6rem;

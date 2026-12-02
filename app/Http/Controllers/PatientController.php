@@ -119,6 +119,11 @@ class PatientController extends Controller
                 'referral_note' => $chart->referral_note,
             ],
             'referralSources' => fn () => constants('referral_sources'),
+            'endedCareReasons' => fn () => constants('ended_care_reasons'),
+            'endedCare' => $chart->ended_care_on ? [
+                'on' => $chart->ended_care_on->format('M j, Y'),
+                'why' => collect(constants('ended_care_reasons'))->firstWhere('value', $chart->ended_care_reason)['label'] ?? $chart->ended_care_reason,
+            ] : null,
             'canEdit' => request()->user()->can('patients.edit'),
             'phones' => $chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
                 'number' => $phone->formatted,

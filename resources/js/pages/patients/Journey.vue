@@ -2,6 +2,7 @@
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
+import EndCareModal from '@/components/EndCareModal.vue';
 import PatientCell from '@/components/PatientCell.vue';
 import BarList from '@/components/charts/BarList.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
@@ -15,6 +16,10 @@ const props = defineProps({
     clients: Object,
     cameFrom: Array,
     canReachOut: Boolean,
+    canEndCare: Boolean,
+    endedCareReasons: Array,
+    whyTheyLeft: Array,
+    funnel: Object,
 });
 
 const current = computed(() => props.stages.find((s) => s.value === props.stage));
@@ -25,13 +30,17 @@ const COLUMNS = {
     booked: [['First visit', 'next_visit'], ['How they found you', 'source']],
     in_care: [['Last session', 'last_seen'], ['Next session', 'next_visit']],
     follow_up: [['Last session', 'last_seen'], ['How they found you', 'source']],
-    ended: [['Last session', 'last_seen'], ['How they found you', 'source']],
+    ended: [['Ended', 'ended'], ['Why', 'why'], ['Last session', 'last_seen']],
 };
 const columns = computed(() => COLUMNS[props.stage]);
 
 /** New inquiries and clients due a follow-up can be sent to the inbox, to call or text. */
 const canNudge = computed(() => props.canReachOut && ['inquiry', 'follow_up'].includes(props.stage));
 const headers = computed(() => ['Client', ...columns.value.map(([label]) => label), ...(canNudge.value ? ['Follow-up'] : [])]);
+
+/** Someone due a follow-up who isn't coming back: end their care, with why. */
+const ending = ref(null);
+const isEnding = computed({ get: () => ending.value !== null, set: (open) => open || (ending.value = null) });
 const sending = ref(null);
 const reachOut = (row) => {
     sending.value = row.ulid;
@@ -46,6 +55,12 @@ const EMPTY = {
     ended: 'No one has ended care.',
 };
 const emptyMessage = computed(() => (props.stage === 'follow_up' && !props.followUpDays ? 'Follow-ups are off. Turn them on in Settings → Booking & cancellations.' : EMPTY[props.stage]));
+
+/** Each step as a share of everyone who reached out. */
+const funnelSteps = computed(() => {
+    const first = props.funnel.steps[0].value;
+    return props.funnel.steps.map((step) => ({ ...step, display: first ? `${step.value} · ${Math.round((step.value / first) * 100)}%` : '0' }));
+});
 
 const sources = computed(() => props.cameFrom.map((s) => ({ ...s, display: `${s.value} · ${s.seen} seen` })));
 const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.value, 0));
@@ -92,6 +107,9 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                                     <ActionButton action="send" size="sm" :disabled="sending === row.ulid" @click="reachOut(row)">Reach out</ActionButton>
                                     <small v-if="row.outreach" class="text-muted">Last: {{ row.outreach.text }}</small>
                                 </template>
+                                <template v-if="stage === 'follow_up' && canEndCare">
+                                    <button type="button" class="journey-end" @click="ending = row">End care</button>
+                                </template>
                             </td>
                         </template>
                     </IndexTable>
@@ -99,7 +117,12 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
             </div>
 
             <div class="col-xl-4">
-                <Card title="Where clients come from">
+                <Card title="From first contact to care">
+                    <p class="form-note">New clients of the last {{ funnel.days }} days, and how far each got.</p>
+                    <BarList :items="funnelSteps" keep-order />
+                </Card>
+
+                <Card title="Where clients come from" class="mt-3">
                     <p class="form-note">New clients in the last 12 months ({{ newClients }}), and how many came to a session.</p>
                     <BarList v-if="sources.length" :items="sources" />
                     <p v-else class="text-muted mb-0">No new clients yet.</p>
@@ -107,7 +130,15 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                         <small class="text-muted">Set on the chart, asked on the online booking page, or read from an imported list.</small>
                     </template>
                 </Card>
+
+                <Card title="Why clients leave" class="mt-3">
+                    <p class="form-note">Care ended in the last 12 months, by the reason given.</p>
+                    <BarList v-if="whyTheyLeft.length" :items="whyTheyLeft" />
+                    <p v-else class="text-muted mb-0">No one's care has ended yet.</p>
+                </Card>
             </div>
         </div>
+
+        <EndCareModal v-model="isEnding" :client="ending" :reasons="endedCareReasons" />
     </AppPage>
 </template>

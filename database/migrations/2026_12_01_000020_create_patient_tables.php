@@ -31,6 +31,8 @@ return new class extends Migration
             $table->string('referral_source', 40)->nullable();      // how they found the clinic: code from constants: referral_sources
             $table->text('referral_note')->nullable();               // encrypted: who referred them, in the clinic's words
             $table->string('status', 20)->default('active');
+            $table->date('ended_care_on')->nullable();               // care ended (EndCare): the chart is inactive since then
+            $table->string('ended_care_reason', 40)->nullable();     // why: code from constants: ended_care_reasons
             $table->date('deceased_on')->nullable();
             $table->unsignedBigInteger('merged_into_patient_id')->nullable();   // a duplicate chart merged into another (MergePatients): kept for its history, hidden from lists
             $table->timestampTz('merged_at')->nullable();
@@ -169,6 +171,8 @@ return new class extends Migration
             $table->foreign(['organization_id', 'merged_into_patient_id'])->references(['organization_id', 'id'])->on('patients')->restrictOnDelete();
         });
         Constraint::check('patients', 'merged_with_time', '(merged_into_patient_id IS NULL) = (merged_at IS NULL)');
+        Constraint::check('patients', 'ended_care_with_reason', '(ended_care_on IS NULL) = (ended_care_reason IS NULL)');
+        Constraint::check('patients', 'ended_care_is_inactive', "ended_care_on IS NULL OR status = 'inactive'");
         Constraint::check('patients', 'not_merged_into_itself', 'merged_into_patient_id IS NULL OR merged_into_patient_id <> id');
 
         // Two charts someone looked at and said are different people: not suggested as duplicates again.

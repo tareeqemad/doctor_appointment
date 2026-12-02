@@ -67,6 +67,19 @@
     display: block;
     margin-top: 0.2rem;
 }
+.journey-end {
+    display: block;
+    margin-top: 0.3rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.journey-end:hover {
+    color: rgb(var(--danger-rgb));
+    text-decoration: underline;
+}
 .journey-in-inbox {
     color: rgb(var(--primary-rgb));
     font-size: 0.8rem;
@@ -78,6 +91,22 @@
     }
 }
 @media (max-width: 575.98px) {
+    /* a phone: the row's actions on one line under it */
+    .index-table tbody tr td.journey-outreach {
+        display: flex;
+        flex-wrap: wrap;
+        grid-column: 1 / -1;
+        gap: 0.4rem 0.75rem;
+        align-items: center;
+        white-space: normal;
+    }
+    .index-table tbody tr td.journey-outreach::before {
+        flex-basis: 100%;
+    }
+    .journey-outreach small,
+    .journey-end {
+        margin-top: 0;
+    }
     /* a phone: the stages scroll sideways, the counts stay in reach */
     .journey-stages {
         display: flex;

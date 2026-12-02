@@ -6,6 +6,7 @@ use App\Actions\Appointments\BookAppointment;
 use App\Actions\Clients\QueueClientFollowUps;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\AppointmentStatus;
+use App\Enums\PatientStatus;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Appointment;
@@ -82,6 +83,10 @@ class ClientJourneyTest extends TestCase
             ->has('clients.data', 1)
             ->where('clients.data.0.ulid', $drifted->ulid)
             ->where('clients.data.0.last_seen', fn ($ago) => str_contains($ago, 'ago')));
+
+        // new in the last 90 days (the old inquiry isn't): how far each got
+        $this->get('/patients/journey')->assertInertia(fn (Assert $page) => $page
+            ->where('funnel.steps', fn ($steps) => collect($steps)->pluck('value')->all() === [5, 3, 2, 0]));
 
         $this->get('/patients/journey?stage=inquiry')->assertInertia(fn (Assert $page) => $page
             ->where('clients.data.0.ulid', $inquiry->ulid)
@@ -163,5 +168,33 @@ class ClientJourneyTest extends TestCase
         ClinicSettings::for($this->clinic->id)->update(['follow_up_to_inbox' => false]);
         Task::open()->update(['status' => TaskStatus::Cancelled, 'updated_by_user_id' => null]);
         $this->assertSame(0, app(QueueClientFollowUps::class)->handle());   // the clinic turned it off
+    }
+
+    public function test_care_ends_with_a_reason_once_nothing_is_booked_and_can_resume(): void
+    {
+        $client = $this->client();
+        $this->visit($client, -40, AppointmentStatus::Completed);
+        $this->visit($client, 5, AppointmentStatus::Confirmed);
+
+        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'moved'])->assertSessionHasErrors(['reason' => 'They have 1 visit ahead. Cancel it on the calendar first.']);
+        Appointment::where('patient_id', $client->id)->where('status', AppointmentStatus::Confirmed)->update(['status' => AppointmentStatus::Cancelled, 'cancelled_at' => now(), 'updated_by_user_id' => null]);
+        $this->post("/patients/{$client->ulid}/reach-out", ['stage' => 'follow_up']);
+
+        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'nope'])->assertSessionHasErrors('reason');
+        $this->delete("/patients/{$client->ulid}/care", ['reason' => 'moved'])->assertSessionHas('success');
+
+        $client->refresh();
+        $this->assertSame(PatientStatus::Inactive, $client->status);
+        $this->assertSame(['moved', now()->toDateString()], [$client->ended_care_reason, $client->ended_care_on->toDateString()]);
+        $this->assertSame('Care ended', Task::sole()->resolution);   // the follow-up waiting for them closed
+        $this->get('/patients/journey?stage=ended')->assertInertia(fn (Assert $page) => $page
+            ->where('clients.data.0.why', 'Moved away')
+            ->where('whyTheyLeft', [['label' => 'Moved away', 'value' => 1]])
+            ->where('stages.3.count', 0));
+
+        $this->post("/patients/{$client->ulid}/care")->assertSessionHas('success');
+        $client->refresh();
+        $this->assertSame(PatientStatus::Active, $client->status);
+        $this->assertNull($client->ended_care_reason);
     }
 }
