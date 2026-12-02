@@ -47,6 +47,7 @@ class ImportController extends Controller
                 'file' => $import->file_path,
                 'source' => $import->source_system_name,
                 'status' => $import->status->value,
+                'status_label' => $import->status->label(),
                 'when' => $import->created_at->format('M j, Y g:i A'),
                 'counts' => CheckPatientImport::counts($import),
             ]),
@@ -89,6 +90,7 @@ class ImportController extends Controller
                 'file' => $import->file_path,
                 'source' => $import->source_system_name,
                 'status' => $import->status->value,
+                'status_label' => $import->status->label(),
                 'columns' => collect($headers)->map(fn (string $header) => [
                     'header' => $header,
                     'samples' => $samples->pluck($header)->filter()->take(3)->values(),

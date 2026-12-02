@@ -12,6 +12,12 @@
     background: var(--default-border);
     overflow: hidden;
 }
+/* inside a flush card: the card is the frame, a line under the tiles parts them from what follows */
+.kpi-row.is-flat {
+    margin-bottom: 0;
+    border-width: 0 0 1px;
+    border-radius: 0;
+}
 .kpi-row-2x2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }

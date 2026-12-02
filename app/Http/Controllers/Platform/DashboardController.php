@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Platform;
 
+use App\Enums\ClinicHealth;
 use App\Enums\SubscriptionStatus;
 use App\Enums\UsageMetric;
 use App\Http\Controllers\Controller;
+use App\Models\DataImport;
 use App\Models\Organization;
 use App\Models\Subscription;
 use App\Models\UsageRecord;
@@ -13,7 +15,8 @@ use Inertia\Response;
 
 /**
  * Platform overview: revenue (and where it comes from), clinics by subscription state,
- * the clinics that need someone to act now, and six months of metered usage.
+ * the clinics that need someone to act now (a trial ending, a payment failing, an import stuck),
+ * and six months of metered usage.
  */
 class DashboardController extends Controller
 {
@@ -60,7 +63,17 @@ class DashboardController extends Controller
                         : 'Payment due since '.$s->current_period_ends_on->format('M j'),
                     'monthly_cents' => $s->listPriceCents(),
                 ])
-                ->values(),
+                ->values()
+                // an import that stopped or hangs: the clinic is waiting on it
+                ->concat(Organization::whereIn('id', DataImport::stuck()->select('organization_id'))->with('currentSubscription.plan')->orderBy('name')->get()
+                    ->map(fn (Organization $clinic) => [
+                        'ulid' => $clinic->ulid,
+                        'name' => $clinic->name,
+                        'plan' => $clinic->currentSubscription?->plan->name,
+                        'status' => badge(ClinicHealth::NeedsHelp),
+                        'reason' => 'An import from their old system is stuck',
+                        'monthly_cents' => $clinic->currentSubscription?->listPriceCents() ?? 0,
+                    ])),
             'usage' => $this->usageByMonth(),
         ]);
     }

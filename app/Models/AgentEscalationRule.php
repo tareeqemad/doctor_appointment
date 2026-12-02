@@ -9,6 +9,7 @@ use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 
 /** Red-flag symptoms and never-automate topics, approved by a clinician. */
 class AgentEscalationRule extends Model
@@ -31,9 +32,19 @@ class AgentEscalationRule extends Model
     /** Every active crisis rule approved: Pulse may take live calls (Settings → Pulse safety). */
     public static function crisisRulesApproved(): bool
     {
-        $crisis = self::where('rule_type', EscalationRuleType::RedFlag)->where('is_active', true);
+        return self::clinicsWithCrisisRulesApproved([tenant_id()])->isNotEmpty();
+    }
 
-        return (clone $crisis)->exists() && ! (clone $crisis)->whereNull('approved_at')->exists();
+    /**
+     * Of these clinics, those that have crisis rules and a clinician approved every active one.
+     *
+     * @param  list<int>  $clinicIds
+     * @return Collection<int, int>
+     */
+    public static function clinicsWithCrisisRulesApproved(array $clinicIds): Collection
+    {
+        return self::whereIn('organization_id', $clinicIds)->where('rule_type', EscalationRuleType::RedFlag)->where('is_active', true)
+            ->groupBy('organization_id')->havingRaw('count(*) filter (where approved_at is null) = 0')->pluck('organization_id');
     }
 
     /** Pulse follows a rule only once a clinician approved its current wording. */

@@ -97,7 +97,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                 :rows="clinics.data"
                 :total="total"
                 noun="clinic"
-                :columns="['Clinic', 'Plan', 'Status', 'Providers', { label: 'Monthly', numeric: true }, 'Joined']"
+                :columns="['Clinic', 'Health', 'Plan', 'Status', 'Providers', { label: 'Monthly', numeric: true }, 'Last active']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-building-hospital"
                 empty-message="No clinics yet. Sign the first one up with New clinic."
@@ -111,11 +111,18 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                         <span v-if="!row.is_active" class="cell-sub text-danger">Suspended: staff can't sign in</span>
                         <span v-else-if="row.trial_ends_on" class="cell-sub">Trial until {{ row.trial_ends_on }}</span>
                     </td>
+                    <td>
+                        <StatusBadge :status="row.health" />
+                        <span v-if="row.setup.done < row.setup.of" class="cell-sub">Setup {{ row.setup.done }} of {{ row.setup.of }}</span>
+                    </td>
                     <td>{{ row.plan ?? '—' }}</td>
                     <td><StatusBadge v-if="row.status" :status="row.status" /></td>
                     <td><Meter :used="row.active_providers" :limit="row.provider_seats" label="seats" /></td>
                     <td class="num">{{ money(row.monthly_revenue_cents, { whole: true }) }}</td>
-                    <td class="text-muted">{{ row.joined_on }}</td>
+                    <td>
+                        <span class="cell-main">{{ row.last_sign_in ?? 'Never signed in' }}</span>
+                        <span class="cell-sub">Joined {{ row.joined_on }}</span>
+                    </td>
                 </template>
             </IndexTable>
         </Card>

@@ -42,7 +42,7 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
             </div>
         </div>
 
-        <Card title="Needs attention: trials ending this week, payments failing" flush>
+        <Card title="Needs attention: trials ending this week, payments failing, imports stuck" flush>
             <div class="data-table-wrap">
                 <table class="data-table">
                     <thead>
@@ -54,7 +54,7 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="row in attention" :key="row.ulid" class="is-clickable" tabindex="0" @click="open(row)" @keydown.enter="open(row)">
+                        <tr v-for="row in attention" :key="`${row.ulid}:${row.reason}`" class="is-clickable" tabindex="0" @click="open(row)" @keydown.enter="open(row)">
                             <td>
                                 <span class="cell-main">{{ row.name }}</span>
                                 <span class="cell-sub">{{ row.plan }}</span>
@@ -67,7 +67,7 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
                             <td colspan="4">
                                 <div class="index-empty">
                                     <span class="index-empty-icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
-                                    <p>Nothing needs attention. No trial ends this week and every payment is up to date.</p>
+                                    <p>Nothing needs attention. No trial ends this week, every payment is up to date and no import is stuck.</p>
                                 </div>
                             </td>
                         </tr>

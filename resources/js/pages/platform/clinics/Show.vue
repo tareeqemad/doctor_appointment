@@ -20,7 +20,13 @@ const props = defineProps({
     plans: Array,
     statuses: Array,
     online_payments: Boolean,
+    health: Object,
+    setup: Array,
+    activity: Object,
+    imports: Array,
 });
+
+const setupDone = computed(() => props.setup.filter((step) => step.done).length);
 
 const url = `/platform/clinics/${props.clinic.ulid}`;
 
@@ -78,7 +84,70 @@ function toggleSuspension() {
                 <div class="kpi-value">{{ clinic.active_providers }}</div>
                 <div class="kpi-foot"><Meter :used="clinic.active_providers" :limit="clinic.provider_seats" label="seats used" /></div>
             </div>
+            <div class="kpi">
+                <div class="kpi-label">Health</div>
+                <div class="kpi-value fs-13 pt-1"><StatusBadge :status="health.health" /></div>
+                <div class="kpi-foot">{{ health.last_sign_in ? `Last sign-in ${health.last_sign_in}` : 'Nobody has signed in yet' }}</div>
+            </div>
             <KpiTile label="Staff accounts" :value="clinic.staff_count" hint="Active sign-ins" />
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-xl-5">
+                <Card title="Setup" class="settings-setup">
+                    <template #actions
+                        ><span class="settings-setup-count">{{ setupDone }} of {{ setup.length }} done</span></template
+                    >
+                    <div class="settings-setup-bar" role="progressbar" :aria-valuenow="setupDone" aria-valuemin="0" :aria-valuemax="setup.length">
+                        <span :style="{ width: `${(setupDone / setup.length) * 100}%` }"></span>
+                    </div>
+                    <ol>
+                        <li v-for="step in setup" :key="step.label" :class="{ 'is-done': step.done }">
+                            <i class="ti" :class="step.done ? 'ti-circle-check' : 'ti-circle-dashed'" aria-hidden="true"></i>
+                            <span>{{ step.label }}</span>
+                        </li>
+                    </ol>
+                </Card>
+            </div>
+            <div class="col-xl-7">
+                <Card title="Use of Vistora" flush>
+                    <div class="kpi-row is-flat">
+                        <KpiTile label="Clients on file" :value="num_format(activity.clients, 0)" />
+                        <KpiTile label="Sessions booked" :value="num_format(activity.booked_last_30_days, 0)" hint="Last 30 days" />
+                        <KpiTile label="Sessions ahead" :value="num_format(activity.ahead, 0)" />
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Import from an old system</th>
+                                <th>When</th>
+                                <th class="num">Brought over</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="item in imports" :key="item.id">
+                                <td>
+                                    <span class="cell-main">{{ item.what }}</span>
+                                    <span class="cell-sub">From {{ item.from }}</span>
+                                </td>
+                                <td class="text-nowrap">{{ item.when }}</td>
+                                <td class="num">
+                                    {{ num_format(item.counts.imported ?? 0, 0) }}
+                                    <span v-if="item.counts.failed" class="cell-sub">{{ num_format(item.counts.failed, 0) }} not</span>
+                                </td>
+                                <td>
+                                    <StatusBadge :status="item.status" />
+                                    <span v-if="item.is_stuck" class="cell-sub is-warning">Stuck: check the queue worker</span>
+                                </td>
+                            </tr>
+                            <tr v-if="!imports.length" class="index-empty-row">
+                                <td colspan="4"><div class="index-empty"><p>Nothing imported yet.</p></div></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </Card>
+            </div>
         </div>
 
         <div class="row g-3">

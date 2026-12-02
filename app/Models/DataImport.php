@@ -7,6 +7,7 @@ use App\Enums\ImportRowStatus;
 use App\Enums\ImportStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -89,6 +90,17 @@ class DataImport extends Model
     private function afterCheck(): ImportStatus
     {
         return $this->rows()->where('status', ImportRowStatus::Imported)->exists() ? ImportStatus::Done : ImportStatus::Mapping;
+    }
+
+    /** A check, import or booking that hasn't moved for this long has stopped (a running one reports every few hundred rows). */
+    public const STALLED_AFTER_MINUTES = 15;
+
+    /** Imports that stopped (failed), or that say they are running but haven't moved for a while: someone should look. */
+    public function scopeStuck(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q->where('status', ImportStatus::Failed)
+            // updated_at is the database's clock (a trigger sets it), so it is compared with that clock
+            ->orWhere(fn (Builder $running) => $running->whereIn('status', [ImportStatus::Validating, ImportStatus::Importing])->whereRaw('updated_at < now() - make_interval(mins => ?)', [self::STALLED_AFTER_MINUTES])));
     }
 
     /** @return HasMany<DataImportRow, $this> */

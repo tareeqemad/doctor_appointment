@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
 use App\Support\Settings\SettingsOverview;
+use App\Support\Settings\SetupChecklist;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,7 +15,7 @@ class SettingsHomeController extends Controller
     {
         return Inertia::render('settings/Home', [
             'summaries' => SettingsOverview::summaries(),
-            'checklist' => SettingsOverview::checklist(),
+            'checklist' => SetupChecklist::forCurrentClinic(),
         ]);
     }
 }

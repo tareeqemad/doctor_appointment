@@ -18,7 +18,6 @@ const props = defineProps({
     calendar: Object,
 });
 
-const STATUS = { mapping: 'Not imported yet', importing: 'Importing…', done: 'Imported', failed: 'Stopped partway', uploaded: 'Uploaded', validating: 'Checking' };
 const count = (counts, key) => counts?.[key] ?? 0;
 
 // ── Upload ────────────────────────────────────────────────────────────────
@@ -155,7 +154,7 @@ onBeforeUnmount(() => clearInterval(timer));
                 <ul class="import-history">
                     <li v-for="item in imports" :key="item.id">
                         <Link :href="item.url" class="plain-link">{{ item.file }}</Link>
-                        <small>{{ item.what }} · {{ item.source }} · {{ item.when }} · {{ STATUS[item.status] }} · {{ count(item.counts, 'imported') }} imported</small>
+                        <small>{{ item.what }} · {{ item.source }} · {{ item.when }} · {{ item.status_label }} · {{ count(item.counts, 'imported') }} imported</small>
                     </li>
                 </ul>
             </Card>
@@ -167,7 +166,7 @@ onBeforeUnmount(() => clearInterval(timer));
                     <ActionButton v-if="current.status !== 'importing'" action="delete" size="sm" @click="remove">Remove list</ActionButton>
                 </template>
                 <p class="form-note">
-                    <i class="ti ti-file-spreadsheet" aria-hidden="true"></i> From {{ current.source }} · {{ STATUS[current.status] }}
+                    <i class="ti ti-file-spreadsheet" aria-hidden="true"></i> From {{ current.source }} · {{ current.status_label }}
                     <template v-if="current.status === 'done'"> · {{ count(current.counts, 'imported') }} {{ w(':people imported') }}</template>
                 </p>
 

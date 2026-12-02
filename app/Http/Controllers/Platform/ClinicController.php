@@ -2,16 +2,26 @@
 
 namespace App\Http\Controllers\Platform;
 
+use App\Actions\Imports\CheckPatientImport;
 use App\Actions\Platform\CreateClinic;
+use App\Enums\AppointmentStatus;
+use App\Enums\ClinicHealth;
+use App\Enums\ImportEntity;
 use App\Enums\SubscriptionStatus;
 use App\Filters\ClinicFilter;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Platform\StoreClinicRequest;
 use App\Http\Requests\Platform\UpdateClinicStatusRequest;
 use App\Http\Resources\Platform\ClinicResource;
+use App\Models\Appointment;
+use App\Models\DataImport;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Models\Plan;
 use App\Models\UsageRecord;
+use App\Support\Platform\ClinicHealthReport;
+use App\Support\Settings\SetupChecklist;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +32,9 @@ use Inertia\Response;
 /** Platform → Clinics: every clinic on the platform, signing new ones up, suspending. */
 class ClinicController extends Controller
 {
+    /** The clinic's latest imports on its page. */
+    private const IMPORTS_SHOWN = 5;
+
     public function index(): Response
     {
         $filters = ClinicFilter::current();
@@ -34,9 +47,13 @@ class ClinicController extends Controller
             ->orderBy('id');
 
         return Inertia::render('platform/clinics/Index', [
-            'clinics' => Inertia::scroll(fn () => ClinicResource::collection(
-                (clone $query)->simplePaginate(config('ui.index.per_page'))
-            ))->matchOn('data.ulid'),
+            // each with how it is doing (setup, a stuck import, last sign-in): a few queries for the whole page
+            'clinics' => Inertia::scroll(function () use ($query) {
+                $page = (clone $query)->simplePaginate(config('ui.index.per_page'));
+                $health = ClinicHealthReport::for($page->getCollection());
+
+                return $page->through(fn (Organization $clinic) => [...ClinicResource::make($clinic)->resolve(), ...self::health($health[$clinic->id])]);
+            })->matchOn('data.ulid'),
             'total' => fn () => $query->count(),
             'filters' => $filters->values(),
             'statuses' => ClinicFilter::statusOptions(),
@@ -48,6 +65,52 @@ class ClinicController extends Controller
                 ['label' => 'Joined this month', 'value' => Organization::where('created_at', '>=', now()->startOfMonth())->count(), 'tone' => 'primary'],
             ],
         ]);
+    }
+
+    /**
+     * How the clinic is doing: its setup, its staff's last sign-in, how much it uses Vistora, and its
+     * imports from an old system (a stuck one is the first thing to look at). Counts only.
+     *
+     * @return array<string, mixed>
+     */
+    private function howItIsDoing(Organization $clinic): array
+    {
+        $report = ClinicHealthReport::for(collect([$clinic]))[$clinic->id];
+        $sessions = Appointment::where('organization_id', $clinic->id);
+        $stuck = DataImport::where('organization_id', $clinic->id)->stuck()->pluck('id');
+
+        return [
+            'health' => self::health($report),
+            'setup' => array_map(fn (array $step) => ['label' => $step['label'], 'done' => $step['done']], SetupChecklist::forClinic($clinic->id)),
+            'activity' => [
+                'clients' => Patient::where('organization_id', $clinic->id)->count(),
+                'booked_last_30_days' => (clone $sessions)->where('created_at', '>=', now()->subDays(30))->count(),
+                'ahead' => (clone $sessions)->whereIn('status', AppointmentStatus::stillToCome())->where('starts_at', '>', now())->count(),
+            ],
+            'imports' => DataImport::where('organization_id', $clinic->id)->latest('id')->limit(self::IMPORTS_SHOWN)->get()
+                ->map(fn (DataImport $import) => [
+                    'id' => $import->id,
+                    'what' => $import->entity === ImportEntity::Appointments ? 'Sessions ahead' : 'Clients',
+                    'from' => $import->source_system_name,   // the system, never the file's name (it can be a client's)
+                    'status' => badge($import->status),
+                    'is_stuck' => $stuck->contains($import->id),
+                    'when' => $import->created_at->format('M j, Y g:i A'),
+                    'counts' => CheckPatientImport::counts($import),
+                ]),
+        ];
+    }
+
+    /**
+     * @param  array{health: ClinicHealth, setup: array{done: int, of: int}, has_stuck_import: bool, last_sign_in_at: ?CarbonImmutable}  $report
+     * @return array<string, mixed>
+     */
+    private static function health(array $report): array
+    {
+        return [
+            'health' => badge($report['health']),
+            'setup' => $report['setup'],
+            'last_sign_in' => $report['last_sign_in_at']?->diffForHumans(),   // "3 days ago"; null: nobody has yet
+        ];
     }
 
     public function filter(Request $request): RedirectResponse
@@ -90,6 +153,7 @@ class ClinicController extends Controller
                 'cancellation_reason' => $subscription->cancellation_reason,
             ] : null,
             'usage' => $this->usageByMonth($organization),
+            ...$this->howItIsDoing($organization),
             'plans' => $this->planOptions(),
             'statuses' => enum_options(SubscriptionStatus::class),
             'online_payments' => config('services.stripe.enabled'),
