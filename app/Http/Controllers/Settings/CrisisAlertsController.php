@@ -40,7 +40,7 @@ class CrisisAlertsController extends Controller
         }
         $code = TestText::issue($request, 'crisis-alert', $phone, 'urgent_alert_phone');
         try {
-            $sms->send($phone, Organization::current()->name.": test of Vistora crisis alerts. Your code is {$code}. In a crisis, this phone gets the number to call back.");
+            $sms->send(tenant_id(), $phone, Organization::current()->name.": test of Vistora crisis alerts. Your code is {$code}. In a crisis, this phone gets the number to call back.");
         } catch (TextingUnavailable) {
             throw ValidationException::withMessages(['urgent_alert_phone' => 'Turn texting on first (Settings → Texting): alerts go from your own number.']);
         }

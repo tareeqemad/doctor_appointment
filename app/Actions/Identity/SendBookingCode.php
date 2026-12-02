@@ -56,7 +56,7 @@ class SendBookingCode
         });
 
         $clinic = Organization::current()->name;
-        $this->sms->send($phone, "{$clinic}: your code to book is {$code}. It expires in ".SendVerificationCode::VALID_MINUTES." minutes. If you didn't ask for it, ignore this text.");
+        $this->sms->send(tenant_id(), $phone, "{$clinic}: your code to book is {$code}. It expires in ".SendVerificationCode::VALID_MINUTES." minutes. If you didn't ask for it, ignore this text.");
     }
 
     /** @throws CannotVerify when the clinic's page has sent its share of codes for now */

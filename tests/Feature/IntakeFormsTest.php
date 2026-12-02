@@ -68,7 +68,7 @@ class IntakeFormsTest extends TestCase
         $this->alex->phones->each->update(['number' => '+12125550101', 'can_receive_sms' => true]);
 
         $this->sent = collect();
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (string $to, string $body) {
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (int $organizationId, string $to, string $body) {
             $this->sent->push(['to' => $to, 'body' => $body]);
 
             return 'sms-'.$this->sent->count();

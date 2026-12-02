@@ -214,7 +214,7 @@ class PulseApiTest extends TestCase
     private function captureTexts(): \ArrayObject
     {
         $sent = new \ArrayObject;
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (string $to, string $body) use ($sent) {
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (int $organizationId, string $to, string $body) use ($sent) {
             $sent[] = ['to' => $to, 'body' => $body];
 
             return 'sms-'.count($sent);

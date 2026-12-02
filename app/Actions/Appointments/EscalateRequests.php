@@ -66,7 +66,7 @@ class EscalateRequests
         };
 
         try {
-            $this->sms->send($settings->request_alert_phone, Organization::current()->name.": {$what} an answer {$when}. Open the inbox (Approvals).");
+            $this->sms->send($settings->organization_id, $settings->request_alert_phone, Organization::current()->name.": {$what} an answer {$when}. Open the inbox (Approvals).");
         } catch (TextingUnavailable) {
             return;   // texting off: the inbox still shows them, raised
         }

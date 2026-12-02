@@ -141,7 +141,7 @@ class ReceiveText
     /** Sent to the number that texted (nothing about a patient in it); a failed reply never loses the text. */
     private function reply(InboundText $text, string $body): void
     {
-        rescue(fn () => $this->sms->send($text->from, $body));
+        rescue(fn () => $this->sms->send(tenant_id(), $text->from, $body));
     }
 
     private function clinicName(): string

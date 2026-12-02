@@ -121,7 +121,7 @@ class PulseSafetyTest extends TestCase
             ->assertJsonPath('data.safety_rules.0.name', 'Suicide or self-harm');
 
         $this->mock(SmsService::class)->shouldReceive('send')->once()
-            ->with('+18015550199', Mockery::on(fn (string $text) => str_contains($text, 'URGENT · Calm Mind: Pulse took a call about Suicide or self-harm') && str_contains($text, 'Call back: (801) 555-0142.')))
+            ->with($this->clinic->id, '+18015550199', Mockery::on(fn (string $text) => str_contains($text, 'URGENT · Calm Mind: Pulse took a call about Suicide or self-harm') && str_contains($text, 'Call back: (801) 555-0142.')))
             ->andReturn('sms-1');
 
         $this->pulse("/api/v1/agent/conversations/{$conversation}/tools/handoff", [

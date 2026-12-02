@@ -63,7 +63,7 @@ class OnlineBookingTest extends TestCase
         }
 
         $this->texts = new \ArrayObject;
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (string $to, string $body) => ($this->texts[] = ['to' => $to, 'body' => $body]) ? 'sms-'.count($this->texts) : '');
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (int $organizationId, string $to, string $body) => ($this->texts[] = ['to' => $to, 'body' => $body]) ? 'sms-'.count($this->texts) : '');
     }
 
     private function url(string $path = ''): string

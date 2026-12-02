@@ -117,7 +117,7 @@ class TextWithPulse
 
                     return;
                 }
-                $this->sms->send($conversation->reply_to, $said);
+                $this->sms->send($conversation->organization_id, $conversation->reply_to, $said);
             }
 
             $this->handToPerson($conversation, 'Pulse took too many steps to answer.');
@@ -172,7 +172,7 @@ class TextWithPulse
 
             $reply = ClinicSettings::current()->text_reply;
             if ($reply !== null && $reply !== '') {
-                $this->sms->send($conversation->reply_to, Organization::current()->name.": {$reply}");
+                $this->sms->send($conversation->organization_id, $conversation->reply_to, Organization::current()->name.": {$reply}");
             }
         });
     }

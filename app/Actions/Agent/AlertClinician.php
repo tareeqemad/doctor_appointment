@@ -35,17 +35,17 @@ class AlertClinician
         $at = now($timezone)->format('g:i A');
 
         $whyNotTexted = $to
-            ? $this->text($to, "URGENT · {$clinic->name}: Pulse took a call about {$what} at {$at}. It read the 988/911 script.".($callBack ? " Call back: {$callBack}." : '').' Details in your Vistora inbox.')
+            ? $this->text($clinic->id, $to, "URGENT · {$clinic->name}: Pulse took a call about {$what} at {$at}. It read the 988/911 script.".($callBack ? " Call back: {$callBack}." : '').' Details in your Vistora inbox.')
             : 'no on-call mobile is set (Settings → Crisis alerts).';
 
         return $whyNotTexted === null || $this->email($clinic, new CrisisAlert($clinic->name, $what, $at, $callBack, $whyNotTexted));
     }
 
     /** @return ?string why the text didn't go, or null */
-    private function text(string $to, string $body): ?string
+    private function text(int $organizationId, string $to, string $body): ?string
     {
         try {
-            $this->sms->send($to, $body);
+            $this->sms->send($organizationId, $to, $body);
 
             return null;
         } catch (TextingUnavailable) {

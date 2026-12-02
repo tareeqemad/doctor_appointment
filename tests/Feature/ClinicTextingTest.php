@@ -17,7 +17,6 @@ use App\Models\Task;
 use App\Notifications\CrisisAlert;
 use App\Notifications\TextingNeedsAttention;
 use App\Services\Sms\TwilioWebhooks;
-use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -58,7 +57,6 @@ class ClinicTextingTest extends TestCase
         $this->signInToClinic($this->clinic);
         $this->client = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jordan']);
         $this->client->phones()->sole()->update(['number' => '+18015550142', 'can_receive_sms' => true]);
-        app(TenantContext::class)->enter($this->clinic->id);   // texts go out in the clinic's context, as from a request or its chores
     }
 
     /** Twilio answering as a healthy account would, unless told otherwise. */

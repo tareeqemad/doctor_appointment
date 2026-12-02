@@ -76,7 +76,7 @@ class TextPatient
         }
 
         try {
-            $message->update(['external_message_id' => $this->sms->send($phone->number, $body ?? $message->body), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
+            $message->update(['external_message_id' => $this->sms->send($message->organization_id, $phone->number, $body ?? $message->body), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
         } catch (TwilioError $error) {
             if ($error->twilioCode === TwilioError::UNSUBSCRIBED) {
                 // the number said STOP: no more tries, here or on any chart with it, until it says START

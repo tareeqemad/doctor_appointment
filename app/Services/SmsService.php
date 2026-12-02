@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Sends one text for the current clinic (services.sms.driver):
+ * Sends one text for a clinic (services.sms.driver):
  *
  *  - 'log' (development, tests): records that a text went to a number ending in 1234, never the words or the number.
  *  - 'clinic': from the clinic's own Twilio account and number (Settings → Texting), billed to it. When
@@ -35,13 +35,13 @@ class SmsService
      * @throws TextingUnavailable the clinic's texting isn't on
      * @throws TwilioError Twilio didn't take this text
      */
-    public function send(string $toE164, string $body): string
+    public function send(int $organizationId, string $toE164, string $body): string
     {
         if (config('services.sms.driver') === 'log') {
             return $this->log($toE164);
         }
 
-        $account = ClinicMessagingAccount::with('phoneNumber')->where('organization_id', tenant_id())->first();
+        $account = ClinicMessagingAccount::with('phoneNumber')->where('organization_id', $organizationId)->first();
         if ($account?->status !== TextingStatus::On) {
             throw new TextingUnavailable;
         }

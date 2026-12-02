@@ -270,7 +270,7 @@ class InboxTest extends TestCase
         $task = $this->unknownCaller('Jordan Lee');   // asks to be called back on 801-555-0142
         $task->update(['patient_id' => $patient->id]);
         $sent = [];
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (string $to, string $body) use (&$sent) {
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (int $organizationId, string $to, string $body) use (&$sent) {
             $sent[] = compact('to', 'body');
 
             return 'sms-1';
@@ -463,7 +463,7 @@ class InboxTest extends TestCase
         $visit = $this->requested();
         $this->requestTask($visit)->update(['due_at' => now()->addMinutes(40)]);
         $texts = new \ArrayObject;
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (string $to, string $body) => ($texts[] = compact('to', 'body')) ? 'sms' : '');
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (int $organizationId, string $to, string $body) => ($texts[] = compact('to', 'body')) ? 'sms' : '');
 
         $this->artisan('appointments:escalate-requests')->assertSuccessful();
         $this->artisan('appointments:escalate-requests')->assertSuccessful();   // once each
@@ -491,7 +491,7 @@ class InboxTest extends TestCase
         $this->requestTask($overdue)->update(['due_at' => CarbonImmutable::parse('2026-12-02 07:30', 'America/Denver')->utc()]);
         $this->requestTask($soon)->update(['due_at' => CarbonImmutable::parse('2026-12-02 08:30', 'America/Denver')->utc()]);
         $texts = new \ArrayObject;
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (string $to, string $body) => ($texts[] = $body) ? 'sms' : '');
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (int $organizationId, string $to, string $body) => ($texts[] = $body) ? 'sms' : '');
 
         $this->travelTo(CarbonImmutable::parse('2026-12-02 07:00', 'America/Denver'));
         $this->artisan('appointments:escalate-requests')->assertSuccessful();

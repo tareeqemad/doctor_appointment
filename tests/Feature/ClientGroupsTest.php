@@ -236,7 +236,7 @@ class ClientGroupsTest extends TestCase
     public function test_each_person_is_reminded_with_their_own_link_and_only_the_main_contact_calls_it_off(): void
     {
         $sent = collect();
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (string $to, string $body) use ($sent) {
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (int $organizationId, string $to, string $body) use ($sent) {
             $sent->push(['to' => $to, 'body' => $body]);
 
             return 'sms-'.$sent->count();

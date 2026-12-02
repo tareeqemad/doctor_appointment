@@ -49,7 +49,7 @@ class ReplyByText
         }
 
         try {
-            $providerId = $this->sms->send($task->callback_phone, Organization::current()->name.': '.trim($body));
+            $providerId = $this->sms->send($task->organization_id, $task->callback_phone, Organization::current()->name.': '.trim($body));
         } catch (TwilioError $error) {
             throw ValidationException::withMessages(['body' => "The text didn't go: {$error->getMessage()}"]);
         }

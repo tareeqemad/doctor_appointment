@@ -70,7 +70,7 @@ class PulseTextsTest extends TestCase
         $this->setClinicSettings($this->clinic, ['pulse_answers_texts' => true, 'urgent_alert_phone' => '+18015550111']);
 
         $this->texts = new \ArrayObject;
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (string $to, string $body) => ($this->texts[] = ['to' => $to, 'body' => $body]) ? 'sms-'.count($this->texts) : '');
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (int $organizationId, string $to, string $body) => ($this->texts[] = ['to' => $to, 'body' => $body]) ? 'sms-'.count($this->texts) : '');
 
         $this->model = new class extends PulseModel
         {

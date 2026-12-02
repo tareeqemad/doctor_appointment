@@ -126,7 +126,7 @@ class ClinicSettingsTest extends TestCase
     public function test_a_crisis_number_is_saved_only_after_a_test_text_reached_it(): void
     {
         $sent = [];
-        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (string $to, string $body) use (&$sent) {
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (int $organizationId, string $to, string $body) use (&$sent) {
             $sent[] = compact('to', 'body');
 
             return 'sms-1';
