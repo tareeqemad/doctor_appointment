@@ -62,7 +62,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
     <AppPage title="Clinics" trail>
         <Card class="index-card" title="Clinics" flush>
             <template #actions>
-                <ActionButton action="add" @click="isCreating = true">New clinic</ActionButton>
+                <ActionButton v-if="$page.props.platformCan.support" action="add" @click="isCreating = true">New clinic</ActionButton>
             </template>
 
             <IndexFilters :filters="filters">

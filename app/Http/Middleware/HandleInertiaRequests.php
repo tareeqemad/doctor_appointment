@@ -2,9 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\PlatformAbility;
 use App\Support\Settings\SettingsMap;
 use App\Support\WaitingWork;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -33,6 +36,10 @@ class HandleInertiaRequests extends Middleware
             'waiting' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app(WaitingWork::class)->badges() : null,
             // the clinic's word for the people it sees, and whether record numbers show (useWords.js)
             'display' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app('clinic.display') : null,
+            // what platform staff may change, by their role (the routes check it too): buttons they can't use stay hidden
+            'platformCan' => fn () => $request->routeIs('platform.*') && $request->user()
+                ? collect(PlatformAbility::cases())->mapWithKeys(fn (PlatformAbility $ability) => [Str::after($ability->value, 'platform.') => Gate::allows($ability->value)])->all()
+                : null,
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

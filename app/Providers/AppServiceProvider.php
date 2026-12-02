@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\PeopleTerm;
 use App\Enums\Permission;
+use App\Enums\PlatformAbility;
 use App\Enums\VisitTerm;
 use App\Models;
 use App\Models\User;
@@ -122,6 +123,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Clinic permissions ('patients.view', …) come from the user's roles in the current clinic.
         Gate::before(fn (User $user, string $ability) => Permission::tryFrom($ability) ? $user->hasPermission(Permission::from($ability)) : null);
+        foreach (PlatformAbility::cases() as $ability) {   // platform staff, by their role (PlatformRole::allows)
+            Gate::define($ability->value, fn (User $user) => $user->platformRole()?->allows($ability) ?? false);
+        }
 
         // Outside production: fail on lazy loading (N+1), on unknown attributes and on silently dropped ones.
         Model::shouldBeStrict(! $this->app->isProduction());

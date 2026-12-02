@@ -92,19 +92,23 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
                         <tr>
                             <th>Clinic</th>
                             <th class="num">Pays</th>
-                            <th class="num">Use costs</th>
-                            <th class="num">Left</th>
+                            <template v-if="margins.costs_known">
+                                <th class="num">Use costs</th>
+                                <th class="num">Left</th>
+                            </template>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="row in margins.clinics" :key="row.ulid" class="is-clickable" tabindex="0" @click="open(row)" @keydown.enter="open(row)">
                             <td>{{ row.name }}</td>
                             <td class="num">{{ wholeDollars(row.revenue_cents) }}</td>
-                            <td class="num">{{ row.cost_cents === null ? '—' : money(row.cost_cents) }}</td>
-                            <td class="num" :class="{ 'text-danger': row.margin_cents < 0 }">{{ row.margin_cents === null ? '—' : money(row.margin_cents) }}</td>
+                            <template v-if="margins.costs_known">
+                                <td class="num">{{ money(row.cost_cents) }}</td>
+                                <td class="num" :class="{ 'text-danger': row.margin_cents < 0 }">{{ money(row.margin_cents) }}</td>
+                            </template>
                         </tr>
                         <tr v-if="!margins.clinics.length" class="index-empty-row">
-                            <td colspan="4"><div class="index-empty"><p>No clinic pays or uses anything yet this month.</p></div></td>
+                            <td :colspan="margins.costs_known ? 4 : 2"><div class="index-empty"><p>No clinic pays or uses anything yet this month.</p></div></td>
                         </tr>
                     </tbody>
                 </table>

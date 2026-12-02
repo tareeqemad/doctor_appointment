@@ -68,7 +68,8 @@ return [
         ['category' => 'Platform'],
         ['label' => 'Overview', 'icon' => 'ti ti-chart-line', 'route' => 'platform.dashboard'],
         ['label' => 'Clinics', 'icon' => 'ti ti-building-hospital', 'route' => 'platform.clinics.index', 'active' => 'platform.clinics.*'],
-        ['label' => 'Plans', 'icon' => 'ti ti-receipt-2', 'route' => 'platform.plans.index', 'active' => 'platform.plans.*'],
-        ['label' => 'System health', 'icon' => 'ti ti-heart-rate-monitor', 'route' => 'platform.system'],
+        ['label' => 'Plans', 'icon' => 'ti ti-receipt-2', 'route' => 'platform.plans.index', 'active' => 'platform.plans.*', 'can' => 'platform.billing'],
+        ['label' => 'System health', 'icon' => 'ti ti-heart-rate-monitor', 'route' => 'platform.system', 'can' => 'platform.support'],
+        ['label' => 'Security', 'icon' => 'ti ti-shield-lock', 'route' => 'platform.security', 'can' => 'platform.security'],
     ],
 ];

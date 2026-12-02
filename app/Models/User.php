@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Permission;
+use App\Enums\PlatformRole;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -127,6 +128,12 @@ class User extends Authenticatable
     public function hasTwoFactor(): bool
     {
         return $this->mfa_enabled_at !== null && $this->mfa_secret !== null;
+    }
+
+    /** Their role on the platform's staff, or null for someone who isn't (or no longer is). */
+    public function platformRole(): ?PlatformRole
+    {
+        return $this->platformStaff()->where('is_active', true)->first()?->role;
     }
 
     public function isPlatformStaff(): bool

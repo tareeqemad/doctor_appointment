@@ -325,22 +325,30 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
         Route::get('/', Platform\DashboardController::class)->name('dashboard');
         $accountRoutes();
 
+        // every platform staff member sees the clinics; what they may change is by their role (PlatformAbility)
         Route::get('clinics', [Platform\ClinicController::class, 'index'])->name('clinics.index');
         Route::post('clinics/filter', [Platform\ClinicController::class, 'filter'])->name('clinics.filter');
-        Route::post('clinics', [Platform\ClinicController::class, 'store'])->name('clinics.store');
         Route::get('clinics/{organization:ulid}', [Platform\ClinicController::class, 'show'])->name('clinics.show');
-        Route::patch('clinics/{organization:ulid}/status', [Platform\ClinicController::class, 'updateStatus'])->name('clinics.status');
-        Route::put('clinics/{organization:ulid}/subscription', [Platform\SubscriptionController::class, 'update'])->name('clinics.subscription');
-        Route::post('clinics/{organization:ulid}/staff/{member}/invitation', [Platform\ClinicStaffController::class, 'resend'])->whereNumber('member')->name('clinics.staff.invitation');
-        Route::post('clinics/{organization:ulid}/staff/{member}/temporary-password', [Platform\ClinicStaffController::class, 'temporaryPassword'])->whereNumber('member')->name('clinics.staff.temporary-password');
-        Route::patch('clinics/{organization:ulid}/staff/{member}/access', [Platform\ClinicStaffController::class, 'access'])->whereNumber('member')->name('clinics.staff.access');
 
-        Route::get('system', Platform\SystemHealthController::class)->name('system');
-        Route::post('system/failed-jobs/{uuid}/retry', [Platform\FailedJobController::class, 'retry'])->whereUuid('uuid')->name('failed-jobs.retry');
-        Route::delete('system/failed-jobs/{uuid}', [Platform\FailedJobController::class, 'destroy'])->whereUuid('uuid')->name('failed-jobs.destroy');
+        Route::middleware('can:platform.support')->group(function () {
+            Route::post('clinics', [Platform\ClinicController::class, 'store'])->name('clinics.store');
+            Route::patch('clinics/{organization:ulid}/status', [Platform\ClinicController::class, 'updateStatus'])->name('clinics.status');
+            Route::post('clinics/{organization:ulid}/staff/{member}/invitation', [Platform\ClinicStaffController::class, 'resend'])->whereNumber('member')->name('clinics.staff.invitation');
+            Route::post('clinics/{organization:ulid}/staff/{member}/temporary-password', [Platform\ClinicStaffController::class, 'temporaryPassword'])->whereNumber('member')->name('clinics.staff.temporary-password');
+            Route::patch('clinics/{organization:ulid}/staff/{member}/access', [Platform\ClinicStaffController::class, 'access'])->whereNumber('member')->name('clinics.staff.access');
 
-        Route::get('plans', [Platform\PlanController::class, 'index'])->name('plans.index');
-        Route::post('plans', [Platform\PlanController::class, 'store'])->name('plans.store');
-        Route::put('plans/{plan:code}', [Platform\PlanController::class, 'update'])->name('plans.update');
+            Route::get('system', Platform\SystemHealthController::class)->name('system');
+            Route::post('system/failed-jobs/{uuid}/retry', [Platform\FailedJobController::class, 'retry'])->whereUuid('uuid')->name('failed-jobs.retry');
+            Route::delete('system/failed-jobs/{uuid}', [Platform\FailedJobController::class, 'destroy'])->whereUuid('uuid')->name('failed-jobs.destroy');
+        });
+
+        Route::middleware('can:platform.billing')->group(function () {
+            Route::put('clinics/{organization:ulid}/subscription', [Platform\SubscriptionController::class, 'update'])->name('clinics.subscription');
+            Route::get('plans', [Platform\PlanController::class, 'index'])->name('plans.index');
+            Route::post('plans', [Platform\PlanController::class, 'store'])->name('plans.store');
+            Route::put('plans/{plan:code}', [Platform\PlanController::class, 'update'])->name('plans.update');
+        });
+
+        Route::get('security', Platform\SecurityController::class)->middleware('can:platform.security')->name('security');
     });
 });

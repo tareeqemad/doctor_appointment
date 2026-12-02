@@ -27,6 +27,9 @@ const props = defineProps({
     staff: Array,
 });
 
+/** What this person may change (their platform role); the routes check it too. */
+const can = computed(() => usePage().props.platformCan);
+
 /** A password support just issued: on this page once, to read out by phone (never emailed). */
 const handedOver = computed(() => usePage().props.flash?.temporary_password);
 
@@ -78,7 +81,7 @@ function toggleSuspension() {
         :breadcrumbs="[{ label: 'Clinics', url: '/platform/clinics' }]"
     >
         <template #actions>
-            <ActionButton :action="clinic.is_active ? 'suspend' : 'restore'" @click="toggleSuspension">{{ clinic.is_active ? 'Suspend clinic' : 'Reactivate clinic' }}</ActionButton>
+            <ActionButton v-if="can.support" :action="clinic.is_active ? 'suspend' : 'restore'" @click="toggleSuspension">{{ clinic.is_active ? 'Suspend clinic' : 'Reactivate clinic' }}</ActionButton>
         </template>
 
         <div class="kpi-row">
@@ -175,7 +178,7 @@ function toggleSuspension() {
                             <th>Person</th>
                             <th>Role</th>
                             <th>Last sign-in</th>
-                            <th></th>
+                            <th v-if="can.support"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -190,7 +193,7 @@ function toggleSuspension() {
                                 <span v-else-if="!member.has_two_factor" class="cell-sub">No two-step verification</span>
                             </td>
                             <td>{{ member.last_sign_in ?? 'Never' }}</td>
-                            <td class="text-end text-nowrap">
+                            <td v-if="can.support" class="text-end text-nowrap">
                                 <template v-if="member.is_active">
                                     <ActionButton v-if="!member.last_sign_in" action="send" size="sm" subtle @click="resend(member)">Send invitation again</ActionButton>
                                     <ActionButton v-if="!member.is_platform_staff" action="renew" size="sm" subtle @click="issuePassword(member)">Password for one sign-in</ActionButton>
@@ -207,7 +210,9 @@ function toggleSuspension() {
         <div class="row g-3">
             <div class="col-xl-7">
                 <Card title="Subscription">
-                    <form class="form-grid" novalidate @submit.prevent="save">
+                    <!-- billing changes it; everyone else reads it -->
+                    <form class="form-grid" novalidate :inert="!can.billing" @submit.prevent="save">
+                        <p v-if="!can.billing" class="form-note is-wide"><i class="ti ti-lock" aria-hidden="true"></i> Only billing staff change a subscription.</p>
                         <p class="form-note is-wide">
                             <i class="ti ti-info-circle" aria-hidden="true"></i>
                             {{ online_payments ? 'Paid by card through Stripe; changes here apply from the next renewal.' : 'Online payments are off: the clinic stays on its trial until you change it here.' }}
@@ -237,7 +242,7 @@ function toggleSuspension() {
                     <template #footer>
                         <div class="d-flex flex-wrap align-items-center gap-3">
                             <span class="text-muted me-auto">At this plan and seats: <b>{{ money(monthlyPrice) }}</b> a month</span>
-                            <ActionButton action="save" :disabled="form.processing || !form.isDirty" @click="save">Save changes</ActionButton>
+                            <ActionButton v-if="can.billing" action="save" :disabled="form.processing || !form.isDirty" @click="save">Save changes</ActionButton>
                         </div>
                     </template>
                 </Card>
