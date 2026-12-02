@@ -74,7 +74,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                 :rows="patients.data"
                 :total="total"
                 noun="patient"
-                :columns="['Patient', 'Date of birth', 'Sex', 'Phone', 'Status', 'Registered']"
+                :columns="['Patient', 'Date of birth', 'Phone', 'Last session', 'Next session', 'Status']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-users"
                 empty-message="No patients yet. Registered patients will appear here."
@@ -85,10 +85,16 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                     <td>
                         {{ row.date_of_birth }} <span class="text-muted">({{ row.age }}y)</span>
                     </td>
-                    <td :title="row.sex_label">{{ row.sex }}</td>
                     <td>{{ row.phone ?? '—' }}</td>
+                    <td>
+                        <template v-if="row.last_session">{{ row.last_session.date }}<small class="cell-sub">{{ row.last_session.ago }}</small></template>
+                        <span v-else class="text-muted">Not seen yet</span>
+                    </td>
+                    <td>
+                        <template v-if="row.next_session">{{ row.next_session.date }}<small class="cell-sub">{{ row.next_session.ago }}</small></template>
+                        <span v-else class="text-muted">None booked</span>
+                    </td>
                     <td><StatusBadge :status="row.status" /></td>
-                    <td class="text-muted">{{ row.registered_on }}</td>
                 </template>
             </IndexTable>
         </Card>

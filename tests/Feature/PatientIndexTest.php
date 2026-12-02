@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AppointmentStatus;
 use App\Filters\PatientFilter;
+use App\Models\Appointment;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientPhone;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -171,9 +174,29 @@ class PatientIndexTest extends TestCase
 
         $this->get('/patients')->assertInertia(fn (Assert $page) => $page
             ->has('patients.data.0', fn (Assert $row) => $row
-                ->hasAll(['ulid', 'full_name', 'initials', 'mrn', 'date_of_birth', 'age', 'sex', 'sex_label', 'phone', 'status', 'registered_on'])
+                ->hasAll(['ulid', 'full_name', 'initials', 'mrn', 'date_of_birth', 'age', 'phone', 'status', 'last_session', 'next_session'])
                 ->missing('id')
                 ->missing('organization_id')));
+    }
+
+    public function test_each_row_shows_the_last_session_held_and_the_next_one_booked(): void
+    {
+        $patient = Patient::factory()->create();
+        $at = fn (string $when, AppointmentStatus $status) => Appointment::factory()->create([
+            'organization_id' => $patient->organization_id, 'patient_id' => $patient->id, 'status' => $status,
+            'starts_at' => CarbonImmutable::parse($when), 'ends_at' => CarbonImmutable::parse($when)->addHour(),
+            'completed_at' => $status === AppointmentStatus::Completed ? CarbonImmutable::parse($when)->addHour() : null,
+            'cancelled_at' => $status === AppointmentStatus::Cancelled ? now() : null,
+        ]);
+        $at('-20 days', AppointmentStatus::Completed);
+        $at('-6 days', AppointmentStatus::Completed);
+        $at('-3 days', AppointmentStatus::NoShow);          // not held: not their last session
+        $at('+9 days', AppointmentStatus::Confirmed);
+        $at('+2 days', AppointmentStatus::Cancelled);       // not coming: not their next
+
+        $this->get('/patients')->assertInertia(fn (Assert $page) => $page
+            ->where('patients.data.0.last_session.ago', '6 days ago')
+            ->where('patients.data.0.next_session.ago', fn ($ago) => str_starts_with($ago, '1 week from now') || str_starts_with($ago, '8 days')));
     }
 
     public function test_status_enum_drives_the_badge(): void

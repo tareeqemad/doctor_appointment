@@ -47,6 +47,7 @@ class PatientController extends Controller
 
         $query = Patient::query()
             ->with('primaryPhone')
+            ->withSessionDates()
             ->filter($filters)
             ->orderBy('last_name')
             ->orderBy('first_name')
@@ -54,9 +55,11 @@ class PatientController extends Controller
 
         return Inertia::render('patients/Index', [
             // Infinite scroll asks for ?page=N and only this prop is reloaded and appended.
-            'patients' => Inertia::scroll(fn () => PatientResource::collection(
-                (clone $query)->simplePaginate(config('ui.index.per_page'))
-            ))->matchOn('data.ulid'),
+            'patients' => Inertia::scroll(function () use ($query) {
+                $timezone = Organization::current()->timezone;
+
+                return (clone $query)->simplePaginate(config('ui.index.per_page'))->through(fn (Patient $patient) => (new PatientResource($patient, $timezone))->resolve());
+            })->matchOn('data.ulid'),
             'total' => fn () => $query->count(),
             'filters' => $filters->values(),
             'statuses' => enum_options(PatientStatus::class),

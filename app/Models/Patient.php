@@ -124,6 +124,20 @@ class Patient extends Model
         return $this->hasMany(Appointment::class)->orderByDesc('starts_at');
     }
 
+    /**
+     * Adds last_session_at (the latest held visit) and next_session_at (the next one still ahead),
+     * each one index lookup per row on (organization_id, patient_id, starts_at).
+     */
+    public function scopeWithSessionDates(Builder $query): Builder
+    {
+        $visits = fn () => Appointment::query()->select('starts_at')->whereColumn('appointments.patient_id', 'patients.id')->limit(1);
+
+        return $query->addSelect([
+            'last_session_at' => $visits()->whereIn('status', Appointment::HELD)->where('starts_at', '<', now())->orderByDesc('starts_at'),
+            'next_session_at' => $visits()->ahead()->orderBy('starts_at'),
+        ]);
+    }
+
     /** @return HasOne<Appointment, $this> their latest visit, whatever its status (the visit they usually book) */
     public function latestVisit(): HasOne
     {

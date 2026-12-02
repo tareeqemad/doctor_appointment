@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Patient;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -14,6 +15,12 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class PatientResource extends JsonResource
 {
+    /** @param  string  $timezone  the clinic's, for the session dates */
+    public function __construct(Patient $patient, private string $timezone = 'UTC')
+    {
+        parent::__construct($patient);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -24,11 +31,25 @@ class PatientResource extends JsonResource
             'mrn' => $this->mrn,
             'date_of_birth' => $this->date_of_birth->format('m/d/Y'),
             'age' => $this->age,
-            'sex' => $this->sex_at_birth->short(),
-            'sex_label' => $this->sex_at_birth->label(),
             'phone' => $this->primaryPhone?->formatted,
             'status' => badge($this->status),
-            'registered_on' => $this->created_at->format('M j, Y'),
+            'last_session' => $this->sessionDate($this->last_session_at),
+            'next_session' => $this->sessionDate($this->next_session_at),
         ];
+    }
+
+    /**
+     * A session date as the list shows it: the day in the clinic's time, and how far off.
+     *
+     * @return array{date: string, ago: string}|null
+     */
+    private function sessionDate(?string $at): ?array
+    {
+        if ($at === null) {
+            return null;
+        }
+        $when = CarbonImmutable::parse($at)->setTimezone($this->timezone);
+
+        return ['date' => $when->format('M j, Y'), 'ago' => $when->diffForHumans(['parts' => 1])];
     }
 }
