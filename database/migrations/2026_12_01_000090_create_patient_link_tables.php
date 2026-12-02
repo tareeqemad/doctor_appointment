@@ -87,7 +87,6 @@ return new class extends Migration
             $table->tenantForeignId('patient_id', 'patients', index: false)->nullable();   // covered by (organization_id, patient_id, created_at)
             $table->tenantForeignId('task_id', 'tasks')->nullable();   // an inbound text: the inbox task it went to (ReceiveText)
             $table->tenantForeignId('agent_conversation_id', 'agent_conversations')->nullable();   // an inbound text Pulse answers: its conversation (TextWithPulse)
-            $table->tenantForeignId('appointment_id', 'appointments')->nullable();   // the session it is about: an email sent later carries the session's calendar as it is then
             $table->string('direction', 10);                         // inbound | outbound
             $table->string('channel', 10);                           // sms | email | voice
             $table->string('author_type', 15);                       // patient | staff | agent | system
@@ -101,7 +100,7 @@ return new class extends Migration
             $table->auditColumns();
 
             $table->index(['organization_id', 'patient_id', 'created_at']);
-            $table->unique(['organization_id', 'id', 'channel']);    // lets outreach check it names the message's channel
+            $table->unique(['organization_id', 'id', 'channel']);    // lets reminders and outreach check they name the message's channel
             $table->index(['external_message_id', 'organization_id']);   // the provider's delivery reports and retried webhooks find their message
         });
         // The queued-texts sender (messages:send-queued) looks only at texts still waiting.
@@ -114,8 +113,8 @@ return new class extends Migration
         Schema::create('appointment_reminders', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->tenantForeignId('appointment_id', 'appointments', 'cascade');   // when to remind: each person by the way that reaches them (their message's channel)
-            $table->string('kind', 10)->default('ahead');            // ReminderKind: ahead (the day before, in the clinic's hours) | join (a video session, minutes before)
+            $table->tenantForeignId('appointment_id', 'appointments', 'cascade');
+            $table->string('channel', 10);                           // sms | voice | email
             $table->timestampTz('scheduled_at');
             $table->string('status', 15);                            // scheduled | sent | skipped (the session was off by then)
             $table->auditColumns();
@@ -136,8 +135,7 @@ return new class extends Migration
 
         // The reminder job only looks at reminders still to send.
         DB::statement("CREATE INDEX appointment_reminders_due ON appointment_reminders (scheduled_at) WHERE status = 'scheduled'");
-        Constraint::uniqueWhere('appointment_reminders', 'one_waiting', 'organization_id, appointment_id, kind', "status = 'scheduled'");   // each reminder of a session, once
-        Constraint::in('appointment_reminders', 'kind', ['ahead', 'join']);
+        Constraint::uniqueWhere('appointment_reminders', 'one_waiting', 'organization_id, appointment_id, channel', "status = 'scheduled'");   // a session is reminded once
 
         Schema::table('patient_consents', function (Blueprint $table) {
             $table->foreign(['organization_id', 'evidence_patient_message_id'])
@@ -179,6 +177,7 @@ return new class extends Migration
         Constraint::in('patient_messages', 'channel', ['voice', 'sms', 'email', 'web']);
         Constraint::in('patient_messages', 'author_type', ['patient', 'staff', 'agent', 'system']);
         Constraint::in('patient_messages', 'status', ['queued', 'sent', 'delivered', 'failed', 'received']);
+        Constraint::in('appointment_reminders', 'channel', ['voice', 'sms', 'email', 'web']);
         Constraint::in('appointment_reminders', 'status', ['scheduled', 'sent', 'skipped']);
     }
 

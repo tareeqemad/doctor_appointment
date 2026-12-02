@@ -26,7 +26,7 @@ return new class extends Migration
     ];
 
     /** Kept by the platform console (its own database login); clinics may only read them. */
-    private const PLATFORM_READ_ONLY_TABLES = ['plans', 'plan_features', 'subscriptions', 'subscription_changes', 'platform_message_wordings'];
+    private const PLATFORM_READ_ONLY_TABLES = ['plans', 'plan_features', 'subscriptions', 'subscription_changes'];
 
     /** Not visible to clinics at all. */
     private const PLATFORM_ONLY_TABLES = ['platform_staff'];

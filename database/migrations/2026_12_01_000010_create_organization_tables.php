@@ -43,9 +43,7 @@ return new class extends Migration
             $table->string('late_cancel_policy', 200)->nullable();            // what applies then, in the clinic's words
             $table->smallInteger('reminder_hours')->default(24);              // a text this long before each visit (0 = none)
             $table->time('texts_from')->default('08:00');                     // texts the clinic sends on its own (reminders, answers by its rules)
-            $table->time('texts_until')->default('21:00');                    // go out only between these times, in each client's own time zone
-            $table->string('message_privacy', 10)->default('discreet');       // MessagePrivacy: how much a client's texts and emails say, unless the client chose otherwise
-            $table->string('message_name', 30)->nullable();                   // the name client messages start with (a short, plain one, e.g. "WMG"); NULL: the clinic's name
+            $table->time('texts_until')->default('21:00');                    // go out only between these times, clinic time
             $table->boolean('pulse_answers_texts')->default(false);           // Pulse converses with patients who text (needs approved crisis rules and the model's key)
             $table->string('text_reply', 320)->nullable()->default(ClinicSettings::DEFAULT_TEXT_REPLY);   // sent once when a patient's text opens a call-back (NULL = none)
             $table->string('urgent_alert_phone', 16)->nullable();             // E.164: a clinician texted at once in a crisis (confirmed by a test text)
@@ -160,7 +158,6 @@ return new class extends Migration
             $table->unique(['location_id', 'provider_id']);
         });
 
-        Constraint::in('clinic_settings', 'message_privacy', ['discreet', 'standard', 'detailed']);
         Constraint::in('providers', 'new_patient_policy', ['anyone', 'referral_only', 'existing_family', 'closed']);
         Constraint::check('providers', 'valid_npi', "npi IS NULL OR npi ~ '^[0-9]{10}$'");
         Constraint::check('providers', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");

@@ -24,31 +24,7 @@ return new class extends Migration
             $table->boolean('can_receive_calls')->default(true);
             $table->boolean('can_receive_sms')->default(true);
             $table->boolean('is_active')->default(true);
-            $table->string('provider_sid', 34)->nullable();          // the number's id at the clinic's provider (Twilio PN…)
             $table->auditColumns();
-        });
-
-        // The clinic's own account at its texting provider (Twilio): texts go from it, billed to it. The
-        // secret is encrypted and never leaves the server. status: off (being set up) | on | paused (the
-        // provider stopped sending: why in paused_reason, checked again until it sends).
-        Schema::create('clinic_messaging_accounts', function (Blueprint $table) {
-            $table->id();
-            $table->tenant();
-            $table->string('provider', 20)->default('twilio');
-            $table->string('account_sid', 34);
-            $table->text('auth_token');                              // encrypted
-            $table->string('account_name', 100)->nullable();
-            $table->tenantForeignId('phone_number_id', 'clinic_phone_numbers')->nullable();   // the number texts go from
-            $table->string('status', 10)->default('off');
-            $table->string('paused_reason', 200)->nullable();
-            $table->integer('balance_cents')->nullable();            // as last read from the provider
-            $table->char('balance_currency', 3)->nullable();
-            $table->timestampTz('checked_at')->nullable();
-            $table->timestampTz('baa_confirmed_at')->nullable();     // the clinic confirmed its BAA with the provider
-            $table->foreignId('baa_confirmed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
-            $table->auditColumns();
-
-            $table->unique('organization_id');
         });
 
         // created_at is when the call or chat started.
@@ -199,11 +175,6 @@ return new class extends Migration
         Constraint::in('agent_conversations', 'outcome', ['booked', 'rescheduled', 'cancelled', 'answered', 'handed_off', 'abandoned']);
         Constraint::sameOrganization('agent_conversations', 'ai_prompt_id', 'ai_prompts');
         Constraint::check('agent_conversations', 'ended_has_time', "status <> 'ended' OR ended_at IS NOT NULL");
-        Constraint::in('clinic_messaging_accounts', 'provider', ['twilio']);
-        Constraint::in('clinic_messaging_accounts', 'status', ['off', 'on', 'paused']);
-        Constraint::check('clinic_messaging_accounts', 'valid_account_sid', "account_sid ~ '^AC[0-9a-f]{32}$'");
-        Constraint::check('clinic_messaging_accounts', 'on_has_number_and_baa', "status = 'off' OR (phone_number_id IS NOT NULL AND baa_confirmed_at IS NOT NULL)");
-        Constraint::check('clinic_messaging_accounts', 'paused_has_reason', "(status = 'paused') = (paused_reason IS NOT NULL)");
         Constraint::check('clinic_phone_numbers', 'valid_number', "number ~ '^\\+[1-9][0-9]{7,14}$'");
         Constraint::in('agent_messages', 'speaker', ['patient', 'agent', 'staff', 'system']);
         Constraint::in('agent_tool_calls', 'tool_name', ['clinic_info', 'find_patient', 'verify_identity', 'send_code', 'check_code', 'list_visits', 'find_slots', 'hold_slot', 'confirm_hold', 'book', 'cancel', 'reschedule', 'handoff']);
@@ -269,7 +240,6 @@ return new class extends Migration
         Schema::dropIfExists('agent_tool_calls');
         Schema::dropIfExists('agent_messages');
         Schema::dropIfExists('agent_conversations');
-        Schema::dropIfExists('clinic_messaging_accounts');
         Schema::dropIfExists('clinic_phone_numbers');
     }
 };

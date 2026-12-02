@@ -8,14 +8,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Brings a database that already holds clinics (the trial server) up to the client-messaging schema the
- * original migrations now create: emails and their consent, message privacy and the name messages
- * start with, the session a message is about, reminder kinds (ahead / join), message wordings, and each
- * clinic's own Twilio account. Nothing is dropped but appointment_reminders.channel, which nothing
- * reads any more (a reminder goes the way its person is reached).
+ * Client messaging, after the trial server went live (the migrations before this are as it ran them):
+ * emails and their consent, message privacy and the name messages start with, the session a message
+ * is about, reminder kinds (ahead / join), message wordings, and each clinic's own Twilio account.
+ * Nothing is dropped but appointment_reminders.channel, which nothing reads any more (a reminder goes
+ * the way its person is reached).
  *
- * Each step runs only where it's missing, so it is safe on any earlier version of the schema, and a
- * no-op on a fresh database (the original migrations already made all of it).
+ * The one definition of all of it, for a new database and a live one alike. Each step runs only where
+ * it's missing: a database that ran an earlier build of these changes is brought to the same schema.
  */
 return new class extends Migration
 {
@@ -31,8 +31,32 @@ return new class extends Migration
         $this->clinicTwilio();
     }
 
-    /** Nothing to undo here: the original migrations own these tables and columns. */
-    public function down(): void {}
+    /** Back to the schema before client messaging (a reminder's channel comes back empty: its old value is gone). */
+    public function down(): void
+    {
+        Schema::dropIfExists('clinic_messaging_accounts');
+        Schema::dropIfExists('message_wordings');
+        Schema::dropIfExists('platform_message_wordings');
+        Schema::table('clinic_phone_numbers', fn (Blueprint $table) => $table->dropColumn('provider_sid'));
+
+        DB::statement('DROP INDEX IF EXISTS appointment_reminders_one_waiting');
+        DB::statement('ALTER TABLE appointment_reminders DROP CONSTRAINT IF EXISTS appointment_reminders_kind_enum');
+        Schema::table('appointment_reminders', function (Blueprint $table) {
+            $table->dropColumn('kind');
+            $table->string('channel', 10)->nullable();
+        });
+        Constraint::uniqueWhere('appointment_reminders', 'one_waiting', 'organization_id, appointment_id, channel', "status = 'scheduled'");
+
+        Schema::table('patient_messages', fn (Blueprint $table) => $table->dropColumn('appointment_id'));   // its key and index go with it
+        DB::statement('ALTER TABLE patient_consents DROP CONSTRAINT IF EXISTS patient_consents_consent_type_enum');
+        // NOT VALID: the email consents already given stay on record; new ones are refused
+        DB::statement("ALTER TABLE patient_consents ADD CONSTRAINT patient_consents_consent_type_enum CHECK (consent_type IN ('sms', 'voice_calls', 'call_recording', 'ai_communication', 'privacy_notice')) NOT VALID");
+        Schema::table('patient_emails', fn (Blueprint $table) => $table->dropColumn('can_receive_email'));
+        DB::statement('ALTER TABLE patients DROP CONSTRAINT IF EXISTS patients_message_privacy_enum');
+        Schema::table('patients', fn (Blueprint $table) => $table->dropColumn('message_privacy'));
+        DB::statement('ALTER TABLE clinic_settings DROP CONSTRAINT IF EXISTS clinic_settings_message_privacy_enum');
+        Schema::table('clinic_settings', fn (Blueprint $table) => $table->dropColumn(['message_privacy', 'message_name']));
+    }
 
     private function clientPrivacy(): void
     {

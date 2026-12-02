@@ -28,7 +28,6 @@ return new class extends Migration
             $table->string('gender_identity', 50)->nullable();       // code from constants: gender_identities
             $table->string('preferred_language', 10)->default('en'); // code from constants: languages
             $table->string('preferred_contact_channel', 10)->nullable();   // sms | voice | email
-            $table->string('message_privacy', 10)->nullable();       // MessagePrivacy they asked for (HIPAA: confidential communications); NULL: the clinic's
             $table->tenantForeignId('primary_provider_id', 'providers')->nullable();
             $table->string('referral_source', 40)->nullable();      // how they found the clinic: code from constants: referral_sources
             $table->text('referral_note')->nullable();               // encrypted: who referred them, in the clinic's words
@@ -84,7 +83,6 @@ return new class extends Migration
             $table->text('email');                                   // encrypted
             $table->char('email_hash', 64);
             $table->boolean('is_primary')->default(false);
-            $table->boolean('can_receive_email')->default(false);    // the patient agreed to the clinic's emails at this address (patient_consents has when and how)
             $table->auditColumns();
 
             $table->index(['organization_id', 'email_hash']);
@@ -142,7 +140,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('patient_id', 'patients', index: false);   // covered by (organization_id, patient_id, consent_type, decided_at)
-            $table->string('consent_type', 30);                      // sms | email | voice_calls | call_recording | ai_communication | privacy_notice
+            $table->string('consent_type', 30);                      // sms | voice_calls | call_recording | ai_communication | privacy_notice
             $table->string('purpose', 20)->nullable();               // appointment | care | billing | marketing
             $table->boolean('is_granted');                           // false = the patient said no or withdrew
             $table->string('disclosure_version', 20)->nullable();    // the wording they agreed to (required when granted)
@@ -158,11 +156,10 @@ return new class extends Migration
         Constraint::in('patients', 'sex_at_birth', ['female', 'male', 'unknown']);
         Constraint::in('patients', 'status', ['active', 'inactive', 'deceased']);
         Constraint::in('patients', 'preferred_contact_channel', ['voice', 'sms', 'email', 'web']);
-        Constraint::in('patients', 'message_privacy', ['discreet', 'standard', 'detailed']);
         Constraint::in('patient_identifiers', 'identifier_type', ['legacy_chart_number', 'external_system_id', 'drivers_license']);
         Constraint::in('patient_documents', 'category', ['legacy_record', 'insurance_card', 'photo_id', 'consent_form', 'lab_result', 'referral_letter']);
         Constraint::in('patient_documents', 'source', ['staff', 'patient_upload', 'import', 'generated']);
-        Constraint::in('patient_consents', 'consent_type', ['sms', 'email', 'voice_calls', 'call_recording', 'ai_communication', 'privacy_notice']);
+        Constraint::in('patient_consents', 'consent_type', ['sms', 'voice_calls', 'call_recording', 'ai_communication', 'privacy_notice']);
         Constraint::in('patient_consents', 'purpose', ['appointment', 'care', 'billing', 'marketing']);
         Constraint::in('patient_consents', 'source', ['staff', 'agent', 'patient_link', 'sms_reply', 'import']);
         Constraint::check('patient_consents', 'granted_has_disclosure', 'NOT is_granted OR disclosure_version IS NOT NULL');
