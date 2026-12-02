@@ -55,6 +55,7 @@ class BookOnlineRequest extends FormRequest
             'state' => ['nullable', 'required_if:visit_mode,telehealth', Rule::in(array_keys(config('ui.us_states')))],
             'patient_note' => ['nullable', 'string', 'max:500'],
             'sms_consent' => ['boolean'],
+            'referral_source' => ['nullable', Rule::in(constant_codes('referral_sources'))],
             'website' => ['prohibited'], // a field people never see: a bot that fills it is turned away
         ];
     }
@@ -131,7 +132,7 @@ class BookOnlineRequest extends FormRequest
             && ($proof['at'] ?? 0) >= now()->subMinutes(self::PROOF_MINUTES)->getTimestamp();
     }
 
-    /** @return array{first_name: string, last_name: string, date_of_birth: string, phone: string, email: ?string, state: ?string, sms_consent: bool} */
+    /** @return array{first_name: string, last_name: string, date_of_birth: string, phone: string, email: ?string, state: ?string, sms_consent: bool, referral_source: ?string} */
     public function person(): array
     {
         return [
@@ -139,6 +140,7 @@ class BookOnlineRequest extends FormRequest
             'email' => $this->input('email'),
             'state' => $this->input('state'),
             'sms_consent' => $this->boolean('sms_consent'),
+            'referral_source' => $this->input('referral_source') ?: null,
         ];
     }
 }

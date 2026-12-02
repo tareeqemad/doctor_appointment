@@ -1,0 +1,121 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\Settings\InstallDefaultConstants;
+use App\Enums\AppointmentStatus;
+use App\Models\Appointment;
+use App\Models\ClinicSettings;
+use App\Models\Location;
+use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\Provider;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+/** Clients → Journey: every client in one stage, read from their visits, and where new clients come from. */
+class ClientJourneyTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Organization $clinic;
+
+    private Provider $provider;
+
+    private Location $location;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->clinic = Organization::factory()->create();
+        (new InstallDefaultConstants)->handle($this->clinic);
+        $this->signInToClinic($this->clinic);
+        $this->provider = Provider::factory()->for($this->clinic)->create();
+        $this->location = Location::factory()->for($this->clinic)->create();
+    }
+
+    private function client(array $attributes = []): Patient
+    {
+        return Patient::factory()->for($this->clinic)->create(['status' => 'active', 'created_at' => now()->subDays(3), ...$attributes]);   // the factory's own date is random
+    }
+
+    /** A visit $daysFromNow (negative: past); each at its own hour so none overlap. */
+    private function visit(Patient $client, int $daysFromNow, AppointmentStatus $status): void
+    {
+        static $hour = 0;
+        $startsAt = now()->addDays($daysFromNow)->startOfDay()->addHours(8 + $hour++ % 10);
+        Appointment::factory()->for($this->clinic)->create([
+            'patient_id' => $client->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id,
+            'starts_at' => $startsAt, 'ends_at' => $startsAt->copy()->addHour(), 'status' => $status,
+            'completed_at' => $status === AppointmentStatus::Completed ? $startsAt->copy()->addHour() : null,
+            'cancelled_at' => $status === AppointmentStatus::Cancelled ? $startsAt->copy()->subDay() : null,
+        ]);
+    }
+
+    public function test_each_client_is_in_the_stage_their_visits_put_them_in(): void
+    {
+        $inquiry = $this->client(['first_name' => 'Riley', 'referral_source' => 'psychology_today']);
+        $this->client(['created_at' => now()->subDays(120)]);   // an old inquiry that never booked: out of the pipeline
+        $booked = $this->client();
+        $this->visit($booked, 3, AppointmentStatus::Confirmed);
+        $inCare = $this->client();
+        $this->visit($inCare, -7, AppointmentStatus::Completed);
+        $this->visit($inCare, 7, AppointmentStatus::Confirmed);
+        $drifted = $this->client(['first_name' => 'Quinn']);
+        $this->visit($drifted, -40, AppointmentStatus::Completed);
+        $this->visit($drifted, -10, AppointmentStatus::Cancelled);   // a cancelled visit isn't one ahead
+        $this->client(['status' => 'inactive']);
+
+        $this->get('/patients/journey')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('patients/Journey')
+            ->where('stage', 'follow_up')
+            ->where('stages', fn ($stages) => collect($stages)->pluck('count', 'value')->all() === ['inquiry' => 1, 'booked' => 1, 'in_care' => 1, 'follow_up' => 1, 'ended' => 1])
+            ->has('clients.data', 1)
+            ->where('clients.data.0.ulid', $drifted->ulid)
+            ->where('clients.data.0.last_seen', fn ($ago) => str_contains($ago, 'ago')));
+
+        $this->get('/patients/journey?stage=inquiry')->assertInertia(fn (Assert $page) => $page
+            ->where('clients.data.0.ulid', $inquiry->ulid)
+            ->where('clients.data.0.source', 'Psychology Today'));
+    }
+
+    public function test_with_follow_ups_off_no_one_is_due_and_the_seen_stay_in_care(): void
+    {
+        ClinicSettings::for($this->clinic->id)->update(['follow_up_after_days' => 0]);
+        $client = $this->client();
+        $this->visit($client, -60, AppointmentStatus::Completed);
+
+        $this->get('/patients/journey')->assertInertia(fn (Assert $page) => $page
+            ->where('followUpDays', 0)
+            ->where('stages.3.count', 0)
+            ->where('stages.2.count', 1));
+    }
+
+    public function test_the_chart_records_how_a_client_found_the_clinic_and_the_journey_counts_it(): void
+    {
+        $client = $this->client();
+        $this->visit($client, -3, AppointmentStatus::Completed);
+
+        $this->patch("/patients/{$client->ulid}/referral", ['referral_source' => 'no_such_source'])->assertSessionHasErrors('referral_source');
+        $this->patch("/patients/{$client->ulid}/referral", ['referral_source' => 'another_provider', 'referral_note' => ' Dr. Kim '])->assertSessionHas('success');
+
+        $client->refresh();
+        $this->assertSame('another_provider', $client->referral_source);
+        $this->assertSame('Dr. Kim', $client->referral_note);
+        $this->get("/patients/{$client->ulid}")->assertInertia(fn (Assert $page) => $page->where('patient.referral', 'Another provider')->where('patient.referral_note', 'Dr. Kim'));
+
+        $this->client();   // never asked
+        $this->get('/patients/journey')->assertInertia(fn (Assert $page) => $page
+            ->where('cameFrom', fn ($sources) => collect($sources)->keyBy('label')->map(fn ($s) => [$s['value'], $s['seen']])->all() === ['Another provider' => [1, 1], 'Not recorded' => [1, 0]]));
+    }
+
+    public function test_only_someone_who_edits_charts_changes_where_a_client_came_from(): void
+    {
+        $client = $this->client();
+        $this->signInToClinic($this->clinic, 'billing');
+
+        $this->patch("/patients/{$client->ulid}/referral", ['referral_source' => 'search'])->assertForbidden();
+    }
+}

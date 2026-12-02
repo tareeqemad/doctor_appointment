@@ -38,6 +38,18 @@
     margin: 0;
     color: var(--text-muted);
 }
+.chart-edit {
+    margin-left: 0.4rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: rgb(var(--primary-rgb));
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+.chart-edit:hover {
+    text-decoration: underline;
+}
 .chart-texts-no {
     color: rgb(var(--danger-rgb));
 }

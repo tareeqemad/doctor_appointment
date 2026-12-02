@@ -40,6 +40,7 @@ class Patient extends Model
             'status' => PatientStatus::class,
             'deceased_on' => 'date',
             'merged_at' => 'datetime',
+            'referral_note' => 'encrypted',
         ];
     }
 
@@ -178,15 +179,35 @@ class Patient extends Model
         return $this->hasMany(PatientAccessToken::class);
     }
 
+    /** Seen at least once: a completed visit. */
+    public function scopeHasBeenSeen(Builder $query): Builder
+    {
+        return $query->whereHas('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed));
+    }
+
+    /** Never seen yet: no completed visit. */
+    public function scopeNotSeenYet(Builder $query): Builder
+    {
+        return $query->whereDoesntHave('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed));
+    }
+
+    /** With a visit still ahead (requested, pending, confirmed or checked in). */
+    public function scopeHasVisitAhead(Builder $query, bool $has = true): Builder
+    {
+        $ahead = fn (Builder $q) => $q->whereIn('status', AppointmentStatus::blocking())->where('starts_at', '>=', now());
+
+        return $has ? $query->whereHas('appointments', $ahead) : $query->whereDoesntHave('appointments', $ahead);
+    }
+
     /**
      * Active clients due a follow-up: seen before, the last visit $days or more ago, and nothing booked
-     * ahead (Settings → Booking: follow up after). They show on their chart and in Clients → Follow up.
+     * ahead (Settings → Booking: follow up after). They show on their chart and in Clients → Journey.
      */
     public function scopeDueFollowUp(Builder $query, int $days): Builder
     {
         return $query->where('status', PatientStatus::Active)
-            ->whereHas('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed))
+            ->hasBeenSeen()
             ->whereDoesntHave('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed)->where('starts_at', '>', now()->subDays($days)))
-            ->whereDoesntHave('appointments', fn (Builder $q) => $q->whereIn('status', AppointmentStatus::blocking())->where('starts_at', '>=', now()));
+            ->hasVisitAhead(false);
     }
 }

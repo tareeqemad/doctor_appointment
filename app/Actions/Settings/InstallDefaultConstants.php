@@ -112,6 +112,19 @@ class InstallDefaultConstants
                 'clinical_social_work' => 'Clinical social work',
             ],
         ],
+        'referral_sources' => [
+            'name' => 'Referral sources',
+            'values' => [
+                'psychology_today' => 'Psychology Today',
+                'search' => 'Google or your website',
+                'another_provider' => 'Another provider',
+                'current_client' => 'A current client',
+                'friend_family' => 'Friend or family',
+                'insurance_directory' => 'Insurance directory',
+                'social_media' => 'Social media',
+                'other' => 'Other',
+            ],
+        ],
     ];
 
     public function handle(Organization $organization): void

@@ -1,0 +1,95 @@
+<script setup>
+import AppPage from '@/components/AppPage.vue';
+import Card from '@/components/Card.vue';
+import PatientCell from '@/components/PatientCell.vue';
+import BarList from '@/components/charts/BarList.vue';
+import IndexTable from '@/components/index/IndexTable.vue';
+import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+
+const props = defineProps({
+    stage: String,
+    stages: Array,
+    followUpDays: Number,
+    clients: Object,
+    cameFrom: Array,
+});
+
+const current = computed(() => props.stages.find((s) => s.value === props.stage));
+
+/** What matters about a client differs by stage: when they reached out, their first visit, their last session. */
+const COLUMNS = {
+    inquiry: [['Reached out', 'since'], ['How they found you', 'source']],
+    booked: [['First visit', 'next_visit'], ['How they found you', 'source']],
+    in_care: [['Last session', 'last_seen'], ['Next session', 'next_visit']],
+    follow_up: [['Last session', 'last_seen'], ['How they found you', 'source']],
+    ended: [['Last session', 'last_seen'], ['How they found you', 'source']],
+};
+const columns = computed(() => COLUMNS[props.stage]);
+
+const EMPTY = {
+    inquiry: 'No one is waiting to book. New people who reach out by phone, text or online show here.',
+    booked: 'No first visits ahead.',
+    in_care: 'No clients in care yet.',
+    follow_up: 'Everyone seen lately has a session booked.',
+    ended: 'No one has ended care.',
+};
+const emptyMessage = computed(() => (props.stage === 'follow_up' && !props.followUpDays ? 'Follow-ups are off. Turn them on in Settings → Booking & cancellations.' : EMPTY[props.stage]));
+
+const sources = computed(() => props.cameFrom.map((s) => ({ ...s, display: `${s.value} · ${s.seen} seen` })));
+const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.value, 0));
+</script>
+
+<template>
+    <AppPage title="Journey" :breadcrumbs="[{ label: 'Patients', url: '/patients' }]" trail>
+        <nav class="journey-stages" aria-label="Stages">
+            <Link
+                v-for="s in stages"
+                :key="s.value"
+                :href="`/patients/journey?stage=${s.value}`"
+                class="journey-stage"
+                :class="[`is-${s.value}`, { 'is-current': s.value === stage }]"
+                :aria-current="s.value === stage ? 'page' : undefined"
+                preserve-scroll
+            >
+                <b>{{ s.count }}</b>
+                <span>{{ s.label }}</span>
+                <small>{{ s.hint }}</small>
+            </Link>
+        </nav>
+
+        <div class="row g-3">
+            <div class="col-xl-8">
+                <Card class="index-card" :title="current.label" flush>
+                    <!-- :key restarts the infinite scroll for each stage -->
+                    <IndexTable
+                        :key="stage"
+                        data="clients"
+                        :rows="clients.data"
+                        :total="current.count"
+                        noun="client"
+                        :columns="['Client', ...columns.map(([label]) => label)]"
+                        empty-icon="ti ti-route"
+                        :empty-message="emptyMessage"
+                    >
+                        <template #row="{ row }">
+                            <td><PatientCell :name="row.name" :mrn="row.mrn" :initials="row.initials" :href="`/patients/${row.ulid}`" /></td>
+                            <td v-for="[label, field] in columns" :key="label" :class="{ 'text-muted': !row[field] }">{{ row[field] ?? '—' }}</td>
+                        </template>
+                    </IndexTable>
+                </Card>
+            </div>
+
+            <div class="col-xl-4">
+                <Card title="Where clients come from">
+                    <p class="form-note">New clients in the last 12 months ({{ newClients }}), and how many came to a session.</p>
+                    <BarList v-if="sources.length" :items="sources" />
+                    <p v-else class="text-muted mb-0">No new clients yet.</p>
+                    <template #footer>
+                        <small class="text-muted">Set on the chart, asked on the online booking page, or read from an imported list.</small>
+                    </template>
+                </Card>
+            </div>
+        </div>
+    </AppPage>
+</template>

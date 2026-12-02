@@ -22,7 +22,7 @@ class FindOrRegisterPatient
     /** Version of the text-message consent wording shown on the booking page. */
     public const SMS_DISCLOSURE_VERSION = 'booking-2026-12';
 
-    /** @param  array{first_name: string, last_name: string, date_of_birth: string, phone: string, email: ?string, state: ?string, sms_consent: bool}  $person */
+    /** @param  array{first_name: string, last_name: string, date_of_birth: string, phone: string, email: ?string, state: ?string, sms_consent: bool, referral_source?: ?string}  $person */
     public function handle(array $person, ConsentSource $source): Patient
     {
         return DB::transaction(function () use ($person, $source) {
@@ -66,6 +66,7 @@ class FindOrRegisterPatient
             'last_name' => $person['last_name'],
             'date_of_birth' => $person['date_of_birth'],
             'preferred_contact_channel' => 'sms',
+            'referral_source' => $person['referral_source'] ?? null,   // only a new chart: an existing client's story stays theirs
         ]);
 
         $patient->phones()->create(['phone_type' => 'mobile', 'number' => $person['phone'], 'is_primary' => true, 'can_receive_sms' => $person['sms_consent']]);

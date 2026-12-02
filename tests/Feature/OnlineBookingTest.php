@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Identity\SendBookingCode;
+use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
@@ -158,6 +159,16 @@ class OnlineBookingTest extends TestCase
             ->where('booking.when', 'Tuesday, March 2 at 9:00 AM')
             ->where('booking.with', 'Dana Hart, LMFT'));
         $this->get($this->url('/booked'))->assertRedirect($this->url()); // shown once
+    }
+
+    public function test_a_new_patient_may_say_how_they_found_the_clinic(): void
+    {
+        (new InstallDefaultConstants)->handle($this->clinic);
+
+        $this->book(['referral_source' => 'made_up'])->assertSessionHasErrors('referral_source');
+        $this->book(['referral_source' => 'psychology_today'])->assertSessionHasNoErrors();
+
+        $this->assertSame('psychology_today', Patient::sole()->referral_source);
     }
 
     public function test_the_same_person_booking_again_keeps_one_chart(): void

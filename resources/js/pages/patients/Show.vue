@@ -1,10 +1,15 @@
 <script setup>
+import { focus_first_error } from '@/autofocus';
+import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
+import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
-import { Link } from '@inertiajs/vue3';
+import FilterField from '@/components/index/FilterField.vue';
+import { Link, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
 
-defineProps({
+const props = defineProps({
     patient: Object,
     phones: Array,
     upcoming: Array,
@@ -15,7 +20,20 @@ defineProps({
     tasks: Array,
     consents: Array,
     mergedFrom: Array,
+    referralSources: Array,
+    canEdit: Boolean,
 });
+
+// ── How they found the clinic (Clients → Journey counts it) ──
+const editingReferral = ref(false);
+const referral = useForm({ referral_source: '', referral_note: '' });
+function editReferral() {
+    referral.defaults({ referral_source: props.patient.referral_source ?? '', referral_note: props.patient.referral_note ?? '' }).reset();
+    referral.clearErrors();
+    editingReferral.value = true;
+}
+const saveReferral = () =>
+    referral.patch(`/patients/${props.patient.ulid}/referral`, { preserveScroll: true, onSuccess: () => (editingReferral.value = false), onError: () => focus_first_error() });
 
 const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Clinic' })[text.from];
 </script>
@@ -66,6 +84,12 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                         </template>
                         <dt>Provider</dt>
                         <dd>{{ patient.provider ?? 'None yet' }}</dd>
+                        <dt>Found you via</dt>
+                        <dd>
+                            <span :class="{ 'text-muted': !patient.referral }">{{ patient.referral ?? 'Not recorded' }}</span>
+                            <small v-if="patient.referral_note"> · {{ patient.referral_note }}</small>
+                            <button v-if="canEdit" type="button" class="chart-edit" @click="editReferral">{{ patient.referral ? 'Change' : 'Add' }}</button>
+                        </dd>
                         <dt>Chart since</dt>
                         <dd>{{ patient.since }}</dd>
                     </dl>
@@ -133,5 +157,31 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                 </Card>
             </div>
         </div>
+
+        <Modal v-model="editingReferral" title="How they found you">
+            <form id="referralForm" class="form-grid" novalidate @submit.prevent="saveReferral">
+                <FilterField label="Found you via" for="referralSource" :error="referral.errors.referral_source">
+                    <select id="referralSource" v-model="referral.referral_source" v-autofocus class="form-select" :class="{ 'is-invalid': referral.errors.referral_source }">
+                        <option value="">Not recorded</option>
+                        <option v-for="source in referralSources" :key="source.value" :value="source.value">{{ source.label }}</option>
+                    </select>
+                </FilterField>
+                <FilterField label="Who referred them (optional)" for="referralNote" :error="referral.errors.referral_note">
+                    <input
+                        id="referralNote"
+                        v-model="referral.referral_note"
+                        class="form-control"
+                        :class="{ 'is-invalid': referral.errors.referral_note }"
+                        maxlength="200"
+                        placeholder="e.g. Dr. Lee, their PCP"
+                    />
+                </FilterField>
+                <p class="form-note is-wide">The list of sources is yours to change in Settings → Lookup lists.</p>
+            </form>
+            <template #footer>
+                <ActionButton action="cancel" @click="editingReferral = false" />
+                <ActionButton action="save" type="submit" form="referralForm" :disabled="referral.processing || !referral.isDirty" />
+            </template>
+        </Modal>
     </AppPage>
 </template>

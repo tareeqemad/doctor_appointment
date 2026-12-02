@@ -13,6 +13,7 @@ const props = defineProps({
     locations: Array,
     types: Array,
     states: Object,
+    referralSources: { type: Array, default: () => [] },
 });
 
 const DAYS_SHOWN = 14;
@@ -31,6 +32,7 @@ const form = useForm({
     state: '',
     patient_note: '',
     sms_consent: true,
+    referral_source: '',
     website: '',
 });
 
@@ -270,6 +272,16 @@ const book = () =>
                         <select v-model="form.state" name="state">
                             <option value="">Choose…</option>
                             <option v-for="(name, code) in states" :key="code" :value="code">{{ name }}</option>
+                        </select>
+                    </div>
+                </label>
+                <label v-if="referralSources.length" class="login-field">
+                    <span>How did you hear about us? (optional)</span>
+                    <div class="login-input">
+                        <i class="ti ti-compass" />
+                        <select v-model="form.referral_source" name="referral_source">
+                            <option value="">Choose…</option>
+                            <option v-for="source in referralSources" :key="source.value" :value="source.value">{{ source.label }}</option>
                         </select>
                     </div>
                 </label>

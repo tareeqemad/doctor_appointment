@@ -28,6 +28,8 @@ return new class extends Migration
             $table->string('preferred_language', 10)->default('en'); // code from constants: languages
             $table->string('preferred_contact_channel', 10)->nullable();   // sms | voice | email
             $table->tenantForeignId('primary_provider_id', 'providers')->nullable();
+            $table->string('referral_source', 40)->nullable();      // how they found the clinic: code from constants: referral_sources
+            $table->text('referral_note')->nullable();               // encrypted: who referred them, in the clinic's words
             $table->string('status', 20)->default('active');
             $table->date('deceased_on')->nullable();
             $table->unsignedBigInteger('merged_into_patient_id')->nullable();   // a duplicate chart merged into another (MergePatients): kept for its history, hidden from lists
@@ -39,6 +41,7 @@ return new class extends Migration
             $table->index(['organization_id', 'last_name', 'first_name']);
             $table->index(['organization_id', 'date_of_birth']);
             $table->index(['organization_id', 'status']);
+            $table->index(['organization_id', 'referral_source', 'created_at']);   // where new clients come from (Clients → Journey)
         });
 
         Schema::create('patient_identifiers', function (Blueprint $table) {

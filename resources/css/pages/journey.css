@@ -1,0 +1,81 @@
+/* Clients → Journey (patients/Journey): the stages as a row of tiles, the current one raised. */
+.journey-stages {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+.journey-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.8rem 0.95rem;
+    border: 1px solid var(--default-border);
+    border-top: 3px solid var(--stage-color, var(--default-border));
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface);
+    color: var(--default-text-color);
+    text-decoration: none;
+    transition:
+        box-shadow 0.15s,
+        transform 0.15s;
+}
+.journey-stage:hover {
+    box-shadow: var(--app-shadow-pop);
+    transform: translateY(-1px);
+}
+.journey-stage.is-current {
+    border-color: var(--stage-color);
+    background: color-mix(in srgb, var(--stage-color) 7%, var(--app-surface));
+}
+.journey-stage b {
+    color: var(--app-heading);
+    font-size: 1.4rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+.journey-stage span {
+    color: var(--app-heading);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.journey-stage small {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+.journey-stage.is-inquiry {
+    --stage-color: rgb(var(--info-rgb));
+}
+.journey-stage.is-booked {
+    --stage-color: rgb(var(--primary-rgb));
+}
+.journey-stage.is-in_care {
+    --stage-color: rgb(var(--success-rgb));
+}
+.journey-stage.is-follow_up {
+    --stage-color: rgb(var(--warning-rgb));
+}
+.journey-stage.is-ended {
+    --stage-color: rgb(var(--secondary-rgb));
+}
+@media (max-width: 991.98px) {
+    .journey-stages {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+@media (max-width: 575.98px) {
+    /* a phone: the stages scroll sideways, the counts stay in reach */
+    .journey-stages {
+        display: flex;
+        margin-inline: -1rem;
+        padding: 0 1rem 0.25rem;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+    }
+    .journey-stage {
+        flex: 0 0 9.5rem;
+        scroll-snap-align: start;
+    }
+}

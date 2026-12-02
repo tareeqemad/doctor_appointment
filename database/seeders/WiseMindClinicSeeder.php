@@ -73,6 +73,9 @@ class WiseMindClinicSeeder extends Seeder
     private const THERAPY_HOURS = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'];
 
     /** Elijah's coaching clients, one hour each (Tuesday and Thursday afternoons). */
+    /** Referral sources, in turn, for the seeded clients (null: never asked). */
+    private const REFERRALS = ['psychology_today', 'psychology_today', 'another_provider', 'friend_family', 'psychology_today', 'search', 'current_client', null];
+
     /** Clients (by position) whose sessions stopped five weeks ago: due a follow-up. */
     private const DRIFTED_OFF = [17, 18];
 
@@ -124,7 +127,10 @@ class WiseMindClinicSeeder extends Seeder
 
         $clients = Patient::factory(24)->for($clinic)->create(['status' => 'active', 'date_of_birth' => fn () => fake()->dateTimeBetween('-60 years', '-25 years')]);   // adults, working professionals
         $clients->each(fn (Patient $client, int $index) => $client->addresses()->create(['address_type' => 'home', 'state' => $index % 3 === 0 ? 'CA' : 'UT', 'is_primary' => true]));
-        $clients->each(fn (Patient $client, int $index) => $client->update(['primary_provider_id' => ($index >= 20 ? $elijah : $danielle)->id]));   // the last four coach with Elijah
+        $clients->each(fn (Patient $client, int $index) => $client->update([
+            'primary_provider_id' => ($index >= 20 ? $elijah : $danielle)->id,   // the last four coach with Elijah
+            'referral_source' => self::REFERRALS[$index % count(self::REFERRALS)],   // how a private-pay practice fills: mostly Psychology Today and word of mouth
+        ]));
         $this->sessions($danielle, $elijah, $online, $types, $clients, $danielleUser);
         $this->inbox($clients, $types['INTAKE'], $danielle, $online);
 
@@ -269,7 +275,15 @@ class WiseMindClinicSeeder extends Seeder
         }
 
         // A new client Pulse booked for an intake: it waits for Danielle's approval, with the call that led to it.
-        $newClient = Patient::factory()->for($clients->first()->organization)->create(['first_name' => 'Avery', 'last_name' => 'Collins', 'date_of_birth' => '1988-06-14', 'status' => 'active']);
+        $newClient = Patient::factory()->for($clients->first()->organization)->create(['first_name' => 'Avery', 'last_name' => 'Collins', 'date_of_birth' => '1988-06-14', 'status' => 'active', 'referral_source' => 'psychology_today']);
+
+        // Two people who reached out this week and haven't booked: Clients → Journey → New inquiries.
+        foreach ([['Riley', 'Nguyen', 'search', 2], ['Casey', 'Morgan', 'another_provider', 5]] as [$first, $last, $source, $daysAgo]) {
+            Patient::factory()->for($clients->first()->organization)->create([
+                'first_name' => $first, 'last_name' => $last, 'status' => 'active', 'referral_source' => $source,
+                'date_of_birth' => fake()->dateTimeBetween('-50 years', '-28 years'), 'created_at' => now()->subDays($daysAgo),
+            ]);
+        }
         $newClient->addresses()->create(['address_type' => 'home', 'state' => 'UT', 'is_primary' => true]);
         $startsAt = $this->firstFreeHour($danielle, CarbonImmutable::now(self::TIMEZONE)->next(CarbonImmutable::TUESDAY));
         $when = $startsAt->format('l \\a\\t g A');

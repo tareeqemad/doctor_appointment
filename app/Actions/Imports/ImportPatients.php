@@ -19,7 +19,9 @@ use App\Models\PatientIdentifier;
 use App\Support\BlindIndex;
 use App\Support\Imports\PatientImportFields;
 use App\Support\Patients\Mrn;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * The checked rows become charts (CheckPatientImport left them Pending), in batches, each batch in
@@ -35,6 +37,9 @@ class ImportPatients
 
     /** The consent wording an imported "agreed to texts" stands for: the clinic's earlier system. */
     public const CONSENT_VERSION = 'import';
+
+    /** @var Collection<string, string>|null the clinic's referral sources, by lower-case name and by code */
+    private ?Collection $referralSources = null;
 
     public function __construct(private RecordAuditEvent $audit) {}
 
@@ -82,6 +87,7 @@ class ImportPatients
             'date_of_birth' => $person['date_of_birth'],
             'sex_at_birth' => $person['sex'],
             'preferred_contact_channel' => $person['phone'] ? 'sms' : null,
+            ...$this->referral($person['referral'] ?? null),
         ]);
         $takesTexts = $person['texts_allowed'] && $person['phone_is_mobile'];
         if ($person['phone']) {
@@ -104,6 +110,23 @@ class ImportPatients
         }
 
         return $patient;
+    }
+
+    /**
+     * "Psychology Today" in the file is the clinic's own source of that name; anything else is "Other",
+     * with the file's words kept as the note.
+     *
+     * @return array{referral_source?: string, referral_note?: string}
+     */
+    private function referral(?string $text): array
+    {
+        if ($text === null) {
+            return [];
+        }
+        $this->referralSources ??= collect(constants('referral_sources'))->mapWithKeys(fn (array $source) => [Str::lower($source['label']) => $source['value'], $source['value'] => $source['value']]);
+        $code = $this->referralSources->get(Str::lower($text)) ?? $this->referralSources->get(Str::snake(Str::lower($text)));
+
+        return $code !== null ? ['referral_source' => $code] : ['referral_source' => 'other', 'referral_note' => $text];
     }
 
     /** The client's id in the old system, kept (encrypted, searchable by its blind index) on their chart; an id already on a chart stays where it is. */

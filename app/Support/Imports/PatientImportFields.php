@@ -28,6 +28,7 @@ final class PatientImportFields
         'sex' => 'Sex',
         'external_id' => 'ID in the old system',
         'texts_allowed' => 'Agreed to texts (yes / no)',
+        'referral' => 'How they found you',
     ];
 
     /** Header words that mean a field (lower case, letters only). */
@@ -42,6 +43,7 @@ final class PatientImportFields
         'sex' => ['sex', 'gender', 'sexatbirth'],
         'external_id' => ['id', 'clientid', 'patientid', 'recordid', 'mrn', 'chartnumber'],
         'texts_allowed' => ['smsconsent', 'textconsent', 'okaytotext', 'oktotext', 'textsallowed', 'allowtexts', 'sms'],
+        'referral' => ['referral', 'referralsource', 'referredby', 'leadsource', 'howdidyouhear', 'howdidyouhearaboutus', 'howtheyfoundus'],
     ];
 
     /** The field a header most likely means, or null. */
@@ -98,6 +100,7 @@ final class PatientImportFields
             'sex' => self::sex($value('sex')),
             'external_id' => $value('external_id') ?: null,
             'texts_allowed' => in_array(Str::lower($value('texts_allowed')), ['yes', 'y', 'true', '1', 'x', 'opt in', 'opted in'], true),
+            'referral' => Str::limit(Str::squish($value('referral')), 200, '') ?: null,
         ], 'error' => null];
     }
 

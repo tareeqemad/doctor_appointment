@@ -54,6 +54,7 @@ class BookingController extends Controller
                 'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? enum_options(VisitMode::class) : [['value' => $type->allowed_visit_mode->value, 'label' => $type->allowed_visit_mode->label()]],
             ]),
             'states' => config('ui.us_states'),
+            'referralSources' => constants('referral_sources'),
         ]);
     }
 

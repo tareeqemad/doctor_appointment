@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\ImportStatus;
 use App\Models\DataImport;
 use App\Models\Organization;
@@ -80,6 +81,21 @@ class ImportClientsTest extends TestCase
         // the next list from the same system remembers the matching
         $next = $this->upload("Client ID,First Name,Last Name,DOB\nC-9,Riley,Stone,01/01/1980");
         $this->get("/settings/import/{$next->id}")->assertInertia(fn (Assert $page) => $page->where('current.columns.0.field', 'external_id'));
+    }
+
+    public function test_how_a_client_found_the_clinic_is_read_from_the_list(): void
+    {
+        (new InstallDefaultConstants)->handle($this->clinic);
+        $import = $this->upload("Name,DOB,Referral Source\nJordan Reyes,03/21/1987,psychology today\nSam Lee,04/02/1990,Dr. Kim (PCP)\nRiley Stone,01/01/1980,");
+
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.columns.2.field', 'referral'));
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => ['Name' => 'full_name', 'DOB' => 'date_of_birth', 'Referral Source' => 'referral']]);
+        $this->post("/settings/import/{$import->id}/run");
+
+        $this->assertSame('psychology_today', Patient::where('last_name', 'Reyes')->sole()->referral_source);
+        $sam = Patient::where('last_name', 'Lee')->sole();
+        $this->assertSame(['other', 'Dr. Kim (PCP)'], [$sam->referral_source, $sam->referral_note]);   // not one of the clinic's sources: kept in its words
+        $this->assertNull(Patient::where('last_name', 'Stone')->sole()->referral_source);
     }
 
     public function test_a_list_needs_a_name_and_a_date_of_birth(): void

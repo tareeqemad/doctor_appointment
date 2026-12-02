@@ -33,7 +33,15 @@ return [
                 ['label' => 'Waitlist', 'route' => 'appointments.waitlist'],
             ],
         ],
-        ['label' => 'Patients', 'icon' => 'ti ti-users', 'route' => 'patients.index', 'active' => 'patients.*', 'can' => 'patients.view'],
+        [
+            'label' => 'Patients',
+            'icon' => 'ti ti-users',
+            'can' => 'patients.view',
+            'children' => [
+                ['label' => 'All patients', 'route' => 'patients.index', 'active' => ['patients.index', 'patients.show', 'patients.duplicates.*']],
+                ['label' => 'Journey', 'route' => 'patients.journey'],
+            ],
+        ],
         ['label' => 'Encounters', 'icon' => 'ti ti-stethoscope', 'route' => 'encounters.index', 'active' => 'encounters.*'],
 
         ['category' => 'Billing'],

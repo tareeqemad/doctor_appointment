@@ -114,7 +114,12 @@ class PatientController extends Controller
                 'provider' => $chart->primaryProvider ? "{$chart->primaryProvider->first_name} {$chart->primaryProvider->last_name}" : null,
                 'since' => $chart->created_at->format('M j, Y'),
                 'emails' => $chart->emails->pluck('email'),
+                'referral_source' => $chart->referral_source,
+                'referral' => $chart->referral_source ? collect(constants('referral_sources'))->firstWhere('value', $chart->referral_source)['label'] ?? $chart->referral_source : null,
+                'referral_note' => $chart->referral_note,
             ],
+            'referralSources' => fn () => constants('referral_sources'),
+            'canEdit' => request()->user()->can('patients.edit'),
             'phones' => $chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
                 'number' => $phone->formatted,
                 'type' => ucfirst($phone->phone_type),
