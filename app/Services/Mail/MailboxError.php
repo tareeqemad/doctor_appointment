@@ -32,6 +32,9 @@ final class MailboxError extends RuntimeException
 
     public static function from(TransportExceptionInterface $error): self
     {
+        if ($error instanceof MailboxApiException) {
+            return self::fromApi($error->getMessage(), $error->httpStatus);
+        }
         $said = $error->getMessage();
         $code = (int) $error->getCode();
 

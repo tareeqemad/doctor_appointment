@@ -52,6 +52,15 @@ const onForm = useForm({ code: '', has_baa: false });
 const turnOn = () => onForm.post('/settings/email/on', options);
 const canTurnOn = computed(() => (props.provider?.free || onForm.has_baa) && onForm.code.trim().length === 6 && !onForm.processing);
 
+/** Off to Google to sign in; it sends the browser back here. */
+const signingIn = ref(false);
+const signInWithGoogle = () => router.post('/settings/email/google', {}, { onStart: () => (signingIn.value = true), onFinish: () => (signingIn.value = false) });
+const usePassword = ref(false);
+const canSignIn = computed(() => props.provider?.sign_in_ready && !usePassword.value);
+/** Signed in with Google: changing anything is signing in again. */
+const isGoogle = computed(() => props.account?.signed_in_with === 'Google');
+const changeSignIn = () => (isGoogle.value ? signInWithGoogle() : (replacing.value = true));
+
 const checking = ref(false);
 const check = () => router.post('/settings/email/check', {}, { preserveScroll: true, onStart: () => (checking.value = true), onFinish: () => (checking.value = false) });
 
@@ -83,7 +92,11 @@ const disconnect = () => router.delete('/settings/email', { onSuccess: () => (di
             </form>
         </SettingsSection>
 
-        <SettingsSection v-if="step === 'connect'" title="Connect your mailbox" description="The password is checked with your mail server before it’s kept, encrypted, and never shown again. Nothing is sent yet.">
+        <SettingsSection
+            v-if="step === 'connect'"
+            title="Connect your mailbox"
+            :description="canSignIn ? 'Google asks you to let Vistora send email as you. Vistora can’t read your mailbox, and you can take it back in your Google account at any time.' : 'The password is checked with your mail server before it’s kept, encrypted, and never shown again. Nothing is sent yet.'"
+        >
             <div class="connect-turn-on">
                 <p class="connect-found">
                     <i class="ti ti-mail" aria-hidden="true"></i>
@@ -96,7 +109,14 @@ const disconnect = () => router.delete('/settings/email', { onSuccess: () => (di
                 <div v-if="provider.smtp === null" class="notice tone-warning" role="note">
                     <p>{{ provider.name }} sends only with “Sign in with Microsoft”, which comes to Vistora next. Until then emails go from Vistora. If your mail server also takes a password, fill in its settings below.</p>
                 </div>
-                <form class="form-grid" novalidate @submit.prevent="connect">
+                <template v-if="canSignIn">
+                    <div class="connect-actions">
+                        <ActionButton action="previous" subtle @click="router.visit('/settings/email?change=address')">Back</ActionButton>
+                        <ActionButton action="google" :disabled="signingIn" @click="signInWithGoogle" />
+                    </div>
+                    <p class="connect-alternative">Or <button type="button" class="plain-link" @click="usePassword = true">use an app password</button> instead.</p>
+                </template>
+                <form v-else class="form-grid" novalidate @submit.prevent="connect">
                     <MailboxSignInFields :form="connectForm" :provider="provider" :securities="securities" id-prefix="connect" />
                     <div class="is-wide connect-actions">
                         <ActionButton action="previous" subtle @click="router.visit('/settings/email?change=address')">Back</ActionButton>
@@ -140,7 +160,7 @@ const disconnect = () => router.delete('/settings/email', { onSuccess: () => (di
                     </label>
                     <small v-if="onForm.errors.has_baa" class="invalid-feedback d-block is-wide">{{ onForm.errors.has_baa }}</small>
                     <div class="is-wide connect-actions">
-                        <ActionButton action="edit" subtle @click="replacing = true">Change settings</ActionButton>
+                        <ActionButton action="edit" subtle @click="changeSignIn">{{ isGoogle ? 'Sign in again' : 'Change settings' }}</ActionButton>
                         <ActionButton action="enable" type="submit" :disabled="!canTurnOn">Turn email on</ActionButton>
                     </div>
                 </form>
@@ -154,7 +174,7 @@ const disconnect = () => router.delete('/settings/email', { onSuccess: () => (di
                 <p>{{ w('Meanwhile nothing goes by email: :people get texts where they agreed to them, and the messages that must reach them become calls in your inbox.') }}</p>
                 <div class="connect-actions">
                     <ActionButton action="check" subtle :disabled="checking" @click="check">Check again</ActionButton>
-                    <ActionButton action="edit" @click="replacing = true">Sign in again</ActionButton>
+                    <ActionButton :action="isGoogle ? 'google' : 'edit'" @click="changeSignIn">{{ isGoogle ? 'Sign in with Google again' : 'Sign in again' }}</ActionButton>
                 </div>
             </div>
 
@@ -175,13 +195,17 @@ const disconnect = () => router.delete('/settings/email', { onSuccess: () => (di
                         <dt>Mail server</dt>
                         <dd class="connect-id">{{ account.server }}</dd>
                     </template>
+                    <template v-else>
+                        <dt>Sends with</dt>
+                        <dd>Sign in with {{ account.signed_in_with }}</dd>
+                    </template>
                     <dt>BAA</dt>
                     <dd>{{ account.baa ? `Confirmed by ${account.baa}` : 'None: a free account' }}</dd>
                     <dt>Checked</dt>
                     <dd>{{ account.checked ?? 'Not yet' }}</dd>
                 </dl>
                 <div class="connect-actions mt-3">
-                    <ActionButton action="edit" subtle @click="replacing = true">Change the password or server</ActionButton>
+                    <ActionButton action="edit" subtle @click="changeSignIn">{{ isGoogle ? 'Sign in with Google again' : 'Change the password or server' }}</ActionButton>
                     <ActionButton action="disable" subtle @click="disconnecting = true">Disconnect</ActionButton>
                 </div>
             </SettingsSection>
@@ -199,7 +223,7 @@ const disconnect = () => router.delete('/settings/email', { onSuccess: () => (di
         </Modal>
 
         <Modal v-model="disconnecting" title="Disconnect your mailbox?" size="sm">
-            <p>{{ w('Emails to :people go from Vistora again, at once. The password is deleted here; nothing changes in your mailbox.') }}</p>
+            <p>{{ w(isGoogle ? 'Emails to :people go from Vistora again, at once. Vistora’s access to your Google account ends; nothing changes in your mailbox.' : 'Emails to :people go from Vistora again, at once. The password is deleted here; nothing changes in your mailbox.') }}</p>
             <template #footer>
                 <ActionButton action="cancel" @click="disconnecting = false" />
                 <ActionButton action="disable" @click="disconnect">Disconnect</ActionButton>

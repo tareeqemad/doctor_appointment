@@ -13,7 +13,7 @@ use Symfony\Component\Mailer\Transport\TransportInterface;
 
 /**
  * How a message reaches a clinic's mailbox to be sent from it: its mail server, signed in with its
- * password (Google and Microsoft sign-in come next). Swapped for a fake in tests.
+ * password, or its Gmail, signed in with Google (Microsoft sign-in comes next). Swapped for a fake in tests.
  */
 class MailboxTransports
 {
@@ -21,6 +21,7 @@ class MailboxTransports
     {
         return match ($account->sign_in) {
             MailboxSignIn::Password => $this->smtp($account->smtp_host, $account->smtp_port, $account->smtp_security, $account->username, $account->secret),
+            MailboxSignIn::Google => new GmailApiTransport($account, app(GmailApi::class)),
             default => throw new LogicException("Sending with {$account->sign_in->value} sign-in isn't here yet."),
         };
     }
@@ -40,19 +41,19 @@ class MailboxTransports
     }
 
     /**
-     * Signs in to the server and out again, sending nothing.
+     * Signs in and out again, sending nothing: to the mail server, or to Google for a new token.
      *
      * @throws MailboxError
      */
     public function check(TransportInterface $transport): void
     {
-        if (! $transport instanceof SmtpTransport) {
-            return;
-        }
-
         try {
-            $transport->start();
-            $transport->stop();
+            if ($transport instanceof SmtpTransport) {
+                $transport->start();
+                $transport->stop();
+            } elseif ($transport instanceof GmailApiTransport) {
+                $transport->checkSignIn();
+            }
         } catch (TransportExceptionInterface $error) {
             throw MailboxError::from($error);
         }

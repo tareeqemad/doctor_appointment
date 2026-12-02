@@ -118,3 +118,10 @@
     color: rgb(var(--primary-rgb));
     font-size: 1.1rem;
 }
+/* the other way to connect, under the main one */
+.connect-alternative {
+    margin: -0.5rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    text-align: end;
+}

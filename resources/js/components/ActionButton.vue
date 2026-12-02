@@ -48,6 +48,7 @@ const ACTIONS = {
     history: { label: 'History', icon: 'ti-history', tone: 'neutral' },
     reset: { label: 'Use the suggestion', icon: 'ti-arrow-back-up', tone: 'neutral' },
     charge: { label: 'Charge', icon: 'ti-credit-card', tone: 'primary' },
+    google: { label: 'Sign in with Google', icon: 'ti-brand-google', tone: 'primary' },
     keep: { label: 'Keep mine', icon: 'ti-check', tone: 'neutral' },
     'send-code': { label: 'Text a code to the phone on the chart', icon: 'ti-shield-lock', tone: 'neutral' },
     today: { label: 'Today', icon: null, tone: 'neutral' },

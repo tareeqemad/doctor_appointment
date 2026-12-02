@@ -20,15 +20,19 @@ use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\PatientMessage;
 use App\Services\Mail\ClinicMailbox;
+use App\Services\Mail\GmailApi;
+use App\Services\Mail\MailboxApiException;
 use App\Services\Mail\MailboxError;
 use App\Services\Mail\MailboxProviders;
 use App\Services\Mail\MailboxTransports;
 use App\Support\Settings\TestCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
@@ -41,6 +45,9 @@ class EmailController extends Controller
 {
     /** The address chosen and the provider found for it, until the mailbox is connected (this session only). */
     private const DRAFT = 'settings.email.draft';
+
+    /** A sign-in with Google under way: its state and PKCE verifier, for the answer to match. */
+    private const GOOGLE = 'settings.email.google';
 
     public function __construct(private MailboxProviders $providers, private MailboxTransports $transports) {}
 
@@ -62,16 +69,17 @@ class EmailController extends Controller
                 'address' => $address ?? '',
                 'sender_name' => $draft['sender_name'] ?? $account?->sender_name ?? ClinicSettings::current()->messageName(),
             ],
-            'provider' => match (true) {
+            'provider' => ($provider = match (true) {
                 $draft !== null => $draft['provider'],
                 $account !== null => $this->providers->byKey($account->provider, $account->address),
                 default => null,
-            },
+            }) ? [...$provider, 'sign_in_ready' => $provider['sign_in'] === 'google' && GmailApi::isReady()] : null,
             'account' => $account ? [
                 'address' => $account->address,
                 'from' => $account->from(),
                 'server' => $account->sign_in === MailboxSignIn::Password ? "{$account->smtp_host}:{$account->smtp_port} · {$account->smtp_security->label()}" : null,
                 'smtp' => $account->sign_in === MailboxSignIn::Password ? ['host' => $account->smtp_host, 'port' => $account->smtp_port, 'security' => $account->smtp_security->value, 'username' => $account->username] : null,
+                'signed_in_with' => $account->sign_in === MailboxSignIn::Password ? null : ucfirst($account->sign_in->value),
                 'status' => badge($account->status),
                 'paused_reason' => $account->paused_reason,
                 'checked' => $account->checked_at?->diffForHumans(),
@@ -130,6 +138,68 @@ class EmailController extends Controller
         return to_route('settings.email')->with('success', "Connected to {$account->address}.");
     }
 
+    /** Off to Google to sign in (the address filled in), asking only to send email: back at googleCallback. */
+    public function google(Request $request): HttpResponse
+    {
+        abort_unless(GmailApi::isReady(), 404);
+        $account = ClinicEmailAccount::first();
+        $address = $request->session()->get(self::DRAFT)['address'] ?? $account?->address;
+        abort_if($address === null, 409, 'Choose the address first.');
+
+        $state = Str::random(40);
+        $verifier = Str::random(64);
+        $request->session()->put(self::GOOGLE, ['state' => $state, 'verifier' => $verifier]);
+
+        return Inertia::location(app(GmailApi::class)->authorizeUrl($state, $verifier, $address));
+    }
+
+    /**
+     * Google's answer: the mailbox it signed in to is connected (a new address starts over, the same
+     * one keeps its test and BAA, and a paused one comes back on). One that isn't the address typed is
+     * the one emails go from, and the clinic is told so.
+     */
+    public function googleCallback(Request $request, CheckEmail $check): RedirectResponse
+    {
+        $pending = $request->session()->pull(self::GOOGLE);
+        if ($pending === null || ! hash_equals($pending['state'], (string) $request->query('state'))) {
+            return to_route('settings.email')->with('warning', 'That sign-in didn’t start here. Sign in with Google again.');
+        }
+        if ($request->query('error') !== null || $request->query('code') === null) {
+            return to_route('settings.email')->with('warning', 'Google didn’t connect the mailbox. Sign in with Google again when you’re ready.');
+        }
+
+        try {
+            $google = app(GmailApi::class)->exchange((string) $request->query('code'), $pending['verifier']);
+        } catch (MailboxApiException $error) {
+            return to_route('settings.email')->with('warning', $error->getMessage());
+        }
+
+        $account = ClinicEmailAccount::first();
+        $draft = $request->session()->pull(self::DRAFT) ?? ['address' => $account?->address, 'sender_name' => $account?->sender_name ?? ClinicSettings::current()->messageName()];
+        $account ??= new ClinicEmailAccount;
+        if ($account->exists && $account->address !== $google['address']) {
+            $account->fill(['status' => ConnectionStatus::Off, 'paused_reason' => null, 'baa_confirmed_at' => null, 'baa_confirmed_by_user_id' => null]);
+        }
+        $account->fill([
+            'sign_in' => MailboxSignIn::Google,
+            'provider' => 'google',
+            'address' => $google['address'],
+            'sender_name' => $draft['sender_name'],
+            'smtp_host' => null, 'smtp_port' => null, 'smtp_security' => null, 'username' => null,
+            'secret' => $google['refresh_token'],
+            'access_token' => $google['access_token'],
+            'access_token_expires_at' => $google['expires_at'],
+            'checked_at' => now(),
+        ])->save();
+        if ($account->status === ConnectionStatus::Paused) {
+            $check->handle($account);
+        }
+
+        return $google['address'] === $draft['address']
+            ? to_route('settings.email')->with('success', "Connected to {$google['address']} with Google.")
+            : to_route('settings.email')->with('warning', "You signed in to Google as {$google['address']}, so emails go from that address. To use {$draft['address']}, choose Change and sign in to it.");
+    }
+
     /** A code by email, from the mailbox itself: email goes on only once it arrived. */
     public function test(SendEmailTestRequest $request, ClinicMailbox $mailbox): RedirectResponse
     {
@@ -169,10 +239,14 @@ class EmailController extends Controller
         return back()->with($why ? 'warning' : 'success', $why ?? 'Your mailbox signs in: all good.');
     }
 
-    /** Forgets the mailbox and its password: emails go from Vistora again. Nothing changes in the mailbox. */
+    /** Forgets the mailbox and its password (and takes back a Google sign-in): emails go from Vistora again. Nothing changes in the mailbox. */
     public function destroy(Request $request): RedirectResponse
     {
-        ClinicEmailAccount::query()->delete();
+        $account = ClinicEmailAccount::first();
+        if ($account?->sign_in === MailboxSignIn::Google) {
+            app(GmailApi::class)->revoke($account->secret);   // Vistora's access ends at Google too
+        }
+        $account?->delete();
         $request->session()->forget(self::DRAFT);
 
         return to_route('settings.email')->with('success', 'Your mailbox is disconnected: emails go from Vistora until one is on again.');

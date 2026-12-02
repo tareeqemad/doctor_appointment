@@ -56,6 +56,14 @@ return [
         'provider_answers_keywords' => (bool) env('SMS_PROVIDER_ANSWERS_KEYWORDS', false),
     ],
 
+    // Vistora's OAuth client at Google (Google Cloud → APIs & Services → Credentials): a clinic signs in with
+    // Google and its emails go from its own Gmail (Settings → Email). Redirect URI: {APP_URL}/settings/email/google/callback.
+    // Unset: the clinic connects Google with an app password instead.
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+    ],
+
     'stripe' => [
         'enabled' => (bool) env('STRIPE_ENABLED', false),
         'key' => env('STRIPE_KEY'),
