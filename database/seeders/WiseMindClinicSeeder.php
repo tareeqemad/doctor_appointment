@@ -4,6 +4,8 @@ namespace Database\Seeders;
 
 use App\Actions\Access\InstallSystemRoles;
 use App\Actions\Appointments\VisitRequestTask;
+use App\Actions\Forms\SaveFormAnswers;
+use App\Actions\Forms\SaveFormTemplate;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Actions\Settings\InstallDefaultEscalationRules;
 use App\Enums\Actor;
@@ -21,6 +23,7 @@ use App\Enums\HandoffMode;
 use App\Enums\HandoffReason;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
+use App\Enums\PatientFormStatus;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
@@ -35,10 +38,12 @@ use App\Models\AppointmentType;
 use App\Models\ClientGroup;
 use App\Models\ClinicPhoneNumber;
 use App\Models\ClinicSettings;
+use App\Models\FormTemplate;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\OrganizationUser;
 use App\Models\Patient;
+use App\Models\PatientForm;
 use App\Models\PatientMessage;
 use App\Models\Plan;
 use App\Models\ProgressNote;
@@ -53,6 +58,7 @@ use App\Support\BlindIndex;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -149,6 +155,7 @@ class WiseMindClinicSeeder extends Seeder
         $this->notes($danielle, $danielleUser);
         $clients->get(self::FINISHED)->update(['status' => 'inactive', 'ended_care_on' => now()->subWeeks(6)->toDateString(), 'ended_care_reason' => 'finished_treatment']);
         $this->inbox($clients, $types['INTAKE'], $danielle, $online);
+        $this->forms($clients);
 
         Subscription::create([
             'plan_id' => Plan::where('code', 'starter')->value('id'), 'status' => SubscriptionStatus::Trialing, 'provider_seats' => 2,
@@ -277,6 +284,59 @@ class WiseMindClinicSeeder extends Seeder
      * A couple she sees together every other week (an LMFT's work): each has their own chart, and the
      * sessions together are the couple's. Fictional people.
      */
+    /**
+     * Her intake paperwork, sent by itself to each new client: a questionnaire, the consents she has
+     * them sign. Sample wording for the demo: she replaces it with her practice's own in Settings → Intake forms.
+     * Jordan and Taylor did theirs before their first session together; one client still has a form waiting.
+     */
+    private function forms(Collection $clients): void
+    {
+        $save = app(SaveFormTemplate::class);
+        $field = fn (string $type, string $label, bool $required = false, array $options = [], ?string $help = null) => ['key' => Str::lower(Str::random(8)), 'type' => $type, 'label' => $label, 'help' => $help, 'required' => $required, 'options' => $options];
+
+        $intake = $save->handle(new FormTemplate, ['name' => 'Client intake questionnaire', 'is_for_new_clients' => true, 'is_active' => true], [
+            $field('text', 'A few questions before we meet, so our first session can start where it matters to you. Answer what you are comfortable with.'),
+            $field('long', 'What brings you to therapy right now?', true),
+            $field('long', 'What would you like to be different when we finish working together?'),
+            $field('yes_no', 'Have you been in therapy before?', true),
+            $field('choices', 'Which of these have you noticed lately?', false, ['Trouble sleeping', 'Low mood', 'Worry or anxiety', 'Stress at work', 'Relationship strain', 'Chronic pain'], 'Tick any that fit.'),
+            $field('long', 'Medications you take now (and for what)'),
+            $field('short', 'Emergency contact: name and relationship', true),
+            $field('short', 'Emergency contact: phone number', true),
+        ], false);
+        $consent = $save->handle(new FormTemplate, ['name' => 'Informed consent for therapy', 'is_for_new_clients' => true, 'is_active' => true], [
+            $field('text', "Therapy is a collaborative process. Sessions are 50 minutes, online, and private-pay.\n\nWhat you share is confidential, with the limits the law sets: if you or someone else is at risk of serious harm, if a child or vulnerable adult is being harmed, or if a court orders records.\n\nYou can ask questions about the process at any time, and you may end therapy whenever you choose."),
+            $field('text', 'Cancellations: please give at least 24 hours notice. A session cancelled later, or missed, is charged in full.'),
+        ], true);
+        $telehealth = $save->handle(new FormTemplate, ['name' => 'Telehealth consent', 'is_for_new_clients' => true, 'is_active' => true], [
+            $field('text', "Sessions take place by secure video. Join from a private place where you won't be overheard, and on a connection you trust.\n\nIf the video drops, your therapist will call the number on your file. In an emergency, call 911 or 988."),
+            $field('short', 'Where will you usually be during sessions? (city and state)', true, [], 'Your therapist must be licensed where you are.'),
+        ], true);
+
+        $jordanAndTaylor = Patient::where('last_name', 'Brooks')->whereIn('first_name', ['Jordan', 'Taylor'])->get();
+        $from = Request::create('/', 'POST', server: ['REMOTE_ADDR' => '203.0.113.24', 'HTTP_USER_AGENT' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148 Safari/604.1']);
+        $signature = 'M 60 140 L 90 80 L 110 130 L 140 70 L 170 140 L 200 120 L 230 125 M 260 135 L 300 90 L 330 140 L 380 110 L 420 128';
+        foreach ($jordanAndTaylor as $person) {
+            foreach ([$intake, $consent, $telehealth] as $template) {
+                $form = PatientForm::create(['patient_id' => $person->id, 'form_template_id' => $template->id, 'form_template_version_id' => $template->latestVersion->id, 'status' => PatientFormStatus::Sent]);
+                $answers = $template->is($intake) ? collect($template->latestVersion->fields)->where('type', '<>', 'text')->mapWithKeys(fn (array $q) => [$q['key'] => match ($q['type']) {
+                    'yes_no' => 'no',
+                    'choices' => ['Stress at work', 'Relationship strain'],
+                    'short' => str_contains($q['label'], 'phone') ? '(801) 555-0147' : 'Sam Brooks, brother',
+                    default => match (true) {
+                        str_contains($q['label'], 'brings you') => 'We keep having the same argument about work and time together.',
+                        str_contains($q['label'], 'different') => 'To talk about it without it turning into a fight, and to plan time for us.',
+                        default => 'None',
+                    },
+                }])->all() : collect($template->latestVersion->fields)->where('type', 'short')->mapWithKeys(fn (array $q) => [$q['key'] => 'Salt Lake City, UT'])->all();
+                app(SaveFormAnswers::class)->handle($form, $answers, true, $template->latestVersion->needs_signature ? ['name' => $person->full_name, 'signature' => $signature] : null, $from);
+            }
+        }
+
+        $waiting = $clients->get(5);
+        PatientForm::create(['patient_id' => $waiting->id, 'form_template_id' => $telehealth->id, 'form_template_version_id' => $telehealth->latestVersion->id, 'status' => PatientFormStatus::Sent]);
+    }
+
     private function couple(Provider $danielle, Location $online, AppointmentType $couples, User $bookedBy): void
     {
         [$jordan, $taylor] = collect(['Jordan', 'Taylor'])->map(fn (string $first) => Patient::factory()->create([

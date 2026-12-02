@@ -10,7 +10,7 @@ import SeenTogether from '@/components/SeenTogether.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const { w, showMrn } = useWords();
 
@@ -33,6 +33,9 @@ const props = defineProps({
     notes: Array,
     groups: Array,
     groupKinds: Array,
+    forms: Array,
+    formTemplates: Array,
+    canReadForms: Boolean,
 });
 
 // ── Care ending, or coming back ──
@@ -49,6 +52,19 @@ function editReferral() {
 }
 const saveReferral = () =>
     referral.patch(`/patients/${props.patient.ulid}/referral`, { preserveScroll: true, onSuccess: () => (editingReferral.value = false), onError: () => focus_first_error() });
+
+// ── Forms: sent from here, filled in and signed from their link ──
+const sendingForms = ref(false);
+const formsForm = useForm({ forms: [] });
+const waiting = computed(() => props.forms.filter((f) => f.is_open));
+function openSendForms() {
+    formsForm.reset();
+    formsForm.clearErrors();
+    sendingForms.value = true;
+}
+const sendForms = () => formsForm.post(`/patients/${props.patient.ulid}/forms`, { preserveScroll: true, onSuccess: () => (sendingForms.value = false) });
+const resendForms = () => router.post(`/patients/${props.patient.ulid}/forms/resend`, {}, { preserveScroll: true });
+const withdrawForm = (f) => confirm(`Take back ${f.name}? It leaves their link.`) && router.delete(`/patients/${props.patient.ulid}/forms/${f.ulid}`, { preserveScroll: true });
 
 const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Clinic' })[text.from];
 </script>
@@ -122,6 +138,29 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                 </Card>
 
                 <SeenTogether :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
+
+                <Card title="Forms" class="mt-3">
+                    <template v-if="canEdit && formTemplates.length" #actions>
+                        <ActionButton action="send" size="sm" subtle @click="openSendForms">Send forms</ActionButton>
+                    </template>
+                    <ul v-if="forms.length" class="chart-list">
+                        <li v-for="f in forms" :key="f.ulid">
+                            <span>
+                                <Link v-if="!f.is_open && canReadForms" :href="`/patients/${patient.ulid}/forms/${f.ulid}`" class="plain-link">{{ f.name }}</Link>
+                                <template v-else>{{ f.name }}</template>
+                                <small> · {{ f.is_open ? 'sent' : 'done' }} {{ f.when }}</small>
+                            </span>
+                            <span class="chart-visit-status">
+                                <StatusBadge :status="f.status" />
+                                <ActionButton v-if="f.is_open && canEdit" action="delete" size="sm" icon-only subtle :label="`Take back ${f.name}`" @click="withdrawForm(f)" />
+                            </span>
+                        </li>
+                    </ul>
+                    <p v-else class="chart-empty">{{ formTemplates.length || !canEdit ? 'None sent yet.' : 'Add your forms in Settings → Intake forms.' }}</p>
+                    <template v-if="waiting.length && canEdit" #footer>
+                        <button type="button" class="chart-edit" @click="resendForms">Text the link again</button>
+                    </template>
+                </Card>
 
                 <Card v-if="tasks.length" title="In the inbox" class="mt-3">
                     <ul class="chart-list">
@@ -203,6 +242,23 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
 
             </div>
         </div>
+
+        <Modal v-model="sendingForms" :title="`Send forms to ${patient.name}`">
+            <form id="sendFormsForm" novalidate @submit.prevent="sendForms">
+                <div class="form-checks">
+                    <label v-for="t in formTemplates" :key="t.value" class="form-check">
+                        <input v-model="formsForm.forms" class="form-check-input" type="checkbox" :value="t.value" />
+                        <span class="form-check-label">{{ t.label }}<small v-if="waiting.some((f) => f.name === t.label)" class="text-muted"> · already waiting</small></span>
+                    </label>
+                </div>
+                <div v-if="formsForm.errors.forms" class="invalid-feedback d-block">{{ formsForm.errors.forms }}</div>
+                <p class="form-note mt-3">One text goes to them with a private link. It opens after they enter their date of birth.</p>
+            </form>
+            <template #footer>
+                <ActionButton action="cancel" @click="sendingForms = false" />
+                <ActionButton action="send" type="submit" form="sendFormsForm" :disabled="formsForm.processing || !formsForm.forms.length">Send</ActionButton>
+            </template>
+        </Modal>
 
         <EndCareModal v-model="endingCare" :client="{ ulid: patient.ulid, name: patient.name }" :reasons="endedCareReasons" />
 

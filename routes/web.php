@@ -28,11 +28,13 @@ use App\Http\Controllers\Inbox\VisitRequestController;
 use App\Http\Controllers\Notes\NoteController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDuplicateController;
+use App\Http\Controllers\PatientLinks\FormsLinkController;
 use App\Http\Controllers\PatientLinks\TimesLinkController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Patients\ClientCareController;
 use App\Http\Controllers\Patients\ClientGroupController;
 use App\Http\Controllers\Patients\ClientJourneyController;
+use App\Http\Controllers\Patients\PatientFormController;
 use App\Http\Controllers\Patients\ReachOutToClientController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
 use App\Http\Controllers\Platform;
@@ -47,6 +49,7 @@ use App\Http\Controllers\Settings\ConstantDetailController;
 use App\Http\Controllers\Settings\CrisisAlertsController;
 use App\Http\Controllers\Settings\DisplaySettingsController;
 use App\Http\Controllers\Settings\EscalationRuleController;
+use App\Http\Controllers\Settings\FormTemplateController;
 use App\Http\Controllers\Settings\ImportController;
 use App\Http\Controllers\Settings\LocationController;
 use App\Http\Controllers\Settings\MoveConstantDetailController;
@@ -86,6 +89,15 @@ Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link:appoi
     Route::post('cancel', [VisitLinkController::class, 'cancel'])->name('cancel');
     Route::post('slots', [VisitLinkController::class, 'slots'])->name('slots');
     Route::post('move', [VisitLinkController::class, 'move'])->name('move');
+});
+
+// The private link in a forms text: fill in and sign (opens after their date of birth: FormsLinkController).
+Route::prefix('f/{token}')->name('forms-link.')->middleware(['patient-link:intake', 'throttle:forms-link'])->group(function () {
+    Route::get('/', [FormsLinkController::class, 'show'])->name('show');
+    Route::post('unlock', [FormsLinkController::class, 'unlock'])->name('unlock');
+    Route::get('{form}', [FormsLinkController::class, 'edit'])->name('edit');
+    Route::post('{form}/save', [FormsLinkController::class, 'save'])->name('save');
+    Route::post('{form}/submit', [FormsLinkController::class, 'submit'])->name('submit');
 });
 
 Route::prefix('t/{token}')->name('times-link.')->middleware(['patient-link:slot_offer', 'throttle:times-link'])->group(function () {
@@ -179,7 +191,13 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/patients/{patient}/groups', [ClientGroupController::class, 'store'])->name('patients.groups.store');
             Route::post('/client-groups/{clientGroup}/members', [ClientGroupController::class, 'addMember'])->name('client-groups.members.store');
             Route::delete('/client-groups/{clientGroup}', [ClientGroupController::class, 'destroy'])->name('client-groups.destroy');
+            // intake forms: sent, texted again, taken back
+            Route::post('/patients/{patient}/forms', [PatientFormController::class, 'store'])->name('patients.forms.store');
+            Route::post('/patients/{patient}/forms/resend', [PatientFormController::class, 'resend'])->name('patients.forms.resend');
+            Route::delete('/patients/{patient}/forms/{form}', [PatientFormController::class, 'destroy'])->name('patients.forms.destroy');
         });
+        // a completed form is clinical: whoever reads notes
+        Route::get('/patients/{patient}/forms/{form}', [PatientFormController::class, 'show'])->middleware('can:notes.write')->name('patients.forms.show');
 
         // Possible duplicate charts: merged or set aside by a person
         Route::prefix('patients/duplicates')->name('patients.duplicates.')->middleware('can:patients.edit')->group(function () {
@@ -260,6 +278,13 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/', [StaffController::class, 'store'])->name('store');
             Route::put('{member}', [StaffController::class, 'update'])->whereNumber('member')->name('update');
             Route::post('{member}/resend', [StaffController::class, 'resend'])->whereNumber('member')->name('resend');
+        });
+
+        Route::prefix('settings/forms')->name('settings.forms.')->middleware('can:settings.manage')->group(function () {
+            Route::get('/', [FormTemplateController::class, 'index'])->name('index');
+            Route::post('filter', [FormTemplateController::class, 'filter'])->name('filter');
+            Route::post('/', [FormTemplateController::class, 'store'])->name('store');
+            Route::put('{formTemplate:ulid}', [FormTemplateController::class, 'update'])->name('update');
         });
 
         Route::prefix('settings/locations')->name('settings.locations.')->middleware('can:settings.manage')->group(function () {

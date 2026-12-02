@@ -3,6 +3,7 @@
 namespace App\Actions\Appointments;
 
 use App\Actions\Clients\ReachOutToClient;
+use App\Actions\Forms\SendFormsToNewClients;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AutoApprovalReason;
@@ -42,7 +43,7 @@ class BookAppointment
     /** How long Pulse may keep a time while the caller makes up their mind. */
     public const HOLD_MINUTES = 5;
 
-    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask, private ReachOutToClient $reachOut) {}
+    public function __construct(private AvailabilityService $availability, private TextAboutAppointment $textAbout, private DecideApproval $decideApproval, private VisitRequestTask $requestTask, private ReachOutToClient $reachOut, private SendFormsToNewClients $sendForms) {}
 
     /**
      * @param  array{status: AppointmentStatus, because: ?AutoApprovalReason, checks: list<array{key: string, label: string, passed: bool}>}|null  $approval  already decided by the caller (DecideApproval), else decided here
@@ -129,11 +130,20 @@ class BookAppointment
         return $appointment;
     }
 
-    /** What follows a visit being booked (here, or a hold confirmed): its reminder, and the client's follow-up answered. */
+    /** What follows a visit being booked (here, or a hold confirmed): the client's follow-up answered; once the clinic confirms it, what follows that. */
     public function booked(Appointment $appointment): void
     {
-        $this->scheduleReminder($appointment);
         $this->reachOut->settle($appointment);
+        if ($appointment->status !== AppointmentStatus::Requested) {   // a request gets these once approved (AnswerVisitRequest)
+            $this->confirmed($appointment);
+        }
+    }
+
+    /** What a session the clinic confirmed gets: its reminder, and the forms its new people fill in before it. */
+    public function confirmed(Appointment $appointment): void
+    {
+        $this->scheduleReminder($appointment);
+        $this->sendForms->handle($appointment);
     }
 
     /**
@@ -148,7 +158,7 @@ class BookAppointment
         $hours = $settings->reminder_hours;
         $at = $hours > 0 ? $settings->lastTextingMoment($appointment->starts_at->copy()->subHours($hours), $appointment->location->timezone) : null;
 
-        if ($at?->isFuture()) {
+        if ($at?->isFuture() && ! $appointment->reminders()->where('status', ReminderStatus::Scheduled)->exists()) {   // one at a time (the database holds it)
             $appointment->reminders()->create(['channel' => Channel::Sms, 'scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);
         }
     }

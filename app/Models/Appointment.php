@@ -208,10 +208,10 @@ class Appointment extends Model
             ->whereDoesntHave('note', fn (Builder $q) => $q->whereNotNull('signed_at'));
     }
 
-    /** @return HasMany<FormRequest, $this> */
-    public function formRequests(): HasMany
+    /** @return HasMany<PatientForm, $this> */
+    public function forms(): HasMany
     {
-        return $this->hasMany(FormRequest::class);
+        return $this->hasMany(PatientForm::class);
     }
 
     /**

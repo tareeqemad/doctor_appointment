@@ -26,6 +26,7 @@ return new class extends Migration
             $table->jsonb('scopes');
             $table->boolean('is_step_up_required')->default(false);
             $table->timestampTz('stepped_up_at')->nullable();
+            $table->smallInteger('failed_step_ups')->default(0);      // wrong answers to the step-up check (a link that guesses too often is revoked)
             $table->smallInteger('max_uses')->nullable();
             $table->smallInteger('use_count')->default(0);
             $table->string('created_by_type', 15);                   // staff | agent | system
@@ -52,17 +53,30 @@ return new class extends Migration
             $table->auditColumns();
         });
 
-        Schema::create('form_requests', function (Blueprint $table) {
+        // A form sent to one person (alone, or one of a couple's or family's people), what they answered and
+        // signed. Completed, it is sealed: content_hash covers the questions, answers and signature, so the
+        // clinic can show it was never changed (ESIGN: who signed, when, from where, and to what).
+        Schema::create('patient_forms', function (Blueprint $table) {
             $table->id();
             $table->tenant();
-            $table->tenantForeignId('patient_id', 'patients');
-            $table->tenantForeignId('appointment_id', 'appointments')->nullable();
-            $table->tenantForeignId('form_template_id', 'form_templates');
-            $table->tenantForeignId('patient_access_token_id', 'patient_access_tokens')->nullable();
-            $table->string('status', 15);                            // sent | started | completed | expired
-            $table->text('answers')->nullable();                     // encrypted JSON
+            $table->ulid('ulid')->unique();
+            $table->tenantForeignId('patient_id', 'patients', index: false);   // covered by (organization_id, patient_id, status)
+            $table->tenantForeignId('appointment_id', 'appointments')->nullable();   // the session it was sent before, if any
+            $table->unsignedBigInteger('form_template_id');
+            $table->unsignedBigInteger('form_template_version_id');
+            $table->string('status', 15);                            // PatientFormStatus: sent | started | completed | withdrawn
+            $table->text('answers')->nullable();                     // encrypted JSON: field key → answer
+            $table->text('signed_name')->nullable();                 // encrypted: the name they typed to sign
+            $table->text('signature')->nullable();                   // encrypted: the signature they drew (an SVG path)
             $table->timestampTz('completed_at')->nullable();
+            $table->string('completed_from_ip', 45)->nullable();
+            $table->string('completed_user_agent', 255)->nullable();
+            $table->char('content_hash', 64)->nullable();            // sha256 of what was asked, answered and signed, and when
             $table->auditColumns();
+
+            $table->foreign(['organization_id', 'form_template_version_id', 'form_template_id'], 'patient_forms_version_agrees')
+                ->references(['organization_id', 'id', 'form_template_id'])->on('form_template_versions')->restrictOnDelete();
+            $table->index(['organization_id', 'patient_id', 'status']);
         });
 
         // Every SMS/email in or out. SMS bodies carry no health information, only a link.
@@ -121,6 +135,7 @@ return new class extends Migration
 
         // The reminder job only looks at reminders still to send.
         DB::statement("CREATE INDEX appointment_reminders_due ON appointment_reminders (scheduled_at) WHERE status = 'scheduled'");
+        Constraint::uniqueWhere('appointment_reminders', 'one_waiting', 'organization_id, appointment_id, channel', "status = 'scheduled'");   // a session is reminded once
 
         Schema::table('patient_consents', function (Blueprint $table) {
             $table->foreign(['organization_id', 'evidence_patient_message_id'])
@@ -139,7 +154,7 @@ return new class extends Migration
         });
 
         // A link or a form about a session is for one of its people (its contact, or a partner or family member).
-        foreach (['patient_access_tokens', 'form_requests'] as $table) {
+        foreach (['patient_access_tokens', 'patient_forms'] as $table) {
             Schema::table($table, function (Blueprint $blueprint) use ($table) {
                 $blueprint->foreign(['organization_id', 'appointment_id', 'patient_id'], $table.'_appointment_id_agrees')
                     ->references(['organization_id', 'appointment_id', 'patient_id'])->on('appointment_attendees')
@@ -150,8 +165,14 @@ return new class extends Migration
         Constraint::in('patient_access_tokens', 'purpose', ['appointment_action', 'slot_offer', 'intake', 'check_in', 'follow_up_booking']);
         Constraint::in('slot_offers', 'visit_mode', ['in_person', 'telehealth']);
         Constraint::in('patient_access_tokens', 'created_by_type', ['staff', 'agent', 'patient_link', 'system']);
+        Constraint::check('patient_access_tokens', 'valid_failed_step_ups', 'failed_step_ups >= 0');
         Constraint::check('patient_access_tokens', 'uses_within_limit', 'max_uses IS NULL OR use_count <= max_uses');
-        Constraint::in('form_requests', 'status', ['sent', 'started', 'completed', 'expired']);
+        Constraint::in('patient_forms', 'status', ['sent', 'started', 'completed', 'withdrawn']);
+        // a form waits once per person: sent again, it's the same one
+        Constraint::uniqueWhere('patient_forms', 'one_open_per_form', 'organization_id, patient_id, form_template_id', "status IN ('sent', 'started')");
+        Constraint::check('patient_forms', 'sealed_when_completed', "(status = 'completed') = (completed_at IS NOT NULL AND content_hash IS NOT NULL AND answers IS NOT NULL)");
+        Constraint::check('patient_forms', 'signed_with_both', '(signed_name IS NULL) = (signature IS NULL)');
+        Constraint::check('patient_forms', 'signed_when_completed', "signed_name IS NULL OR status = 'completed'");
         Constraint::in('patient_messages', 'direction', ['inbound', 'outbound']);
         Constraint::in('patient_messages', 'channel', ['voice', 'sms', 'email', 'web']);
         Constraint::in('patient_messages', 'author_type', ['patient', 'staff', 'agent', 'system']);
@@ -176,7 +197,7 @@ return new class extends Migration
         Schema::dropIfExists('appointment_reminders');
         Schema::dropIfExists('slot_offers');
         Schema::dropIfExists('patient_messages');
-        Schema::dropIfExists('form_requests');
+        Schema::dropIfExists('patient_forms');
         Schema::dropIfExists('patient_access_tokens');
     }
 };

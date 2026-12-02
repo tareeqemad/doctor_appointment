@@ -12,6 +12,7 @@ use App\Enums\ClientGroupKind;
 use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
+use App\Enums\PatientFormStatus;
 use App\Enums\PatientStatus;
 use App\Enums\VisitMode;
 use App\Filters\PatientFilter;
@@ -19,9 +20,11 @@ use App\Http\Resources\PatientResource;
 use App\Models\Appointment;
 use App\Models\ClientGroup;
 use App\Models\ClinicSettings;
+use App\Models\FormTemplate;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientConsent;
+use App\Models\PatientForm;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
 use App\Models\ProgressNote;
@@ -40,6 +43,9 @@ class PatientController extends Controller
 
     /** "Show all" on the chart: every visit, up to this many each way (years of weekly sessions). */
     private const VISITS_ALL = 500;
+
+    /** The forms shown on the chart, latest first. */
+    private const FORMS_SHOWN = 20;
 
     /** The latest texts shown on the chart. */
     private const TEXTS_SHOWN = 30;
@@ -151,6 +157,19 @@ class PatientController extends Controller
                     'format' => $note->format->label(),
                     'signed' => $note->signed_at !== null,
                 ]) : null,
+            // their forms: what waits, what's done (the latest of each), and what can be sent
+            'forms' => $chart->forms()->with('template')->where('status', '<>', PatientFormStatus::Withdrawn)->latest('id')->limit(self::FORMS_SHOWN)->get()
+                ->map(fn (PatientForm $form) => [
+                    'ulid' => $form->ulid,
+                    'name' => $form->template->name,
+                    'status' => badge($form->status),
+                    'is_open' => $form->status->isOpen(),
+                    'when' => ($form->completed_at ?? $form->created_at)->setTimezone(Organization::current()->timezone)->format('M j, Y'),
+                ]),
+            'formTemplates' => fn () => request()->user()->can('patients.edit')
+                ? FormTemplate::offered()->whereHas('versions')->orderBy('name')->get(['ulid', 'name'])->map(fn (FormTemplate $template) => ['value' => $template->ulid, 'label' => $template->name])
+                : [],
+            'canReadForms' => request()->user()->can('notes.write'),
             'groupKinds' => fn () => ClientGroupKind::options(),
             'groups' => fn () => $chart->clientGroups()->with('members')
                 ->when(request()->user()->can('notes.write'), fn ($q) => $q->withCount('notes'))

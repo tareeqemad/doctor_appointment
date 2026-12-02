@@ -27,7 +27,7 @@ class AnswerVisitRequest
     ) {}
 
     /**
-     * Confirmed: the reminder is scheduled, the patient texted; a visit it moves (MoveAppointment) is
+     * Confirmed: the reminder is scheduled, new people sent their forms, the patient texted; a visit it moves (MoveAppointment) is
      * cancelled now. Only a time that can still be kept: since the request was made, the provider may
      * be off or the office closed (then: offer other times, or decline).
      *
@@ -43,7 +43,7 @@ class AnswerVisitRequest
             $visit->auto_approved_because = $because;
             $this->requestTask->close($visit, $because ? "Approved by the clinic's rules: {$because->label()}" : 'Approved');
             $this->changeStatus->handle($visit, AppointmentStatus::Confirmed);
-            $this->bookAppointment->scheduleReminder($visit);
+            $this->bookAppointment->confirmed($visit);   // its reminder, and forms for anyone new
             if (($old = $this->movedFrom($visit)) !== null) {
                 $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient, isMove: true);
             }

@@ -15,6 +15,7 @@ use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Patient;
+use App\Models\PatientForm;
 use App\Models\Provider;
 use App\Models\ScheduleTemplateBlock;
 use App\Services\AvailabilityService;
@@ -86,6 +87,14 @@ class CalendarController extends Controller
             default => null,
         };
 
+        // forms the people still have to fill in (one query for all shown), said on their sessions ahead
+        $formsWaiting = PatientForm::open()->whereIn('patient_id', $appointments->flatMap->attendees->pluck('patient_id')->unique())
+            ->toBase()->selectRaw('patient_id, count(*) as waiting')->groupBy('patient_id')->pluck('waiting', 'patient_id');
+        $formsOf = fn (Appointment $visit) => in_array($visit->status, AppointmentStatus::stillToCome(), true)
+            ? $visit->attendees->filter(fn (AppointmentAttendee $person) => $formsWaiting->has($person->patient_id))
+                ->map(fn (AppointmentAttendee $person) => ['name' => $person->patient->first_name, 'count' => (int) $formsWaiting[$person->patient_id]])->values()
+            : collect();
+
         $step = $view === 'week' ? 'addWeek' : 'addDay';
         $back = $view === 'week' ? 'subWeek' : 'subDay';
 
@@ -128,6 +137,7 @@ class CalendarController extends Controller
                     'name' => $person->patient->full_name,
                     'attendance' => $person->attendance->value,
                 ])->sortBy('name')->values() : null,
+                'forms_waiting' => $formsOf($appointment),
                 'patient_detail' => patient_id_line($appointment->patient),
                 'patient_ulid' => $appointment->patient->ulid,
                 'type' => $appointment->appointmentType->name,

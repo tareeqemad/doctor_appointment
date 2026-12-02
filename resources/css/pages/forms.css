@@ -1,0 +1,262 @@
+/* Intake forms: the builder (Settings → Forms), the forms a person fills in and signs (/f/…), and a completed form as the clinic reads it. */
+
+/* ── Builder ── */
+.form-builder {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.form-builder-field {
+    padding: 0.85rem;
+    border: 1px solid var(--default-border);
+    border-radius: 0.75rem;
+    background: var(--app-surface-muted);
+}
+.form-builder-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 0.6rem;
+}
+.form-builder-head .form-select {
+    width: auto;
+}
+.form-builder-head .form-check {
+    margin: 0;
+}
+.form-builder-number {
+    display: grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: rgba(var(--primary-rgb), 0.1);
+    color: rgb(var(--primary-rgb));
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+.form-builder-tools {
+    display: inline-flex;
+    gap: 0.25rem;
+    margin-left: auto;
+}
+.form-builder-options {
+    display: grid;
+    gap: 0.4rem;
+    margin-top: 0.6rem;
+    padding-left: 1rem;
+    border-left: 2px solid var(--default-border);
+}
+.form-builder-option {
+    display: flex;
+    gap: 0.4rem;
+}
+.form-builder-option .btn {
+    flex: none;
+}
+.form-builder-options > .btn {
+    justify-self: start;
+}
+.form-builder-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+/* ── Filling in (guest pages) ── */
+.forms-list {
+    display: grid;
+    gap: 0.5rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.forms-list-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+    border-radius: 0.9rem;
+    background: var(--field-fill);
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+}
+a.forms-list-item:hover {
+    outline: 1.5px solid var(--accent);
+}
+.forms-list-go {
+    flex: none;
+    color: var(--accent);
+    font-size: 0.85rem;
+}
+.forms-list-item.is-done .forms-list-go {
+    color: #0f9f6e;
+}
+.forms-fill {
+    display: grid;
+    gap: 1.25rem;
+    width: 100%;
+}
+.forms-read {
+    padding: 1rem;
+    border-radius: 0.9rem;
+    background: var(--field-fill);
+    color: var(--text);
+    font-size: 0.88rem;
+    line-height: 1.55;
+    white-space: pre-line;
+}
+.forms-question {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.forms-question legend {
+    margin-bottom: 0.4rem;
+    color: var(--text);
+    font-size: 0.92rem;
+    font-weight: 600;
+    float: none;
+}
+.forms-required {
+    color: #d92d20;
+}
+.forms-help {
+    display: block;
+    margin: -0.2rem 0 0.45rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+.forms-question .login-input input {
+    width: 100%;
+    min-height: 2.9rem;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    outline: none;
+}
+.forms-long {
+    width: 100%;
+    padding: 0.75rem 0.95rem;
+    border: 1.5px solid transparent;
+    border-radius: 0.9rem;
+    background: var(--field-fill);
+    color: var(--text);
+    resize: vertical;
+}
+.forms-long:focus {
+    border-color: var(--accent);
+    outline: none;
+}
+.forms-options {
+    display: grid;
+    gap: 0.4rem;
+}
+.forms-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 0.75rem;
+    background: var(--field-fill);
+    color: var(--text);
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+.forms-option input {
+    flex: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    margin-top: 0.15rem;
+    accent-color: var(--accent);
+}
+.forms-question.is-invalid .login-input,
+.forms-question.is-invalid .forms-long,
+.forms-question.is-invalid .forms-option {
+    box-shadow: 0 0 0 1.5px #d92d20;
+}
+.forms-agree {
+    margin-top: 0.75rem;
+    font-size: 0.8rem;
+}
+.signature-pad {
+    position: relative;
+    border: 1.5px dashed var(--field-border);
+    border-radius: 0.9rem;
+    background: var(--field-fill);
+    color: var(--text);
+}
+.signature-pad.is-invalid {
+    border-color: #d92d20;
+}
+.signature-pad canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 1;
+    touch-action: none;
+    cursor: crosshair;
+}
+.signature-pad-line {
+    position: absolute;
+    right: 1rem;
+    bottom: 1.4rem;
+    left: 1rem;
+    border-top: 1px solid var(--field-border);
+    color: var(--muted);
+    font-size: 0.7rem;
+    pointer-events: none;
+}
+.signature-pad-clear {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.75rem;
+}
+
+/* ── A completed form, as the clinic reads it ── */
+.form-answers {
+    display: grid;
+    gap: 1rem;
+    margin: 0;
+}
+.form-answers dt {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+.form-answers dd {
+    margin: 0.2rem 0 0;
+    white-space: pre-line;
+}
+.form-answers .is-unanswered {
+    color: var(--text-muted);
+    font-style: italic;
+}
+.form-answers-text {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    white-space: pre-line;
+}
+.form-signature {
+    max-width: 20rem;
+    color: var(--text);
+}
+.form-signature path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+@media print {
+    .form-print-hide {
+        display: none !important;
+    }
+}

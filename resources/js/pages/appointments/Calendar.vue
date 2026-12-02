@@ -824,6 +824,14 @@ function setStatus(status) {
                             <Link :href="`/patients/${visit.patient_ulid}`" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
                         </dd>
                     </template>
+                    <template v-if="visit.forms_waiting.length">
+                        <dt>Forms</dt>
+                        <dd class="visit-forms">
+                            <i class="ti ti-forms" aria-hidden="true"></i>
+                            <template v-if="visit.together">{{ visit.forms_waiting.map((p) => `${p.name}: ${p.count}`).join(' · ') }} not filled in yet</template>
+                            <template v-else>{{ visit.forms_waiting[0].count }} not filled in yet</template>
+                        </dd>
+                    </template>
                     <dt>Booked by</dt>
                     <dd>{{ visit.booked_by }}</dd>
                     <template v-if="visit.series">

@@ -14,16 +14,31 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // A form the clinic sends its clients: an intake questionnaire, a consent or policy to sign. What it asks
+        // is in its versions: a version once sent never changes, so each answer reads against what it answered.
         Schema::create('form_templates', function (Blueprint $table) {
             $table->id();
             $table->tenant();
+            $table->ulid('ulid')->unique();
             $table->string('name', 100);
-            $table->integer('version')->default(1);
-            $table->jsonb('schema');                                 // questions
+            $table->boolean('is_for_new_clients')->default(false);  // sent by itself to each person of a new client's first session
             $table->boolean('is_active')->default(true);
             $table->auditColumns();
 
-            $table->unique(['organization_id', 'name', 'version']);
+            $table->unique(['organization_id', 'name']);
+        });
+
+        Schema::create('form_template_versions', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('form_template_id', 'form_templates', index: false);   // the unique index below covers it
+            $table->smallInteger('version');
+            $table->jsonb('fields');                                 // what it asks, in order: [{key, type, label, help, required, options}] (FormFieldType)
+            $table->boolean('needs_signature')->default(false);      // signed with their typed name and a drawn signature
+            $table->auditColumns();
+
+            $table->unique(['organization_id', 'form_template_id', 'version']);
+            $table->unique(['organization_id', 'id', 'form_template_id']);   // lets a sent form check its version is its form's
         });
 
         Schema::create('appointment_types', function (Blueprint $table) {
@@ -183,6 +198,8 @@ return new class extends Migration
             $table->unique(['organization_id', 'location_id', 'name'])->nullsNotDistinct();
         });
 
+        Constraint::check('form_template_versions', 'valid_version', 'version >= 1');
+        Constraint::check('form_template_versions', 'fields_are_a_list', "jsonb_typeof(fields) = 'array' AND jsonb_array_length(fields) > 0");
         Constraint::in('appointment_types', 'category', ['new_patient', 'follow_up', 'procedure', 'annual', 'same_day']);
         Constraint::in('appointment_types', 'allowed_visit_mode', ['in_person', 'telehealth', 'either']);
         Constraint::in('appointment_types', 'approval_policy', ['never', 'new_patients', 'always']);

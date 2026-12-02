@@ -250,10 +250,10 @@ class Patient extends Model
         return $this->hasOne(Task::class)->ofMany(['id' => 'max'], fn (Builder $q) => $q->where('task_type', TaskType::FollowUpOutreach));
     }
 
-    /** @return HasMany<FormRequest, $this> */
-    public function formRequests(): HasMany
+    /** @return HasMany<PatientForm, $this> */
+    public function forms(): HasMany
     {
-        return $this->hasMany(FormRequest::class);
+        return $this->hasMany(PatientForm::class);
     }
 
     /** @return HasMany<PatientAccessToken, $this> */

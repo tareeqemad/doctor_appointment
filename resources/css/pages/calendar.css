@@ -593,3 +593,9 @@
         justify-content: flex-start;
     }
 }
+
+/* forms the people of a session ahead still have to fill in */
+.visit-forms {
+    color: rgb(var(--warning-rgb));
+    font-weight: 600;
+}

@@ -57,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
         'booking-code-check' => 10,
         'visit-link' => 30,
         'times-link' => 30,
+        'forms-link' => 60,   // a form saved on the way, page by page
         'password-email' => 6,
         'password-reset' => 6,
         'two-factor' => 6,
@@ -146,8 +147,9 @@ class AppServiceProvider extends ServiceProvider
             'external_reference' => Models\ExternalReference::class,
             'follow_up_outreach_attempt' => Models\FollowUpOutreachAttempt::class,
             'follow_up_request' => Models\FollowUpRequest::class,
-            'form_request' => Models\FormRequest::class,
+            'patient_form' => Models\PatientForm::class,
             'form_template' => Models\FormTemplate::class,
+            'form_template_version' => Models\FormTemplateVersion::class,
             'identity_verification' => Models\IdentityVerification::class,
             'import_column_mapping' => Models\ImportColumnMapping::class,
             'import_value_mapping' => Models\ImportValueMapping::class,

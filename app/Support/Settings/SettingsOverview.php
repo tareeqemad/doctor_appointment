@@ -7,6 +7,7 @@ use App\Models\ApiClient;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Constant;
+use App\Models\FormTemplate;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Provider;
@@ -35,6 +36,7 @@ final class SettingsOverview
             'booking' => ['text' => "Times every {$settings->slot_step_minutes} min · ".($settings->late_cancel_hours > 0 ? "late within {$settings->late_cancel_hours} h" : 'no late-cancellation policy'), 'attention' => false],
             'texts' => ['text' => $settings->reminder_hours > 0 ? "Reminder {$settings->reminder_hours} hours before each visit" : 'No reminders', 'attention' => false],
             'visit-types' => ['text' => self::count(AppointmentType::where('is_active', true)->count(), 'visit type').' · '.AppointmentType::where('is_active', true)->where('can_patient_book', true)->count().' online', 'attention' => ! AppointmentType::where('is_active', true)->exists()],
+            'forms' => ['text' => self::count(FormTemplate::offered()->count(), 'form').' in use · '.FormTemplate::offered()->where('is_for_new_clients', true)->count().clinic_words(' sent to new :people'), 'attention' => false],
             'pulse' => ['text' => $ready['ready'] ? 'Ready to take calls' : 'Not ready: '.count($ready['missing']).' to do', 'attention' => ! $ready['ready']],
             'pulse-safety' => ['text' => "{$approved} of {$total} rules approved", 'attention' => ! AgentEscalationRule::crisisRulesApproved()],
             'caller-identity' => ['text' => $settings->identity_check->label(), 'attention' => false],

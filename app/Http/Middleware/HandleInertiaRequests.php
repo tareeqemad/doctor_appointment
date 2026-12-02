@@ -12,10 +12,10 @@ class HandleInertiaRequests extends Middleware
     /** Blade shell (header, sidebar, footer) that every Vue page renders inside. */
     protected $rootView = 'app';
 
-    /** Sign-in pages have no shell: a bare page (resources/views/guest.blade.php). */
+    /** Pages before the app (sign-in) and those a patient opens from a text or the booking link have no shell: a bare page (resources/views/guest.blade.php). */
     public function rootView(Request $request): string
     {
-        return $request->routeIs('login*', 'password.*', 'two-factor.*', 'clinics.choose', 'booking.*', 'visit-link.*') ? 'guest' : $this->rootView;
+        return $request->routeIs('login*', 'password.*', 'two-factor.*', 'clinics.choose', 'booking.*', 'visit-link.*', 'times-link.*', 'forms-link.*') ? 'guest' : $this->rootView;
     }
 
     /**
