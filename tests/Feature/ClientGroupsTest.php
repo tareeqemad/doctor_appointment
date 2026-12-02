@@ -97,7 +97,7 @@ class ClientGroupsTest extends TestCase
         $this->post('/appointments', [
             'patient' => $other->ulid, 'group' => $couple->ulid, 'type' => 'CPL', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
             'starts_at' => CarbonImmutable::parse('2027-03-02 11:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
-        ])->assertStatus(422);
+        ])->assertSessionHasErrors('group');
     }
 
     public function test_the_database_keeps_a_group_session_to_one_of_its_people(): void
@@ -137,7 +137,7 @@ class ClientGroupsTest extends TestCase
         $this->assertNotNull($samAlone);
     }
 
-    public function test_seeing_them_apart_waits_for_their_sessions_ahead_and_a_merge_keeps_the_couple(): void
+    public function test_seeing_them_apart_waits_for_their_sessions_ahead_and_ends_their_bookings(): void
     {
         $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
         $ahead = $this->visit($this->alex, 3, $couple, AppointmentStatus::Confirmed);
@@ -146,15 +146,25 @@ class ClientGroupsTest extends TestCase
         $ahead->update(['status' => AppointmentStatus::Cancelled, 'cancelled_at' => now()]);
         $this->delete("/client-groups/{$couple->ulid}")->assertSessionHas('success');
         $this->assertNotNull($couple->fresh()->ended_on);
+        $this->delete("/client-groups/{$couple->ulid}")->assertSessionHasErrors('group');   // ended already
+        // and the database books nothing more for them, whoever tries
+        $this->expectException(QueryException::class);
+        $this->visit($this->alex, 5, $couple, AppointmentStatus::Confirmed);
+    }
+
+    public function test_a_merge_keeps_the_couple_and_counts_each_person_once(): void
+    {
+        $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
 
         // Sam had a second chart, in the same couple: merged, the couple names Sam once and keeps its sessions
         $samAgain = Patient::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'last_name' => 'Rivera']);
         $couple->addPeople([$samAgain->id]);
-        $this->visit($samAgain, -2, $couple);
+        $both = $this->visit($this->alex, -2, $couple);   // Sam is in it twice: once per chart
         app(MergePatients::class)->handle($this->sam, $samAgain);
         DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
         $this->assertEqualsCanonicalizing([$this->alex->id, $this->sam->id], $couple->members()->pluck('patients.id')->all());
-        $this->assertSame(2, $couple->appointments()->count());
+        $this->assertSame(1, $couple->appointments()->count());
+        $this->assertEqualsCanonicalizing([$this->alex->id, $this->sam->id], $both->attendees()->pluck('patient_id')->all());   // counted once
     }
 
     public function test_each_partner_is_seen_by_coming_and_one_who_didnt_come_is_marked(): void
@@ -176,12 +186,40 @@ class ClientGroupsTest extends TestCase
         $alone = $this->visit($this->alex, -2);
         $this->patch("/appointments/{$alone->ulid}/attendance", ['person' => $this->alex->ulid, 'attendance' => 'absent'])->assertStatus(409);
 
-        // someone added later is expected at the sessions together still ahead
-        $ahead = $this->visit($this->alex, 4, $couple, AppointmentStatus::Confirmed);
+        // a couple stays two; someone who joins a family is expected at its sessions still ahead (the database adds them)
         $kid = Patient::factory()->for($this->clinic)->create(['first_name' => 'Kai', 'last_name' => 'Rivera', 'status' => 'active']);
-        $this->post("/client-groups/{$couple->ulid}/members", ['person' => $kid->ulid])->assertSessionHas('success');
+        $this->post("/client-groups/{$couple->ulid}/members", ['person' => $kid->ulid])->assertSessionHasErrors('person');
+        $family = ClientGroup::factory()->family()->of($this->alex, $this->sam)->create();
+        $past = $this->visit($this->alex, -1, $family);
+        $ahead = $this->visit($this->alex, 4, $family, AppointmentStatus::Confirmed);
+        $this->post("/client-groups/{$family->ulid}/members", ['person' => $kid->ulid])->assertSessionHas('success');
         $this->assertTrue($ahead->attendees()->where('patient_id', $kid->id)->exists());
-        $this->assertFalse($held->attendees()->where('patient_id', $kid->id)->exists());
+        $this->assertFalse($past->attendees()->where('patient_id', $kid->id)->exists());
+    }
+
+    public function test_the_database_keeps_attendance_with_the_session_whatever_changes_it(): void
+    {
+        $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
+        $session = $this->visit($this->alex, -1, $couple, AppointmentStatus::NoShow);
+        $attendance = fn () => $session->attendees()->pluck('attendance')->map->value->unique()->values()->all();
+        $this->assertSame(['absent'], $attendance());
+
+        $session->update(['status' => AppointmentStatus::Completed, 'completed_at' => now()]);   // a no-show corrected
+        $this->assertSame(['attended'], $attendance());
+        $session->update(['status' => AppointmentStatus::Cancelled, 'cancelled_at' => now()]);
+        $this->assertSame(['cancelled'], $attendance());
+
+        // booked from the partner's side, the session's contact is still the couple's main contact
+        $this->post('/appointments', [
+            'patient' => $this->sam->ulid, 'group' => $couple->ulid, 'type' => 'CPL', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
+            'starts_at' => CarbonImmutable::parse('2027-03-03 09:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
+        ])->assertSessionHas('success');
+        $this->assertSame($this->alex->id, Appointment::latest('id')->first()->patient_id);
+
+        // and a session never moves to another group
+        $other = ClientGroup::factory()->of($this->alex, Patient::factory()->for($this->clinic)->create())->create();
+        $this->expectException(QueryException::class);
+        $session->update(['client_group_id' => $other->id]);
     }
 
     private function visit(Patient $who, int $daysFromNow, ?ClientGroup $group = null, AppointmentStatus $status = AppointmentStatus::Completed): Appointment

@@ -44,18 +44,21 @@ class StoreAppointmentRequest extends FormRequest
         ];
     }
 
-    /** The couple or family the session is for, if any: only one the person picked is in. */
+    /** The couple or family the session is for, if any (after(): the person picked is in it). */
     public function group(): ?ClientGroup
     {
-        return $this->filled('group')
-            ? ClientGroup::where('ulid', $this->input('group'))->whereHas('members', fn ($q) => $q->where('ulid', $this->input('patient')))->first()
-            : null;
+        return $this->filled('group') ? ClientGroup::with('primaryPatient')->firstWhere('ulid', $this->input('group')) : null;
     }
 
-    /** @return array<int, callable(Validator): void> the visit mode is one the type allows */
+    /** @return array<int, callable(Validator): void> the person is in the couple or family; the visit mode is one the type allows */
     public function after(): array
     {
         return [function (Validator $validator): void {
+            $group = $this->group();
+            if ($group && ! $group->members()->where('ulid', $this->input('patient'))->exists()) {
+                $validator->errors()->add('group', "They aren't in {$group->load('members')->name}.");
+            }
+        }, function (Validator $validator): void {
             $type = AppointmentType::firstWhere('code', $this->input('type'));
             if ($type && $type->allowed_visit_mode !== AllowedVisitMode::Either && $type->allowed_visit_mode->value !== $this->input('visit_mode')) {
                 $validator->errors()->add('visit_mode', "{$type->name} is {$type->allowed_visit_mode->label()} only.");

@@ -16,7 +16,7 @@ class StoreClientGroupRequest extends FormRequest
     {
         return [
             'kind' => ['required', Rule::enum(ClientGroupKind::class)],
-            'people' => ['required', 'array', 'min:1', 'max:8'],
+            'people' => ['required', 'array', 'min:1', $this->input('kind') === ClientGroupKind::Couple->value ? 'max:1' : 'max:8'],   // a couple is two people
             'people.*' => ['string', Rule::exists('patients', 'ulid')->where('organization_id', tenant_id())],
         ];
     }

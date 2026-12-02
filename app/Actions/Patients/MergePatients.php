@@ -78,7 +78,7 @@ class MergePatients
         DB::table('client_group_members')->where('patient_id', $duplicate->id)
             ->whereIn('client_group_id', DB::table('client_group_members')->where('patient_id', $keep->id)->select('client_group_id'))
             ->delete();
-        DB::table('client_groups')->where('primary_patient_id', $duplicate->id)->update(['primary_patient_id' => $keep->id]);
+        DB::table('client_groups')->where('primary_patient_id', $duplicate->id)->update(['primary_patient_id' => $keep->id]);   // their sessions' contact follows (on update cascade)
 
         foreach (['patient_phones', 'patient_emails', 'patient_addresses'] as $table) {
             if (DB::table($table)->where('patient_id', $keep->id)->where('is_primary', true)->exists()) {

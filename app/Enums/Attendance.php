@@ -2,12 +2,13 @@
 
 namespace App\Enums;
 
-/** One person in one session: still to come, came, or didn't (appointment_attendees). */
+/** One person in one session (appointment_attendees): expected, came, didn't, or the session was called off. */
 enum Attendance: string
 {
     case Expected = 'expected';
     case Attended = 'attended';
     case Absent = 'absent';
+    case Cancelled = 'cancelled';   // the session was cancelled or expired
 
     public function label(): string
     {
@@ -15,6 +16,7 @@ enum Attendance: string
             self::Expected => 'Expected',
             self::Attended => 'Came',
             self::Absent => "Didn't come",
+            self::Cancelled => 'Cancelled',
         };
     }
 }

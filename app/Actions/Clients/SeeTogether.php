@@ -4,7 +4,6 @@ namespace App\Actions\Clients;
 
 use App\Enums\ClientGroupKind;
 use App\Enums\PatientStatus;
-use App\Models\Appointment;
 use App\Models\ClientGroup;
 use App\Models\Patient;
 use Illuminate\Support\Collection;
@@ -29,6 +28,9 @@ class SeeTogether
         if ($people->pluck('id')->unique()->count() < 2 || $people->pluck('id')->unique()->count() !== $people->count()) {
             throw ValidationException::withMessages(['people' => 'Pick at least one other person, each once.']);
         }
+        if ($kind === ClientGroupKind::Couple && $people->count() !== 2) {
+            throw ValidationException::withMessages(['people' => 'A couple is two people: start a family for more.']);
+        }
         $ids = $people->pluck('id')->sort()->values()->all();
         $alreadySeen = $main->clientGroups()->stillSeen()->with('members:id')->get()
             ->first(fn (ClientGroup $group) => $group->members->pluck('id')->sort()->values()->all() === $ids);
@@ -44,20 +46,27 @@ class SeeTogether
         });
     }
 
-    /** @throws ValidationException when the group has ended, or they're in it already */
+    /**
+     * One more person in a group still seen (a family grows; never a third in a couple). The database
+     * puts them in the group's sessions ahead, with the group locked so a session booked meanwhile has them too.
+     *
+     * @throws ValidationException when the group has ended or is a couple, or they're in it already
+     */
     public function add(ClientGroup $group, Patient $person): ClientGroup
     {
         $this->ensureCanJoin(collect([$person]));
-        if ($group->ended_on !== null || $group->members()->whereKey($person->id)->exists()) {
-            throw ValidationException::withMessages(['person' => $group->ended_on ? 'They are no longer seen together.' : 'Already in it.']);
-        }
-        DB::transaction(function () use ($group, $person) {
-            $group->addPeople([$person->id]);
-            // they're expected at the sessions together still ahead, too
-            $group->appointments()->ahead()->get()->each(fn (Appointment $session) => $session->attendees()->create(['patient_id' => $person->id]));
-        });
 
-        return $group;
+        return DB::transaction(function () use ($group, $person) {
+            $group = ClientGroup::whereKey($group->id)->lockForUpdate()->firstOrFail();
+            match (true) {
+                $group->ended_on !== null => throw ValidationException::withMessages(['person' => 'They are no longer seen together.']),
+                $group->kind === ClientGroupKind::Couple => throw ValidationException::withMessages(['person' => 'A couple is two people: start a family instead.']),
+                $group->members()->whereKey($person->id)->exists() => throw ValidationException::withMessages(['person' => 'Already in it.']),
+                default => $group->addPeople([$person->id]),
+            };
+
+            return $group;
+        });
     }
 
     /** @param  Collection<int, Patient>  $people */

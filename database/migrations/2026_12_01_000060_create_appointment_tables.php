@@ -41,7 +41,7 @@ return new class extends Migration
             $table->tenantForeignId('visit_reason_id', 'visit_reasons')->nullable();
             $table->tenantForeignId('rescheduled_from_appointment_id', 'appointments')->nullable();
             $table->tenantForeignId('appointment_series_id', 'appointment_series')->nullable();
-            $table->unsignedBigInteger('client_group_id')->nullable();           // a couple or family session: the group's (patient_id is its main contact)
+            $table->unsignedBigInteger('client_group_id')->nullable();           // a couple or family session (patient_id is then the group's main contact)
             $table->string('status', 20);
             $table->string('visit_mode', 15)->default('in_person');     // in_person | telehealth
             $table->timestampTz('starts_at');
@@ -80,11 +80,10 @@ return new class extends Migration
             $table->unique(['organization_id', 'id', 'patient_id']);     // lets other rows check they name the same patient
             $table->index(['organization_id', 'provider_id', 'starts_at']);
             $table->index(['organization_id', 'patient_id', 'starts_at']);
-            $table->index(['organization_id', 'client_group_id', 'starts_at']);
-            // a group session is booked for one of the group's people
-            $table->foreign(['organization_id', 'client_group_id', 'patient_id'], 'appointments_group_member')
-                ->references(['organization_id', 'client_group_id', 'patient_id'])->on('client_group_members')
-                ->deferrable()->initiallyImmediate();
+            // a session together's contact is always the group's main contact (and follows it if that changes)
+            $table->foreign(['organization_id', 'client_group_id', 'patient_id'], 'appointments_group_contact')
+                ->references(['organization_id', 'id', 'primary_patient_id'])->on('client_groups')
+                ->cascadeOnUpdate()->deferrable()->initiallyImmediate();
             $table->index(['organization_id', 'location_id', 'starts_at']);
         });
 
@@ -102,33 +101,73 @@ return new class extends Migration
             $table->unique(['organization_id', 'appointment_id', 'patient_id']);
             $table->index(['organization_id', 'patient_id', 'attendance']);     // a person's sessions (seen, ahead, missed)
         });
-        Constraint::in('appointment_attendees', 'attendance', ['expected', 'attended', 'absent']);
+        Constraint::in('appointment_attendees', 'attendance', ['expected', 'attended', 'absent', 'cancelled']);
 
-        // Kept by the database, whoever books (staff, Pulse, online, an import): a new session's people are
-        // its contact alone, or everyone in its couple or family; held, they attended; a no-show, they were absent
-        // (also when a session is recorded already held, as an import or a test does).
+        // Who is in a session is kept by the database alone, whoever books or changes it (staff, Pulse, online,
+        // an import), so it can't drift: a new session's people are its contact, or everyone in its couple or
+        // family; their attendance follows the session's status on every change (held: attended; no-show:
+        // absent; cancelled or expired: cancelled; otherwise expected); staff then mark one who didn't come.
+        // A group's row is locked while its people or its sessions change, so a person added while a session
+        // is booked is in it either way; a group no longer seen together can't be booked, and a session
+        // doesn't move from one group to another. The statuses ahead mirror AppointmentStatus::blocking().
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION attendance_for(status varchar) RETURNS varchar LANGUAGE sql IMMUTABLE AS $$
+                SELECT CASE status WHEN 'completed' THEN 'attended' WHEN 'no_show' THEN 'absent'
+                                   WHEN 'cancelled' THEN 'cancelled' WHEN 'expired' THEN 'cancelled' ELSE 'expected' END
+            $$
+            SQL);
         DB::statement(<<<'SQL'
             CREATE OR REPLACE FUNCTION appointment_attendees_follow_the_session() RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE ended date;
             BEGIN
                 IF TG_OP = 'INSERT' THEN
+                    IF NEW.client_group_id IS NOT NULL THEN
+                        SELECT ended_on INTO ended FROM client_groups
+                        WHERE organization_id = NEW.organization_id AND id = NEW.client_group_id FOR SHARE;
+                        IF ended IS NOT NULL THEN
+                            RAISE EXCEPTION 'This couple or family is no longer seen together';
+                        END IF;
+                    END IF;
                     INSERT INTO appointment_attendees (organization_id, appointment_id, patient_id, attendance, created_by_user_id, created_at, updated_by_user_id, updated_at)
-                    SELECT NEW.organization_id, NEW.id, people.patient_id,
-                           CASE NEW.status WHEN 'completed' THEN 'attended' WHEN 'no_show' THEN 'absent' ELSE 'expected' END,   -- a past session brought in held
-                           NEW.created_by_user_id, now(), NEW.updated_by_user_id, now()
+                    SELECT NEW.organization_id, NEW.id, people.patient_id, attendance_for(NEW.status), NEW.created_by_user_id, now(), NEW.updated_by_user_id, now()
                     FROM (
                         SELECT NEW.patient_id AS patient_id WHERE NEW.client_group_id IS NULL
                         UNION
                         SELECT m.patient_id FROM client_group_members m
                         WHERE NEW.client_group_id IS NOT NULL AND m.organization_id = NEW.organization_id AND m.client_group_id = NEW.client_group_id
                     ) people;
-                ELSIF NEW.status IS DISTINCT FROM OLD.status THEN
-                    UPDATE appointment_attendees SET attendance = CASE NEW.status WHEN 'completed' THEN 'attended' WHEN 'no_show' THEN 'absent' END, updated_at = now()
-                    WHERE appointment_id = NEW.id AND attendance = 'expected' AND NEW.status IN ('completed', 'no_show');
+                    RETURN NULL;
+                END IF;
+                IF NEW.client_group_id IS DISTINCT FROM OLD.client_group_id THEN
+                    RAISE EXCEPTION 'A session does not move between couples or families: book a new one';
+                END IF;
+                IF NEW.status IS DISTINCT FROM OLD.status THEN
+                    UPDATE appointment_attendees SET attendance = attendance_for(NEW.status), updated_by_user_id = NEW.updated_by_user_id
+                    WHERE appointment_id = NEW.id;
                 END IF;
                 RETURN NULL;
             END $$
             SQL);
-        DB::statement('CREATE TRIGGER appointments_attendees AFTER INSERT OR UPDATE OF status ON appointments FOR EACH ROW EXECUTE FUNCTION appointment_attendees_follow_the_session()');
+        DB::statement('CREATE TRIGGER appointments_attendees AFTER INSERT OR UPDATE OF status, client_group_id ON appointments FOR EACH ROW EXECUTE FUNCTION appointment_attendees_follow_the_session()');
+
+        // Someone who joins a couple or family is expected at its sessions still ahead.
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION appointment_attendees_follow_the_group() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                PERFORM 1 FROM client_groups WHERE organization_id = NEW.organization_id AND id = NEW.client_group_id FOR UPDATE;
+                INSERT INTO appointment_attendees (organization_id, appointment_id, patient_id, attendance, created_by_user_id, created_at, updated_by_user_id, updated_at)
+                SELECT a.organization_id, a.id, NEW.patient_id, 'expected', NEW.created_by_user_id, now(), NEW.created_by_user_id, now()
+                FROM appointments a
+                WHERE a.organization_id = NEW.organization_id AND a.client_group_id = NEW.client_group_id
+                  AND a.status IN ('requested', 'pending', 'confirmed', 'checked_in') AND a.starts_at >= now()
+                ON CONFLICT DO NOTHING;
+                RETURN NULL;
+            END $$
+            SQL);
+        DB::statement('CREATE TRIGGER client_group_members_attendees AFTER INSERT ON client_group_members FOR EACH ROW EXECUTE FUNCTION appointment_attendees_follow_the_group()');
+
+        // Sessions together are few among many individual ones: only theirs are indexed.
+        DB::statement('CREATE INDEX appointments_client_group ON appointments (organization_id, client_group_id, starts_at) WHERE client_group_id IS NOT NULL');
 
         // The hold sweeper only looks at rows that still hold time.
         DB::statement("CREATE INDEX appointments_open_holds ON appointments (hold_expires_at) WHERE status = 'pending'");
@@ -341,6 +380,8 @@ return new class extends Migration
         Schema::dropIfExists('appointment_rule_overrides');
         Schema::dropIfExists('appointment_attendees');
         DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_follow_the_session() CASCADE');
+        DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_follow_the_group() CASCADE');
+        DB::statement('DROP FUNCTION IF EXISTS attendance_for(varchar)');
         Schema::dropIfExists('appointments');
         Schema::dropIfExists('appointment_series');
         DB::statement('DROP FUNCTION IF EXISTS appointment_blocked_range(timestamptz, timestamptz, integer, integer)');

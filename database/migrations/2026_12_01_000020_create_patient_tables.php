@@ -185,9 +185,11 @@ return new class extends Migration
             $table->tenant();
             $table->ulid('ulid')->unique();
             $table->string('kind', 10);                                          // ClientGroupKind: couple | family
-            $table->tenantForeignId('primary_patient_id', 'patients');           // who is texted and billed for the group's sessions
+            $table->tenantForeignId('primary_patient_id', 'patients');           // the main contact: texted and billed for every session together
             $table->date('ended_on')->nullable();                                // no longer seen together (their charts and notes stay)
             $table->auditColumns();
+
+            $table->unique(['organization_id', 'id', 'primary_patient_id']);   // what a session together points at: its contact is this one
         });
 
         Schema::create('client_group_members', function (Blueprint $table) {

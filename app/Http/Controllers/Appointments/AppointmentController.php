@@ -22,8 +22,10 @@ class AppointmentController extends Controller
     public function store(StoreAppointmentRequest $request, BookAppointment $bookAppointment, BookAppointmentSeries $bookSeries): RedirectResponse
     {
         $location = Location::firstWhere('ulid', $request->input('location'));
+        $group = $request->group();
         $visit = [
-            Patient::firstWhere('ulid', $request->input('patient')),
+            // a session together is booked with the group's main contact (texted and billed for it)
+            $group?->primaryPatient ?? Patient::firstWhere('ulid', $request->input('patient')),
             AppointmentType::firstWhere('code', $request->input('type')),
             Provider::firstWhere('ulid', $request->input('provider')),
             $location,
@@ -31,9 +33,6 @@ class AppointmentController extends Controller
             Actor::Staff,
             VisitMode::from($request->input('visit_mode')),
         ];
-
-        $group = $request->group();
-        abort_if($request->filled('group') && $group === null, 422, 'That person is not in this couple or family.');
 
         if (! $request->filled('repeat_every_weeks')) {
             $appointment = $bookAppointment->handle(...$visit, patientNote: $request->input('patient_note'), group: $group);

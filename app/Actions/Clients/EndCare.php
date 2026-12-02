@@ -37,7 +37,7 @@ class EndCare
         // sessions with a partner or family are theirs too: changed on purpose, from the couple's page
         $together = $sessions->whereNotNull('client_group_id')->count();
         if ($together > 0) {
-            throw ValidationException::withMessages(['cancel_visits' => "They have {$together} ".($together === 1 ? 'session' : 'sessions').' with others ahead: move or cancel those first.']);
+            throw ValidationException::withMessages(['cancel_visits' => trans_choice('They have :count session|They have :count sessions', $together).' with others ahead: move or cancel those first.']);
         }
         $ahead = $sessions;
         if ($ahead->isNotEmpty() && ! $cancelVisitsAhead) {
