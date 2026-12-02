@@ -86,12 +86,34 @@ class CalendarTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('appointments/Calendar')
                 ->where('day.label', 'Tuesday, March 2, 2027')
-                ->where('providers.0.name', 'Maya Rivera, '.$this->provider->credential_suffix)
-                ->where('providers.0.blocks.0', ['start' => '08:00', 'end' => '12:00', 'type' => 'open', 'label' => null])
+                ->where('view', 'day')
+                ->where('columns.0.title', 'Maya Rivera, '.$this->provider->credential_suffix)
+                ->where('columns.0.blocks.0', ['start' => '08:00', 'end' => '12:00', 'type' => 'open', 'label' => null])
                 ->has('appointments', 1)
+                ->where('appointments.0.column', $this->provider->ulid)
                 ->where('appointments.0.start', '09:00')
+                ->where('appointments.0.initials', 'J.D.')
                 ->where('appointments.0.patient', $this->patient->full_name)
                 ->where('appointments.0.next.0.value', 'checked_in'));
+    }
+
+    public function test_a_providers_week_has_a_column_per_working_day(): void
+    {
+        $this->post('/appointments', $this->booking(['starts_at' => $this->nyTime('2027-03-04 10:00')]));
+
+        $this->get("/appointments/calendar?view=week&date=2027-03-03&location={$this->location->ulid}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('view', 'week')
+                ->where('day.label', 'Feb 28 – Mar 6, 2027')
+                ->where('day.previous', '2027-02-24')
+                ->where('provider', $this->provider->ulid)
+                // Monday to Friday: the weekend has no hours and nothing booked
+                ->where('columns', fn ($columns) => collect($columns)->pluck('key')->all() === ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04', '2027-03-05'])
+                ->where('columns.0.is_today', true)
+                ->has('appointments', 1)
+                ->where('appointments.0.column', '2027-03-04')
+                ->where('appointments.0.date_label', 'Thursday, March 4'));
     }
 
     public function test_open_times_come_from_the_schedule(): void

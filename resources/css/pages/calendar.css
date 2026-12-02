@@ -1,7 +1,8 @@
 /* ======================================================================
-   Calendar (pages/appointments/Calendar.vue): a day at one location, one
-   column per provider. Working time is white over a quiet hatch; each visit
-   is a card with its type's colour on the left edge.
+   Calendar (pages/appointments/Calendar.vue): a day at one location with a
+   column per provider, or one provider's week with a column per day. Working
+   time is white over a quiet hatch; each visit is a card with its type's
+   colour on the left edge. On a phone the same visits are a list (agenda).
    ====================================================================== */
 .calendar-toolbar {
     display: flex;
@@ -27,6 +28,31 @@
 }
 .calendar-pickers > * {
     width: 11rem;
+}
+.calendar-pickers > select[aria-label='Whose week'] {
+    width: 14rem;
+}
+.calendar-subbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.45rem 1rem;
+    border-bottom: 1px solid var(--default-border);
+    background: var(--app-surface-muted);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+.calendar-subbar .ti {
+    vertical-align: -1px;
+}
+.calendar-privacy {
+    margin: 0;
+    font-size: 0.8rem;
+}
+.calendar-privacy small {
+    color: var(--text-muted);
 }
 .calendar-empty,
 .calendar-foot {
@@ -70,6 +96,19 @@
 .calendar-head small {
     color: var(--text-muted);
     font-size: 0.72rem;
+}
+/* today's day in the week: its heading and column marked */
+.calendar-head.is-today strong {
+    color: rgb(var(--primary-rgb));
+}
+.calendar-head.is-today {
+    box-shadow: inset 0 -2px 0 rgb(var(--primary-rgb));
+}
+.calendar-column.is-today .calendar-block {
+    background: color-mix(in srgb, rgb(var(--primary-rgb)) 4%, var(--app-surface));
+}
+.calendar-grid.is-week {
+    grid-template-columns: 4rem repeat(var(--columns), minmax(8.5rem, 1fr));
 }
 .calendar-times {
     position: relative;
@@ -310,9 +349,101 @@
 .visit-facts dd {
     margin: 0;
 }
+
+/* Phone: the agenda list */
+.calendar-agenda {
+    display: grid;
+}
+.agenda-day {
+    scroll-margin-top: 4.5rem; /* clear of the sticky top bar when the list opens at today */
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--default-border);
+}
+.agenda-day h3 {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0 0 0.5rem;
+    color: var(--app-heading);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+.agenda-day h3 small {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 400;
+}
+.agenda-day.is-today h3 {
+    color: rgb(var(--primary-rgb));
+}
+.agenda-visit {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.6rem;
+    align-items: center;
+    width: 100%;
+    margin-top: 0.4rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid var(--default-border);
+    border-left: 3px solid var(--type-color, rgb(var(--primary-rgb)));
+    border-radius: 8px;
+    background: var(--app-surface);
+    color: var(--default-text-color);
+    font: inherit;
+    text-align: left;
+}
+.agenda-visit.is-requested,
+.agenda-visit.is-pending {
+    border-style: dashed;
+    border-left-style: solid;
+}
+.agenda-visit.is-completed {
+    opacity: 0.65;
+}
+.agenda-visit.is-completed strong::after {
+    content: ' ✓';
+}
+.agenda-time {
+    min-width: 4.2rem;
+    color: var(--app-heading);
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.agenda-what {
+    min-width: 0;
+}
+.agenda-what strong,
+.agenda-what small {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.agenda-what small {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.agenda-free {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
 @media (max-width: 767.98px) {
     .calendar-pickers,
-    .calendar-pickers > * {
+    .calendar-pickers > *,
+    .calendar-pickers > select[aria-label='Whose week'] {
         width: 100%;
+    }
+    .calendar-pickers {
+        flex-wrap: wrap;
+    }
+    .calendar-date {
+        flex-basis: 100%;
+        order: -1;
+        margin: 0;
     }
 }

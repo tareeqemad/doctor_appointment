@@ -11,22 +11,26 @@ use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Location;
-use App\Models\Organization;
 use App\Models\Provider;
 use App\Models\ScheduleTemplateBlock;
 use App\Services\AvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Appointments → Calendar: one day at one location, a column per provider who works there.
- * Times are the location's own; the date and location are in the URL (no patient data).
+ * Appointments → Calendar at one location, in the location's own time. Two views of the same grid:
+ *  - day:  one column per provider who works there (a front desk's view);
+ *  - week: one provider, a column per day, Sunday first (a therapist's own week).
+ * The date, view, provider and location are in the URL (no patient data).
  */
 class CalendarController extends Controller
 {
+    private const VIEWS = ['day', 'week'];
+
     public function __invoke(Request $request, AvailabilityService $availability): Response
     {
         $locations = Location::where('is_active', true)->orderBy('name')->get();
@@ -34,58 +38,73 @@ class CalendarController extends Controller
         abort_if($location === null, 404, 'Add a location first (Settings → Locations).');
 
         $today = CarbonImmutable::now($location->timezone)->startOfDay();
-        $day = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m-d', (string) $request->query('date'), $location->timezone), $today, report: false) ?: $today;
+        $date = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m-d', (string) $request->query('date'), $location->timezone), $today, report: false) ?: $today;
 
-        $clinic = Organization::findOrFail(tenant_id());
         $providers = Provider::query()
             ->where('is_active', true)
             ->whereHas('locations', fn (Builder $q) => $q->whereKey($location->id))
             ->orderBy('last_name')
             ->get();
 
+        $view = in_array($request->query('view'), self::VIEWS, true) ? $request->query('view') : 'day';
+        // the week is one provider's: the one asked for, else the signed-in provider, else the first
+        $provider = $providers->firstWhere('ulid', $request->query('provider'))
+            ?? $providers->firstWhere('id', $request->user()->provider?->id)
+            ?? $providers->first();
+
+        $days = $view === 'week'
+            ? collect(range(0, 6))->map(fn (int $i) => $date->startOfWeek(CarbonImmutable::SUNDAY)->addDays($i))
+            : collect([$date]);
+        $shown = $view === 'week' ? collect([$provider])->filter() : $providers;
+
         $appointments = Appointment::query()
             ->with('patient', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at')
             ->where('location_id', $location->id)
-            ->whereIn('provider_id', $providers->pluck('id'))
-            ->where('starts_at', '>=', $day->utc())
-            ->where('starts_at', '<', $day->addDay()->utc())
+            ->whereIn('provider_id', $shown->pluck('id'))
+            ->where('starts_at', '>=', $days->first()->utc())
+            ->where('starts_at', '<', $days->last()->addDay()->utc())
             ->orderBy('starts_at')
             ->get();
 
-        $blocks = $availability->workingBlocks($providers, $location, $day);
         $local = fn ($time) => CarbonImmutable::instance($time)->setTimezone($location->timezone);
+        $columnOf = fn (Appointment $appointment) => $view === 'week'
+            ? $local($appointment->starts_at)->toDateString()
+            : $providers->firstWhere('id', $appointment->provider_id)->ulid;
+
+        $step = $view === 'week' ? 'addWeek' : 'addDay';
+        $back = $view === 'week' ? 'subWeek' : 'subDay';
 
         return Inertia::render('appointments/Calendar', [
+            'view' => $view,
             'day' => [
-                'date' => $day->toDateString(),
-                'label' => $day->format('l, F j, Y'),
-                'is_today' => $day->equalTo($today),
-                'previous' => $day->subDay()->toDateString(),
-                'next' => $day->addDay()->toDateString(),
+                'date' => $date->toDateString(),
+                'label' => $view === 'week' ? $this->weekLabel($days->first(), $days->last()) : $date->format('l, F j, Y'),
+                'is_today' => $days->contains(fn (CarbonImmutable $day) => $day->equalTo($today)),
+                'previous' => $date->{$back}()->toDateString(),
+                'next' => $date->{$step}()->toDateString(),
                 'today' => $today->toDateString(),
             ],
             'location' => $location->only('ulid', 'name', 'timezone'),
             'locations' => $locations->map(fn (Location $l) => ['value' => $l->ulid, 'label' => $l->name]),
-            'providers' => $providers->map(fn (Provider $provider) => [
-                'ulid' => $provider->ulid,
-                'name' => trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', '),
-                'initials' => mb_strtoupper(mb_substr($provider->first_name, 0, 1).mb_substr($provider->last_name, 0, 1)),
-                'color' => $provider->color,
-                'blocks' => $blocks[$provider->id]->map(fn (ScheduleTemplateBlock $block) => [
-                    'start' => substr($block->start_time, 0, 5),
-                    'end' => substr($block->end_time, 0, 5),
-                    'type' => $block->block_type->value,
-                    'label' => $block->label,
-                ]),
-            ]),
+            'providers' => $providers->map(fn (Provider $p) => ['ulid' => $p->ulid, 'name' => $this->providerName($p)]),
+            'provider' => $provider?->ulid,
+            'columns' => $view === 'week'
+                ? $this->dayColumns($provider, $days, $location, $today, $availability)
+                : $this->providerColumns($providers, $date, $location, $availability),
             'appointments' => $appointments->map(fn (Appointment $appointment) => [
                 'ulid' => $appointment->ulid,
+                'column' => $columnOf($appointment),
                 'provider' => $providers->firstWhere('id', $appointment->provider_id)->ulid,
+                'date' => $local($appointment->starts_at)->toDateString(),
+                'date_label' => $local($appointment->starts_at)->format('l, F j'),
                 'start' => $local($appointment->starts_at)->format('H:i'),
                 'end' => $local($appointment->ends_at)->format('H:i'),
                 'time' => $local($appointment->starts_at)->format('g:i').'–'.$local($appointment->ends_at)->format('g:i A'),
                 'patient' => $appointment->patient->full_name,
+                // privacy mode shows these instead of the name (the screen may be seen by others)
+                'initials' => mb_strtoupper(mb_substr($appointment->patient->first_name, 0, 1).'.'.mb_substr($appointment->patient->last_name, 0, 1).'.'),
                 'patient_detail' => "DOB {$appointment->patient->date_of_birth->format('m/d/Y')} · MRN {$appointment->patient->mrn}",
+                'patient_ulid' => $appointment->patient->ulid,
                 'type' => $appointment->appointmentType->name,
                 'color' => $appointment->appointmentType->color,
                 'visit_mode' => $appointment->visit_mode->label(),
@@ -119,5 +138,93 @@ class CalendarController extends Controller
             'canBook' => $request->user()->can('appointments.book'),
             'lateCancel' => ['hours' => ClinicSettings::current()->late_cancel_hours, 'policy' => ClinicSettings::current()->late_cancel_policy],
         ]);
+    }
+
+    /**
+     * Day view: a column per provider.
+     *
+     * @param  Collection<int, Provider>  $providers
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function providerColumns(Collection $providers, CarbonImmutable $day, Location $location, AvailabilityService $availability): Collection
+    {
+        $blocks = $availability->workingBlocks($providers, $location, $day);
+
+        return $providers->map(fn (Provider $provider) => [
+            'key' => $provider->ulid,
+            'title' => $this->providerName($provider),
+            'mark' => mb_strtoupper(mb_substr($provider->first_name, 0, 1).mb_substr($provider->last_name, 0, 1)),
+            'color' => $provider->color,
+            'provider' => $provider->ulid,
+            'date' => $day->toDateString(),
+            'is_today' => false,
+            'blocks' => $this->blocks($blocks[$provider->id]),
+        ])->values();
+    }
+
+    /**
+     * Week view: a column per day for one provider. A weekend day shows only when they work it or
+     * something is booked on it; so a Monday–Friday therapist sees five wide days.
+     *
+     * @param  Collection<int, CarbonImmutable>  $days
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function dayColumns(?Provider $provider, Collection $days, Location $location, CarbonImmutable $today, AvailabilityService $availability): Collection
+    {
+        if ($provider === null) {
+            return collect();
+        }
+
+        $booked = Appointment::query()
+            ->where('provider_id', $provider->id)
+            ->where('location_id', $location->id)
+            ->where('starts_at', '>=', $days->first()->utc())
+            ->where('starts_at', '<', $days->last()->addDay()->utc())
+            ->whereIn('status', [...AppointmentStatus::blocking(), AppointmentStatus::Completed])
+            ->pluck('starts_at')
+            ->map(fn ($time) => CarbonImmutable::instance($time)->setTimezone($location->timezone)->toDateString());
+
+        return $days
+            ->map(fn (CarbonImmutable $day) => [
+                'key' => $day->toDateString(),
+                'title' => $day->format('D j'),
+                'mark' => null,
+                'color' => null,
+                'provider' => $provider->ulid,
+                'date' => $day->toDateString(),
+                'is_today' => $day->equalTo($today),
+                'is_weekend' => $day->isWeekend(),
+                'blocks' => $this->blocks($availability->workingBlocks(collect([$provider]), $location, $day)[$provider->id]),
+            ])
+            ->reject(fn (array $column) => $column['is_weekend'] && $column['blocks']->isEmpty() && ! $booked->contains($column['date']))
+            ->map(fn (array $column) => collect($column)->except('is_weekend')->all())
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, ScheduleTemplateBlock>  $blocks
+     * @return Collection<int, array{start: string, end: string, type: string, label: ?string}>
+     */
+    private function blocks(Collection $blocks): Collection
+    {
+        return $blocks->map(fn (ScheduleTemplateBlock $block) => [
+            'start' => substr($block->start_time, 0, 5),
+            'end' => substr($block->end_time, 0, 5),
+            'type' => $block->block_type->value,
+            'label' => $block->label,
+        ])->values();
+    }
+
+    private function providerName(Provider $provider): string
+    {
+        return trim("{$provider->first_name} {$provider->last_name}, {$provider->credential_suffix}", ', ');
+    }
+
+    /** "Nov 29 – Dec 5, 2026", or "Dec 6 – 12, 2026" within one month. */
+    private function weekLabel(CarbonImmutable $from, CarbonImmutable $to): string
+    {
+        return $from->month === $to->month
+            ? $from->format('M j').' – '.$to->format('j, Y')
+            : $from->format('M j').' – '.$to->format('M j, Y');
     }
 }

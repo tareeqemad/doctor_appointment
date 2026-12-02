@@ -8,14 +8,17 @@ import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { get_data } from '@/helpers';
-import { router, useForm } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Link, router, useForm } from '@inertiajs/vue3';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
+    view: String,
     day: Object,
     location: Object,
     locations: Array,
     providers: Array,
+    provider: String,
+    columns: Array,
     appointments: Array,
     types: Array,
     cancellationReasons: Array,
@@ -24,7 +27,7 @@ const props = defineProps({
     lateCancel: Object,
 });
 
-// ── The day grid ─────────────────────────────────────────────────────────
+// ── The grid: a column per provider (day) or per day (one provider's week) ──
 /** Pixels per minute: an hour is 84px, a 15-minute visit still fits its name. */
 const PX = 1.4;
 const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -33,7 +36,7 @@ const label = (m) => `${Math.floor(m / 60) % 12 || 12} ${m < 720 ? 'AM' : 'PM'}`
 /** The hours shown: at least 7 AM to 6 PM, wider when someone works or is booked outside them. */
 const range = computed(() => {
     const times = [
-        ...props.providers.flatMap((p) => p.blocks.flatMap((b) => [minutes(b.start), minutes(b.end)])),
+        ...props.columns.flatMap((c) => c.blocks.flatMap((b) => [minutes(b.start), minutes(b.end)])),
         ...props.appointments.flatMap((a) => [minutes(a.start), minutes(a.end)]),
     ];
     return {
@@ -47,8 +50,55 @@ const place = (start, end) => ({
     height: `${Math.max(minutes(end) - minutes(start), 10) * PX}px`,
 });
 
-const visitsOf = (provider) => props.appointments.filter((a) => a.provider === provider.ulid && a.is_active);
+const visitsOf = (column) => props.appointments.filter((a) => a.column === column.key && a.is_active);
 const cancelledCount = computed(() => props.appointments.filter((a) => !a.is_active).length);
+const isWeek = computed(() => props.view === 'week');
+const unit = computed(() => (isWeek.value ? 'week' : 'day'));
+/** Today's column: today in the day view, today's date in the week. */
+const isNowColumn = (column) => (isWeek.value ? column.is_today : props.day.is_today);
+
+/** Privacy mode: initials instead of names on the calendar, for a screen others may see. Remembered on this device. */
+const PRIVACY_KEY = 'calendar-privacy';
+const privacy = ref(false);
+try {
+    privacy.value = localStorage.getItem(PRIVACY_KEY) === 'on';
+} catch {
+    // storage unavailable: privacy mode starts off
+}
+watch(privacy, (on) => {
+    try {
+        localStorage.setItem(PRIVACY_KEY, on ? 'on' : 'off');
+    } catch {
+        // the choice still applies to this page
+    }
+});
+const shownName = (appointment) => (privacy.value ? appointment.initials : appointment.patient);
+
+/** The location's time zone, by name ("Mountain Time"): the times on the grid are its own. */
+const zoneName = computed(() => {
+    try {
+        const part = new Intl.DateTimeFormat('en-US', { timeZone: props.location.timezone, timeZoneName: 'longGeneric' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName');
+        return part?.value ?? props.location.timezone;
+    } catch {
+        return props.location.timezone;
+    }
+});
+
+/** On a phone the grid is a list: each column's visits in time order. */
+const PHONE = '(max-width: 767.98px)';
+const isPhone = ref(false);
+let phoneQuery;
+const onPhoneChange = (event) => (isPhone.value = event.matches);
+onMounted(() => {
+    phoneQuery = window.matchMedia(PHONE);
+    isPhone.value = phoneQuery.matches;
+    phoneQuery.addEventListener('change', onPhoneChange);
+});
+onBeforeUnmount(() => phoneQuery?.removeEventListener('change', onPhoneChange));
+/** A phone's week list opens at today, not at Sunday. */
+let todaySection = null;
+// after Inertia has put the page at the top, so the next frame
+watch(isPhone, (phone) => phone && nextTick(() => requestAnimationFrame(() => todaySection?.scrollIntoView({ block: 'start' }))));
 
 /** The red "now" line on today's grid (the location's time, wherever the screen is), moved every minute. */
 const nowMinute = ref(null);
@@ -62,7 +112,7 @@ const tick = () => {
     })
         .format(new Date())
         .split(':');
-    nowMinute.value = props.day.is_today ? Number(h) * 60 + Number(m) : null;
+    nowMinute.value = props.day.is_today ? Number(h) * 60 + Number(m) : null; // day.is_today: today is on screen
 };
 onMounted(() => {
     tick();
@@ -74,6 +124,8 @@ const go = (params) =>
     router.get('/appointments/calendar', {
         date: props.day.date,
         location: props.location.ulid,
+        view: props.view,
+        provider: props.view === 'week' ? props.provider : undefined,
         ...params,
     });
 const pickedDate = ref(props.day.date);
@@ -101,16 +153,16 @@ const slots = ref(null); // null = not loaded
 
 const type = computed(() => props.types.find((t) => t.value === form.type));
 
-function openBooking(provider = null, minute = null) {
+function openBooking(provider = null, minute = null, date = null) {
     form.reset();
     form.clearErrors();
     Object.assign(form, {
         type: props.types[0]?.value ?? '',
-        provider: provider?.ulid ?? '',
+        provider: provider ?? (isWeek.value ? props.provider : ''),
         location: props.location.ulid,
     });
     form.visit_mode = type.value?.modes[0].value ?? 'in_person';
-    bookingDate.value = props.day.date;
+    bookingDate.value = date ?? props.day.date;
     wantedTime.value = minute;
     patientSearch.value = '';
     patientMatches.value = [];
@@ -119,10 +171,10 @@ function openBooking(provider = null, minute = null) {
     loadSlots();
 }
 
-function clickColumn(event, provider) {
+function clickColumn(event, column) {
     if (!props.canBook) return;
     const y = event.clientY - event.currentTarget.getBoundingClientRect().top;
-    openBooking(provider, range.value.from + Math.floor(y / PX / 15) * 15);
+    openBooking(column.provider, range.value.from + Math.floor(y / PX / 15) * 15, column.date);
 }
 
 let searchTimer;
@@ -184,7 +236,7 @@ function openMove(visitToMove) {
     form.clearErrors();
     Object.assign(form, { type: visitToMove.type_code, provider: visitToMove.provider, location: props.location.ulid, visit_mode: visitToMove.visit_mode_value, patient: 'moving' });
     pickedPatient.value = { name: visitToMove.patient, detail: visitToMove.patient_detail };
-    bookingDate.value = props.day.date;
+    bookingDate.value = visitToMove.date;
     wantedTime.value = null;
     moving.value = visitToMove;
     visit.value = null;
@@ -267,12 +319,19 @@ function setStatus(status) {
         <Card class="calendar-card" flush>
             <div class="calendar-toolbar">
                 <div class="calendar-nav">
-                    <ActionButton action="previous" size="sm" icon-only label="Previous day" @click="go({ date: day.previous })" />
+                    <ActionButton action="previous" size="sm" icon-only :label="`Previous ${unit}`" @click="go({ date: day.previous })" />
                     <ActionButton action="today" size="sm" :disabled="day.is_today" @click="go({ date: day.today })" />
-                    <ActionButton action="next" size="sm" icon-only label="Next day" @click="go({ date: day.next })" />
+                    <ActionButton action="next" size="sm" icon-only :label="`Next ${unit}`" @click="go({ date: day.next })" />
                 </div>
                 <h2 class="calendar-date">{{ day.label }}</h2>
+                <div class="segmented" role="group" aria-label="Calendar view">
+                    <button type="button" :class="{ 'is-current': !isWeek }" :aria-pressed="!isWeek" @click="go({ view: 'day', provider: undefined })">Day</button>
+                    <button type="button" :class="{ 'is-current': isWeek }" :aria-pressed="isWeek" @click="go({ view: 'week' })">Week</button>
+                </div>
                 <div class="calendar-pickers">
+                    <select v-if="isWeek && providers.length > 1" class="form-select" aria-label="Whose week" :value="provider" @change="go({ provider: $event.target.value })">
+                        <option v-for="p in providers" :key="p.ulid" :value="p.ulid">{{ p.name }}</option>
+                    </select>
                     <DateInput id="calendarDate" v-model="pickedDate" />
                     <select v-if="locations.length > 1" class="form-select" aria-label="Location" :value="location.ulid" @change="go({ location: $event.target.value })">
                         <option v-for="l in locations" :key="l.value" :value="l.value">
@@ -281,19 +340,52 @@ function setStatus(status) {
                     </select>
                 </div>
             </div>
+            <div class="calendar-subbar">
+                <small><i class="ti ti-world" aria-hidden="true"></i> Times are {{ zoneName }}</small>
+                <label class="form-check form-switch calendar-privacy">
+                    <input v-model="privacy" class="form-check-input" type="checkbox" role="switch" />
+                    <span class="form-check-label">Privacy mode <small>(initials only)</small></span>
+                </label>
+            </div>
 
-            <p v-if="!providers.length" class="calendar-empty">No provider works at {{ location.name }} yet. Add one on the Providers page.</p>
+            <p v-if="!columns.length" class="calendar-empty">No provider works at {{ location.name }} yet. Add one on the Providers page.</p>
+
+            <!-- Phone: the same visits as a list -->
+            <div v-else-if="isPhone" class="calendar-agenda">
+                <section v-for="column in columns" :key="column.key" :ref="(el) => isWeek && column.is_today && (todaySection = el)" class="agenda-day" :class="{ 'is-today': isWeek && column.is_today }">
+                    <h3>
+                        {{ column.title }}
+                        <small>{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? 'visit' : 'visits' }}<template v-if="!column.blocks.length"> · not working</template></small>
+                    </h3>
+                    <button
+                        v-for="appointment in visitsOf(column)"
+                        :key="appointment.ulid"
+                        type="button"
+                        class="agenda-visit"
+                        :class="`is-${appointment.status.value}`"
+                        :style="{ '--type-color': appointment.color }"
+                        @click="openVisit(appointment)"
+                    >
+                        <span class="agenda-time">{{ appointment.time.split('–')[0] }}</span>
+                        <span class="agenda-what">
+                            <strong><i v-if="appointment.series" class="ti ti-repeat" aria-label="Repeats"></i> {{ shownName(appointment) }}</strong>
+                            <small>{{ appointment.time }} · {{ appointment.type }}</small>
+                        </span>
+                        <StatusBadge v-if="!['confirmed', 'completed'].includes(appointment.status.value)" :status="appointment.status" />
+                    </button>
+                    <p v-if="!visitsOf(column).length" class="agenda-free">Nothing booked.</p>
+                </section>
+            </div>
 
             <div v-else class="calendar-scroll">
-                <div class="calendar-grid" :style="{ '--columns': providers.length }">
+                <div class="calendar-grid" :class="{ 'is-week': isWeek }" :style="{ '--columns': columns.length }">
                     <div class="calendar-corner"></div>
-                    <div v-for="provider in providers" :key="provider.ulid" class="calendar-head">
-                        <span class="provider-mark" :style="{ '--provider-color': provider.color }" aria-hidden="true">{{ provider.initials }}</span>
+                    <div v-for="column in columns" :key="column.key" class="calendar-head" :class="{ 'is-today': isWeek && column.is_today }">
+                        <span v-if="column.mark" class="provider-mark" :style="{ '--provider-color': column.color }" aria-hidden="true">{{ column.mark }}</span>
                         <div>
-                            <strong>{{ provider.name }}</strong>
+                            <strong>{{ column.title }}</strong>
                             <small
-                                >{{ visitsOf(provider).length }} {{ visitsOf(provider).length === 1 ? 'visit' : 'visits'
-                                }}<template v-if="!provider.blocks.length"> · not working</template></small
+                                >{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? 'visit' : 'visits' }}<template v-if="!column.blocks.length"> · not working</template></small
                             >
                         </div>
                     </div>
@@ -303,22 +395,22 @@ function setStatus(status) {
                     </div>
 
                     <div
-                        v-for="provider in providers"
-                        :key="provider.ulid"
+                        v-for="column in columns"
+                        :key="column.key"
                         class="calendar-column"
-                        :class="{ 'can-book': canBook }"
+                        :class="{ 'can-book': canBook, 'is-today': isWeek && column.is_today }"
                         :style="{
                             height: `${(range.to - range.from) * PX}px`,
                             '--hour': `${60 * PX}px`,
                         }"
-                        @click="clickColumn($event, provider)"
+                        @click="clickColumn($event, column)"
                     >
-                        <span v-for="block in provider.blocks" :key="block.start" class="calendar-block" :class="`is-${block.type}`" :style="place(block.start, block.end)">
+                        <span v-for="block in column.blocks" :key="block.start" class="calendar-block" :class="`is-${block.type}`" :style="place(block.start, block.end)">
                             <small v-if="block.label">{{ block.label }}</small>
                         </span>
 
                         <button
-                            v-for="appointment in visitsOf(provider)"
+                            v-for="appointment in visitsOf(column)"
                             :key="appointment.ulid"
                             type="button"
                             class="calendar-visit"
@@ -327,14 +419,15 @@ function setStatus(status) {
                                 ...place(appointment.start, appointment.end),
                                 '--type-color': appointment.color,
                             }"
+                            :title="privacy ? appointment.initials : `${appointment.patient} · ${appointment.time}`"
                             @click.stop="openVisit(appointment)"
                         >
-                            <strong><i v-if="appointment.series" class="ti ti-repeat" aria-label="Repeats"></i> {{ appointment.patient }}</strong>
+                            <strong><i v-if="appointment.series" class="ti ti-repeat" aria-label="Repeats"></i> {{ shownName(appointment) }}</strong>
                             <span>{{ appointment.time }} · {{ appointment.type }}</span>
                         </button>
 
                         <span
-                            v-if="nowMinute !== null && nowMinute >= range.from && nowMinute <= range.to"
+                            v-if="nowMinute !== null && isNowColumn(column) && nowMinute >= range.from && nowMinute <= range.to"
                             class="calendar-now"
                             :style="{
                                 top: `${(nowMinute - range.from) * PX}px`,
@@ -350,7 +443,7 @@ function setStatus(status) {
         <!-- Book a visit -->
         <Modal v-model="isBooking" :title="moving ? `Move ${moving.patient}'s visit` : 'Book a visit'" size="lg">
             <form id="bookingForm" class="form-grid" novalidate @submit.prevent="moving ? move() : book()">
-                <p v-if="moving" class="form-note is-wide">Now {{ day.label }}, {{ moving.time }}. Pick the new time: the patient gets a text with it, and the old time frees up.</p>
+                <p v-if="moving" class="form-note is-wide">Now {{ moving.date_label }}, {{ moving.time }}. Pick the new time: the patient gets a text with it, and the old time frees up.</p>
                 <FilterField label="Patient" for="bookingPatient" :error="form.errors.patient" class="is-wide">
                     <div v-if="pickedPatient" class="picked-patient">
                         <div>
@@ -473,7 +566,7 @@ function setStatus(status) {
                     <dt>Status</dt>
                     <dd><StatusBadge :status="visit.status" /></dd>
                     <dt>When</dt>
-                    <dd>{{ day.label }}, {{ visit.time }}</dd>
+                    <dd>{{ visit.date_label }}, {{ visit.time }}</dd>
                     <dt>Visit</dt>
                     <dd>
                         {{ visit.type }} · {{ visit.visit_mode }}
@@ -487,7 +580,10 @@ function setStatus(status) {
                         {{ providers.find((p) => p.ulid === visit.provider)?.name }}
                     </dd>
                     <dt>Patient</dt>
-                    <dd>{{ visit.patient_detail }}</dd>
+                    <dd>
+                        {{ visit.patient_detail }}
+                        <Link :href="`/patients/${visit.patient_ulid}`" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
+                    </dd>
                     <dt>Booked by</dt>
                     <dd>{{ visit.booked_by }}</dd>
                     <template v-if="visit.series">
