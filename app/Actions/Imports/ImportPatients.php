@@ -52,8 +52,10 @@ class ImportPatients
         $import->update(['status' => ImportStatus::Importing, 'started_at' => $import->started_at ?? now()]);
 
         $imported = 0;
+        $done = 0;
+        $import->progress(0);
         DataImportRow::query()->where('data_import_id', $import->id)->where('status', ImportRowStatus::Pending)
-            ->chunkById(self::BATCH, function ($rows) use ($import, $mapping, &$imported) {
+            ->chunkById(self::BATCH, function ($rows) use ($import, $mapping, &$imported, &$done) {
                 DB::transaction(function () use ($rows, $import, $mapping, &$imported) {
                     DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['mrn:'.tenant_id()]);   // chart numbers: one writer at a time
                     $number = Mrn::highest();
@@ -70,6 +72,7 @@ class ImportPatients
                         $imported++;
                     }
                 });
+                $import->progress($done += $rows->count());
             });
 
         // a client already on file keeps the old system's id too, so later lists match them

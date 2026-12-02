@@ -52,7 +52,7 @@ final class CalendarSessions
     /** @var Collection<int, AppointmentType> the provider's types for one person, longest name first */
     private Collection $types;
 
-    /** @var Collection<string, list<int>> client ids by each whole way a title may name them */
+    /** @var Collection<string, list<int>> client ids by each whole way a title may name them (a clinic's clients, read once per check) */
     private Collection $names;
 
     /** A later read of this provider's calendar: it, not this one, says what the calendar has now. */
@@ -65,8 +65,9 @@ final class CalendarSessions
         $this->types = AppointmentType::where('is_active', true)->for(TypeAudience::Individual)
             ->whereHas('providers', fn ($q) => $q->whereKey($this->provider->id))
             ->get()->sortByDesc(fn (AppointmentType $type) => mb_strlen($type->name))->values();
-        $this->names = Patient::query()->get(['id', 'first_name', 'last_name', 'preferred_name'])
-            ->flatMap(fn (Patient $client) => collect([
+        // plain rows, not models: a clinic of tens of thousands of clients stays light
+        $this->names = Patient::query()->toBase()->get(['id', 'first_name', 'last_name', 'preferred_name'])
+            ->flatMap(fn (object $client) => collect([
                 "{$client->first_name} {$client->last_name}", "{$client->last_name} {$client->first_name}",
                 ...($client->preferred_name ? ["{$client->preferred_name} {$client->last_name}"] : []),
             ])->map(fn (string $name) => [self::words($name), $client->id]))

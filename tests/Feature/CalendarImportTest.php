@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\AppointmentStatus;
 use App\Enums\IdentifierType;
 use App\Enums\ImportStatus;
+use App\Jobs\RunImportCheck;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\DataImport;
@@ -17,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -83,7 +85,7 @@ class CalendarImportTest extends TestCase
     private function page(DataImport $import): Assert
     {
         $page = null;
-        $this->get("/settings/import/calendar/{$import->id}")->assertInertia(function (Assert $inertia) use (&$page) {
+        $this->get("/settings/import/calendar/{$import->id}?show=all")->assertInertia(function (Assert $inertia) use (&$page) {
             $page = $inertia;
         });
 
@@ -107,15 +109,15 @@ class CalendarImportTest extends TestCase
             $this->event('a7', ':20270304T163000Z', ':20270304T173000Z', "Sam\r\n  Lee"),   // a folded line; and the time is taken
         ]));
 
-        $this->get("/settings/import/calendar/{$import->id}")->assertInertia(fn (Assert $page) => $page
+        $this->get("/settings/import/calendar/{$import->id}?show=all")->assertInertia(fn (Assert $page) => $page
             ->component('settings/ImportCalendar')
             ->where('upload.counts', ['failed' => 3, 'pending' => 2, 'skipped' => 1])
-            ->where('sessions.0.when', 'Tue, Mar 2, 2027 9:00 AM')->where('sessions.0.client', 'Jordan Reyes')->where('sessions.0.by', 'id')->where('sessions.0.type', 'Therapy session')
-            ->where('sessions.1.client', 'Sam Lee')->where('sessions.1.by', 'name')->where('sessions.1.type', 'Intensive')->where('sessions.1.minutes', 120)
-            ->where('sessions.2.client', 'Sam Lee')->where('sessions.2.why', 'Something else is booked then')
-            ->where('sessions.3.why', 'Cancelled in the old calendar')
-            ->where('sessions.4.why', 'No patient by this name or ID (import them, then check again)')
-            ->where('sessions.5.why', 'Two patients in one entry: a session together is booked from their couple\'s or family\'s page'));
+            ->where('sessions.data.0.when', 'Tue, Mar 2, 2027 9:00 AM')->where('sessions.data.0.client', 'Jordan Reyes')->where('sessions.data.0.by', 'id')->where('sessions.data.0.type', 'Therapy session')
+            ->where('sessions.data.1.client', 'Sam Lee')->where('sessions.data.1.by', 'name')->where('sessions.data.1.type', 'Intensive')->where('sessions.data.1.minutes', 120)
+            ->where('sessions.data.2.client', 'Sam Lee')->where('sessions.data.2.why', 'Something else is booked then')
+            ->where('sessions.data.3.why', 'Cancelled in the old calendar')
+            ->where('sessions.data.4.why', 'No patient by this name or ID (import them, then check again)')
+            ->where('sessions.data.5.why', 'Two patients in one entry: a session together is booked from their couple\'s or family\'s page'));
 
         $this->post("/settings/import/calendar/{$import->id}/run")->assertSessionHas('success');
         $this->assertSame(ImportStatus::Done, $import->fresh()->status);
@@ -146,13 +148,13 @@ class CalendarImportTest extends TestCase
         ]));
 
         $this->page($import)
-            ->where('sessions.0.client', 'Ann Lee')
-            ->where('sessions.1.why', 'No patient by this name or ID (import them, then check again)')
-            ->where('sessions.2.why', 'No patient by this name or ID (import them, then check again)')
-            ->where('sessions.3.why', 'Its ID is another patient\'s than its name: check it by hand')
-            ->where('sessions.4.why', '2 patients have this name: book it from the right chart')
-            ->where('sessions.5.why', 'Their care has ended here: resume it on their chart to book')
-            ->where('sessions.6.client', 'Ann Lee')->where('sessions.6.status.value', 'pending');
+            ->where('sessions.data.0.client', 'Ann Lee')
+            ->where('sessions.data.1.why', 'No patient by this name or ID (import them, then check again)')
+            ->where('sessions.data.2.why', 'No patient by this name or ID (import them, then check again)')
+            ->where('sessions.data.3.why', 'Its ID is another patient\'s than its name: check it by hand')
+            ->where('sessions.data.4.why', '2 patients have this name: book it from the right chart')
+            ->where('sessions.data.5.why', 'Their care has ended here: resume it on their chart to book')
+            ->where('sessions.data.6.client', 'Ann Lee')->where('sessions.data.6.status.value', 'pending');
     }
 
     public function test_importing_the_calendar_again_follows_what_moved_or_was_cancelled_there(): void
@@ -164,8 +166,8 @@ class CalendarImportTest extends TestCase
 
         $again = $this->upload($this->event('c1', ':20270312T180000Z', ':20270312T190000Z', 'Sam Lee').$this->event('c2', ':20270311T160000Z', ':20270311T170000Z', 'Sam Lee', "STATUS:CANCELLED\r\n"));
         $this->page($again)
-            ->where('sessions.0.note', 'Cancelled in the old calendar: cancels it here')
-            ->where('sessions.1.note', 'Moved in the old calendar: from Wed, Mar 10 9:00 AM');
+            ->where('sessions.data.0.note', 'Cancelled in the old calendar: cancels it here')
+            ->where('sessions.data.1.note', 'Moved in the old calendar: from Wed, Mar 10 9:00 AM');
         $this->post("/settings/import/calendar/{$again->id}/run");
 
         $moved = Appointment::where('idempotency_key', 'like', 'calendar:%')->orderBy('starts_at')->get();
@@ -175,7 +177,7 @@ class CalendarImportTest extends TestCase
         $this->assertSame(1, $moved->firstWhere('status', AppointmentStatus::Confirmed)->reminders()->count());   // its reminder followed it
 
         $third = $this->upload($this->event('c1', ':20270312T180000Z', ':20270312T190000Z', 'Sam Lee'));
-        $this->page($third)->where('sessions.0.why', 'Already booked');
+        $this->page($third)->where('sessions.data.0.why', 'Already booked');
     }
 
     public function test_a_weekly_client_comes_over_week_by_week_and_a_missing_one_after_a_check_again(): void
@@ -186,7 +188,7 @@ class CalendarImportTest extends TestCase
         ]));
         // weeks 9–12 of 12 are ahead (Mar 8 taken out, Mar 15 moved to Tuesday 11:00); none can be booked before Sam is a client here
         $this->page($import)->where('upload.counts', ['failed' => 3])
-            ->where('sessions.0.when', 'Mon, Mar 1, 2027 9:00 AM')->where('sessions.1.when', 'Tue, Mar 16, 2027 11:00 AM')->where('sessions.2.when', 'Mon, Mar 22, 2027 9:00 AM');
+            ->where('sessions.data.0.when', 'Mon, Mar 1, 2027 9:00 AM')->where('sessions.data.1.when', 'Tue, Mar 16, 2027 11:00 AM')->where('sessions.data.2.when', 'Mon, Mar 22, 2027 9:00 AM');
 
         $this->client('Sam', 'Lee');
         $this->post("/settings/import/calendar/{$import->id}/check")->assertSessionHas('success');
@@ -201,7 +203,7 @@ class CalendarImportTest extends TestCase
         $this->client('Cal', 'Ifornia')->addresses()->create(['organization_id' => $this->clinic->id, 'address_type' => 'home', 'state' => 'CA', 'is_primary' => true]);
 
         $import = $this->upload($this->event('d1', ':20270310T160000Z', ':20270310T170000Z', 'Cal Ifornia'));
-        $this->page($import)->where('sessions.0.why', fn (string $why) => str_contains($why, "isn't licensed in CA"));
+        $this->page($import)->where('sessions.data.0.why', fn (string $why) => str_contains($why, "isn't licensed in CA"));
     }
 
     public function test_reminders_are_said_to_reach_only_those_who_take_texts(): void
@@ -209,7 +211,7 @@ class CalendarImportTest extends TestCase
         $this->client('Sam', 'Lee')->phones()->update(['can_receive_sms' => false]);
         $import = $this->upload($this->event('e1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee'), ['remind' => true]);
 
-        $this->page($import)->where('upload.cannot_text', 1)->where('upload.clients', 1);
+        $this->page($import)->where('upload.summary.cannot_text', 1)->where('upload.summary.clients', 1);
     }
 
     public function test_booking_runs_once_at_a_time(): void
@@ -252,8 +254,8 @@ class CalendarImportTest extends TestCase
 
         // the whole series moved to 2 PM there ("edit all"), and the single session was deleted there
         $again = $this->upload($weekly('140000'));
-        $this->page($again)->where('upload.counts', ['pending' => 9])->where('upload.actions.book', 4)->where('upload.actions.cancel', 5)
-            ->where('sessions.0.note', 'No longer in the old calendar (deleted there, or its series changed): cancels it here');
+        $this->page($again)->where('upload.counts', ['pending' => 9])->where('upload.summary.actions.book', 4)->where('upload.summary.actions.cancel', 5)
+            ->where('sessions.data.0.note', 'No longer in the old calendar (deleted there, or its series changed): cancels it here');
         $this->post("/settings/import/calendar/{$again->id}/run");
 
         $confirmed = Appointment::where('patient_id', $sam->id)->where('status', AppointmentStatus::Confirmed)->orderBy('starts_at')->get();
@@ -286,11 +288,11 @@ class CalendarImportTest extends TestCase
         $this->client('Ann', 'Lee');
         $this->oldId($sam, '120');
         $first = $this->upload($this->event('r1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee').$this->event('r2', ':20270311T160000Z', ':20270311T180000Z', 'Intensive 120'));
-        $this->page($first)->where('sessions.1.why', 'A number alone isn\'t sure to be a patient\'s ID: book it from their chart');
+        $this->page($first)->where('sessions.data.1.why', 'A number alone isn\'t sure to be a patient\'s ID: book it from their chart');
         $this->post("/settings/import/calendar/{$first->id}/run");
 
         $again = $this->upload($this->event('r1', ':20270310T160000Z', ':20270310T170000Z', 'Ann Lee'));
-        $this->page($again)->where('sessions.0.why', 'Now with another patient in the old calendar: check it by hand');
+        $this->page($again)->where('sessions.data.0.why', 'Now with another patient in the old calendar: check it by hand');
         $this->assertSame($sam->id, Appointment::sole()->patient_id);
     }
 
@@ -300,8 +302,24 @@ class CalendarImportTest extends TestCase
         AppointmentType::where('code', 'INTENSIVE')->update(['allowed_visit_mode' => 'telehealth']);
         $import = $this->upload($this->event('v1', ':20270310T160000Z', ':20270310T180000Z', 'Sam Lee - Intensive').$this->event('v2', ':20270311T160000Z', ':20270311T170000Z', 'Sam Lee'), ['visit_mode' => '']);
 
-        $this->page($import)->where('sessions.1.why', 'Therapy session can be in person or telehealth: import the calendar again saying which');
+        $this->page($import)->where('sessions.data.1.why', 'Therapy session can be in person or telehealth: import the calendar again saying which');
         $this->post("/settings/import/calendar/{$import->id}/run");
         $this->assertSame('telehealth', Appointment::sole()->visit_mode->value);
+    }
+
+    public function test_a_calendar_is_checked_in_the_background_then_shown_a_page_at_a_time(): void
+    {
+        config(['ui.index.per_page' => 2]);
+        $this->client('Sam', 'Lee');
+        Queue::fake();
+        $import = $this->upload(implode('', array_map(fn (int $day) => $this->event("p{$day}", ":202703{$day}T160000Z", ":202703{$day}T170000Z", 'Sam Lee'), [10, 11, 12])));
+
+        $this->page($import)->where('upload.checking', ['done' => 0, 'of' => 3])->where('sessions.data', [])->where('total', 0);
+        $this->post("/settings/import/calendar/{$import->id}/run")->assertStatus(409);   // booking does what a finished check found
+        $this->post("/settings/import/calendar/{$import->id}/check")->assertStatus(409);   // one check at a time
+
+        app()->call([new RunImportCheck($this->clinic->id, $import->id), 'handle']);
+        $this->page($import)->where('upload.checking', null)->where('upload.checked', true)->where('upload.summary.actions', ['book' => 3])
+            ->where('total', 3)->has('sessions.data', 2);   // the first page; more as one scrolls
     }
 }

@@ -66,7 +66,7 @@ watch(
     () => props.current?.status,
     (status) => {
         clearInterval(timer);
-        if (status === 'importing') timer = setInterval(() => router.reload({ only: ['current'] }), 3000);
+        if (status === 'importing' || status === 'validating') timer = setInterval(() => router.reload({ only: ['current'] }), 3000);
     },
     { immediate: true },
 );
@@ -171,7 +171,7 @@ onBeforeUnmount(() => clearInterval(timer));
                     <template v-if="current.status === 'done'"> · {{ count(current.counts, 'imported') }} {{ w(':people imported') }}</template>
                 </p>
 
-                <template v-if="current.status === 'mapping'">
+                <template v-if="current.status === 'mapping' || current.status === 'validating'">
                     <h3 class="import-step">1. What each column holds</h3>
                     <table class="import-columns">
                         <thead>
@@ -186,7 +186,7 @@ onBeforeUnmount(() => clearInterval(timer));
                                 <td>{{ column.header }}</td>
                                 <td class="text-muted">{{ column.samples.join(' · ') || '(empty)' }}</td>
                                 <td>
-                                    <select v-model="mapping.mapping[column.header]" class="form-select form-select-sm" :aria-label="`Field for ${column.header}`">
+                                    <select v-model="mapping.mapping[column.header]" class="form-select form-select-sm" :disabled="!!current.checking" :aria-label="`Field for ${column.header}`">
                                         <option value="">Don't import</option>
                                         <option v-for="field in fields" :key="field.value" :value="field.value">{{ field.label }}</option>
                                     </select>
@@ -195,9 +195,15 @@ onBeforeUnmount(() => clearInterval(timer));
                         </tbody>
                     </table>
                     <p v-if="mapping.errors.mapping" class="invalid-feedback d-block">{{ mapping.errors.mapping }}</p>
-                    <div class="import-actions">
-                        <ActionButton action="check" :disabled="mapping.processing" @click="check">Check the list</ActionButton>
-                    </div>
+                    <p v-if="current.checking" class="import-progress">
+                        <i class="ti ti-loader" aria-hidden="true"></i> Checking the list… {{ current.checking.done.toLocaleString() }} of {{ current.checking.of.toLocaleString() }} rows. You can leave this page.
+                    </p>
+                    <template v-else>
+                        <p v-if="current.check_stopped" class="form-note is-warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i> The check stopped before the end: check the list again.</p>
+                        <div class="import-actions">
+                            <ActionButton action="check" :disabled="mapping.processing" @click="check">Check the list</ActionButton>
+                        </div>
+                    </template>
 
                     <template v-if="current.checked">
                         <h3 class="import-step">2. Import</h3>
@@ -212,10 +218,12 @@ onBeforeUnmount(() => clearInterval(timer));
                     <p class="form-note is-warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i> It stopped partway. What came in stays; run it again for the rest.</p>
                     <ActionButton v-if="ready" action="import" @click="run">Import the other {{ ready }} {{ w(ready === 1 ? ':person' : ':people') }}</ActionButton>
                 </template>
-                <p v-else-if="current.status === 'importing'" class="import-progress"><i class="ti ti-loader" aria-hidden="true"></i> Importing in the background… you can leave this page.</p>
+                <p v-else-if="current.status === 'importing'" class="import-progress">
+                    <i class="ti ti-loader" aria-hidden="true"></i> Importing… {{ current.importing.done.toLocaleString() }} of {{ current.importing.of.toLocaleString() }}. You can leave this page.
+                </p>
             </Card>
 
-            <Card v-if="current.problems.length" :title="`Left out (${leftOut})`" class="mt-3">
+            <Card v-if="current.problems.length && current.checked" :title="`Left out (${leftOut})`" class="mt-3">
                 <ul class="import-problems">
                     <li v-for="problem in current.problems" :key="problem.line">
                         <b>Line {{ problem.line }}</b> {{ problem.why }}

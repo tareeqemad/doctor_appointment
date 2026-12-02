@@ -30,10 +30,12 @@ class RunCalendarImport implements ShouldQueue
         $book->handle(DataImport::findOrFail($this->importId));
     }
 
-    /** What was booked stays; the rest is still ready, and Book from the import's page goes on. */
+    /** What was booked stays; the rest is checked again (what it found may have changed), then booked. */
     public function failed(Throwable $error): void
     {
         app(TenantContext::class)->enter($this->organizationId);
-        DataImport::whereKey($this->importId)->update(['status' => ImportStatus::Failed, 'finished_at' => now()]);
+        if ($import = DataImport::find($this->importId)) {
+            $import->update(['status' => ImportStatus::Failed, 'finished_at' => now(), 'settings' => collect($import->settings)->except('checked_at')->all()]);
+        }
     }
 }

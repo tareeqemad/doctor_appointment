@@ -96,6 +96,9 @@ class ImportController extends Controller
                 ]),
                 'counts' => CheckPatientImport::counts($import),
                 'checked' => $import->isChecked(),
+                'checking' => $import->status === ImportStatus::Validating ? ['done' => $import->settings['done_rows'] ?? 0, 'of' => $import->rows()->count()] : null,
+                'check_stopped' => $import->settings['check_stopped'] ?? false,
+                'importing' => $import->status === ImportStatus::Importing ? $import->stepProgress() : null,
                 'problems' => $import->rows()->whereIn('status', [ImportRowStatus::Failed, ImportRowStatus::Skipped])->limit(self::PROBLEMS_SHOWN)->get()
                     ->map(fn (DataImportRow $row) => ['line' => $row->source_row_number, 'status' => $row->status->value, 'why' => $row->error_message]),
             ],
@@ -106,12 +109,10 @@ class ImportController extends Controller
     public function check(CheckImportRequest $request, DataImport $import, CheckPatientImport $check): RedirectResponse
     {
         abort_unless($import->entity === ImportEntity::Patients, 404);
-        abort_unless($import->status === ImportStatus::Mapping, 409, 'This list was already imported.');
-        $check->handle($import, $request->input('mapping'));
+        abort_unless(in_array($import->status, [ImportStatus::Mapping, ImportStatus::Validating], true), 409, 'This list was already imported.');
+        abort_unless($check->start($import, $request->input('mapping')), 409, 'It is being checked already: this page shows when it is done.');
 
-        $counts = CheckPatientImport::counts($import);
-
-        return back()->with('success', ($counts['pending'] ?? 0).' ready to import, '.(($counts['failed'] ?? 0) + ($counts['skipped'] ?? 0)).' left out (see why below).');
+        return back()->with('success', 'Checking the list: this page shows when it is done.');
     }
 
     /** Import what's ready; after a stop halfway, the rest (what was imported stays). */

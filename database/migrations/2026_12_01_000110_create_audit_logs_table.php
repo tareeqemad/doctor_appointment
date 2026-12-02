@@ -62,9 +62,15 @@ return new class extends Migration
             BEGIN
                 PERFORM pg_advisory_xact_lock(hashtext('audit_logs'), COALESCE(NEW.organization_id, 0)::integer);
 
-                SELECT row_hash INTO NEW.previous_row_hash FROM audit_logs
-                WHERE organization_id IS NOT DISTINCT FROM NEW.organization_id
-                ORDER BY id DESC LIMIT 1;
+                -- "= x" and "IS NULL" each read the (organization_id, id DESC) index: one row, however many
+                -- other clinics wrote since ("IS NOT DISTINCT FROM" can't, and walks back past all of theirs)
+                IF NEW.organization_id IS NULL THEN
+                    SELECT row_hash INTO NEW.previous_row_hash FROM audit_logs
+                    WHERE organization_id IS NULL ORDER BY id DESC LIMIT 1;
+                ELSE
+                    SELECT row_hash INTO NEW.previous_row_hash FROM audit_logs
+                    WHERE organization_id = NEW.organization_id ORDER BY id DESC LIMIT 1;
+                END IF;
 
                 NEW.row_hash := encode(sha256(convert_to(concat_ws('|',
                     NEW.previous_row_hash, NEW.id, NEW.organization_id, NEW.user_id, NEW.api_client_id, NEW.patient_account_id,

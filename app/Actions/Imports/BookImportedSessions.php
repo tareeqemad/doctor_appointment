@@ -41,40 +41,52 @@ class BookImportedSessions
     {
         $sessions = new CalendarSessions($import);
         $done = 0;
+        $handled = 0;
+        $import->progress(0);
 
-        $import->rows()->reorder()->where('status', ImportRowStatus::Pending)->chunkById(100, fn ($rows) => $rows->each(function (DataImportRow $row) use ($sessions, $import, &$done) {
-            $read = $sessions->read($row->raw_data);
-            $checked = [...$row->raw_data, 'checked' => collect($read)->except('status', 'why')->all()];
-            if ($read['status'] !== ImportRowStatus::Pending) {
-                $row->update(['status' => $read['status'], 'error_message' => $read['why'], 'raw_data' => $checked]);
-
-                return;
+        $import->rows()->reorder()->where('status', ImportRowStatus::Pending)->chunkById(100, function ($rows) use ($sessions, $import, &$done, &$handled) {
+            foreach ($rows as $row) {
+                $done += (int) $this->bring($row, $sessions, $import);
             }
-
-            try {
-                $session = DB::transaction(fn () => match ($read['action']) {
-                    'book' => $this->book($row->raw_data, $read, $import->settings),
-                    'move' => $this->move(Appointment::lockForUpdate()->findOrFail($read['appointment_id']), $row->raw_data, $import->settings),
-                    'cancel' => $this->changeStatus->handle(Appointment::lockForUpdate()->findOrFail($read['appointment_id']), AppointmentStatus::Cancelled, cancelledBy: CancellationParty::Clinic),
-                });
-            } catch (QueryException $refused) {
-                $row->update(['status' => ImportRowStatus::Failed, 'raw_data' => $checked, 'error_message' => match ($refused->getCode()) {
-                    '23P01' => 'Something else is booked then',
-                    '23505' => 'Already booked',
-                    default => throw $refused,
-                }]);
-
-                return;
-            }
-
-            $row->update(['status' => ImportRowStatus::Imported, 'error_message' => null, 'raw_data' => $checked, 'record_type' => 'appointment', 'record_id' => $session->id]);
-            $done++;
-        }));
+            $import->progress($handled += $rows->count());
+        });
 
         $import->update(['status' => ImportStatus::Done, 'finished_at' => now()]);
         $this->audit->handle(AuditAction::Update, $import, changes: ['sessions' => $done]);   // each session is in the audit trail too (Appointment records its own)
 
         return $done;
+    }
+
+    /** One session, decided once more and done: true when it came over (booked, moved or cancelled here). */
+    private function bring(DataImportRow $row, CalendarSessions $sessions, DataImport $import): bool
+    {
+        $read = $sessions->read($row->raw_data);
+        $checked = [...$row->raw_data, 'checked' => collect($read)->except('status', 'why')->all()];
+        if ($read['status'] !== ImportRowStatus::Pending) {
+            $row->update(['status' => $read['status'], 'error_message' => $read['why'], 'raw_data' => $checked]);
+
+            return false;
+        }
+
+        try {
+            $session = DB::transaction(fn () => match ($read['action']) {
+                'book' => $this->book($row->raw_data, $read, $import->settings),
+                'move' => $this->move(Appointment::lockForUpdate()->findOrFail($read['appointment_id']), $row->raw_data, $import->settings),
+                'cancel' => $this->changeStatus->handle(Appointment::lockForUpdate()->findOrFail($read['appointment_id']), AppointmentStatus::Cancelled, cancelledBy: CancellationParty::Clinic),
+            });
+        } catch (QueryException $refused) {
+            $row->update(['status' => ImportRowStatus::Failed, 'raw_data' => $checked, 'error_message' => match ($refused->getCode()) {
+                '23P01' => 'Something else is booked then',
+                '23505' => 'Already booked',
+                default => throw $refused,
+            }]);
+
+            return false;
+        }
+
+        $row->update(['status' => ImportRowStatus::Imported, 'error_message' => null, 'raw_data' => $checked, 'record_type' => 'appointment', 'record_id' => $session->id]);
+
+        return true;
     }
 
     private function book(array $entry, array $read, array $settings): Appointment

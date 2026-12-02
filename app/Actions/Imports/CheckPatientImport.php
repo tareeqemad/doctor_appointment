@@ -4,6 +4,7 @@ namespace App\Actions\Imports;
 
 use App\Enums\ImportEntity;
 use App\Enums\ImportRowStatus;
+use App\Jobs\RunImportCheck;
 use App\Models\DataImport;
 use App\Models\DataImportRow;
 use App\Models\ImportColumnMapping;
@@ -13,24 +14,42 @@ use App\Support\Imports\PatientImportFields;
 /**
  * Before anything is created, every row is read through the column matching (kept on the import, so the
  * import reads exactly what was checked, and suggested for the next list from the same system) and marked: ready, failed (what is wrong with it), or skipped (already on
- * file: the same name and date of birth; or twice in the list). Running it again re-checks all rows.
+ * file: the same name and date of birth; or twice in the list). Running it again re-checks all rows. It runs in the
+ * background (thousands of rows take a while), and the page follows how far it is.
  */
 class CheckPatientImport
 {
-    /** @param  array<string, ?string>  $mapping  header => field (null: not imported) */
-    public function handle(DataImport $import, array $mapping): void
+    private const CHUNK = 500;
+
+    /**
+     * The check starts with this matching (kept on the list, and remembered for the next list from the same
+     * system), in the background: false when one is already running or the list is importing.
+     *
+     * @param  array<string, ?string>  $mapping  header => field (null: not imported)
+     */
+    public function start(DataImport $import, array $mapping): bool
     {
         $mapping = array_filter($mapping);
-        $import->update(['settings' => [...($import->settings ?? []), 'mapping' => $mapping]]);   // this list's matching: what's checked is what's imported
-        foreach ($mapping as $column => $field) {   // and remembered, to suggest for the next list from the same system
+        if (! $import->startChecking(['mapping' => $mapping])) {
+            return false;
+        }
+        foreach ($mapping as $column => $field) {
             ImportColumnMapping::updateOrCreate(
                 ['source_system_name' => $import->source_system_name, 'entity' => ImportEntity::Patients, 'source_column' => $column],
                 ['target_field' => $field],
             );
         }
+        RunImportCheck::dispatch(tenant_id(), $import->id);
 
+        return true;
+    }
+
+    public function handle(DataImport $import): void
+    {
+        $mapping = $import->settings['mapping'];
         $seen = [];
-        $import->rows()->chunkById(500, function ($rows) use ($mapping, &$seen) {
+        $decided = 0;
+        $import->rows()->reorder()->chunkById(self::CHUNK, function ($rows) use ($import, $mapping, &$seen, &$decided) {
             foreach ($rows as $row) {
                 /** @var DataImportRow $row */
                 ['person' => $person, 'error' => $error] = PatientImportFields::read($row->raw_data, $mapping);
@@ -50,7 +69,9 @@ class CheckPatientImport
                 });
                 $seen[$key] ??= $row->source_row_number;
             }
+            $import->progress($decided += $rows->count());
         });
+        $import->doneChecking();
     }
 
     /**

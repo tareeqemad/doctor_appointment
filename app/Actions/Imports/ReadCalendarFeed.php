@@ -28,7 +28,7 @@ use Throwable;
 
 /**
  * An old system's calendar (its feed link, or a downloaded .ics file) becomes an import of the sessions
- * still to come, each checked at once (CheckCalendarImport). Nothing is booked until someone has seen the
+ * still to come, each then checked in the background (CheckCalendarImport). Nothing is booked until someone has seen the
  * list and says so (BookImportedSessions). A session an earlier import of this provider's calendar booked
  * that the calendar no longer has (deleted there, or its series changed) comes in too, to be cancelled:
  * only up to the calendar's last session, so a shorter file can't cancel what it doesn't cover.
@@ -88,7 +88,9 @@ class ReadCalendarFeed
         });
         $this->audit->handle(AuditAction::Create, $import, changes: ['sessions' => $ahead->count()]);   // clients' sessions brought in from outside
 
-        return $this->check->handle($import);
+        $this->check->start($import);   // in the background: the page follows it
+
+        return $import;
     }
 
     /**

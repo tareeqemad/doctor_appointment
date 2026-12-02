@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Imports\CheckPatientImport;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\ImportStatus;
 use App\Enums\PatientStatus;
+use App\Jobs\RunImportCheck;
 use App\Models\DataImport;
 use App\Models\Organization;
 use App\Models\Patient;
@@ -12,6 +14,7 @@ use App\Models\PatientConsent;
 use App\Models\Provider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -37,6 +40,15 @@ class ImportClientsTest extends TestCase
         return DataImport::latest('id')->firstOrFail();
     }
 
+    /** @return array<string, int> rows by status, as the page counts them */
+    private function counts(DataImport $import): array
+    {
+        $counts = CheckPatientImport::counts($import);
+        ksort($counts);
+
+        return $counts;
+    }
+
     public function test_a_list_is_matched_checked_and_imported_with_texts_only_where_the_client_agreed(): void
     {
         $this->setClinicSettings($this->clinic, ['people_term' => 'client']);   // the problems speak the clinic's word
@@ -58,7 +70,8 @@ class ImportClientsTest extends TestCase
             ->where('current.columns.7.field', 'texts_allowed'));
 
         $mapping = ['Client ID' => 'external_id', 'First Name' => 'first_name', 'Last Name' => 'last_name', 'DOB' => 'date_of_birth', 'Mobile' => 'phone', 'Email' => 'email', 'State' => 'state', 'SMS Consent' => 'texts_allowed'];
-        $this->post("/settings/import/{$import->id}/check", ['mapping' => $mapping])->assertSessionHas('success', '2 ready to import, 3 left out (see why below).');
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => $mapping])->assertSessionHas('success');
+        $this->assertSame(['failed' => 1, 'pending' => 2, 'skipped' => 2], $this->counts($import));
         $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page
             ->where('current.problems.0', ['line' => 3, 'status' => 'failed', 'why' => 'Can\'t read the date of birth "1990-02-30"'])
             ->where('current.problems.1.why', "Already on file ({$known->mrn})")
@@ -118,11 +131,32 @@ class ImportClientsTest extends TestCase
     {
         $import = $this->upload("First Name,Last Name,Birth Date\nRiley,Stone,2/2/1990");
         $this->post("/settings/import/{$import->id}/check", ['mapping' => ['First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth']]);
+        $import->update(['status' => ImportStatus::Importing, 'settings' => [...$import->settings, 'done_rows' => 0]]);
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.importing', ['done' => 0, 'of' => 1]));   // how far it is
         $import->update(['status' => ImportStatus::Failed]);   // the job stopped
 
         $this->post("/settings/import/{$import->id}/run")->assertSessionHas('success');
         $this->assertSame(ImportStatus::Done, $import->fresh()->status);
         $this->assertSame(1, Patient::count());
+    }
+
+    public function test_a_list_is_checked_in_the_background_and_nothing_imports_until_the_check_is_done(): void
+    {
+        Queue::fake();
+        $import = $this->upload("First Name,Last Name,Birth Date\nRiley,Stone,2/2/1990\nAvery,Brooks,5/5/1985");
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => ['First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth']])->assertSessionHas('success');
+
+        Queue::assertPushed(RunImportCheck::class);
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.checked', false)->where('current.checking', ['done' => 0, 'of' => 2]));
+        $this->post("/settings/import/{$import->id}/run")->assertStatus(409);   // still checking
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => ['First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth']])->assertStatus(409);   // one check at a time
+
+        (new RunImportCheck($this->clinic->id, $import->id))->failed(new \RuntimeException('stopped'));   // a check that stops decides nothing
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.checked', false)->where('current.check_stopped', true)->where('current.checking', null));
+
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => ['First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth']]);
+        app()->call([new RunImportCheck($this->clinic->id, $import->id), 'handle']);
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.checked', true)->where('current.check_stopped', false)->where('current.counts.pending', 2));
     }
 
     public function test_how_a_client_found_the_clinic_is_read_from_the_list(): void
@@ -170,7 +204,8 @@ class ImportClientsTest extends TestCase
             ->where('current.columns.13.field', 'status')->where('current.columns.14.field', 'provider'));
         $mapping = collect(['Internal ID' => 'external_id', 'Type' => 'chart_type', 'First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth', 'Sex' => 'sex', 'Email' => 'email', 'Phone Number' => 'phone',
             'Street Address' => 'street', 'City' => 'city', 'State' => 'state', 'Zip Code' => 'zip', 'Active' => 'status', 'Assigned Practitioner' => 'provider'])->all();
-        $this->post("/settings/import/{$import->id}/check", ['mapping' => $mapping])->assertSessionHas('success', '2 ready to import, 1 left out (see why below).');
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => $mapping]);
+        $this->assertSame(['failed' => 1, 'pending' => 2], $this->counts($import));
         $this->post("/settings/import/{$import->id}/run");
 
         $jordan = Patient::firstWhere('last_name', 'Reyes');
@@ -192,8 +227,8 @@ class ImportClientsTest extends TestCase
             "MARY,O'BRIEN,1987-3-21,TRUE,\"Szasz, Danielle, LMFT\"",
             'Leann,Typo,03/21/2087,TRUE,Danielle Szasz LMFT',
         ]));
-        $this->post("/settings/import/{$next->id}/check", ['mapping' => ['First' => 'first_name', 'Last' => 'last_name', 'DOB' => 'date_of_birth', 'Clinician' => 'provider']])
-            ->assertSessionHas('success', '2 ready to import, 1 left out (see why below).');   // a birth date ahead is a typo, not 1987
+        $this->post("/settings/import/{$next->id}/check", ['mapping' => ['First' => 'first_name', 'Last' => 'last_name', 'DOB' => 'date_of_birth', 'Clinician' => 'provider']]);
+        $this->assertSame(['failed' => 1, 'pending' => 2], $this->counts($next));   // a birth date ahead is a typo, not 1987
         $this->post("/settings/import/{$next->id}/run")->assertSessionHas('success');
 
         $sean = Patient::firstWhere('last_name', 'McDonald');   // as written, not "Mcdonald"
