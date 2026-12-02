@@ -25,7 +25,6 @@ use App\Models\Role;
 use App\Models\ScheduleTemplate;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Support\BlindIndex;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
@@ -42,10 +41,10 @@ use Illuminate\Support\Str;
  * says 15 and 20 minutes), and the wording of the starting intake forms (not in use until she reviews them).
  * Pulse's crisis rules wait for her approval (Settings → Pulse safety): a clinician signs those off.
  *
- * Sign-ins: Danielle at WISE_MIND_EMAIL (the clinic's published address by default), Elijah at
- * WISE_MIND_ELIJAH_EMAIL (without it he is a provider who doesn't sign in). Each gets a temporary password,
- * printed once, that they replace with their own at first sign-in; WISE_MIND_PASSWORD (development only)
- * sets a password that stays. WISE_MIND_PHONE: her mobile, for crisis and request alerts, never in the code.
+ * Danielle signs in at the clinic's published address with a temporary password, printed once, that she
+ * replaces with her own at first sign-in (WISE_MIND_PASSWORD, development only, sets one that stays).
+ * Elijah is on the calendar; he signs in once she invites him (Settings → Staff & roles). Who is texted in
+ * a crisis is hers to set (Settings → Crisis alerts): it is saved only once a test text reached that phone.
  *
  * Made-up clients for screenshots and demos: WiseMindSampleSeeder (never on a real server).
  */
@@ -54,6 +53,9 @@ class WiseMindClinicSeeder extends Seeder
     public const NAME = 'The Wise Mind Group';
 
     private const TIMEZONE = 'America/Denver';
+
+    /** How Danielle signs in: the clinic's published address (she can change it in her account). */
+    private const EMAIL = 'hello@thewisemindgroup.com';
 
     public function run(): void
     {
@@ -68,13 +70,9 @@ class WiseMindClinicSeeder extends Seeder
         $online = Location::create(['name' => 'Online (Utah & California)', 'phone' => '(415) 340-1340', 'timezone' => self::TIMEZONE]);
         ClinicPhoneNumber::create(['number' => '+14153401340']);
 
-        [$danielleUser, $danielleSignIn] = $this->staff($clinic, 'Danielle Szasz, LMFT', env('WISE_MIND_EMAIL', 'hello@thewisemindgroup.com'), InstallSystemRoles::CLINIC_ADMIN);
-        [$elijahUser, $elijahSignIn] = env('WISE_MIND_ELIJAH_EMAIL') ? $this->staff($clinic, 'Elijah Szasz', env('WISE_MIND_ELIJAH_EMAIL'), 'provider') : [null, null];
+        [$danielleUser, $danielleSignIn] = $this->staff($clinic, 'Danielle Szasz, LMFT', self::EMAIL, InstallSystemRoles::CLINIC_ADMIN);
 
-        $mobile = env('WISE_MIND_PHONE') ? BlindIndex::normalizePhone(env('WISE_MIND_PHONE')) : null;   // her own phone: never in the code
         ClinicSettings::current()->update([
-            'urgent_alert_phone' => $mobile,    // a crisis: texted at once
-            'request_alert_phone' => $mobile,   // requests about to run out of time
             'late_cancel_hours' => 24,
             'notes_from' => today()->toDateString(),   // her notes before Vistora stay in SessionsHealth
             'note_format' => 'soap',
@@ -90,7 +88,7 @@ class WiseMindClinicSeeder extends Seeder
             'specialty' => 'marriage_family_therapy', 'color' => '#2EC4B6',
         ]);
         $danielle->licenses()->createMany([['state' => 'UT', 'license_number' => '12426463-3902'], ['state' => 'CA', 'license_number' => '96675']]);
-        $elijah = Provider::create(['user_id' => $elijahUser?->id, 'first_name' => 'Elijah', 'last_name' => 'Szasz', 'credential_suffix' => 'PRT Coach', 'color' => '#7C5CFF']);
+        $elijah = Provider::create(['first_name' => 'Elijah', 'last_name' => 'Szasz', 'credential_suffix' => 'PRT Coach', 'color' => '#7C5CFF']);
         foreach ([$danielle, $elijah] as $provider) {
             $provider->locations()->attach($online->id, ['organization_id' => $clinic->id]);
         }
@@ -105,9 +103,7 @@ class WiseMindClinicSeeder extends Seeder
         ]);
         app(TenantContext::class)->organizationId = null;
 
-        foreach (array_filter([$danielleSignIn, $elijahSignIn]) as $signIn) {
-            $this->command?->info(self::NAME.": {$signIn}");
-        }
+        $this->command?->info(self::NAME.": {$danielleSignIn}");
     }
 
     /**
