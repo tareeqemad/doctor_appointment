@@ -12,7 +12,7 @@ import FilterField from '@/components/index/FilterField.vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
-const { w, showMrn, oneProvider } = useWords();
+const { w, showMrn } = useWords();
 
 const props = defineProps({
     patient: Object,
@@ -74,21 +74,18 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
             <span><b>Due a follow-up.</b> {{ glance.follow_up }}</span>
         </p>
         <div class="chart-glance" role="list" aria-label="At a glance">
+            <!-- what the lists below don't say on their own (they show the last and next one) -->
             <div role="listitem">
                 <b>{{ glance.completed }}</b>
-                <small>{{ glance.completed === 1 ? 'session' : 'sessions' }}</small>
+                <small>{{ glance.completed === 1 ? w(':visit held') : w(':visits held') }}</small>
             </div>
-            <div role="listitem">
-                <b>{{ glance.next ?? '—' }}</b>
-                <small>{{ w('next :visit') }}</small>
+            <div role="listitem" :class="{ 'is-flag': glance.no_shows > 0 }">
+                <b>{{ glance.no_shows }}</b>
+                <small>missed</small>
             </div>
-            <div role="listitem">
-                <b>{{ glance.last ?? '—' }}</b>
-                <small>{{ w('last :visit') }}</small>
-            </div>
-            <div role="listitem" :class="{ 'is-flag': glance.late_cancels + glance.no_shows > 0 }">
-                <b>{{ glance.late_cancels }} · {{ glance.no_shows }}</b>
-                <small>late cancels · no-shows</small>
+            <div role="listitem" :class="{ 'is-flag': glance.late_cancels > 0 }">
+                <b>{{ glance.late_cancels }}</b>
+                <small>cancelled late</small>
             </div>
         </div>
 
@@ -162,7 +159,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     <ul v-if="upcoming.length" class="chart-list">
                         <li v-for="visit in upcoming" :key="visit.ulid">
                             <span>
-                                <b>{{ visit.when }}</b> · {{ visit.what }}<template v-if="!oneProvider()"> with {{ visit.with }}</template> · {{ visit.where }}
+                                <b>{{ visit.when }}</b> · {{ visit.what }}<template v-if="visit.with"> with {{ visit.with }}</template> · {{ visit.where }}
                                 <small v-if="visit.together" class="chart-together"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}</small>
                             </span>
                             <StatusBadge :status="visit.status" />
@@ -178,7 +175,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     <ul v-if="past.length" class="chart-list">
                         <li v-for="visit in past" :key="visit.ulid">
                             <span>
-                                {{ visit.when }} · {{ visit.what }}<template v-if="!oneProvider()"> with {{ visit.with }}</template>
+                                {{ visit.when }} · {{ visit.what }}<template v-if="visit.with"> with {{ visit.with }}</template>
                                 <small v-if="visit.together" class="chart-together"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}</small>
                             </span>
                             <span class="chart-visit-status">
@@ -201,12 +198,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                             <small>{{ n.format }} · {{ n.signed ? 'signed' : 'draft' }}</small>
                         </li>
                     </ul>
-                    <p v-else-if="!groups.some((g) => g.notes)" class="chart-empty">No notes yet.</p>
-                    <p v-for="g in groups.filter((g) => g.notes)" :key="g.ulid" class="chart-more">
-                        <i class="ti ti-users" aria-hidden="true"></i>
-                        {{ g.notes }} {{ g.notes === 1 ? 'note' : 'notes' }} {{ w('from :visits with') }} {{ g.others }}:
-                        <Link :href="`/client-groups/${g.ulid}`" class="plain-link">on {{ g.name }}'s page</Link>
-                    </p>
+                    <p v-else class="chart-empty">{{ groups.length ? w('None of their own :visits yet; those together are under Seen together.') : 'No notes yet.' }}</p>
                 </Card>
 
             </div>

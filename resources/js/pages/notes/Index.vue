@@ -6,6 +6,7 @@ import Card from '@/components/Card.vue';
 import PatientCell from '@/components/PatientCell.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
 import { router } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const { w, oneProvider } = useWords();
 
@@ -17,6 +18,8 @@ const props = defineProps({
 });
 
 const pickProvider = (provider) => router.get('/notes', { provider });
+/** A provider column says something only with everyone's notes listed (one provider picked above, or a practice of one, says it already). */
+const showProvider = computed(() => props.provider === 'all' && !oneProvider());
 const write = (row) => router.get(`/visits/${row.ulid}/note`);
 </script>
 
@@ -37,7 +40,7 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
                 :rows="visits.data"
                 :total="total"
                 noun="note"
-                :columns="[w(':Person'), 'When', 'Type', ...(oneProvider() ? [] : ['Provider']), 'Note due', '']"
+                :columns="[w(':Person'), 'When', 'Type', ...(showProvider ? ['Provider'] : []), 'Note due', '']"
                 empty-icon="ti ti-notes"
                 :empty-message="w('All caught up: every :visit has a signed note.')"
                 clickable
@@ -50,7 +53,7 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
                     </td>
                     <td class="text-nowrap">{{ row.when }}</td>
                     <td>{{ row.what }}</td>
-                    <td v-if="!oneProvider()">{{ row.with }}</td>
+                    <td v-if="showProvider">{{ row.with }}</td>
                     <td class="text-nowrap" :class="{ 'notes-late': row.overdue }">
                         <i v-if="row.overdue" class="ti ti-alert-triangle" aria-hidden="true"></i> {{ row.due }}
                         <small v-if="row.draft" class="notes-draft">{{ row.draft }}</small>

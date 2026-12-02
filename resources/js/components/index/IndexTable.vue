@@ -98,7 +98,8 @@ watch(
         </template>
     </InfiniteScroll>
 
-    <div v-if="total > 0" class="index-footer">
+    <!-- only while more are still to load: with all of them on screen, the count is the page's title's to say -->
+    <div v-if="total > rows.length" class="index-footer">
         <span>
             Showing <b>{{ rows.length.toLocaleString('en-US') }}</b> of <b>{{ total.toLocaleString('en-US') }}</b>
             {{ total === 1 ? noun : `${noun}s` }}

@@ -159,7 +159,7 @@ const save = () => {
 
 <template>
     <AppPage title="Schedules" trail>
-        <Card class="index-card" title="Schedules" flush>
+        <Card class="index-card" flush>
             <template #actions>
                 <ActionButton action="add" @click="open()">New schedule</ActionButton>
             </template>

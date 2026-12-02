@@ -104,7 +104,7 @@ class PatientController extends Controller
                 'ulid' => $visit->ulid,
                 'when' => $visit->localStart()->format('D, M j, Y g:i A'),
                 'what' => $visit->appointmentType->name,
-                'with' => $visit->provider->display_name,
+                'with' => $visit->provider_id === $chart->primary_provider_id ? null : $visit->provider->display_name,   // their own provider goes without saying (Contact shows it)
                 'where' => $visit->visit_mode === VisitMode::Telehealth ? 'Video' : $visit->location->name,
                 'status' => badge($visit->status),
                 'is_late' => $visit->is_late_cancellation,
@@ -153,16 +153,13 @@ class PatientController extends Controller
                 ]) : null,
             'groupKinds' => fn () => ClientGroupKind::options(),
             'groups' => fn () => $chart->clientGroups()->with('members')
-                ->withMin(['appointments as next_at' => fn ($q) => $q->reorder()->ahead()], 'starts_at')   // one query for all their groups
                 ->when(request()->user()->can('notes.write'), fn ($q) => $q->withCount('notes'))
                 ->get()->map(fn (ClientGroup $group) => [
                     'ulid' => $group->ulid,
                     'kind' => $group->kind->label(),
                     'name' => $group->name,
                     'ended' => $group->ended_on?->format('M j, Y'),
-                    'others' => $group->othersThan($chart),
                     'notes' => $group->notes_count ?? null,   // only for whoever writes notes
-                    'next' => $group->next_at ? CarbonImmutable::parse($group->next_at)->setTimezone(Organization::current()->timezone)->format('D, M j · g:i A') : null,
                 ]),
             'canBook' => request()->user()->can('appointments.book') && $chart->status === PatientStatus::Active,
             'phones' => $chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
@@ -220,26 +217,22 @@ class PatientController extends Controller
     }
 
     /**
-     * The chart's "at a glance": sessions held, missed and cancelled late (as stamped when it happened),
-     * the last and next session, and whether the client is due a follow-up. One query over their visits.
+     * The chart's "at a glance": what the session lists don't say on their own (they show the last and next
+     * one): how many held, missed and cancelled late, and whether the client is due a follow-up.
      *
-     * @return array{completed: int, no_shows: int, late_cancels: int, cancels: int, last: ?string, next: ?string, follow_up: ?string}
+     * @return array{completed: int, no_shows: int, late_cancels: int, follow_up: ?string}
      */
     private function glance(Patient $chart): array
     {
-        $ahead = collect(AppointmentStatus::blocking())->map(fn (AppointmentStatus $s) => "'{$s->value}'")->implode(',');
         // over every session they're in: came, missed (a no-show, or absent from one held with others)
         $row = $chart->sessions()->toBase()->selectRaw("
             count(*) filter (where attendance = 'attended') as completed,
             count(*) filter (where attendance = 'absent') as no_shows,
             count(*) filter (where is_late_cancellation) as late_cancels,
-            count(*) filter (where status = 'cancelled' and cancelled_by_party = 'patient' and not is_late_cancellation) as cancels,
-            max(starts_at) filter (where attendance = 'attended') as last_at,
-            min(starts_at) filter (where attendance = 'expected' and status in ({$ahead}) and starts_at >= now()) as next_at
+            max(starts_at) filter (where attendance = 'attended') as last_at
         ")->first();
 
         $last = $row->last_at ? CarbonImmutable::parse($row->last_at) : null;
-        $timezone = Organization::current()->timezone;   // the date as the clinic sees it
         $days = ClinicSettings::current()->follow_up_after_days;
         $isDue = $days > 0 && Patient::whereKey($chart->id)->dueFollowUp($days)->exists();   // the same rule as the follow-up list
 
@@ -247,9 +240,6 @@ class PatientController extends Controller
             'completed' => (int) $row->completed,
             'no_shows' => (int) $row->no_shows,
             'late_cancels' => (int) $row->late_cancels,
-            'cancels' => (int) $row->cancels,
-            'last' => $last?->diffForHumans(),
-            'next' => $row->next_at ? CarbonImmutable::parse($row->next_at)->setTimezone($timezone)->format('D, M j') : null,
             'follow_up' => $isDue ? clinic_words("Nothing booked since the last :visit {$last->diffForHumans()}.") : null,
         ];
     }

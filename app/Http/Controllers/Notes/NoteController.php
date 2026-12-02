@@ -140,7 +140,7 @@ class NoteController extends Controller
             ],
             'earlier' => $earlier->map(fn (ProgressNote $shown) => [
                 'when' => $appointment->inLocalTime(CarbonImmutable::parse($shown->visit_at))->format('M j, Y'),
-                'by' => $shown->provider->display_name,
+                'by' => $shown->provider_id === $appointment->provider_id ? null : $shown->provider->display_name,   // the same provider goes without saying
                 'format' => $shown->format->value,
                 'content' => $shown->content,
             ]),

@@ -456,7 +456,7 @@ function setStatus(status) {
 </script>
 
 <template>
-    <AppPage title="Calendar" :breadcrumbs="[{ label: 'Appointments' }]" trail>
+    <AppPage title="Calendar" :breadcrumbs="[{ label: w(':Visits') }]" trail>
         <template #actions>
             <ActionButton v-if="canBook" action="add" @click="openBooking()">{{ w('Book :visit') }}</ActionButton>
         </template>
@@ -507,7 +507,7 @@ function setStatus(status) {
                     <h3>
                         {{ column.title }}
                         <small
-                            >{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? 'visit' : 'visits'
+                            >{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? w(':visit') : w(':visits')
                             }}<template v-if="!column.blocks.length"> · not working</template></small
                         >
                     </h3>
@@ -539,7 +539,7 @@ function setStatus(status) {
                         <div>
                             <strong>{{ column.title }}</strong>
                             <small
-                                >{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? 'visit' : 'visits'
+                                >{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? w(':visit') : w(':visits')
                                 }}<template v-if="!column.blocks.length"> · not working</template></small
                             >
                         </div>
@@ -774,19 +774,18 @@ function setStatus(status) {
                     <dd>
                         {{ providers.find((p) => p.ulid === visit.provider)?.name }}
                     </dd>
-                    <template v-if="visit.phone">
-                        <dt>Phone</dt>
-                        <dd>
-                            <a :href="`tel:${visit.phone}`" class="plain-link">{{ visit.phone }}</a>
-                        </dd>
-                    </template>
+                    <!-- who it's with, each named once: the title names them; here how to reach them and their charts -->
                     <template v-if="visit.together">
-                        <dt>Together</dt>
+                        <dt>People</dt>
                         <dd>
-                            <Link :href="`/client-groups/${visit.group_ulid}`" class="visit-link"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}'s page</Link>
                             <ul class="visit-people">
                                 <li v-for="person in visit.people" :key="person.ulid">
-                                    <Link :href="`/patients/${person.ulid}`" class="plain-link">{{ person.name }}</Link>
+                                    <span>
+                                        <Link :href="`/patients/${person.ulid}`" class="plain-link">{{ person.name }}</Link>
+                                        <small v-if="person.ulid === visit.patient_ulid" class="text-muted">
+                                            · main contact<template v-if="visit.phone"> · <a :href="`tel:${visit.phone}`" class="plain-link">{{ visit.phone }}</a></template>
+                                        </small>
+                                    </span>
                                     <!-- held: mark who came (the session counts for each person by this) -->
                                     <span v-if="visit.status.value === 'completed'" class="segmented is-small" role="radiogroup" :aria-label="`Did ${person.name} come?`">
                                         <button
@@ -805,13 +804,16 @@ function setStatus(status) {
                                 </li>
                             </ul>
                             <small v-if="visit.status.value !== 'completed' && visit.is_active" class="text-muted">Once it's held, mark anyone who didn't come.</small>
+                            <Link :href="`/client-groups/${visit.group_ulid}`" class="visit-link"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}'s page</Link>
                         </dd>
                     </template>
-                    <dt>{{ visit.together ? 'Main contact' : w(':Person') }}</dt>
-                    <dd>
-                        <template v-if="visit.together">{{ visit.contact }} · </template>{{ visit.patient_detail }}
-                        <Link :href="`/patients/${visit.patient_ulid}`" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
-                    </dd>
+                    <template v-else>
+                        <dt>{{ w(':Person') }}</dt>
+                        <dd>
+                            {{ visit.patient_detail }}<template v-if="visit.phone"> · <a :href="`tel:${visit.phone}`" class="plain-link">{{ visit.phone }}</a></template>
+                            <Link :href="`/patients/${visit.patient_ulid}`" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
+                        </dd>
+                    </template>
                     <dt>Booked by</dt>
                     <dd>{{ visit.booked_by }}</dd>
                     <template v-if="visit.series">

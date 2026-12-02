@@ -66,7 +66,7 @@
 /* At a glance: four facts above the visits, then a follow-up note when one is due */
 .chart-glance {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.75rem;
     margin-bottom: 1rem;
 }

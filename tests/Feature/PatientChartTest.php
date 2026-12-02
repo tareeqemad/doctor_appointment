@@ -85,7 +85,7 @@ class PatientChartTest extends TestCase
 
         // the clinic changes its window later: what happened stays as it was
         ClinicSettings::for($this->clinic->id)->update(['late_cancel_hours' => 0, 'late_cancel_policy' => null]);
-        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.late_cancels', 1)->where('glance.cancels', 2));
+        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.late_cancels', 1));
     }
 
     public function test_a_client_with_nothing_booked_weeks_after_their_last_session_is_due_a_follow_up(): void
@@ -95,13 +95,13 @@ class PatientChartTest extends TestCase
 
         $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page
             ->where('glance.completed', 1)
-            ->where('glance.next', null)
+            ->has('upcoming', 0)
             ->where('glance.follow_up', fn ($note) => str_starts_with($note, 'Nothing booked since the last visit')));
         $this->assertSame([$patient->id], Patient::where('organization_id', $this->clinic->id)->dueFollowUp(21)->pluck('id')->all());
 
         // booked again: no longer due
         Appointment::factory()->for($this->clinic)->create(['patient_id' => $patient->id, 'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHour()]);
-        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.follow_up', null)->whereNot('glance.next', null));
+        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.follow_up', null)->has('upcoming', 1));
         $this->assertSame(0, Patient::where('organization_id', $this->clinic->id)->dueFollowUp(21)->count());
     }
 }

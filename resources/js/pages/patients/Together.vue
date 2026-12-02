@@ -8,7 +8,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { useWords } from '@/composables/useWords';
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 /*
  | A couple or family seen together: its people (each with their own chart), the sessions they have
@@ -34,10 +34,17 @@ const stopping = ref(false);
 const stopForm = useForm({});
 const stop = () => stopForm.delete(`/client-groups/${props.group.ulid}`, { preserveScroll: true, onFinish: () => (stopping.value = false) });
 const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note due' };
+
+/** What every session of theirs has in common (type, provider) is said once, in the header; rows say only what differs. */
+const all = computed(() => [...props.upcoming, ...props.past]);
+const sameOf = (field) => (all.value.length && all.value.every((s) => s[field] === all.value[0][field]) ? all.value[0][field] : null);
+const sameWhat = computed(() => sameOf('what'));
+const sameWith = computed(() => sameOf('with'));
+const sessionLine = (session) => [!sameWhat.value && session.what, !sameWith.value && !oneProvider() && `with ${session.with}`].filter(Boolean).join(' ');
 </script>
 
 <template>
-    <AppPage :title="group.name" :subtitle="group.ended ? `${group.kind} · not seen together since ${group.ended}` : `${group.kind} · seen together`" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
+    <AppPage :title="group.name" :subtitle="[group.kind, sameWhat, sameWith && !oneProvider() ? `with ${sameWith}` : null, group.ended ? `not seen together since ${group.ended}` : null].filter(Boolean).join(' · ')" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
         <template #actions>
             <ActionButton v-if="canBook" action="book" size="sm" @click="router.visit(bookTogether())">{{ w('Book :a_visit together') }}</ActionButton>
         </template>
@@ -69,7 +76,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
                 <Card :title="w('Upcoming :visits')">
                     <ul v-if="upcoming.length" class="chart-list">
                         <li v-for="session in upcoming" :key="session.ulid">
-                            <span><b>{{ session.when }}</b> · {{ session.what }}<template v-if="!oneProvider()"> with {{ session.with }}</template></span>
+                            <span><b>{{ session.when }}</b><template v-if="sessionLine(session)"> · {{ sessionLine(session) }}</template></span>
                             <StatusBadge :status="session.status" />
                         </li>
                     </ul>
@@ -80,7 +87,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
                     <ul v-if="past.length" class="chart-list">
                         <li v-for="session in past" :key="session.ulid">
                             <span>
-                                {{ session.when }} · {{ session.what }}
+                                {{ session.when }}<template v-if="sessionLine(session)"> · {{ sessionLine(session) }}</template>
                                 <small v-if="session.absent.length" class="chart-late">{{ session.absent.join(' & ') }} didn't come</small>
                             </span>
                             <span class="chart-visit-status">

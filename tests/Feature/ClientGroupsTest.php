@@ -83,10 +83,8 @@ class ClientGroupsTest extends TestCase
         $this->get("/patients/{$this->sam->ulid}")->assertInertia(fn (Assert $page) => $page
             ->where('upcoming.0.ulid', $session->ulid)
             ->where('upcoming.0.together', 'with Alex')
-            ->where('glance.next', fn ($next) => $next !== null)
             ->where('groups.0.name', 'Alex & Sam Rivera')
-            ->where('groups.0.others', 'Alex')
-            ->where('groups.0.next', 'Tue, Mar 2 · 9:00 AM'));
+            ->where('groups.0.ended', null));
         $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
             ->component('patients/Together')
             ->where('group.members.0.is_main', true)

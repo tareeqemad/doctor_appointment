@@ -125,7 +125,8 @@ class InboxItemController extends Controller
             'priority' => $task->priority->value,
             'priority_label' => $task->priority->label(),
             // a task a patient's text started says so (Vistora made it, but they asked)
-            'created' => ($task->texts->first()?->direction === Direction::Inbound ? 'Patient texted' : $task->created_by_type->label()).' · '.$task->created_at->diffForHumans(),
+            // who opened it, unless a text from them did (the title says so already)
+            'created' => ($task->texts->first()?->direction === Direction::Inbound ? '' : $task->created_by_type->label().' · ').$task->created_at->diffForHumans(),
             'due' => $task->due_at?->diffForHumans(),
             'claimed_by' => $task->claimedBy?->name,
             'is_mine' => $task->claimed_by_user_id === auth()->id(),

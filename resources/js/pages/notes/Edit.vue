@@ -136,7 +136,7 @@ const opened = ref(0); // the earlier note shown in full
 <template>
     <AppPage
         :title="`Note: ${client.name}`"
-        :subtitle="`${visit.when} · ${visit.what} · ${w(':visit')} ${visit.session}${visit.together ? ' together' : ''}`"
+        :subtitle="`${visit.when} · ${visit.what} #${visit.session}${visit.together ? ' together' : ''}`"
         :breadcrumbs="[{ label: 'Notes', url: '/notes' }]"
         trail
     >
@@ -228,7 +228,7 @@ const opened = ref(0); // the earlier note shown in full
                         <small v-else-if="isSigned" class="text-muted">
                             <i class="ti ti-lock" aria-hidden="true"></i> Signed {{ note.signed.at }}{{ note.signed.by ? ` by ${note.signed.by}` : '' }}. A signed note doesn't change.
                         </small>
-                        <small v-else class="text-muted">{{ isHeld ? "Only the visit's provider writes this note." : 'A note is written once the session has happened.' }}</small>
+                        <small v-else class="text-muted">{{ isHeld ? w("Only the :visit's provider writes this note.") : w('A note is written once the :visit has happened.') }}</small>
                     </template>
                 </Card>
 
@@ -268,7 +268,7 @@ const opened = ref(0); // the earlier note shown in full
                         <li v-for="(n, i) in earlier" :key="i" :class="{ 'is-open': opened === i }">
                             <button type="button" @click="opened = opened === i ? -1 : i">
                                 <b>{{ n.when }}</b>
-                                <small>{{ formatOf(n.format).label }} · {{ n.by }}</small>
+                                <small>{{ formatOf(n.format).label }}<template v-if="n.by"> · {{ n.by }}</template></small>
                                 <i class="ti ti-chevron-down" aria-hidden="true"></i>
                             </button>
                             <dl v-if="opened === i">

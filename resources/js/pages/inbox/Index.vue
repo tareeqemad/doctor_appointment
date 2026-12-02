@@ -258,7 +258,7 @@ watch(
             <button v-if="crisis && tab !== 'urgent'" type="button" class="inbox-crisis" @click="go('urgent')">
                 <i class="ti ti-alert-triangle" aria-hidden="true"></i>
                 <span
-                    ><b>{{ crisis.count }} crisis {{ crisis.count === 1 ? 'call' : 'calls' }} waiting</b> · the oldest {{ crisis.oldest }}</span
+                    ><b>{{ crisis.count === 1 ? 'A crisis call is' : 'Crisis calls are' }} waiting</b> · the oldest {{ crisis.oldest }}</span
                 >
                 <span class="inbox-crisis-go">Open now <i class="ti ti-arrow-right" aria-hidden="true"></i></span>
             </button>
@@ -327,7 +327,7 @@ watch(
                         <div v-if="canPick && rows.length" class="inbox-bulk">
                             <label class="form-check mb-0">
                                 <input v-model="allPicked" class="form-check-input" type="checkbox" />
-                                <span class="form-check-label">{{ picked.length ? `${picked.length} selected` : `${total} in ${counts.find((c) => c.key === tab)?.label}` }}</span>
+                                <span class="form-check-label">{{ picked.length ? `${picked.length} selected` : 'Select all' }}</span>
                             </label>
                             <template v-if="picked.length">
                                 <ActionButton v-if="isRequests" action="confirm" size="sm" @click="approve(visitOf(picked))">Approve {{ picked.length }}</ActionButton>
@@ -600,7 +600,7 @@ watch(
                                 <ActionButton action="text" size="sm" @click="writingText = true">Text them</ActionButton>
                             </p>
                             <section v-else-if="detail.texts?.length || writingText" class="inbox-conversation" aria-label="Texts">
-                                <p class="form-note mb-2"><i class="ti ti-message" aria-hidden="true"></i> Texts with {{ detail.callback_phone }}</p>
+                                <p class="form-note mb-2"><i class="ti ti-message" aria-hidden="true"></i> Texts</p>
                                 <div v-if="detail.texts.length" class="transcript">
                                     <p v-for="(text, t) in detail.texts" :key="t" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
                                         <b>{{ text.from === 'patient' ? w(':Person') : text.by }} · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>

@@ -30,7 +30,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 
 <template>
     <AppPage :title="w(':People')" trail>
-        <Card class="index-card" :title="w(':People')" flush>
+        <Card class="index-card" flush>
             <template v-if="possibleDuplicates" #actions>
                 <Link href="/patients/duplicates" class="plain-link"
                     ><i class="ti ti-copy" aria-hidden="true"></i> {{ possibleDuplicates > 50 ? '50+' : possibleDuplicates }} possible duplicate

@@ -52,11 +52,9 @@ const save = () =>
             <li v-for="group in groups" :key="group.ulid" :class="{ 'is-ended': group.ended }">
                 <Link :href="`/client-groups/${group.ulid}`" class="together-link">
                     <span class="chip">{{ group.kind }}</span>
-                    <span>
-                        <b>{{ group.name }}</b>
-                        <small>with {{ group.others }}</small>
-                    </span>
-                    <small class="together-next">{{ group.ended ? `Ended ${group.ended}` : group.next ? `Next: ${group.next}` : 'Nothing booked together' }}</small>
+                    <b>{{ group.name }}</b>
+                    <!-- what this line alone tells: when it ended, or the notes of their sessions (the next one is in the lists) -->
+                    <small class="together-next">{{ group.ended ? `Ended ${group.ended}` : group.notes ? `${group.notes} ${group.notes === 1 ? 'note' : 'notes'}` : '' }}</small>
                     <i class="ti ti-chevron-right" aria-hidden="true"></i>
                 </Link>
             </li>

@@ -122,7 +122,6 @@ class CalendarController extends Controller
                 'initials' => $appointment->shownAs()['initials'],
                 'together' => $appointment->clientGroup?->kind->label(),   // a couple or family session
                 'group_ulid' => $appointment->clientGroup?->ulid,
-                'contact' => $appointment->patient->full_name,   // who is texted and billed for it
                 // who is in it, and whether they came (a held session with others marks each person)
                 'people' => $appointment->clientGroup ? $appointment->attendees->map(fn (AppointmentAttendee $person) => [
                     'ulid' => $person->patient->ulid,

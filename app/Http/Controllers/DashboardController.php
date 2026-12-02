@@ -51,7 +51,7 @@ class DashboardController extends Controller
                     'delta' => ['value' => ($todaysVisits['total'] ?? 0) - ($sameDayLastWeek['total'] ?? 0), 'period' => 'vs last '.$now->format('l'), 'upIsGood' => true],
                     'trend' => $trendDays->map(fn (CarbonImmutable $day) => $perDay->get($day->toDateString())['total'] ?? 0)->values(),
                     'trendLabel' => clinic_words(':Visits per weekday, last ').self::TREND_DAYS.' weekdays',
-                    'hint' => $this->scheduled()->whereBetween('starts_at', [$now->utc(), $today->endOfDay()->utc()])->count().' still to come',
+                    'hint' => $this->stillToComeToday($now, $today, $todaysVisits['total'] ?? 0),
                 ],
                 [
                     'label' => 'In the clinic now',
@@ -95,6 +95,14 @@ class DashboardController extends Controller
             ->filter(fn (array $item) => $item['count'] > 0)
             ->values()
             ->all();
+    }
+
+    /** How many of today's are still to come, said only once some are behind (with none yet, it's the number above). */
+    private function stillToComeToday(CarbonImmutable $now, CarbonImmutable $today, int $total): ?string
+    {
+        $ahead = $this->scheduled()->whereBetween('starts_at', [$now->utc(), $today->endOfDay()->utc()])->count();
+
+        return $ahead < $total ? "{$ahead} still to come" : null;
     }
 
     /** Appointments that take a slot or happened: everything except cancelled and expired. */
