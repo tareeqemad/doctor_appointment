@@ -9,13 +9,16 @@ use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\CancellationParty;
 use App\Enums\ConfirmationMethod;
+use App\Enums\MessagePrivacy;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PatientLinks\UnlockLinkRequest;
 use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\PatientAccessToken;
 use App\Services\AvailabilityService;
 use App\Support\Messaging\ClientTime;
+use App\Support\PatientLinks\LinkStepUp;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -34,6 +37,8 @@ class VisitLinkController extends Controller
         $link = $this->link($request);
         $visit = $link->appointment;
         $clinic = Organization::findOrFail($visit->organization_id);
+        // a discreet client's link shows who and where only after their date of birth: someone else may hold the phone
+        $locked = $link->patient->messagePrivacy() === MessagePrivacy::Discreet && ! LinkStepUp::isDone($request, $link);
 
         return Inertia::render('visit/Show', [
             'token' => $request->route('token'),
@@ -41,9 +46,10 @@ class VisitLinkController extends Controller
             'visit' => [
                 'first_name' => $link->patient->preferred_name ?: $link->patient->first_name,
                 'when' => ClientTime::say($visit->starts_at, $link->patient, $visit->location->timezone, 'l, F j \a\t g:i A'),   // their time
-                'with' => $visit->provider->display_name,
-                'where' => $visit->visit_mode->placeForPatients($visit->location),
-                'video_url' => $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,
+                'details_locked' => $locked,
+                'with' => $locked ? null : $visit->provider->display_name,
+                'where' => $locked ? null : $visit->visit_mode->placeForPatients($visit->location),
+                'video_url' => ! $locked && $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,
                 'status' => $visit->status->value,
                 'is_confirmed_by_patient' => $visit->confirmation_method === ConfirmationMethod::Link,
                 // a request was never confirmed: withdrawing it is never a late cancellation
@@ -58,6 +64,14 @@ class VisitLinkController extends Controller
                 'forms_waiting' => $link->patient->forms()->open()->count(),
             ],
         ]);
+    }
+
+    /** Their date of birth: the details open in this browser (LinkStepUp). */
+    public function unlock(UnlockLinkRequest $request): RedirectResponse
+    {
+        $wrong = LinkStepUp::attempt($request, $this->link($request), $request->validated('date_of_birth'));
+
+        return $wrong === null ? back() : back()->withErrors(['date_of_birth' => $wrong]);
     }
 
     public function confirm(Request $request, ChangeAppointmentStatus $changeStatus): RedirectResponse

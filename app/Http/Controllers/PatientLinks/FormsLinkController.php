@@ -6,10 +6,11 @@ use App\Actions\Forms\SaveFormAnswers;
 use App\Enums\PatientFormStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PatientLinks\SaveFormAnswersRequest;
-use App\Http\Requests\PatientLinks\UnlockFormsRequest;
+use App\Http\Requests\PatientLinks\UnlockLinkRequest;
 use App\Models\Organization;
 use App\Models\PatientAccessToken;
 use App\Models\PatientForm;
+use App\Support\PatientLinks\LinkStepUp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,9 +23,6 @@ use Inertia\Response;
  */
 class FormsLinkController extends Controller
 {
-    /** Wrong dates of birth before the link stops working. */
-    public const MOST_TRIES = 5;
-
     public function show(Request $request): Response
     {
         $link = $this->link($request);
@@ -52,22 +50,11 @@ class FormsLinkController extends Controller
         ]);
     }
 
-    public function unlock(UnlockFormsRequest $request): RedirectResponse
+    public function unlock(UnlockLinkRequest $request): RedirectResponse
     {
-        $link = $this->link($request);
+        $wrong = LinkStepUp::attempt($request, $this->link($request), $request->validated('date_of_birth'));
 
-        if ($link->patient->date_of_birth->toDateString() === $request->validated('date_of_birth')) {
-            $request->session()->put($this->unlockKey($link), true);
-            $link->forceFill(['stepped_up_at' => now()])->save();
-
-            return back();
-        }
-
-        $link->forceFill(['failed_step_ups' => $link->failed_step_ups + 1, 'revoked_at' => $link->failed_step_ups + 1 >= self::MOST_TRIES ? now() : null])->save();
-
-        return back()->withErrors(['date_of_birth' => $link->revoked_at
-            ? 'That doesn’t match. This link no longer works: ask the clinic for a new one.'
-            : 'That doesn’t match what the clinic has. Try again.']);
+        return $wrong === null ? back() : back()->withErrors(['date_of_birth' => $wrong]);
     }
 
     public function edit(Request $request): Response
@@ -110,12 +97,7 @@ class FormsLinkController extends Controller
 
     private function isUnlocked(Request $request, PatientAccessToken $link): bool
     {
-        return $request->session()->get($this->unlockKey($link), false) === true;
-    }
-
-    private function unlockKey(PatientAccessToken $link): string
-    {
-        return "forms-link.{$link->id}";
+        return LinkStepUp::isDone($request, $link);
     }
 
     /** The link, counted as used. */

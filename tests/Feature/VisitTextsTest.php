@@ -170,7 +170,9 @@ class VisitTextsTest extends TestCase
             ->where('clinic', 'Calm Mind')
             ->where('visit.first_name', 'Jordan')
             ->where('visit.when', 'Wednesday, March 3 at 10:00 AM')
-            ->where('visit.where', 'Salt Lake office'));
+            ->where('visit.details_locked', true));   // discreet: where, after their date of birth
+        $this->post("{$link}/unlock", ['date_of_birth' => $this->patient->date_of_birth->toDateString()]);
+        $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.where', 'Salt Lake office'));
 
         $this->post("{$link}/confirm")->assertSessionHas('success');
         $this->assertSame(ConfirmationMethod::Link, $visit->fresh()->confirmation_method);

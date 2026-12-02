@@ -89,6 +89,7 @@ Route::prefix('book/{clinic}')->name('booking.')->middleware('booking')->group(f
 // The private link in a visit text: confirm or cancel (ResolvePatientLink finds the clinic from it).
 Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link:appointment_action', 'throttle:visit-link'])->group(function () {
     Route::get('/', [VisitLinkController::class, 'show'])->name('show');
+    Route::post('unlock', [VisitLinkController::class, 'unlock'])->name('unlock');
     Route::post('confirm', [VisitLinkController::class, 'confirm'])->name('confirm');
     Route::post('cancel', [VisitLinkController::class, 'cancel'])->name('cancel');
     Route::post('slots', [VisitLinkController::class, 'slots'])->name('slots');

@@ -40,6 +40,12 @@ watch(moveDay, async (day) => {
     if (day) moveSlots.value = await get_data(`/v/${props.token}/slots`, { date: day }, { loading: false });
 });
 const move = () => moveForm.post(`/v/${props.token}/move`);
+
+// a discreet client's details (who, where, the video) open with their date of birth: someone else may hold the phone
+const isUnlocking = ref(false);
+const unlockForm = useForm({ date_of_birth: '' });
+const today = new Date().toISOString().slice(0, 10);
+const unlock = () => unlockForm.post(`/v/${props.token}/unlock`, { preserveScroll: true, onSuccess: () => (isUnlocking.value = false) });
 const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: true, onSuccess: () => (isCancelling.value = false) });
 </script>
 
@@ -58,13 +64,19 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
             <dl class="booking-facts">
                 <dt>When</dt>
                 <dd>{{ visit.when }}</dd>
-                <dt>With</dt>
-                <dd>{{ visit.with }}</dd>
-                <dt>Where</dt>
-                <dd>
-                    {{ visit.where }}
-                    <a v-if="visit.video_url && isOpen" :href="visit.video_url" target="_blank" rel="noopener" class="login-link"> · Join video</a>
-                </dd>
+                <template v-if="visit.details_locked">
+                    <dt>Who and where</dt>
+                    <dd><button type="button" class="login-link login-text-button" @click="isUnlocking = true">Show details</button></dd>
+                </template>
+                <template v-else>
+                    <dt>With</dt>
+                    <dd>{{ visit.with }}</dd>
+                    <dt>Where</dt>
+                    <dd>
+                        {{ visit.where }}
+                        <a v-if="visit.video_url && isOpen" :href="visit.video_url" target="_blank" rel="noopener" class="login-link"> · Join video</a>
+                    </dd>
+                </template>
                 <dt>Status</dt>
                 <dd>
                     {{
@@ -78,6 +90,13 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                     }}
                 </dd>
             </dl>
+
+            <form v-if="isUnlocking" class="w-100" novalidate @submit.prevent="unlock">
+                <p class="booking-hint">Your details are private. Your date of birth, to make sure it's you:</p>
+                <div class="login-input booking-date"><DateInput v-model="unlockForm.date_of_birth" :max-date="today" /></div>
+                <p v-if="unlockForm.errors.date_of_birth" class="booking-hint is-error">{{ unlockForm.errors.date_of_birth }}</p>
+                <AuthSubmit :state="unlockForm.processing ? 'loading' : 'idle'" :labels="{ idle: 'Show details', loading: 'Checking' }" />
+            </form>
 
             <section v-if="visit.is_first && isOpen" class="booking-first">
                 <h2>Before your first appointment</h2>
