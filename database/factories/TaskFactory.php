@@ -22,7 +22,7 @@ class TaskFactory extends Factory
     {
         return [
             'organization_id' => fn () => Organization::query()->value('id') ?? Organization::factory(),
-            'work_queue_id' => fn (array $attributes) => WorkQueue::factory()->create(['organization_id' => $attributes['organization_id']]),
+            'work_queue_id' => fn (array $attributes) => WorkQueue::frontDesk($attributes['organization_id'])->id,
             'task_type' => TaskType::Callback,
             'title' => 'Call the patient back',
             'status' => TaskStatus::Open,

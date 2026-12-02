@@ -366,6 +366,7 @@
     .data-table tbody tr:not(.index-empty-row) td {
         display: block;
         min-width: 0;
+        height: auto; /* the desktop row height would clip a cell's label and value */
         padding: 0;
         border: 0;
         white-space: normal;

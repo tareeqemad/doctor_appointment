@@ -4,9 +4,13 @@ namespace Tests\Feature;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\TaskPriority;
+use App\Enums\TaskStatus;
+use App\Enums\TaskType;
 use App\Models\AgentConversation;
 use App\Models\Appointment;
 use App\Models\Organization;
+use App\Models\Task;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -59,6 +63,31 @@ class DashboardTest extends TestCase
             ->has('schedule', 3)
             ->where('schedule.1.by_pulse', true)
             ->where('schedule.1.status.label', 'Checked in'));
+    }
+
+    public function test_needs_you_and_the_inbox_badge_count_the_same_open_work_crisis_first(): void
+    {
+        Task::factory()->for($this->clinic)->create(['priority' => TaskPriority::Stat]);
+        Task::factory()->for($this->clinic)->count(2)->create();
+        Task::factory()->for($this->clinic)->create(['task_type' => TaskType::BookingApproval]);
+        Task::factory()->for($this->clinic)->create(['status' => TaskStatus::Done, 'completed_at' => now()]);
+
+        $this->get('/dashboard')
+            ->assertSee('data-nav-count="inbox"', false)
+            ->assertSee('nav-count is-urgent', false)
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('needs.0.key', 'urgent')
+                ->where('needs.0.count', 1)
+                ->where('needs.1.count', 2)
+                ->where('needs.2.key', 'approvals')
+                ->has('needs', 3)              // no notes owed: an admin who isn't a provider
+                ->where('waiting.inbox.count', 4)
+                ->where('waiting.inbox.urgent', true));
+    }
+
+    public function test_nothing_waiting_reads_as_caught_up(): void
+    {
+        $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page->has('needs', 0)->where('waiting.inbox.count', 0));
     }
 
     /** @param  array<string, mixed>  $attributes */

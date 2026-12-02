@@ -3,9 +3,9 @@ import '@fontsource-variable/plus-jakarta-sans';
 // Tabler icons: only those the code uses (built by the tabler-icons plugin in vite.config.js)
 import 'virtual:tabler-icons.css';
 
-import './shell';
+import { showWaiting } from './shell';
 import { createApp, h } from 'vue';
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { autofocus } from './autofocus';
 import { app_name } from './helpers';
 
@@ -20,3 +20,6 @@ createInertiaApp({
     },
     progress: { color: '#4F46E5' },
 });
+
+// the sidebar is Blade, outside Vue: its counts follow each visit
+router.on('navigate', (event) => showWaiting(event.detail.page.props.waiting));

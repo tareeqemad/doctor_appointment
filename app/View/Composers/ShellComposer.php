@@ -3,6 +3,8 @@
 namespace App\View\Composers;
 
 use App\Models\Organization;
+use App\Models\User;
+use App\Support\WaitingWork;
 use Illuminate\View\View;
 
 /**
@@ -19,6 +21,16 @@ class ShellComposer
         $view->with($this->shellByRequest[spl_object_id(request())] ??= $this->build());
     }
 
+    /**
+     * The sidebar's counts (Inbox, Notes) in a clinic; none in the platform console.
+     *
+     * @return array<string, array{count: int, urgent: bool}>
+     */
+    public static function badges(?User $user, ?Organization $clinic): array
+    {
+        return $user && $clinic ? app(WaitingWork::class)->badges() : [];
+    }
+
     /** @return array<string, mixed> */
     private function build(): array
     {
@@ -32,6 +44,7 @@ class ShellComposer
             'clinic' => $clinic,
             'homeRoute' => $inPlatform ? 'platform.dashboard' : 'dashboard',
             'workspaceName' => $inPlatform ? config('app.name') : $clinic?->name,
+            'badges' => self::badges($user, $clinic),
             'canSwitchClinic' => ! $inPlatform && $user !== null && $user->clinics()->count() > 1,
             'roleLabel' => match (true) {
                 $user === null => null,

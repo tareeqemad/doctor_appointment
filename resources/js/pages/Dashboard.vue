@@ -6,10 +6,13 @@ import PatientCell from '@/components/PatientCell.vue';
 import SearchSelect from '@/components/SearchSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import ColumnChart from '@/components/charts/ColumnChart.vue';
+import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 const props = defineProps({
     today: String,
+    needs: Array,
+    canOpenCharts: Boolean,
     kpis: Array,
     visits: Object,
     schedule: Array,
@@ -24,6 +27,17 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
 
 <template>
     <AppPage title="Dashboard" :subtitle="today" trail>
+        <!-- Needs you: what's waiting for this person, each a way straight to it -->
+        <section class="needs-you" aria-label="Needs you">
+            <Link v-for="item in needs" :key="item.key" :href="item.url" class="needs-item" :class="`tone-${item.tone}`">
+                <span class="needs-icon"><i class="ti" :class="item.icon" aria-hidden="true"></i></span>
+                <b class="tabular-nums">{{ item.count }}</b>
+                <span>{{ item.label }}</span>
+                <i class="ti ti-chevron-right needs-go" aria-hidden="true"></i>
+            </Link>
+            <p v-if="!needs.length" class="needs-clear"><i class="ti ti-circle-check" aria-hidden="true"></i> All caught up: no calls, requests or notes waiting for you.</p>
+        </section>
+
         <div class="kpi-row">
             <KpiTile v-for="kpi in kpis" :key="kpi.label" v-bind="kpi" />
         </div>
@@ -73,9 +87,19 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="row in rows" :key="row.ulid">
+                        <tr
+                            v-for="row in rows"
+                            :key="row.ulid"
+                            :class="{ 'is-clickable': canOpenCharts }"
+                            @click="canOpenCharts && router.visit(`/patients/${row.patient_ulid}`)"
+                        >
                             <td class="cell-main tabular-nums text-nowrap" data-label="Time">{{ row.time }}</td>
-                            <td data-label="Patient"><PatientCell :name="row.patient" :mrn="row.mrn" :initials="row.initials" /></td>
+                            <td data-label="Patient">
+                                <Link v-if="canOpenCharts" :href="`/patients/${row.patient_ulid}`" class="row-link" @click.stop
+                                    ><PatientCell :name="row.patient" :mrn="row.mrn" :initials="row.initials"
+                                /></Link>
+                                <PatientCell v-else :name="row.patient" :mrn="row.mrn" :initials="row.initials" />
+                            </td>
                             <td data-label="Visit">
                                 {{ row.type }}
                                 <span class="cell-sub">

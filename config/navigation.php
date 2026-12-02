@@ -12,6 +12,7 @@
 | 'route' is a route name. Items whose route does not exist yet render as
 | disabled placeholders, so the menu can list planned modules early.
 | 'active' is an optional route pattern for highlighting (defaults to route).
+| 'count' (optional) names a sidebar badge from App\Support\WaitingWork::badges() ('inbox', 'notes').
 | 'can' (optional) is a permission (App\Enums\Permission value); the item is hidden without it.
 |
 | 'clinic' is the clinic workspace menu, 'platform' the platform console menu.
@@ -21,7 +22,7 @@ return [
     'clinic' => [
         ['category' => 'Main'],
         ['label' => 'Dashboard', 'icon' => 'ti ti-layout-dashboard', 'route' => 'dashboard'],
-        ['label' => 'Inbox', 'icon' => 'ti ti-inbox', 'route' => 'inbox', 'can' => 'tasks.work'],
+        ['label' => 'Inbox', 'icon' => 'ti ti-inbox', 'route' => 'inbox', 'can' => 'tasks.work', 'count' => 'inbox'],
 
         ['category' => 'Clinical'],
         [
@@ -42,7 +43,7 @@ return [
                 ['label' => 'Journey', 'route' => 'patients.journey'],
             ],
         ],
-        ['label' => 'Notes', 'icon' => 'ti ti-notes', 'route' => 'notes.index', 'active' => 'notes.*', 'can' => 'notes.write'],
+        ['label' => 'Notes', 'icon' => 'ti ti-notes', 'route' => 'notes.index', 'active' => 'notes.*', 'can' => 'notes.write', 'count' => 'notes'],
         ['label' => 'Encounters', 'icon' => 'ti ti-stethoscope', 'route' => 'encounters.index', 'active' => 'encounters.*'],
 
         ['category' => 'Billing'],

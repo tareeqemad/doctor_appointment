@@ -80,6 +80,17 @@ class ProgressNotesTest extends TestCase
             ->where('visits.data.0.ulid', $due->ulid));
     }
 
+    public function test_the_notes_a_provider_owes_show_on_their_dashboard_and_sidebar(): void
+    {
+        $this->visit(-2, AppointmentStatus::Completed);
+        $this->visit(-1, AppointmentStatus::Completed);
+        $this->visit(2);   // still to come: no note owed
+
+        $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('needs', fn ($needs) => collect($needs)->firstWhere('key', 'notes')['count'] === 2)
+            ->where('waiting.notes.count', 2));
+    }
+
     public function test_a_draft_is_saved_signed_once_with_every_section_and_then_final(): void
     {
         $visit = $this->visit(-1);

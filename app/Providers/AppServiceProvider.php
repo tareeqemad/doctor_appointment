@@ -9,6 +9,7 @@ use App\Services\Sms\SignedJsonWebhooks;
 use App\Services\Sms\SmsWebhooks;
 use App\Support\Tenancy\TenantBlueprint;
 use App\Support\Tenancy\TenantContext;
+use App\Support\WaitingWork;
 use App\View\Composers\ShellComposer;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -90,6 +91,8 @@ class AppServiceProvider extends ServiceProvider
         // Header and sidebar share one picture of the signed-in user and their workspace.
         $this->app->scoped(ShellComposer::class);
         View::composer(['components.layouts.app.header', 'components.layouts.app.sidebar'], ShellComposer::class);
+        // What waits for the signed-in person, counted once per request (sidebar badges, dashboard).
+        $this->app->scoped(WaitingWork::class, fn () => new WaitingWork(auth()->user()));
 
         // Clinic permissions ('patients.view', …) come from the user's roles in the current clinic.
         Gate::before(fn (User $user, string $ability) => Permission::tryFrom($ability) ? $user->hasPermission(Permission::from($ability)) : null);

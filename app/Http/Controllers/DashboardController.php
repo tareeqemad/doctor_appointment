@@ -7,6 +7,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\Organization;
+use App\Support\WaitingWork;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -27,7 +28,7 @@ class DashboardController extends Controller
 
     private const TREND_DAYS = 12;
 
-    public function __invoke(): Response
+    public function __invoke(WaitingWork $waiting): Response
     {
         $timezone = Organization::findOrFail(tenant_id())->timezone;
         $now = CarbonImmutable::now($timezone);
@@ -42,6 +43,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'today' => $now->format('l, F j'),
+            'needs' => $this->needs($waiting),
             'kpis' => [
                 [
                     'label' => 'Appointments today',
@@ -67,8 +69,31 @@ class DashboardController extends Controller
                 ],
             ],
             'schedule' => $this->schedule($today, $timezone),
+            'canOpenCharts' => request()->user()->can('patients.view'),
             'pulse_bookings' => $this->latestPulseBookings($timezone),
         ]);
+    }
+
+    /**
+     * "Needs you": what is waiting for this person, most pressing first, each a link to where it's done.
+     * Only what there is (an empty list reads as "all caught up").
+     *
+     * @return list<array{key: string, count: int, label: string, url: string, tone: string, icon: string}>
+     */
+    private function needs(WaitingWork $waiting): array
+    {
+        $counts = $waiting->counts();
+
+        return collect([
+            ['key' => 'urgent', 'label' => 'in crisis, call now', 'url' => route('inbox', ['tab' => 'urgent']), 'tone' => 'danger', 'icon' => 'ti-urgent'],
+            ['key' => 'callbacks', 'label' => 'calls to return', 'url' => route('inbox', ['tab' => 'callbacks']), 'tone' => 'primary', 'icon' => 'ti-phone-call'],
+            ['key' => 'approvals', 'label' => 'visit requests to answer', 'url' => route('inbox', ['tab' => 'approvals']), 'tone' => 'warning', 'icon' => 'ti-calendar-time'],
+            ['key' => 'notes', 'label' => 'notes to write', 'url' => route('notes.index'), 'tone' => 'primary', 'icon' => 'ti-notes'],
+        ])
+            ->map(fn (array $item) => ['count' => $counts[$item['key']], ...$item])
+            ->filter(fn (array $item) => $item['count'] > 0)
+            ->values()
+            ->all();
     }
 
     /** Appointments that take a slot or happened: everything except cancelled and expired. */
@@ -173,6 +198,7 @@ class DashboardController extends Controller
             ->get()
             ->map(fn (Appointment $appointment) => [
                 'ulid' => $appointment->ulid,
+                'patient_ulid' => $appointment->patient->ulid,
                 'time' => $appointment->starts_at->setTimezone($timezone)->format('g:i A'),
                 'patient' => $appointment->patient->full_name,
                 'initials' => $appointment->patient->initials,

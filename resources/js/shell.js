@@ -76,6 +76,20 @@ function initBackToTop() {
     update();
 }
 
+/**
+ * The sidebar counts (Inbox, Notes: <span data-nav-count>), from the 'waiting' prop every full page
+ * visit carries (App\\Support\\WaitingWork): a note signed or a call returned shows at once.
+ */
+export function showWaiting(waiting) {
+    if (!waiting) return; // a partial reload: the counts weren't asked for
+    document.querySelectorAll('[data-nav-count]').forEach((badge) => {
+        const { count = 0, urgent = false } = waiting[badge.dataset.navCount] ?? {};
+        badge.textContent = count > 99 ? '99+' : count;
+        badge.hidden = count === 0;
+        badge.classList.toggle('is-urgent', urgent);
+    });
+}
+
 // Press "/" anywhere (outside a text field) to jump to the patient search.
 function initSearchShortcut() {
     const input = document.querySelector('[data-global-search]');

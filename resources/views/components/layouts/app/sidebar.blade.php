@@ -1,4 +1,4 @@
-{{-- Shell data ($user, $inPlatform, $homeRoute, $workspaceName, $roleLabel, $canSwitchClinic) comes from ShellComposer. --}}
+{{-- Shell data ($user, $badges, $inPlatform, $homeRoute, $workspaceName, $roleLabel, $canSwitchClinic) comes from ShellComposer. --}}
 @php
     $menu = App\Support\Navigation::visible($inPlatform ? 'platform' : 'clinic');
     $initials = collect(preg_split('/\s+/', (string) $workspaceName))->take(2)->map(fn ($word) => mb_substr($word, 0, 1))->implode('');
@@ -31,7 +31,7 @@
         <nav>
             <ul class="sidebar-nav">
                 @foreach ($menu as $item)
-                    <x-layouts.app.sidebar-item :item="$item" />
+                    <x-layouts.app.sidebar-item :item="$item" :badges="$badges" />
                 @endforeach
             </ul>
         </nav>

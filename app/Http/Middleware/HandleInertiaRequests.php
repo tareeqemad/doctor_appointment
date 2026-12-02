@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\Settings\SettingsMap;
+use App\Support\WaitingWork;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -28,6 +29,8 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             // the Settings menu and search, on Settings pages only (what this person may open)
             'settingsNav' => fn () => $request->routeIs('settings.*') && $request->user() ? SettingsMap::forUser($request->user()) : null,
+            // the sidebar counts, refreshed on every visit (resources/js/shell.js puts them in the Blade menu)
+            'waiting' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app(WaitingWork::class)->badges() : null,
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
