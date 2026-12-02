@@ -15,12 +15,15 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'is_password_temporary'])]
 #[Hidden(['password', 'remember_token', 'mfa_secret', 'mfa_recovery_codes'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, RecordsAuthors;
+
+    /** A new account's password is its own unless it was handed over (TrialServerSeeder, WiseMindClinicSeeder). */
+    protected $attributes = ['is_password_temporary' => false];
 
     /**
      * Get the attributes that should be cast.
@@ -36,6 +39,7 @@ class User extends Authenticatable
             'mfa_recovery_codes' => 'array',
             'last_login_at' => 'datetime',
             'password' => 'hashed',
+            'is_password_temporary' => 'boolean',
         ];
     }
 

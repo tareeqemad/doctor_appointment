@@ -13,6 +13,7 @@ use App\Http\Controllers\Appointments\MoveVisitController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ClinicChoiceController;
 use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\OwnPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Booking\BookingCodeController;
@@ -117,8 +118,11 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:password-reset')->name('password.store');
 });
 
-Route::middleware('auth')->group(function () use ($accountRoutes) {
+Route::middleware(['auth', 'own-password'])->group(function () use ($accountRoutes) {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+    // a password someone handed them: they choose their own before anything else (RequireOwnPassword)
+    Route::get('/account/password', [OwnPasswordController::class, 'create'])->name('password.choose');
+    Route::post('/account/password', [OwnPasswordController::class, 'store'])->name('password.choose.store');
 
     Route::get('/clinics', [ClinicChoiceController::class, 'index'])->name('clinics.choose');
     Route::post('/clinics/{ulid}', [ClinicChoiceController::class, 'store'])->name('clinics.switch');

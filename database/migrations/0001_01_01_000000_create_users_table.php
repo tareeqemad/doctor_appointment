@@ -19,6 +19,7 @@ return new class extends Migration
             $table->timestampTz('email_verified_at')->nullable();
             $table->string('password');
             $table->rememberToken();
+            $table->boolean('is_password_temporary')->default(false);   // handed to them by someone else: they choose their own at sign-in (RequireOwnPassword)
             $table->timestampTz('mfa_enabled_at')->nullable();
             $table->text('mfa_secret')->nullable();                  // encrypted; the authenticator app's key
             $table->text('mfa_recovery_codes')->nullable();          // JSON: SHA-256 of each unused recovery code

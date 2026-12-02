@@ -9,9 +9,11 @@ import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 const props = defineProps({
-    token: { type: String, required: true },
+    token: { type: String, default: '' },
     email: { type: String, default: '' },
     invited: { type: Boolean, default: false },
+    /** Signed in with a password they were handed: they choose their own (no emailed link, no email to type). */
+    ownPassword: { type: Boolean, default: false },
 });
 
 const form = useForm({ token: props.token, email: props.email, invited: props.invited, password: '', password_confirmation: '' });
@@ -49,7 +51,7 @@ const message = computed(() => {
 const lookAt = computed(() => (hovering.value ? scene.value.lookAt : pulse.lookAt.value));
 
 const submit = () =>
-    form.post('/reset-password', {
+    form.post(props.ownPassword ? '/account/password' : '/reset-password', {
         onError: (errors) => {
             danger_msg(Object.values(errors)[0]);
             focus_first_error();
@@ -66,9 +68,12 @@ const submit = () =>
 
         <form novalidate @submit.prevent="submit">
             <h1>Set your password</h1>
-            <p class="login-sub">{{ invited ? 'Welcome to the team. Choose the password you\'ll sign in with.' : "Choose the password you'll sign in with." }}</p>
+            <p class="login-sub">
+                {{ ownPassword ? 'Welcome! You signed in with a password you were given: choose your own, only you will know it.' : invited ? 'Welcome to the team. Choose the password you\'ll sign in with.' : "Choose the password you'll sign in with." }}
+            </p>
 
-            <label class="login-field" :class="{ 'has-error': form.errors.email }">
+            <input v-if="ownPassword" type="hidden" name="email" autocomplete="username" :value="email" />
+            <label v-else class="login-field" :class="{ 'has-error': form.errors.email }">
                 <span>Email</span>
                 <div class="login-input">
                     <i class="ti ti-mail" />

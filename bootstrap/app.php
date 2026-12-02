@@ -4,6 +4,7 @@ use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnforceIdempotency;
 use App\Http\Middleware\EnsurePlatformStaff;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireOwnPassword;
 use App\Http\Middleware\ResolveApiClient;
 use App\Http\Middleware\ResolveBookingClinic;
 use App\Http\Middleware\ResolveOrganization;
@@ -36,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api-client' => ResolveApiClient::class,
             'idempotent' => EnforceIdempotency::class,
             'platform' => EnsurePlatformStaff::class,
+            'own-password' => RequireOwnPassword::class,
         ]);
 
         // The clinic must be known before route-model binding and permission checks run.

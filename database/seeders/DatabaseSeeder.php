@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call(DemoClinicSeeder::class);
         $this->call(WiseMindClinicSeeder::class);   // the pilot clinic, from its website
+        $this->call(WiseMindSampleSeeder::class);   // and made-up clients, here only
 
         $this->command->info('Platform console: owner@vistora.test');
     }
