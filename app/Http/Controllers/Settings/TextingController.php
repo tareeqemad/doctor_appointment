@@ -20,7 +20,6 @@ use App\Services\Sms\TwilioClient;
 use App\Services\Sms\TwilioError;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -99,7 +98,7 @@ class TextingController extends Controller
         if ($chosen === null || ! $chosen['sms']) {
             throw ValidationException::withMessages(['number_sid' => "That number isn't in this Twilio account, or can't text."]);
         }
-        $owner = DB::selectOne('SELECT organization_id FROM tenant_for_inbound_number(?)', [$chosen['number']])?->organization_id;
+        $owner = ClinicPhoneNumber::clinicOf($chosen['number']);
         if ($owner !== null && $owner !== tenant_id()) {
             throw ValidationException::withMessages(['number_sid' => 'Another clinic on Vistora uses this number.']);
         }

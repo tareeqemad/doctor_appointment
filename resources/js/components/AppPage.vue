@@ -34,7 +34,7 @@ useFlashToasts();
 
 /** The clinic's texting paused: its admins see why on every page, until it's back on. */
 const page = usePage();
-const textingPaused = computed(() => (page.url.startsWith('/settings/texting') ? null : page.props.textingPaused));   // that page says it itself
+const textingPaused = computed(() => page.props.textingPaused);
 </script>
 
 <template>

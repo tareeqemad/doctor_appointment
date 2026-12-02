@@ -2,8 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\ClinicPhoneNumber;
 use App\Services\Sms\SmsWebhooks;
-use App\Services\Sms\TwilioWebhooks;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -24,11 +24,11 @@ class ResolveSmsClinic extends ResolveOrganization
 {
     public function handle(Request $request, Closure $next, string $kind = 'inbound', ?string $provider = null): Response
     {
-        $webhooks = $provider === 'twilio' ? app(TwilioWebhooks::class) : app(SmsWebhooks::class);
+        $webhooks = app($provider ? "sms-webhooks.{$provider}" : SmsWebhooks::class);   // a provider's own posts: bound by name (AppServiceProvider)
 
         if ($kind === 'inbound') {
             $sms = $webhooks->inboundText($request);
-            $organizationId = DB::selectOne('SELECT organization_id FROM tenant_for_inbound_number(?)', [$sms->to])?->organization_id;
+            $organizationId = ClinicPhoneNumber::clinicOf($sms->to);
             abort_if($organizationId === null, 404);
         } else {
             $sms = $webhooks->deliveryReport($request);

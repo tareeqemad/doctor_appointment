@@ -40,7 +40,7 @@ class HandleInertiaRequests extends Middleware
             // the clinic's word for the people it sees, and whether record numbers show (useWords.js)
             'display' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app('clinic.display') : null,
             // the clinic's texting paused (why): its admins see it on every page until it's back on
-            'textingPaused' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') && $request->user()->can(Permission::SettingsManage->value)
+            'textingPaused' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*', 'settings.texting*') && $request->user()->can(Permission::SettingsManage->value)   // the Texting page says it itself
                 ? ClinicMessagingAccount::where('status', TextingStatus::Paused)->value('paused_reason')
                 : null,
             // what platform staff may change, by their role (the routes check it too): buttons they can't use stay hidden

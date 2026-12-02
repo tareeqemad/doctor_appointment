@@ -10,8 +10,8 @@ use Illuminate\Http\Request;
  * clinic found from it, and only then is the signature checked: a provider may sign with the
  * clinic's own key (TwilioWebhooks).
  *
- * To add a provider: implement this (its own signature check and field names) and bind it in
- * AppServiceProvider. If the provider answers STOP / START / HELP itself (most do, by default), set
+ * To add a provider: implement this (its own signature check and field names), bind it in
+ * AppServiceProvider as 'sms-webhooks.{name}' and give it routes with 'sms-webhook:inbound,{name}'. If the provider answers STOP / START / HELP itself (most do, by default), set
  * SMS_PROVIDER_ANSWERS_KEYWORDS=true so the patient doesn't get two confirmations.
  */
 interface SmsWebhooks

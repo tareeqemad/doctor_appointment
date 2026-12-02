@@ -10,6 +10,7 @@ use App\Models;
 use App\Models\User;
 use App\Services\Sms\SignedJsonWebhooks;
 use App\Services\Sms\SmsWebhooks;
+use App\Services\Sms\TwilioWebhooks;
 use App\Support\Tenancy\TenantBlueprint;
 use App\Support\Tenancy\TenantContext;
 use App\Support\WaitingWork;
@@ -35,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Posts in our own signed JSON (/api/sms/*): a relay, or tests. Twilio posts to its own routes (TwilioWebhooks).
         $this->app->bind(SmsWebhooks::class, fn () => new SignedJsonWebhooks(config('services.sms.webhook_secret')));
+        $this->app->bind('sms-webhooks.twilio', TwilioWebhooks::class);   // a provider's own posts, by name: /api/sms/{name}/* (middleware 'sms-webhook:…,{name}')
     }
 
     /** Requests a minute for one Pulse token (one clinic); each clinic has its own allowance. */
