@@ -248,6 +248,7 @@ return new class extends Migration
         Schema::dropIfExists('visit_reasons');
         Schema::dropIfExists('appointment_type_provider');
         Schema::dropIfExists('appointment_types');
+        Schema::dropIfExists('form_template_versions');
         Schema::dropIfExists('form_templates');
     }
 };

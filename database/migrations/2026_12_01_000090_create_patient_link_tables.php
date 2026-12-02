@@ -187,7 +187,7 @@ return new class extends Migration
             $table->dropForeign(['organization_id', 'patient_access_token_id']);
         });
         Schema::table('follow_up_outreach_attempts', function (Blueprint $table) {
-            $table->dropForeign(['organization_id', 'patient_message_id']);
+            $table->dropForeign('follow_up_outreach_attempts_patient_message_id_agrees');
         });
         Schema::table('patient_consents', function (Blueprint $table) {
             $table->dropForeign(['organization_id', 'evidence_patient_message_id']);
