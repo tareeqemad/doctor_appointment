@@ -255,16 +255,22 @@ class Patient extends Model
         return $this->hasMany(PatientAccessToken::class);
     }
 
-    /** Seen at least once: they came to a session (alone or with others). */
+    /** @return HasMany<AppointmentAttendee, $this> their place in each session, and whether they came */
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(AppointmentAttendee::class);
+    }
+
+    /** Seen at least once: they came to a session (alone or with others). Attendance alone answers it. */
     public function scopeHasBeenSeen(Builder $query): Builder
     {
-        return $query->whereHas('sessions', fn (Builder $q) => $q->where('appointment_attendees.attendance', Attendance::Attended));
+        return $query->whereHas('attendances', fn (Builder $q) => $q->where('attendance', Attendance::Attended));
     }
 
     /** Never seen yet: no session they came to. */
     public function scopeNotSeenYet(Builder $query): Builder
     {
-        return $query->whereDoesntHave('sessions', fn (Builder $q) => $q->where('appointment_attendees.attendance', Attendance::Attended));
+        return $query->whereDoesntHave('attendances', fn (Builder $q) => $q->where('attendance', Attendance::Attended));
     }
 
     /** With a session still ahead that they're expected at (requested, pending, confirmed or checked in). */
@@ -283,7 +289,15 @@ class Patient extends Model
     {
         return $query->where('status', PatientStatus::Active)
             ->hasBeenSeen()
-            ->whereDoesntHave('sessions', fn (Builder $q) => $q->where('appointment_attendees.attendance', Attendance::Attended)->where('appointments.starts_at', '>', now()->subDays($days)))
+            ->seenWithin($days, false)
             ->hasVisitAhead(false);
+    }
+
+    /** Came to a session in the last $days days (or, with $was false, didn't). */
+    public function scopeSeenWithin(Builder $query, int $days, bool $was = true): Builder
+    {
+        $recent = fn (Builder $q) => $q->where('appointment_attendees.attendance', Attendance::Attended)->where('appointments.starts_at', '>', now()->subDays($days));
+
+        return $was ? $query->whereHas('sessions', $recent) : $query->whereDoesntHave('sessions', $recent);
     }
 }

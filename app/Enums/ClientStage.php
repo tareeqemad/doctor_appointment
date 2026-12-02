@@ -57,6 +57,7 @@ enum ClientStage: string
         return match ($this) {
             self::Inquiry => $active()->notSeenYet()->hasVisitAhead(false)->where('created_at', '>=', now()->subDays(self::INQUIRY_DAYS)),
             self::Booked => $active()->notSeenYet()->hasVisitAhead(),
+            // seen, and not due a follow-up (measured: one anti-join beats an OR of subqueries at 30k clients)
             self::InCare => $active()->hasBeenSeen()->when($followUpDays > 0, fn (Builder $q) => $q->whereNotIn('id', Patient::query()->dueFollowUp($followUpDays)->select('id'))),
             self::FollowUp => $followUpDays > 0 ? $query->dueFollowUp($followUpDays) : $query->whereRaw('false'),
             self::Ended => $query->where('status', PatientStatus::Inactive),

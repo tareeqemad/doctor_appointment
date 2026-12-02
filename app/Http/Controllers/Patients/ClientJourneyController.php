@@ -11,6 +11,7 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\AppointmentAttendee;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\Patient;
@@ -204,10 +205,10 @@ class ClientJourneyController extends Controller
      */
     private function visitsOf(bool $cameTo = false): Builder
     {
-        return Appointment::query()
-            ->selectRaw('count(*)')
-            ->forPerson('patients.id', $cameTo ? Attendance::Attended : null)
-            ->when(! $cameTo, fn (Builder $q) => $q->where('appointments.status', '<>', AppointmentStatus::Expired));
+        // came to: attendance answers it alone (an index-only count); booked needs the session's status
+        return $cameTo
+            ? AppointmentAttendee::query()->selectRaw('count(*)')->whereColumn('appointment_attendees.patient_id', 'patients.id')->where('attendance', Attendance::Attended)
+            : Appointment::query()->selectRaw('count(*)')->forPerson('patients.id')->where('appointments.status', '<>', AppointmentStatus::Expired);
     }
 
     /** @return Builder<Patient> the clinic's clients, or the chosen provider's */

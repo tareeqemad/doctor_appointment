@@ -100,7 +100,9 @@ return new class extends Migration
             $table->auditColumns();
 
             $table->unique(['organization_id', 'appointment_id', 'patient_id']);
-            $table->index(['organization_id', 'patient_id', 'attendance']);     // a person's sessions (seen, ahead, missed)
+            // a person's sessions, seen or ahead: person first (a person is one clinic's), covering the join
+            $table->index(['patient_id', 'attendance', 'appointment_id']);
+            $table->index(['organization_id', 'patient_id']);                    // the clinic-safe foreign key to patients
         });
         Constraint::in('appointment_attendees', 'attendance', ['expected', 'attended', 'absent', 'cancelled']);
 
