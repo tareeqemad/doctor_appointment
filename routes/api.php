@@ -29,4 +29,6 @@ Route::prefix('v1/agent')->name('api.v1.agent.')->middleware(['api-client:agent'
 Route::prefix('sms')->name('api.sms.')->middleware('throttle:sms-webhook')->group(function () {
     Route::post('inbound', [SmsWebhookController::class, 'inbound'])->middleware('sms-webhook:inbound')->name('inbound');
     Route::post('status', [SmsWebhookController::class, 'status'])->middleware('sms-webhook:status')->name('status');
+    Route::post('twilio/inbound', [SmsWebhookController::class, 'inbound'])->middleware('sms-webhook:inbound,twilio')->name('twilio.inbound');
+    Route::post('twilio/status', [SmsWebhookController::class, 'status'])->middleware('sms-webhook:status,twilio')->name('twilio.status');
 });

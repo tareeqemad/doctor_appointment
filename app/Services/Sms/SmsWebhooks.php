@@ -5,8 +5,10 @@ namespace App\Services\Sms;
 use Illuminate\Http\Request;
 
 /**
- * What an SMS provider posts to us, read the provider's way: one class per provider (config
- * services.sms.driver), so the rest of the app never knows which one it is.
+ * What an SMS provider posts to us, read the provider's way: one class per provider (its own routes,
+ * /api/sms/{provider}/*), so the rest of the app never knows which one it is. The post is read, the
+ * clinic found from it, and only then is the signature checked: a provider may sign with the
+ * clinic's own key (TwilioWebhooks).
  *
  * To add a provider: implement this (its own signature check and field names) and bind it in
  * AppServiceProvider. If the provider answers STOP / START / HELP itself (most do, by default), set
@@ -14,7 +16,7 @@ use Illuminate\Http\Request;
  */
 interface SmsWebhooks
 {
-    /** The request really comes from the provider (its signature), and isn't an old one replayed. */
+    /** The request really comes from the provider (its signature, with the current clinic's key where it has one), and isn't an old one replayed. */
     public function isGenuine(Request $request): bool;
 
     /** A text a patient sent to one of the clinic's numbers. */

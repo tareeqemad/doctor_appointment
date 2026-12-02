@@ -46,6 +46,7 @@ return [
     ],
 
     'sms' => [
+        // log: nothing is sent (development) · clinic: each clinic's own Twilio account (Settings → Texting)
         'driver' => env('SMS_DRIVER', 'log'),
         // signs what the provider posts to /api/sms/* (SignedJsonWebhooks; a provider's own class may use its own key)
         'webhook_secret' => env('SMS_WEBHOOK_SECRET'),

@@ -1,0 +1,113 @@
+/* Settings → Texting: the clinic's own Twilio account, set up in steps, then its status. */
+.texting-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin: 0;
+    padding: 0.9rem 1.5rem;
+    border-bottom: 1px solid var(--default-border);
+    list-style: none;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+.texting-steps li {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.texting-step-dot {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid var(--default-border);
+    border-radius: 50%;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+.texting-steps .is-current {
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.texting-steps .is-current .texting-step-dot {
+    border-color: rgb(var(--primary-rgb));
+    background: rgb(var(--primary-rgb));
+    color: #fff;
+}
+.texting-steps .is-done .texting-step-dot {
+    border-color: rgba(var(--success-rgb), 0.4);
+    background: rgba(var(--success-rgb), 0.12);
+    color: rgb(var(--success-rgb));
+}
+.texting-checklist {
+    display: grid;
+    gap: 0.65rem;
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.85rem;
+}
+.texting-checklist .plain-link {
+    margin-left: 0.25rem;
+    white-space: nowrap;
+}
+.texting-secret {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.82rem;
+}
+.texting-reveal {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.texting-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-end;
+}
+.texting-turn-on {
+    display: grid;
+    gap: 1.25rem;
+}
+.texting-baa {
+    display: flex;
+    gap: 0.6rem;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+    font-size: 0.85rem;
+}
+.texting-paused {
+    display: grid;
+    gap: 0.5rem;
+    margin: 1.25rem 1.5rem 0;
+    padding: 0.9rem 1rem;
+    border: 1px solid rgba(var(--tone-rgb), 0.35);
+    border-radius: var(--app-radius-sm);
+    background: rgba(var(--tone-rgb), 0.07);
+    font-size: 0.85rem;
+}
+.texting-paused p {
+    margin: 0;
+}
+.texting-paused .texting-actions {
+    justify-content: flex-start;
+}
+.texting-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));   /* four short figures: one row wherever they fit */
+    margin: 1.25rem 1.5rem 0;
+}
+.texting-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.6rem 1.5rem;
+    margin: 0;
+    font-size: 0.85rem;
+}
+.texting-facts dt {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+.texting-facts dd {
+    margin: 0;
+}

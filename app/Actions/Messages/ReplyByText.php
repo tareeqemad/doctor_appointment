@@ -10,9 +10,11 @@ use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
 use App\Enums\TaskStatus;
 use App\Models\AgentConversation;
+use App\Models\ClinicMessagingAccount;
 use App\Models\Organization;
 use App\Models\PatientMessage;
 use App\Models\Task;
+use App\Services\Sms\TwilioError;
 use App\Services\SmsService;
 use App\Support\BlindIndex;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +37,7 @@ class ReplyByText
         return match (true) {
             $task->status === TaskStatus::Done => 'This is done.',
             $task->callback_phone === null => 'There is no number to text.',
+            ! ClinicMessagingAccount::canText($task->organization_id) => "The clinic's texting isn't on (Settings → Texting). Call them instead.",
             ChangeTextConsent::stoppedByText($task->callback_phone_hash ?? BlindIndex::phone($task->callback_phone)) => 'They texted STOP: no texts until they text START. Call them instead.',
             default => null,
         };
@@ -46,7 +49,11 @@ class ReplyByText
             throw ValidationException::withMessages(['body' => $why]);
         }
 
-        $providerId = $this->sms->send($task->callback_phone, Organization::current()->name.': '.trim($body));
+        try {
+            $providerId = $this->sms->send($task->callback_phone, Organization::current()->name.': '.trim($body));
+        } catch (TwilioError $error) {
+            throw ValidationException::withMessages(['body' => "The text didn't go: {$error->getMessage()}"]);
+        }
         $reply = PatientMessage::create([
             'patient_id' => $task->patient_id,
             'task_id' => $task->id,

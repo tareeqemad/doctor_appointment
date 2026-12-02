@@ -64,6 +64,7 @@ use App\Http\Controllers\Settings\PatientTextsController;
 use App\Http\Controllers\Settings\PulseOverviewController;
 use App\Http\Controllers\Settings\SettingsHomeController;
 use App\Http\Controllers\Settings\StaffController;
+use App\Http\Controllers\Settings\TextingController;
 use App\Http\Controllers\TimeOffController;
 use Illuminate\Support\Facades\Route;
 
@@ -259,6 +260,13 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::patch('notes', [NotesSettingsController::class, 'update'])->name('notes.update');
             Route::get('texts', [PatientTextsController::class, 'show'])->name('texts');
             Route::patch('texts', [PatientTextsController::class, 'update'])->name('texts.update');
+            Route::get('texting', [TextingController::class, 'show'])->name('texting');
+            Route::post('texting/connect', [TextingController::class, 'connect'])->name('texting.connect');
+            Route::post('texting/number', [TextingController::class, 'number'])->name('texting.number');
+            Route::post('texting/test', [TextingController::class, 'test'])->name('texting.test');
+            Route::post('texting/on', [TextingController::class, 'turnOn'])->name('texting.on');
+            Route::post('texting/check', [TextingController::class, 'check'])->name('texting.check');
+            Route::delete('texting', [TextingController::class, 'destroy'])->name('texting.destroy');
             Route::get('messages', [MessageWordingController::class, 'index'])->name('messages');
             Route::post('messages/preview', PreviewMessageWordingController::class)->name('messages.preview');
             Route::put('messages/{kind}', [MessageWordingController::class, 'update'])->name('messages.update');

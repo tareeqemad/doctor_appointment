@@ -26,7 +26,6 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
-use RuntimeException;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -34,11 +33,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(TenantContext::class);
 
-        // What the SMS provider posts to us, read its way (services.sms.driver).
-        $this->app->bind(SmsWebhooks::class, fn () => match (config('services.sms.driver')) {
-            'log' => new SignedJsonWebhooks(config('services.sms.webhook_secret')),
-            default => throw new RuntimeException('No SMS webhooks for driver: '.config('services.sms.driver')),
-        });
+        // Posts in our own signed JSON (/api/sms/*): a relay, or tests. Twilio posts to its own routes (TwilioWebhooks).
+        $this->app->bind(SmsWebhooks::class, fn () => new SignedJsonWebhooks(config('services.sms.webhook_secret')));
     }
 
     /** Requests a minute for one Pulse token (one clinic); each clinic has its own allowance. */
@@ -154,6 +150,7 @@ class AppServiceProvider extends ServiceProvider
             'client_group_member' => Models\ClientGroupMember::class,
             'audit_log' => Models\AuditLog::class,
             'clinic_settings' => Models\ClinicSettings::class,
+            'clinic_messaging_account' => Models\ClinicMessagingAccount::class,
             'clinic_phone_number' => Models\ClinicPhoneNumber::class,
             'constant' => Models\Constant::class,
             'constant_detail' => Models\ConstantDetail::class,

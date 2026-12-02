@@ -2,23 +2,50 @@
 
 namespace App\Services;
 
+use App\Enums\TextingStatus;
+use App\Models\ClinicMessagingAccount;
+use App\Services\Sms\TextingUnavailable;
+use App\Services\Sms\TwilioClient;
+use App\Services\Sms\TwilioError;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 /**
- * Sends one text message. Only the 'log' driver exists until the clinic's SMS provider (with a BAA)
- * is chosen: it records that a text went to a number ending in 1234, never the words or the number.
+ * Sends one text for the current clinic (services.sms.driver):
+ *
+ *  - 'log' (development, tests): records that a text went to a number ending in 1234, never the words or the number.
+ *  - 'clinic': from the clinic's own Twilio account and number (Settings → Texting), billed to it. When
+ *    Twilio refuses the account itself (a changed token, a suspended account), texting pauses for the
+ *    clinic and it is told why; one text Twilio won't take (a bad number) fails alone.
  */
 class SmsService
 {
-    /** @return string the provider's message id */
+    /**
+     * @return string the provider's message id
+     *
+     * @throws TextingUnavailable the clinic's texting isn't on
+     * @throws TwilioError Twilio didn't take this text
+     */
     public function send(string $toE164, string $body): string
     {
-        return match (config('services.sms.driver')) {
-            'log' => $this->log($toE164),
-            default => throw new RuntimeException('Unknown SMS driver: '.config('services.sms.driver')),
-        };
+        if (config('services.sms.driver') === 'log') {
+            return $this->log($toE164);
+        }
+
+        $account = ClinicMessagingAccount::with('phoneNumber')->where('organization_id', tenant_id())->first();
+        if ($account?->status !== TextingStatus::On) {
+            throw new TextingUnavailable;
+        }
+
+        try {
+            return TwilioClient::for($account)->send($account->phoneNumber->number, $toE164, $body);
+        } catch (TwilioError $error) {
+            if ($error->isAboutTheAccount()) {
+                $account->pause($error->getMessage());
+            }
+
+            throw $error;
+        }
     }
 
     private function log(string $toE164): string

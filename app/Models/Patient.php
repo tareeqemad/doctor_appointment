@@ -62,7 +62,6 @@ class Patient extends Model
         return $this->hasMany(PatientPhone::class);
     }
 
-    /** The number to text: one the patient allowed texts on, the primary one first. */
     /** How much their messages say: what they asked for, else the clinic's way (MessagePrivacy). */
     public function messagePrivacy(): MessagePrivacy
     {
@@ -83,8 +82,13 @@ class Patient extends Model
         return $this->emails()->where('can_receive_email', true)->orderByDesc('is_primary')->first();
     }
 
+    /** The number to text: one the patient allowed texts on, the primary one first; none while the clinic's texting isn't on. */
     public function textablePhone(): ?PatientPhone
     {
+        if (! ClinicMessagingAccount::canText($this->organization_id)) {
+            return null;
+        }
+
         return $this->phones()->where('can_receive_sms', true)->orderByDesc('is_primary')->first();
     }
 

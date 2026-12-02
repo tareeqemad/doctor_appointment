@@ -4,6 +4,7 @@ namespace App\Actions\Appointments;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskType;
+use App\Models\ClinicMessagingAccount;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\Task;
@@ -34,7 +35,7 @@ class EscalateRequests
             ->update(['priority' => TaskPriority::High, 'escalated_at' => now(), 'updated_at' => now(), 'updated_by_user_id' => null]);
 
         $isTextingTime = $settings->nextTextingMoment(now())->lte(now());
-        if ($settings->request_alert_phone !== null && $isTextingTime) {
+        if ($settings->request_alert_phone !== null && $isTextingTime && ClinicMessagingAccount::canText(tenant_id())) {   // texting off: the inbox still shows them, raised
             $this->textTheClinic($settings);
         }
 

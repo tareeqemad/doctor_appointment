@@ -249,6 +249,9 @@
     border-color: rgb(var(--primary-rgb));
     background: var(--app-selected);
 }
+.settings-choice.is-disabled {
+    opacity: 0.55;
+}
 .settings-choice input {
     margin-top: 0.25rem;
 }

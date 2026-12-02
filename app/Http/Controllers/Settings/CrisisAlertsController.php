@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\Settings\SaveSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateCrisisAlertsRequest;
+use App\Models\ClinicMessagingAccount;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Services\SmsService;
@@ -43,6 +44,9 @@ class CrisisAlertsController extends Controller
         $phone = BlindIndex::normalizePhone($input['urgent_alert_phone']);
         if (! preg_match('/^\+1\d{10}$/', $phone)) {
             throw ValidationException::withMessages(['urgent_alert_phone' => 'Enter a 10-digit US mobile number.']);
+        }
+        if (! ClinicMessagingAccount::canText(tenant_id())) {
+            throw ValidationException::withMessages(['urgent_alert_phone' => 'Turn texting on first (Settings → Texting): alerts go from your own number.']);
         }
         if (RateLimiter::tooManyAttempts($limit = 'crisis-alert-test:'.tenant_id(), self::TESTS_PER_HOUR)) {
             throw ValidationException::withMessages(['urgent_alert_phone' => 'Too many test texts. Try again in an hour.']);
