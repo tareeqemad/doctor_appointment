@@ -84,7 +84,7 @@ function toggleSuspension() {
             <ActionButton v-if="can.support" :action="clinic.is_active ? 'suspend' : 'restore'" @click="toggleSuspension">{{ clinic.is_active ? 'Suspend clinic' : 'Reactivate clinic' }}</ActionButton>
         </template>
 
-        <div class="kpi-row">
+        <div class="kpi-row kpi-row-3x2">
             <div class="kpi">
                 <div class="kpi-label">Status</div>
                 <div class="kpi-value fs-13 pt-1">
@@ -104,6 +104,14 @@ function toggleSuspension() {
                 <div class="kpi-label">Health</div>
                 <div class="kpi-value fs-13 pt-1"><StatusBadge :status="health.health" /></div>
                 <div class="kpi-foot">{{ health.last_sign_in ? `Last sign-in ${health.last_sign_in}` : 'Nobody has signed in yet' }}</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Texting</div>
+                <div class="kpi-value fs-13 pt-1">
+                    <StatusBadge v-if="health.texting" :status="health.texting" />
+                    <span v-else class="text-muted">Not connected</span>
+                </div>
+                <div class="kpi-foot">{{ health.texting_paused_reason ?? (health.texting ? 'Their own Twilio account' : 'Clients get email or a call') }}</div>
             </div>
             <KpiTile label="Staff accounts" :value="clinic.staff_count" hint="Active sign-ins" />
         </div>

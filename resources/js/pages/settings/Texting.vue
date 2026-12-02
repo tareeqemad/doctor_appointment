@@ -200,7 +200,7 @@ const TWILIO = {
             </div>
 
             <div class="kpi-row texting-kpis">
-                <KpiTile label="Twilio balance" :value="balance" :hint="account.checked ? `Checked ${account.checked}` : 'Not checked yet'" />
+                <KpiTile label="Twilio balance" :value="balance" :hint="`${account.checked ? `Checked ${account.checked}` : 'Not checked yet'} · we email you below ${money(account.low_balance_cents)}`" />
                 <KpiTile label="Texts this month" :value="month.sent" />
                 <KpiTile label="Delivered" :value="deliveredShare" :hint="`${month.delivered} confirmed by carriers`" />
                 <KpiTile label="Not delivered" :value="month.failed" />
@@ -214,6 +214,15 @@ const TWILIO = {
                     <dd>{{ account.name }} <span class="text-muted">· {{ account.sid }}</span></dd>
                     <dt>Texts go from</dt>
                     <dd>{{ account.number }} <Link href="/settings/texting?change=number" class="plain-link ms-2">Change</Link></dd>
+                    <dt>Business texting</dt>
+                    <dd>
+                        <StatusBadge v-if="account.registration" :status="account.registration" />
+                        <span v-else class="text-muted">Not checked yet</span>
+                        <small v-if="account.registration_advice" class="d-block text-muted mt-1">
+                            {{ account.registration_advice }}
+                            <a :href="TWILIO.registration" target="_blank" rel="noopener" class="plain-link">Open in Twilio <i class="ti ti-external-link" aria-hidden="true"></i></a>
+                        </small>
+                    </dd>
                     <dt>BAA confirmed</dt>
                     <dd>{{ account.baa }}</dd>
                 </dl>

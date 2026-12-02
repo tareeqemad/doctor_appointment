@@ -58,10 +58,4 @@ class ClinicMessagingAccount extends Model
     {
         return 'AC…'.substr($this->account_sid, -4);
     }
-
-    /** The provider stopped sending: texts wait for it, the clinic is told why. */
-    public function pause(string $reason): void
-    {
-        $this->update(['status' => TextingStatus::Paused, 'paused_reason' => mb_substr($reason, 0, 200)]);
-    }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Sms;
 
+use App\Enums\NumberRegistration;
 use App\Models\ClinicMessagingAccount;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\Http;
 final class TwilioClient
 {
     private const API = 'https://api.twilio.com/2010-04-01';
+
+    private const MESSAGING = 'https://messaging.twilio.com/v1';
 
     public function __construct(private string $accountSid, #[\SensitiveParameter] private string $authToken) {}
 
@@ -49,6 +52,34 @@ final class TwilioClient
         return collect($this->get('/IncomingPhoneNumbers.json', ['PageSize' => 100])['incoming_phone_numbers'] ?? [])
             ->map(fn (array $number) => ['sid' => $number['sid'], 'number' => $number['phone_number'], 'sms' => (bool) ($number['capabilities']['sms'] ?? false)])
             ->values()->all();
+    }
+
+    /**
+     * Whether the number may text as a business (A2P 10DLC): registration lives on a Messaging Service
+     * that holds the number, and its campaign's status.
+     */
+    public function registrationOf(string $numberSid, string $number): NumberRegistration
+    {
+        if (preg_match('/^\+18(00|33|44|55|66|77|88)/', $number)) {
+            return NumberRegistration::TollFree;
+        }
+
+        foreach ($this->call(fn () => $this->http()->get(self::MESSAGING.'/Services', ['PageSize' => 50]))['services'] ?? [] as $service) {
+            $numbers = $this->call(fn () => $this->http()->get(self::MESSAGING."/Services/{$service['sid']}/PhoneNumbers", ['PageSize' => 1000]))['phone_numbers'] ?? [];
+            if (! collect($numbers)->contains('sid', $numberSid)) {
+                continue;
+            }
+            $campaign = $this->call(fn () => $this->http()->get(self::MESSAGING."/Services/{$service['sid']}/Compliance/Usa2p"))['compliance'][0] ?? null;
+
+            return match ($campaign['campaign_status'] ?? null) {
+                null => NumberRegistration::NotRegistered,
+                'VERIFIED' => NumberRegistration::Registered,
+                'FAILED', 'SUSPENDED' => NumberRegistration::Failed,
+                default => NumberRegistration::Pending,
+            };
+        }
+
+        return NumberRegistration::NotRegistered;   // in no Messaging Service: nothing registers it
     }
 
     /** Texts to this number come to us (TwilioWebhooks). */

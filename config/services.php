@@ -48,6 +48,8 @@ return [
     'sms' => [
         // log: nothing is sent (development) · clinic: each clinic's own Twilio account (Settings → Texting)
         'driver' => env('SMS_DRIVER', 'log'),
+        // a clinic's admins are emailed when its Twilio balance drops below this (in cents)
+        'low_balance_cents' => (int) env('SMS_LOW_BALANCE_CENTS', 1000),
         // signs what the provider posts to /api/sms/* (SignedJsonWebhooks; a provider's own class may use its own key)
         'webhook_secret' => env('SMS_WEBHOOK_SECRET'),
         // the provider answers STOP / START / HELP itself: we only record the choice, and send no confirmation of our own

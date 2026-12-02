@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Actions\Texting\CheckTexting;
 use App\Enums\TextingStatus;
 use App\Models\ClinicMessagingAccount;
 use App\Services\Sms\TextingUnavailable;
@@ -15,8 +16,9 @@ use Illuminate\Support\Str;
  *
  *  - 'log' (development, tests): records that a text went to a number ending in 1234, never the words or the number.
  *  - 'clinic': from the clinic's own Twilio account and number (Settings → Texting), billed to it. When
- *    Twilio refuses the account itself (a changed token, a suspended account), texting pauses for the
- *    clinic and it is told why; one text Twilio won't take (a bad number) fails alone.
+ *    Twilio refuses the account itself (a changed token, a suspended account), the account is checked
+ *    (CheckTexting): texting pauses and the clinic's admins are told why; one text Twilio won't take (a
+ *    bad number) fails alone.
  */
 class SmsService
 {
@@ -41,7 +43,7 @@ class SmsService
             return TwilioClient::for($account)->send($account->phoneNumber->number, $toE164, $body);
         } catch (TwilioError $error) {
             if ($error->isAboutTheAccount()) {
-                $account->pause($error->getMessage());
+                app(CheckTexting::class)->handle($account);   // Twilio says why; texting pauses and the admins are told
             }
 
             throw $error;

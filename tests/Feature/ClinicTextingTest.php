@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Agent\AlertClinician;
 use App\Actions\Messages\TextPatient;
 use App\Enums\MessageStatus;
+use App\Enums\NumberRegistration;
 use App\Enums\TaskType;
 use App\Enums\TextingStatus;
 use App\Models\ClinicMessagingAccount;
@@ -12,12 +14,15 @@ use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\Task;
+use App\Notifications\CrisisAlert;
+use App\Notifications\TextingNeedsAttention;
 use App\Services\Sms\TwilioWebhooks;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -33,7 +38,11 @@ class ClinicTextingTest extends TestCase
 
     private const NUMBER_SID = 'PN'.'0123456789abcdef'.'0123456789abcdef';
 
+    private const SERVICE_SID = 'MG'.'0123456789abcdef'.'0123456789abcdef';
+
     private const API = 'https://api.twilio.com/2010-04-01/Accounts/'.self::SID;
+
+    private const MESSAGING = 'https://messaging.twilio.com/v1';
 
     private Organization $clinic;
 
@@ -63,6 +72,9 @@ class ClinicTextingTest extends TestCase
             self::API.'/IncomingPhoneNumbers/*' => Http::response(['sid' => self::NUMBER_SID]),
             self::API.'/Messages.json' => Http::response(['sid' => 'SM'.str_repeat('a', 32)], 201),
             self::API.'.json' => Http::response(['friendly_name' => 'Calm Mind LLC', 'status' => 'active']),
+            self::MESSAGING.'/Services?*' => Http::response(['services' => [['sid' => self::SERVICE_SID]]]),
+            self::MESSAGING.'/Services/'.self::SERVICE_SID.'/PhoneNumbers*' => Http::response(['phone_numbers' => [['sid' => self::NUMBER_SID, 'phone_number' => '+18015550100']]]),
+            self::MESSAGING.'/Services/'.self::SERVICE_SID.'/Compliance/Usa2p' => Http::response(['compliance' => [['campaign_status' => 'VERIFIED']]]),
         ], $overrides));
     }
 
@@ -110,7 +122,11 @@ class ClinicTextingTest extends TestCase
     public function test_texts_go_from_the_clinics_number_and_a_refused_account_pauses_texting_until_twilio_sends_again(): void
     {
         $this->connected();
-        $this->twilio([self::API.'/Messages.json' => Http::sequence()->push(['sid' => 'SM'.str_repeat('a', 32)], 201)->push(['code' => 20003, 'message' => 'Authenticate'], 401)]);
+        $this->twilio([
+            self::API.'/Messages.json' => Http::sequence()->push(['sid' => 'SM'.str_repeat('a', 32)], 201)->push(['code' => 20003, 'message' => 'Authenticate'], 401),
+            self::API.'.json' => Http::sequence()->push(['code' => 20003, 'message' => 'Authenticate'], 401)->whenEmpty(Http::response(['friendly_name' => 'Calm Mind LLC', 'status' => 'active'])),
+        ]);
+        Notification::fake();
 
         $message = app(TextPatient::class)->handle($this->client, 'Calm Mind: a reminder.');
         $this->assertSame([MessageStatus::Sent, 'SM'.str_repeat('a', 32)], [$message->status, $message->external_message_id]);
@@ -119,10 +135,48 @@ class ClinicTextingTest extends TestCase
         $this->assertSame(MessageStatus::Failed, app(TextPatient::class)->handle($this->client, 'Calm Mind: another.')->status);
         $this->assertSame([TextingStatus::Paused, "Twilio didn't accept the Account SID and Auth Token."], [ClinicMessagingAccount::sole()->status, ClinicMessagingAccount::sole()->paused_reason]);
         $this->assertNull($this->client->textablePhone());   // email or a call meanwhile
+        Notification::assertSentTo(auth()->user(), TextingNeedsAttention::class, fn (TextingNeedsAttention $mail) => $mail->headline === 'texting is paused');
 
         $this->post('/settings/texting/check')->assertSessionHas('success');
         $this->assertSame(TextingStatus::On, ClinicMessagingAccount::sole()->status);
         $this->assertSame(4218, ClinicMessagingAccount::sole()->balance_cents);
+        $this->assertSame(NumberRegistration::Registered, ClinicPhoneNumber::sole()->registration);
+    }
+
+    public function test_the_admins_hear_once_when_the_balance_runs_low(): void
+    {
+        $this->connected()->update(['balance_cents' => 4218]);
+        $this->twilio([self::API.'/Balance.json' => Http::response(['balance' => '7.50', 'currency' => 'USD'])]);
+        Notification::fake();
+
+        $this->artisan('texting:check')->assertSuccessful();
+        $this->artisan('texting:check')->assertSuccessful();   // still low: not told again
+
+        Notification::assertSentToTimes(auth()->user(), TextingNeedsAttention::class, 1);
+        $this->assertSame(TextingStatus::On, ClinicMessagingAccount::sole()->status);
+    }
+
+    public function test_a_number_not_registered_for_business_texting_says_so(): void
+    {
+        $this->connected();
+        $this->twilio([self::MESSAGING.'/Services?*' => Http::response(['services' => []])]);
+
+        $this->post('/settings/texting/check');
+
+        $this->get('/settings/texting')->assertInertia(fn (Assert $page) => $page->where('account.registration.label', 'Not registered')
+            ->where('account.registration_advice', fn ($advice) => str_contains($advice, 'A2P 10DLC')));
+    }
+
+    public function test_a_crisis_reaches_the_admins_by_email_when_it_cant_be_texted(): void
+    {
+        $this->setClinicSettings($this->clinic, ['urgent_alert_phone' => '+18015550111']);
+        Notification::fake();
+        Http::fake();
+
+        $this->assertTrue(app(AlertClinician::class)->handle($this->clinic, null, '+18015550142', 'America/Denver'));   // texting isn't on
+
+        Notification::assertSentTo(auth()->user(), CrisisAlert::class, fn (CrisisAlert $mail) => $mail->callBack === '(801) 555-0142' && str_contains($mail->whyNotTexted, "texting isn't on"));
+        Http::assertNothingSent();
     }
 
     public function test_a_check_pauses_texting_when_the_balance_ran_out(): void

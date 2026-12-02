@@ -14,6 +14,7 @@ use App\Http\Requests\Platform\StoreClinicRequest;
 use App\Http\Requests\Platform\UpdateClinicStatusRequest;
 use App\Http\Resources\Platform\ClinicResource;
 use App\Models\Appointment;
+use App\Models\ClinicMessagingAccount;
 use App\Models\DataImport;
 use App\Models\Organization;
 use App\Models\OrganizationUser;
@@ -114,7 +115,7 @@ class ClinicController extends Controller
     }
 
     /**
-     * @param  array{health: ClinicHealth, setup: array{done: int, of: int}, has_stuck_import: bool, last_sign_in_at: ?CarbonImmutable}  $report
+     * @param  array{health: ClinicHealth, setup: array{done: int, of: int}, has_stuck_import: bool, last_sign_in_at: ?CarbonImmutable, texting: ?ClinicMessagingAccount}  $report
      * @return array<string, mixed>
      */
     private static function health(array $report): array
@@ -123,6 +124,8 @@ class ClinicController extends Controller
             'health' => badge($report['health']),
             'setup' => $report['setup'],
             'last_sign_in' => $report['last_sign_in_at']?->diffForHumans(),   // "3 days ago"; null: nobody has yet
+            'texting' => $report['texting'] ? badge($report['texting']->status) : null,   // null: its Twilio isn't connected
+            'texting_paused_reason' => $report['texting']?->paused_reason,
         ];
     }
 

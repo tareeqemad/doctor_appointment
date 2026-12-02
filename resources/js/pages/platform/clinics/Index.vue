@@ -97,7 +97,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                 :rows="clinics.data"
                 :total="total"
                 noun="clinic"
-                :columns="['Clinic', 'Health', 'Plan', 'Status', 'Providers', { label: 'Monthly', numeric: true }, 'Last active']"
+                :columns="['Clinic', 'Health', 'Texting', 'Plan', 'Status', 'Providers', { label: 'Monthly', numeric: true }, 'Last active']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-building-hospital"
                 empty-message="No clinics yet. Sign the first one up with New clinic."
@@ -114,6 +114,10 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                     <td>
                         <StatusBadge :status="row.health" />
                         <span v-if="row.setup.done < row.setup.of" class="cell-sub">Setup {{ row.setup.done }} of {{ row.setup.of }}</span>
+                    </td>
+                    <td>
+                        <StatusBadge v-if="row.texting" :status="row.texting" />
+                        <span v-else class="text-muted">Not connected</span>
                     </td>
                     <td>{{ row.plan ?? '—' }}</td>
                     <td><StatusBadge v-if="row.status" :status="row.status" /></td>

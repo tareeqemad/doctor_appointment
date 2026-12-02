@@ -8,6 +8,7 @@ use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -116,6 +117,17 @@ class User extends Authenticatable
             ->distinct()
             ->pluck('roles.name')
             ->all();
+    }
+
+    /** Active members of the clinic who hold the permission through one of their roles (e.g. its admins: settings.manage). */
+    public function scopeWithPermissionIn(Builder $query, Permission $permission, int $organizationId): Builder
+    {
+        return $query->whereIn('users.id', fn ($members) => $members->select('organization_user.user_id')->from('organization_user')
+            ->join('organization_user_role', 'organization_user_role.organization_user_id', '=', 'organization_user.id')
+            ->join('roles', 'roles.id', '=', 'organization_user_role.role_id')
+            ->where('organization_user.organization_id', $organizationId)
+            ->where('organization_user.is_active', true)
+            ->whereJsonContains('roles.permissions', $permission->value));
     }
 
     /** In the current clinic. Use ->can('patients.view') in code; this is what the Gate calls. */

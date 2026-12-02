@@ -21,6 +21,20 @@
 .kpi-row-2x2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+/* six tiles: two even rows of three, never five and an empty one */
+.kpi-row-3x2 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 768px) {
+    .kpi-row-3x2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 480px) {
+    .kpi-row-3x2 {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
 .kpi {
     display: grid;
     grid-template-columns: 1fr auto;

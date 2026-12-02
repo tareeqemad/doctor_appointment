@@ -21,6 +21,7 @@ use App\Filters\PatientFilter;
 use App\Http\Resources\PatientResource;
 use App\Models\Appointment;
 use App\Models\ClientGroup;
+use App\Models\ClinicMessagingAccount;
 use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
 use App\Models\Organization;
@@ -101,6 +102,7 @@ class PatientController extends Controller
         }
         $chart->load('primaryProvider', 'phones', 'emails');
         $recordAuditEvent->handle(AuditAction::View, $chart);
+        $clinicTexts = ClinicMessagingAccount::canText($chart->organization_id);
 
         // every session they're in: theirs alone, and those with a partner or family (marked)
         $visits = fn (bool $ahead) => $chart->sessions()
@@ -197,6 +199,7 @@ class PatientController extends Controller
                 'is_primary' => $phone->is_primary,
                 'texts' => match (true) {
                     ChangeTextConsent::stoppedByText($phone->number_hash) => 'Texted STOP',
+                    $phone->can_receive_sms && ! $clinicTexts => 'Agreed to texts · clinic texting is off',   // they'd take texts; none go until Settings → Texting is on
                     $phone->can_receive_sms => 'Takes texts',
                     default => 'No texts',
                 },

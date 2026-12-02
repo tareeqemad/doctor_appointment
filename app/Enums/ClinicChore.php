@@ -9,6 +9,7 @@ use App\Actions\Appointments\ExpireHolds;
 use App\Actions\Appointments\SendDueReminders;
 use App\Actions\Clients\QueueClientFollowUps;
 use App\Actions\Messages\SendQueuedMessages;
+use App\Actions\Texting\WatchTexting;
 use Illuminate\Console\Scheduling\Event;
 
 /**
@@ -24,6 +25,7 @@ enum ClinicChore: string
     case EscalateRequests = 'escalate_requests';
     case PruneIdempotencyKeys = 'prune_idempotency_keys';
     case QueueClientFollowUps = 'queue_client_follow_ups';
+    case CheckTexting = 'check_texting';
 
     /** The artisan command that queues it for every clinic. */
     public function command(): string
@@ -36,6 +38,7 @@ enum ClinicChore: string
             self::EscalateRequests => 'appointments:escalate-requests',
             self::PruneIdempotencyKeys => 'api:prune-idempotency-keys',
             self::QueueClientFollowUps => 'clients:queue-follow-ups',
+            self::CheckTexting => 'texting:check',
         };
     }
 
@@ -49,6 +52,7 @@ enum ClinicChore: string
             self::EscalateRequests => 'Raise the visit requests about to run out of time, and tell the clinic',
             self::PruneIdempotencyKeys => 'Delete idempotency keys (and their stored answers) that have expired',
             self::QueueClientFollowUps => 'Put the clients due a follow-up in each clinic\'s inbox',
+            self::CheckTexting => "Check each clinic's Twilio account: balance, registration, paused or back on",
         };
     }
 
@@ -60,6 +64,7 @@ enum ClinicChore: string
             self::SendQueuedMessages, self::ExpireHolds, self::AnswerOverdueRequests => $event->everyMinute(),
             self::PruneIdempotencyKeys => $event->dailyAt('03:17'),
             self::QueueClientFollowUps => $event->dailyAt('12:43'),   // UTC: early morning across the US, waiting when the desk opens
+            self::CheckTexting => $event->hourlyAt(23),
         };
     }
 
@@ -80,6 +85,7 @@ enum ClinicChore: string
             self::EscalateRequests => EscalateRequests::class,
             self::PruneIdempotencyKeys => PruneIdempotencyKeys::class,
             self::QueueClientFollowUps => QueueClientFollowUps::class,
+            self::CheckTexting => WatchTexting::class,
         })->handle();
     }
 }

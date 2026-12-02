@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\NumberRegistration;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,7 @@ class ClinicPhoneNumber extends Model
             'can_receive_calls' => 'boolean',
             'can_receive_sms' => 'boolean',
             'is_active' => 'boolean',
+            'registration' => NumberRegistration::class,
         ];
     }
 

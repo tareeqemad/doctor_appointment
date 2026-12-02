@@ -1,6 +1,7 @@
 <!--
     Every page starts with this: browser title, then either a full header or a slim trail.
-    Flash messages from the server (redirect()->with('success', '…')) are shown as toasts.
+    Flash messages from the server (redirect()->with('success', '…')) are shown as toasts. A clinic
+    admin sees a notice above every page while the clinic's texting is paused (textingPaused).
 
     Full header (dashboards, detail pages): title, one line of context, actions on the right.
         <AppPage title="Overview" subtitle="Tuesday, December 1">
@@ -19,7 +20,8 @@
 <script setup>
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { useFlashToasts } from '@/composables/useFlashToasts';
-import { Head } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 defineProps({
     title: { type: String, required: true },
@@ -29,10 +31,20 @@ defineProps({
 });
 
 useFlashToasts();
+
+/** The clinic's texting paused: its admins see why on every page, until it's back on. */
+const page = usePage();
+const textingPaused = computed(() => (page.url.startsWith('/settings/texting') ? null : page.props.textingPaused));   // that page says it itself
 </script>
 
 <template>
     <Head :title="title" />
+
+    <div v-if="textingPaused" class="app-notice tone-danger" role="alert">
+        <i class="ti ti-message-off" aria-hidden="true"></i>
+        <span><b>Texting is paused.</b> {{ textingPaused }} Clients get email or a call meanwhile.</span>
+        <Link href="/settings/texting" class="plain-link">Fix it</Link>
+    </div>
 
     <div v-if="trail" class="page-bar">
         <Breadcrumbs :items="breadcrumbs" :current="title" />

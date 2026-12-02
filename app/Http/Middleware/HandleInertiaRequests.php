@@ -2,7 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\Permission;
 use App\Enums\PlatformAbility;
+use App\Enums\TextingStatus;
+use App\Models\ClinicMessagingAccount;
 use App\Support\Settings\SettingsMap;
 use App\Support\WaitingWork;
 use Illuminate\Http\Request;
@@ -36,6 +39,10 @@ class HandleInertiaRequests extends Middleware
             'waiting' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app(WaitingWork::class)->badges() : null,
             // the clinic's word for the people it sees, and whether record numbers show (useWords.js)
             'display' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app('clinic.display') : null,
+            // the clinic's texting paused (why): its admins see it on every page until it's back on
+            'textingPaused' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') && $request->user()->can(Permission::SettingsManage->value)
+                ? ClinicMessagingAccount::where('status', TextingStatus::Paused)->value('paused_reason')
+                : null,
             // what platform staff may change, by their role (the routes check it too): buttons they can't use stay hidden
             'platformCan' => fn () => $request->routeIs('platform.*') && $request->user()
                 ? collect(PlatformAbility::cases())->mapWithKeys(fn (PlatformAbility $ability) => [Str::after($ability->value, 'platform.') => Gate::allows($ability->value)])->all()

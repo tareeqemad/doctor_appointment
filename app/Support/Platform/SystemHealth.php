@@ -4,6 +4,8 @@ namespace App\Support\Platform;
 
 use App\Enums\CheckState;
 use App\Enums\MessageStatus;
+use App\Enums\TextingStatus;
+use App\Models\ClinicMessagingAccount;
 use App\Models\DataImport;
 use App\Models\Organization;
 use App\Models\PatientMessage;
@@ -43,11 +45,13 @@ final class SystemHealth
         $failedToday = DB::table('failed_jobs')->where('failed_at', '>=', now()->subDay())->count();
         $texts = self::failedTexts();
         $imports = self::stuckImports();
+        $pausedTexting = ClinicMessagingAccount::where('status', TextingStatus::Paused)->count();
 
         $checks = [
             $scheduler, $worker, $queue,
             ['name' => 'Failed jobs', 'about' => 'Background work that gave up.', 'state' => $failedToday ? CheckState::Warning : CheckState::Ok, 'detail' => "{$failedToday} in the last 24 hours", 'help' => 'Retry each once its cause is fixed, or remove it.'],
             ['name' => 'Texts', 'about' => 'Reminders and messages to clients.', 'state' => $texts->isNotEmpty() ? CheckState::Warning : CheckState::Ok, 'detail' => $texts->sum('count').' failed to send in the last 24 hours', 'help' => 'A carrier refusal, a number that can\'t take texts, or the texting provider itself.'],
+            ['name' => 'Clinic texting', 'about' => "Each clinic's own Twilio account.", 'state' => $pausedTexting ? CheckState::Warning : CheckState::Ok, 'detail' => "{$pausedTexting} ".($pausedTexting === 1 ? 'clinic' : 'clinics').' paused', 'help' => 'Twilio stopped sending for them (a balance, a suspended account, a changed token). Their admins were emailed why; Clinics shows which.'],
             ['name' => 'Imports', 'about' => 'Clinics bringing their data from an old system.', 'state' => $imports->isNotEmpty() ? CheckState::Warning : CheckState::Ok, 'detail' => $imports->count().' stuck', 'help' => 'Stopped, or not moving for '.DataImport::STALLED_AFTER_MINUTES.' minutes: usually the queue worker.'],
         ];
 
