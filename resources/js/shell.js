@@ -6,6 +6,7 @@
 
 // Bootstrap's dropdown (the user menu, data-bs-toggle="dropdown"): the only Bootstrap script we use.
 import 'bootstrap/js/dist/dropdown';
+import { router } from '@inertiajs/vue3';
 
 const THEME_KEY = 'clinic-theme-mode';
 const SIDEBAR_KEY = 'clinic-sidebar';
@@ -104,8 +105,107 @@ function initSearchShortcut() {
     });
 }
 
+/**
+ * Live search in the header: a few matches under the box as you type (POSTed, like every search:
+ * nothing about a person in a URL, and audited). ↑/↓ pick, Enter opens the chart; Enter with none
+ * picked, or "See all", lists every match on the people page. Results are built as text, never HTML.
+ */
+function initLiveSearch() {
+    const input = document.querySelector('[data-global-search]');
+    const list = document.getElementById('globalSearchResults');
+    if (!input || !list) return;
+
+    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+    let timer = null;
+    let asked = 0; // the newest request: an older answer arriving late is dropped
+    let active = -1;
+
+    const options = () => [...list.querySelectorAll('[role="option"]')];
+    const close = () => {
+        list.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+        active = -1;
+    };
+    const highlight = (index) => {
+        const all = options();
+        active = (index + all.length) % all.length;
+        all.forEach((option, i) => option.setAttribute('aria-selected', String(i === active)));
+        input.setAttribute('aria-activedescendant', all[active].id);
+    };
+    const option = (id, main, sub, onPick) => {
+        const li = document.createElement('li');
+        li.id = id;
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', 'false');
+        const b = document.createElement('b');
+        b.textContent = main;
+        li.append(b);
+        if (sub) {
+            const small = document.createElement('small');
+            small.textContent = sub;
+            li.append(small);
+        }
+        li.addEventListener('mousedown', (e) => (e.preventDefault(), onPick()));
+        return li;
+    };
+    const openChart = (ulid) => (close(), (input.value = ''), router.visit(`/patients/${ulid}`));
+    const seeAll = () => (close(), input.form.requestSubmit());
+
+    function show(matches, search) {
+        list.replaceChildren();
+        if (!matches.length) {
+            const none = document.createElement('li');
+            none.className = 'search-none';
+            none.textContent = input.dataset.noneLabel;
+            list.append(none);
+        }
+        matches.forEach((m, i) => list.append(option(`globalSearch-${i}`, m.name, m.detail, () => openChart(m.ulid))));
+        if (matches.length) list.append(option('globalSearch-all', `${input.dataset.allLabel} “${search}”`, null, seeAll));
+        list.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        active = -1;
+    }
+
+    async function lookUp(search) {
+        const mine = ++asked;
+        try {
+            const response = await fetch(input.dataset.lookupUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ search }),
+            });
+            if (mine === asked && response.ok) show(await response.json(), search);
+        } catch {
+            // offline or signed out: the box still submits to the full list
+        }
+    }
+
+    input.addEventListener('input', () => {
+        clearTimeout(timer);
+        const search = input.value.trim();
+        if (search.length < 2) return (asked++, close());
+        timer = setTimeout(() => lookUp(search), 250);
+    });
+    input.addEventListener('keydown', (e) => {
+        if (list.hidden) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (options().length) highlight(active + (e.key === 'ArrowDown' ? 1 : -1));
+        } else if (e.key === 'Enter' && active >= 0) {
+            e.preventDefault();
+            options()[active].dispatchEvent(new MouseEvent('mousedown'));
+        } else if (e.key === 'Escape') {
+            close();
+        }
+    });
+    input.addEventListener('blur', close);
+    router.on('navigate', close);
+}
+
 initThemeSwitch();
 initSidebar();
 initMenuGroups();
 initBackToTop();
 initSearchShortcut();
+initLiveSearch();

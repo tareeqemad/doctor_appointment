@@ -8,13 +8,29 @@
 
         <a href="{{ route($homeRoute) }}" class="header-brand"><x-brand-logo /></a>
 
-        {{-- Global patient search: POST like every index filter, so names/DOBs never reach the URL --}}
+        {{-- Global search: live matches as you type, and POST like every index filter, so names/DOBs never reach the URL --}}
         @can('patients.view')
             <form class="header-search" role="search" action="{{ route('patients.filter') }}" method="POST">
                 @csrf
                 <x-icon name="search" />
-                <input name="search" placeholder="{{ clinic_words('Search :people by name or phone') }}" type="search" aria-label="{{ clinic_words('Search :people') }}" data-global-search>
+                <input
+                    name="search"
+                    placeholder="{{ clinic_words('Search :people by name or phone') }}"
+                    type="search"
+                    aria-label="{{ clinic_words('Search :people') }}"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="globalSearchResults"
+                    autocomplete="off"
+                    data-global-search
+                    data-lookup-url="{{ route('patients.lookup') }}"
+                    data-all-label="{{ clinic_words('See all :people matching') }}"
+                    data-none-label="{{ clinic_words('No :person matches yet.') }}"
+                >
                 <kbd>/</kbd>
+                {{-- live matches as you type (shell.js); Enter with none picked lists them all --}}
+                <ul id="globalSearchResults" class="search-results" role="listbox" hidden></ul>
             </form>
         @endcan
     </div>
