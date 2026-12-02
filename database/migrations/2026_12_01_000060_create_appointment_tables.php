@@ -88,6 +88,48 @@ return new class extends Migration
             $table->index(['organization_id', 'location_id', 'starts_at']);
         });
 
+        // Who is in each session, and whether they came: the one record of who was seen and when. One row
+        // for an individual session, one per person for a couple's or family's. appointments.patient_id is
+        // only the session's contact (texted and billed); being seen is attendance, never patient_id.
+        Schema::create('appointment_attendees', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('appointment_id', 'appointments', 'cascade', index: false);   // the unique index below covers it
+            $table->tenantForeignId('patient_id', 'patients', index: false);
+            $table->string('attendance', 10)->default('expected');              // Attendance: expected | attended | absent
+            $table->auditColumns();
+
+            $table->unique(['organization_id', 'appointment_id', 'patient_id']);
+            $table->index(['organization_id', 'patient_id', 'attendance']);     // a person's sessions (seen, ahead, missed)
+        });
+        Constraint::in('appointment_attendees', 'attendance', ['expected', 'attended', 'absent']);
+
+        // Kept by the database, whoever books (staff, Pulse, online, an import): a new session's people are
+        // its contact alone, or everyone in its couple or family; held, they attended; a no-show, they were absent
+        // (also when a session is recorded already held, as an import or a test does).
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION appointment_attendees_follow_the_session() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF TG_OP = 'INSERT' THEN
+                    INSERT INTO appointment_attendees (organization_id, appointment_id, patient_id, attendance, created_by_user_id, created_at, updated_by_user_id, updated_at)
+                    SELECT NEW.organization_id, NEW.id, people.patient_id,
+                           CASE NEW.status WHEN 'completed' THEN 'attended' WHEN 'no_show' THEN 'absent' ELSE 'expected' END,   -- a past session brought in held
+                           NEW.created_by_user_id, now(), NEW.updated_by_user_id, now()
+                    FROM (
+                        SELECT NEW.patient_id AS patient_id WHERE NEW.client_group_id IS NULL
+                        UNION
+                        SELECT m.patient_id FROM client_group_members m
+                        WHERE NEW.client_group_id IS NOT NULL AND m.organization_id = NEW.organization_id AND m.client_group_id = NEW.client_group_id
+                    ) people;
+                ELSIF NEW.status IS DISTINCT FROM OLD.status THEN
+                    UPDATE appointment_attendees SET attendance = CASE NEW.status WHEN 'completed' THEN 'attended' WHEN 'no_show' THEN 'absent' END, updated_at = now()
+                    WHERE appointment_id = NEW.id AND attendance = 'expected' AND NEW.status IN ('completed', 'no_show');
+                END IF;
+                RETURN NULL;
+            END $$
+            SQL);
+        DB::statement('CREATE TRIGGER appointments_attendees AFTER INSERT OR UPDATE OF status ON appointments FOR EACH ROW EXECUTE FUNCTION appointment_attendees_follow_the_session()');
+
         // The hold sweeper only looks at rows that still hold time.
         DB::statement("CREATE INDEX appointments_open_holds ON appointments (hold_expires_at) WHERE status = 'pending'");
         // The inbox's approvals: requested visits by time.
@@ -297,6 +339,8 @@ return new class extends Migration
         Schema::dropIfExists('waitlist_entries');
         Schema::dropIfExists('appointment_stage_changes');
         Schema::dropIfExists('appointment_rule_overrides');
+        Schema::dropIfExists('appointment_attendees');
+        DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_follow_the_session() CASCADE');
         Schema::dropIfExists('appointments');
         Schema::dropIfExists('appointment_series');
         DB::statement('DROP FUNCTION IF EXISTS appointment_blocked_range(timestamptz, timestamptz, integer, integer)');

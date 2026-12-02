@@ -90,7 +90,7 @@ class BookAppointment
                 'buffer_before_minutes' => $type->buffer_before_minutes,
                 'buffer_after_minutes' => $type->buffer_after_minutes,
                 'concurrency_slot' => $slot['concurrency_slot'],
-                'is_new_patient' => ! $patient->appointments()->where('status', AppointmentStatus::Completed)->exists(),
+                'is_new_patient' => Patient::whereKey($patient->id)->notSeenYet()->exists(),   // never came to a session, alone or with others
                 'patient_note' => $patientNote,
                 'booked_by_type' => $bookedBy,
                 'confirmed_at' => $status === AppointmentStatus::Confirmed ? now() : null,

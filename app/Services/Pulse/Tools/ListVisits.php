@@ -21,11 +21,11 @@ class ListVisits extends Tool
 
     public function handle(AgentConversation $conversation, array $input): array
     {
-        $visits = $this->confirmedPatient($conversation)->appointments()
+        $visits = $this->confirmedPatient($conversation)->sessions()   // theirs, and those with a partner or family
             ->with('appointmentType', 'provider', 'location')
             ->whereIn('status', AppointmentStatus::stillToCome())
-            ->where('starts_at', '>', now())
-            ->orderBy('starts_at')
+            ->where('appointments.starts_at', '>', now())
+            ->orderBy('appointments.starts_at')
             ->limit(self::LIMIT)
             ->get();
 

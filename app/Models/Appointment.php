@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\Attendance;
 use App\Enums\AutoApprovalReason;
 use App\Enums\CancellationParty;
 use App\Enums\CheckInMethod;
@@ -73,6 +74,12 @@ class Appointment extends Model
         return $this->belongsTo(Provider::class);
     }
 
+    /** @return HasMany<AppointmentAttendee, $this> who is in the session, and whether they came */
+    public function attendees(): HasMany
+    {
+        return $this->hasMany(AppointmentAttendee::class);
+    }
+
     /** @return BelongsTo<ClientGroup, $this> a couple or family session: the group seen together */
     public function clientGroup(): BelongsTo
     {
@@ -85,7 +92,7 @@ class Appointment extends Model
      *
      * @return array{name: string, initials: string}
      */
-    public function attendees(): array
+    public function shownAs(): array
     {
         return $this->clientGroup
             ? ['name' => $this->clientGroup->name, 'initials' => $this->clientGroup->initials]
@@ -205,6 +212,18 @@ class Appointment extends Model
     public function formRequests(): HasMany
     {
         return $this->hasMany(FormRequest::class);
+    }
+
+    /**
+     * Sessions a person (the patient id in $patientColumn, e.g. 'patients.id' in a subquery) is in, with
+     * this attendance if given: the way to ask who was seen, since patient_id is only the session's contact.
+     */
+    public function scopeForPerson(Builder $query, string $patientColumn, ?Attendance $attendance = null): Builder
+    {
+        return $query->join('appointment_attendees', fn ($join) => $join
+            ->on('appointment_attendees.appointment_id', '=', 'appointments.id')
+            ->whereColumn('appointment_attendees.patient_id', $patientColumn)
+            ->when($attendance, fn ($join) => $join->where('appointment_attendees.attendance', $attendance->value)));
     }
 
     /** Visits still ahead of the patient: not yet started, and requested, pending, confirmed or checked in. */

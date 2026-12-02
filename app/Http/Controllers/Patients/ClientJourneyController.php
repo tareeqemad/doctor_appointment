@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Patients;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AppointmentStatus;
+use App\Enums\Attendance;
 use App\Enums\AuditAction;
 use App\Enums\ClientStage;
 use App\Enums\TaskPriority;
@@ -52,8 +53,8 @@ class ClientJourneyController extends Controller
             ->with('latestFollowUp.latestAttempt')
             ->addSelect([
                 'patients.*',
-                'last_seen_at' => Appointment::query()->select(DB::raw('max(starts_at)'))->whereColumn('patient_id', 'patients.id')->where('status', AppointmentStatus::Completed),
-                'next_visit_at' => Appointment::query()->select(DB::raw('min(starts_at)'))->whereColumn('patient_id', 'patients.id')->whereIn('status', AppointmentStatus::blocking())->where('starts_at', '>=', now()),
+                'last_seen_at' => Appointment::query()->select(DB::raw('max(appointments.starts_at)'))->forPerson('patients.id', Attendance::Attended),
+                'next_visit_at' => Appointment::query()->select(DB::raw('min(appointments.starts_at)'))->forPerson('patients.id', Attendance::Expected)->ahead(),
             ])
             // who needs a hand first: the longest unseen, the soonest first visit, the newest inquiry
             ->when($stage === ClientStage::FollowUp, fn ($q) => $q->orderBy('last_seen_at'))
@@ -117,7 +118,7 @@ class ClientJourneyController extends Controller
         $clients = $this->clients()
             ->where('created_at', '>=', now()->subMonths(self::SOURCE_MONTHS))
             ->select('referral_source')
-            ->selectSub($this->visitsOf(AppointmentStatus::Completed), 'seen');
+            ->selectSub($this->visitsOf(cameTo: true), 'seen');
 
         return DB::query()->fromSub($clients, 'c')
             ->selectRaw('referral_source, count(*) as total, count(*) filter (where seen > 0) as seen')
@@ -182,7 +183,7 @@ class ClientJourneyController extends Controller
         $clients = $this->clients()
             ->where('created_at', '>=', now()->subDays(self::FUNNEL_DAYS))
             ->selectSub($this->visitsOf(), 'booked')
-            ->selectSub($this->visitsOf(AppointmentStatus::Completed), 'seen');
+            ->selectSub($this->visitsOf(cameTo: true), 'seen');
 
         $row = DB::query()->fromSub($clients, 'c')
             ->selectRaw('count(*) as total, count(*) filter (where booked > 0) as booked, count(*) filter (where seen > 0) as came, count(*) filter (where seen > 1) as returned')
@@ -197,16 +198,16 @@ class ClientJourneyController extends Controller
     }
 
     /**
-     * How many visits a client has (of one status, or any that was booked): a subquery per client row.
-     * Built on the model so the clinic's scope is in it, which is what lets the database use the
-     * (organization_id, patient_id) index instead of reading every visit for every client.
+     * How many sessions a client is in (theirs or with others): booked (not expired), or only those they
+     * came to. A subquery per client row, built on the model so the clinic's scope is in it: that lets the
+     * database use the (organization_id, patient_id, attendance) index instead of reading every session.
      */
-    private function visitsOf(?AppointmentStatus $status = null): Builder
+    private function visitsOf(bool $cameTo = false): Builder
     {
         return Appointment::query()
             ->selectRaw('count(*)')
-            ->whereColumn('appointments.patient_id', 'patients.id')
-            ->when($status, fn (Builder $q) => $q->where('status', $status), fn (Builder $q) => $q->where('status', '<>', AppointmentStatus::Expired));
+            ->forPerson('patients.id', $cameTo ? Attendance::Attended : null)
+            ->when(! $cameTo, fn (Builder $q) => $q->where('appointments.status', '<>', AppointmentStatus::Expired));
     }
 
     /** @return Builder<Patient> the clinic's clients, or the chosen provider's */

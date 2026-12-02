@@ -54,11 +54,11 @@ class TimesToOffer
      */
     public function usualVisit(Patient $patient): ?array
     {
-        $last = $patient->appointments()
+        $last = $patient->sessions()->whereNull('appointments.client_group_id')   // their own sessions: times texted are for them alone
             ->with('appointmentType', 'provider')
             ->whereIn('status', [AppointmentStatus::Completed, AppointmentStatus::CheckedIn, AppointmentStatus::Confirmed])
             ->whereHas('appointmentType', fn ($q) => $q->where('is_active', true))
-            ->latest('starts_at')
+            ->latest('appointments.starts_at')
             ->first();
         if ($last === null) {
             return null;

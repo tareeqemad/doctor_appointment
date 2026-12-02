@@ -1,0 +1,107 @@
+<script setup>
+import ActionButton from '@/components/ActionButton.vue';
+import AppPage from '@/components/AppPage.vue';
+import Card from '@/components/Card.vue';
+import Modal from '@/components/Modal.vue';
+import PersonLookup from '@/components/PersonLookup.vue';
+import StatusBadge from '@/components/StatusBadge.vue';
+import FilterField from '@/components/index/FilterField.vue';
+import { useWords } from '@/composables/useWords';
+import { Link, router, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
+
+/*
+ | A couple or family seen together: its people (each with their own chart), the sessions they have
+ | together and who came, and the notes of those. Individual sessions never show here.
+ */
+const props = defineProps({
+    group: Object,
+    upcoming: Array,
+    past: Array,
+    canEdit: Boolean,
+    canBook: Boolean,
+});
+const { w } = useWords();
+
+const main = () => props.group.members.find((m) => m.is_main);
+const bookTogether = () => `/appointments/calendar?view=week&book=${main().ulid}&together=${props.group.ulid}`;
+
+const adding = ref(false);
+const addForm = useForm({ person: '' });
+const add = (person) => addForm.transform(() => ({ person: person.ulid })).post(`/client-groups/${props.group.ulid}/members`, { preserveScroll: true, onSuccess: () => (adding.value = false) });
+
+const stop = () =>
+    confirm(`Stop seeing ${props.group.name} together? Their charts and the notes of their sessions stay.`) &&
+    router.delete(`/client-groups/${props.group.ulid}`, { preserveScroll: true });
+const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note due' };
+</script>
+
+<template>
+    <AppPage :title="group.name" :subtitle="group.ended ? `${group.kind} · not seen together since ${group.ended}` : `${group.kind} · seen together`" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
+        <template #actions>
+            <ActionButton v-if="canBook" action="book" size="sm" @click="router.visit(bookTogether())">Book a session together</ActionButton>
+        </template>
+
+        <div class="row g-3">
+            <div class="col-xl-4">
+                <Card title="People">
+                    <template v-if="canEdit && !group.ended" #actions>
+                        <ActionButton action="add" size="sm" @click="adding = true">Add someone</ActionButton>
+                    </template>
+                    <ul class="together-members">
+                        <li v-for="person in group.members" :key="person.ulid">
+                            <Link :href="`/patients/${person.ulid}`" class="plain-link"><b>{{ person.name }}</b></Link>
+                            <span v-if="person.is_main" class="chip">Main contact</span>
+                            <small>{{ person.detail }}<template v-if="person.phone"> · {{ person.phone }}</template></small>
+                        </li>
+                    </ul>
+                    <p class="form-note mb-0">
+                        <i class="ti ti-lock" aria-hidden="true"></i>
+                        {{ w('Each :person keeps their own chart; their individual sessions and notes never show here. The main contact gets the texts and the bill for sessions together.') }}
+                    </p>
+                    <template v-if="canEdit && !group.ended" #footer>
+                        <button type="button" class="plain-link together-stop" @click="stop">No longer seen together</button>
+                    </template>
+                </Card>
+            </div>
+
+            <div class="col-xl-8">
+                <Card title="Sessions ahead">
+                    <ul v-if="upcoming.length" class="chart-list">
+                        <li v-for="session in upcoming" :key="session.ulid">
+                            <span><b>{{ session.when }}</b> · {{ session.what }} with {{ session.with }}</span>
+                            <StatusBadge :status="session.status" />
+                        </li>
+                    </ul>
+                    <p v-else class="chart-empty">Nothing booked together.</p>
+                </Card>
+
+                <Card title="Sessions held" class="mt-3">
+                    <ul v-if="past.length" class="chart-list">
+                        <li v-for="session in past" :key="session.ulid">
+                            <span>
+                                {{ session.when }} · {{ session.what }}
+                                <small v-if="session.absent.length" class="chart-late">{{ session.absent.join(' & ') }} didn't come</small>
+                            </span>
+                            <span class="chart-visit-status">
+                                <Link v-if="session.note" :href="`/visits/${session.ulid}/note`" class="plain-link" :class="{ 'notes-late': session.note === 'due' }">{{ noteLabel[session.note] }}</Link>
+                                <StatusBadge :status="session.status" />
+                            </span>
+                        </li>
+                    </ul>
+                    <p v-else class="chart-empty">No sessions together yet.</p>
+                </Card>
+            </div>
+        </div>
+
+        <Modal v-model="adding" :title="`Add to ${group.name}`" size="md">
+            <FilterField :label="w(':Person')" for="togetherAdd" :error="addForm.errors.person ?? addForm.errors.people" class="is-wide">
+                <PersonLookup id="togetherAdd" :exclude="group.members.map((m) => m.ulid)" @pick="add" />
+            </FilterField>
+            <p class="form-note">They'll be expected at the sessions together still ahead, too.</p>
+            <template #footer>
+                <ActionButton action="cancel" @click="adding = false" />
+            </template>
+        </Modal>
+    </AppPage>
+</template>

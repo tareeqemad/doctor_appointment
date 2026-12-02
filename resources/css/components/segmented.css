@@ -32,3 +32,11 @@
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
+/* small: inside a line of text (who came to a session together) */
+.segmented.is-small {
+    display: inline-flex;
+}
+.segmented.is-small button {
+    padding: 0.1rem 0.5rem;
+    font-size: 0.72rem;
+}

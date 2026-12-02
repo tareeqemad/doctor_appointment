@@ -62,7 +62,9 @@ class ClientGroupsTest extends TestCase
 
     public function test_a_couple_is_started_from_a_chart_and_booked_together_by_its_main_contact(): void
     {
-        $this->post("/patients/{$this->alex->ulid}/groups", ['kind' => 'couple', 'people' => [$this->sam->ulid]])->assertSessionHas('success', 'Alex & Sam Rivera: sessions together can be booked now.');
+        $this->post("/patients/{$this->alex->ulid}/groups", ['kind' => 'couple', 'people' => [$this->sam->ulid]])
+            ->assertRedirect('/client-groups/'.ClientGroup::sole()->ulid)
+            ->assertSessionHas('success', 'Alex & Sam Rivera: sessions together can be booked now.');
         $this->post("/patients/{$this->alex->ulid}/groups", ['kind' => 'couple', 'people' => [$this->sam->ulid]])->assertSessionHasErrors('people');   // not twice
         $couple = ClientGroup::sole();
 
@@ -76,11 +78,19 @@ class ClientGroupsTest extends TestCase
 
         $this->get("/appointments/calendar?view=week&location={$this->location->ulid}&provider={$this->provider->ulid}")
             ->assertInertia(fn (Assert $page) => $page->where('appointments.0.patient', 'Alex & Sam Rivera')->where('appointments.0.initials', 'A&S')->where('appointments.0.together', 'Couple'));
-        // the partner's chart shows the couple and their next session together
+        // both are in it: the partner's chart lists the session, marked, and the couple with its next one
+        $this->assertEqualsCanonicalizing([$this->alex->id, $this->sam->id], $session->attendees()->pluck('patient_id')->all());
         $this->get("/patients/{$this->sam->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->where('upcoming.0.ulid', $session->ulid)
+            ->where('upcoming.0.together', 'with Alex')
+            ->where('glance.next', fn ($next) => $next !== null)
             ->where('groups.0.name', 'Alex & Sam Rivera')
-            ->where('groups.0.next', 'Tue, Mar 2 · 9:00 AM')
-            ->where('groups.0.members.0.is_main', true));
+            ->where('groups.0.others', 'Alex Rivera')
+            ->where('groups.0.next', 'Tue, Mar 2 · 9:00 AM'));
+        $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->component('patients/Together')
+            ->where('group.members.0.is_main', true)
+            ->where('upcoming.0.ulid', $session->ulid));
 
         // someone not in the couple can't be its booking
         $other = Patient::factory()->for($this->clinic)->create(['status' => 'active']);
@@ -118,9 +128,12 @@ class ClientGroupsTest extends TestCase
 
         $alone = $this->visit($this->alex, -1);
         $this->get("/visits/{$alone->ulid}/note")->assertInertia(fn (Assert $page) => $page->has('earlier', 1)->where('earlier.0.content.data', 'Alex on their own'));
+        // the chart lists their own notes; the couple's page, its sessions (never Sam's own)
         $this->get("/patients/{$this->alex->ulid}")->assertInertia(fn (Assert $page) => $page
-            ->where('notes', fn ($notes) => collect($notes)->pluck('visit')->all() === [$alexAlone->appointment->ulid])
-            ->where('groups.0.notes.0.visit', $together->appointment->ulid));
+            ->where('notes', fn ($notes) => collect($notes)->pluck('visit')->all() === [$alexAlone->appointment->ulid]));
+        $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->where('past', fn ($past) => collect($past)->pluck('ulid')->sort()->values()->all() === collect([$together->appointment->ulid, $next->ulid])->sort()->values()->all())
+            ->where('past', fn ($past) => collect($past)->firstWhere('ulid', $together->appointment->ulid)['note'] === 'signed'));
         $this->assertNotNull($samAlone);
     }
 
@@ -142,6 +155,33 @@ class ClientGroupsTest extends TestCase
         DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
         $this->assertEqualsCanonicalizing([$this->alex->id, $this->sam->id], $couple->members()->pluck('patients.id')->all());
         $this->assertSame(2, $couple->appointments()->count());
+    }
+
+    public function test_each_partner_is_seen_by_coming_and_one_who_didnt_come_is_marked(): void
+    {
+        $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
+        $held = $this->visit($this->alex, -3, $couple, AppointmentStatus::Confirmed);
+        $held->update(['status' => AppointmentStatus::Completed, 'completed_at' => now()]);   // held: both came (the database marks them)
+
+        $this->assertTrue(Patient::whereKey($this->sam->id)->hasBeenSeen()->exists());
+        $this->assertNotNull(Patient::whereKey($this->sam->id)->withSessionDates()->first()->last_session_at);
+
+        // Sam didn't come after all: marked from the calendar, and no longer counted as seen
+        $this->patch("/appointments/{$held->ulid}/attendance", ['person' => $this->sam->ulid, 'attendance' => 'absent'])->assertSessionHas('success', "Sam Rivera: didn't come.");
+        $this->assertFalse(Patient::whereKey($this->sam->id)->hasBeenSeen()->exists());
+        $this->get("/patients/{$this->sam->ulid}")->assertInertia(fn (Assert $page) => $page->where('past.0.missed', true)->where('glance.no_shows', 1));
+        $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page->where('past.0.absent', ['Sam']));
+
+        // only a held session with others is marked this way
+        $alone = $this->visit($this->alex, -2);
+        $this->patch("/appointments/{$alone->ulid}/attendance", ['person' => $this->alex->ulid, 'attendance' => 'absent'])->assertStatus(409);
+
+        // someone added later is expected at the sessions together still ahead
+        $ahead = $this->visit($this->alex, 4, $couple, AppointmentStatus::Confirmed);
+        $kid = Patient::factory()->for($this->clinic)->create(['first_name' => 'Kai', 'last_name' => 'Rivera', 'status' => 'active']);
+        $this->post("/client-groups/{$couple->ulid}/members", ['person' => $kid->ulid])->assertSessionHas('success');
+        $this->assertTrue($ahead->attendees()->where('patient_id', $kid->id)->exists());
+        $this->assertFalse($held->attendees()->where('patient_id', $kid->id)->exists());
     }
 
     private function visit(Patient $who, int $daysFromNow, ?ClientGroup $group = null, AppointmentStatus $status = AppointmentStatus::Completed): Appointment

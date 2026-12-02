@@ -37,7 +37,7 @@ trait KnowsTheCaller
     /** One of the confirmed caller's own upcoming visits that can still change. */
     protected function ownVisit(AgentConversation $conversation, string $ulid): Appointment
     {
-        $visit = $this->confirmedPatient($conversation)->appointments()->where('ulid', $ulid)->first()
+        $visit = $this->confirmedPatient($conversation)->sessions()->where('appointments.ulid', $ulid)->first()
             ?? throw new ToolDenied('unknown_appointment', "That visit is not one of this caller's.");
 
         if (! $visit->status->canBecome(AppointmentStatus::Cancelled) || $visit->starts_at->isPast()) {

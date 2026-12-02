@@ -6,6 +6,7 @@ use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalCheck;
 use App\Enums\ApprovalPolicy;
+use App\Enums\Attendance;
 use App\Enums\AutoApprovalReason;
 use App\Enums\HandoffReason;
 use App\Enums\PatientStatus;
@@ -92,7 +93,8 @@ class DecideApproval
         $settings = ClinicSettings::for($patient->organization_id);
         $months = $settings->returning_within_months;
         $withWhom = $settings->returning_same_provider && $provider ? " by {$provider->full_name}" : '';
-        $ahead = $patient->appointments()
+        $ahead = $patient->sessions()   // every session they're in, alone or with others
+            ->where('appointment_attendees.attendance', Attendance::Expected)
             ->whereIn('status', AppointmentStatus::stillToCome())
             ->where('starts_at', '>', now())
             ->when($replaces, fn (Builder $q) => $q->whereKeyNot($replaces->id))
@@ -110,8 +112,8 @@ class DecideApproval
             $this->check(ApprovalCheck::ActiveChart, $patient->status === PatientStatus::Active
                 ? [true, 'Their chart is active']
                 : [false, "Their chart is {$patient->status->value}"]),
-            $this->check(ApprovalCheck::SeenRecently, $patient->appointments()
-                ->where('status', AppointmentStatus::Completed)
+            $this->check(ApprovalCheck::SeenRecently, $patient->sessions()
+                ->where('appointment_attendees.attendance', Attendance::Attended)
                 ->where('starts_at', '>=', now()->subMonths($months))
                 ->when($withWhom !== '', fn (Builder $q) => $q->where('provider_id', $provider->id))
                 ->exists()

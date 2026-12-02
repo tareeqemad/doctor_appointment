@@ -562,3 +562,19 @@
         margin: 0;
     }
 }
+
+/* a session together: each person, and whether they came */
+.visit-people {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0.35rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+.visit-people li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}

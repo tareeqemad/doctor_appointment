@@ -119,6 +119,7 @@ class AppServiceProvider extends ServiceProvider
             'api_client' => Models\ApiClient::class,
             'api_idempotency_key' => Models\ApiIdempotencyKey::class,
             'appointment' => Models\Appointment::class,
+            'appointment_attendee' => Models\AppointmentAttendee::class,
             'appointment_reminder' => Models\AppointmentReminder::class,
             'appointment_rule_override' => Models\AppointmentRuleOverride::class,
             'appointment_series' => Models\AppointmentSeries::class,

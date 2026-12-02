@@ -124,51 +124,50 @@
     }
 }
 
-/* Seen together (components/SeenTogether): a couple or family, its people, its sessions and notes */
-.together + .together {
-    margin-top: 0.9rem;
-    padding-top: 0.9rem;
-    border-top: 1px solid var(--default-border);
-}
-.together.is-ended {
-    opacity: 0.7;
-}
-.together header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-}
-.together-people {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    margin: 0.4rem 0;
+/* Seen together (components/SeenTogether): one line per couple or family, to its page */
+.together-list {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 0.85rem;
 }
-.together-when {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
-    margin: 0 0 0.4rem;
-    color: var(--text-muted);
-    font-size: 0.8rem;
+.together-list .is-ended {
+    opacity: 0.65;
 }
-.together-when b {
+.together-link {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 0.65rem;
+    align-items: center;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+    color: var(--default-text-color);
+}
+.together-link:hover {
+    border-color: rgba(var(--primary-rgb), 0.4);
+    color: var(--app-heading);
+    text-decoration: none;
+}
+.together-link b {
+    display: block;
     color: var(--app-heading);
     font-weight: 600;
 }
-.together-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 1.1rem;
-    margin-top: 0.5rem;
-    font-size: 0.82rem;
-}
-.together-actions .is-quiet {
+.together-link small,
+.together-next {
     color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.chart-together {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    margin-inline-start: 0.35rem;
+    color: rgb(var(--primary-rgb));
+    font-size: 0.72rem;
+    font-weight: 600;
 }
 .together-picked {
     display: flex;
@@ -186,4 +185,37 @@
     border-radius: 999px;
     background: var(--app-chrome-hover);
     font-size: 0.82rem;
+}
+@media (max-width: 575.98px) {
+    .together-link {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .together-next {
+        grid-column: 2 / -1;
+        grid-row: 2;
+    }
+}
+
+/* a couple's or family's page (pages/patients/Together) */
+.together-members {
+    display: grid;
+    gap: 0.6rem;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    list-style: none;
+}
+.together-members li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.5rem;
+}
+.together-members small {
+    flex-basis: 100%;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.together-stop {
+    color: var(--text-muted);
+    font-size: 0.8rem;
 }

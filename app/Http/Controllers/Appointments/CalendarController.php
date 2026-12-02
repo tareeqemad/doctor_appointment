@@ -9,6 +9,7 @@ use App\Enums\CancellationParty;
 use App\Enums\VisitMode;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Models\AppointmentAttendee;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Location;
@@ -60,7 +61,7 @@ class CalendarController extends Controller
         $shown = $view === 'week' ? collect([$provider])->filter() : $providers;
 
         $appointments = Appointment::query()
-            ->with('patient.primaryPhone', 'clientGroup.members', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
+            ->with('patient.primaryPhone', 'clientGroup.members', 'attendees.patient', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
             ->where('location_id', $location->id)
             ->whereIn('provider_id', $shown->pluck('id'))
             ->where('starts_at', '>=', $days->first()->utc())
@@ -113,10 +114,18 @@ class CalendarController extends Controller
                 'start' => $local($appointment->starts_at)->format('H:i'),
                 'end' => $local($appointment->ends_at)->format('H:i'),
                 'time' => $local($appointment->starts_at)->format('g:i').'–'.$local($appointment->ends_at)->format('g:i A'),
-                'patient' => $appointment->attendees()['name'],
+                'patient' => $appointment->shownAs()['name'],
                 // privacy mode shows these instead of the name (the screen may be seen by others)
                 'initials' => $appointment->clientGroup ? $appointment->clientGroup->initials : mb_strtoupper(mb_substr($appointment->patient->first_name, 0, 1).'.'.mb_substr($appointment->patient->last_name, 0, 1).'.'),
                 'together' => $appointment->clientGroup?->kind->label(),   // a couple or family session
+                'group_ulid' => $appointment->clientGroup?->ulid,
+                'contact' => $appointment->patient->full_name,   // who is texted and billed for it
+                // who is in it, and whether they came (a held session with others marks each person)
+                'people' => $appointment->clientGroup ? $appointment->attendees->map(fn (AppointmentAttendee $person) => [
+                    'ulid' => $person->patient->ulid,
+                    'name' => $person->patient->full_name,
+                    'attendance' => $person->attendance->value,
+                ])->sortBy('name')->values() : null,
                 'patient_detail' => patient_id_line($appointment->patient),
                 'patient_ulid' => $appointment->patient->ulid,
                 'type' => $appointment->appointmentType->name,

@@ -24,7 +24,7 @@ class MergePatients
 {
     /** Moved to the chart kept. */
     public const MOVES = [
-        'agent_conversations', 'appointment_series', 'appointments', 'client_group_members', 'follow_up_requests', 'form_requests', 'identity_verifications',
+        'agent_conversations', 'appointment_attendees', 'appointment_series', 'appointments', 'client_group_members', 'follow_up_requests', 'form_requests', 'identity_verifications',
         'insurance_policies', 'patient_access_tokens', 'patient_addresses', 'patient_contacts', 'patient_documents', 'patient_emails',
         'patient_identifiers', 'patient_phones', 'progress_notes', 'tasks', 'verification_codes', 'waitlist_entries',
     ];
@@ -70,6 +70,10 @@ class MergePatients
             ->whereIn('number_hash', DB::table('patient_phones')->where('patient_id', $keep->id)->select('number_hash'))
             ->delete();
 
+        // both in the same session (two charts of one person in a couple's session): it counts them once
+        DB::table('appointment_attendees')->where('patient_id', $duplicate->id)
+            ->whereIn('appointment_id', DB::table('appointment_attendees')->where('patient_id', $keep->id)->select('appointment_id'))
+            ->delete();
         // both in the same couple or family: it keeps one of them (their sessions move to the kept chart)
         DB::table('client_group_members')->where('patient_id', $duplicate->id)
             ->whereIn('client_group_id', DB::table('client_group_members')->where('patient_id', $keep->id)->select('client_group_id'))

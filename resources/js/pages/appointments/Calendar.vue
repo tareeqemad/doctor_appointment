@@ -417,6 +417,15 @@ const NOTE_MARKS = {
 /** The video room opens in its own tab (it's the provider's link, outside Vistora). */
 const openVideo = (url) => window.open(url, '_blank', 'noopener');
 
+// ── A session held with others: who came ──
+const ATTENDANCE = [
+    { value: 'attended', label: 'Came' },
+    { value: 'absent', label: "Didn't come" },
+];
+const markAttendance = (person, attendance) =>
+    person.attendance !== attendance &&
+    router.patch(`/appointments/${visit.value.ulid}/attendance`, { person: person.ulid, attendance }, { preserveScroll: true, onSuccess: () => (person.attendance = attendance) });
+
 const STATUS_ACTIONS = {
     confirmed: 'confirm',
     checked_in: 'check-in',
@@ -767,12 +776,34 @@ function setStatus(status) {
                         </dd>
                     </template>
                     <template v-if="visit.together">
-                        <dt>Session</dt>
-                        <dd><span class="chip">{{ visit.together }}</span> together · main contact below</dd>
+                        <dt>Together</dt>
+                        <dd>
+                            <Link :href="`/client-groups/${visit.group_ulid}`" class="visit-link"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}'s page</Link>
+                            <ul class="visit-people">
+                                <li v-for="person in visit.people" :key="person.ulid">
+                                    <Link :href="`/patients/${person.ulid}`" class="plain-link">{{ person.name }}</Link>
+                                    <!-- held: mark who came (the session counts for each person by this) -->
+                                    <span v-if="visit.status.value === 'completed'" class="segmented is-small" role="radiogroup" :aria-label="`Did ${person.name} come?`">
+                                        <button
+                                            v-for="choice in ATTENDANCE"
+                                            :key="choice.value"
+                                            type="button"
+                                            role="radio"
+                                            :aria-checked="person.attendance === choice.value"
+                                            :class="{ 'is-current': person.attendance === choice.value }"
+                                            @click="markAttendance(person, choice.value)"
+                                        >
+                                            {{ choice.label }}
+                                        </button>
+                                    </span>
+                                    <small v-else-if="person.attendance === 'absent'" class="text-muted">didn't come</small>
+                                </li>
+                            </ul>
+                        </dd>
                     </template>
                     <dt>{{ visit.together ? 'Main contact' : w(':Person') }}</dt>
                     <dd>
-                        {{ visit.patient_detail }}
+                        <template v-if="visit.together">{{ visit.contact }} · </template>{{ visit.patient_detail }}
                         <Link :href="`/patients/${visit.patient_ulid}`" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
                     </dd>
                     <dt>Booked by</dt>

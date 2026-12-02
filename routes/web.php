@@ -8,6 +8,7 @@ use App\Http\Controllers\Appointments\CalendarController;
 use App\Http\Controllers\Appointments\ChangeAppointmentStatusController;
 use App\Http\Controllers\Appointments\FindOpenSlotsController;
 use App\Http\Controllers\Appointments\LookUpPatientsController;
+use App\Http\Controllers\Appointments\MarkAttendanceController;
 use App\Http\Controllers\Appointments\MoveVisitController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ClinicChoiceController;
@@ -158,6 +159,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/appointments/slots', FindOpenSlotsController::class)->name('appointments.slots');
             Route::patch('/appointments/{appointment:ulid}/status', ChangeAppointmentStatusController::class)->name('appointments.status');
             Route::patch('/appointments/{appointment:ulid}/move', MoveVisitController::class)->name('appointments.move');
+            Route::patch('/appointments/{appointment:ulid}/attendance', MarkAttendanceController::class)->name('appointments.attendance');
             Route::post('/patients/lookup', LookUpPatientsController::class)->middleware('can:patients.view')->name('patients.lookup');
         });
 
@@ -166,6 +168,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
             Route::get('/patients/{patient}', [PatientController::class, 'show'])->whereUlid('patient')->name('patients.show');
             Route::get('/patients/journey', ClientJourneyController::class)->name('patients.journey');
+            Route::get('/client-groups/{clientGroup}', [ClientGroupController::class, 'show'])->whereUlid('clientGroup')->name('client-groups.show');
         });
         Route::patch('/patients/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('patients.referral');
         Route::post('/patients/{patient}/reach-out', ReachOutToClientController::class)->middleware('can:tasks.work')->name('patients.reach-out');

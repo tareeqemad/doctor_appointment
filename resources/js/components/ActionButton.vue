@@ -51,6 +51,7 @@ const ACTIONS = {
     suspend: { label: 'Suspend', icon: 'ti-player-pause', tone: 'danger' },
     disable: { label: 'Turn off', icon: 'ti-shield-off', tone: 'danger' },
     'no-show': { label: 'No-show', icon: 'ti-user-x', tone: 'danger' },
+    book: { label: 'Book', icon: 'ti-calendar-plus', tone: 'primary' },
     'cancel-visit': { label: 'Cancel visit', icon: 'ti-calendar-minus', tone: 'danger' },
     video: { label: 'Start video', icon: 'ti-video', tone: 'primary' },
 };

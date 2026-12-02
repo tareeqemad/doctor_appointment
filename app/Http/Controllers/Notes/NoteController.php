@@ -9,6 +9,7 @@ use App\Actions\Notes\NoteAuthor;
 use App\Actions\Notes\SaveNote;
 use App\Actions\Notes\SignNote;
 use App\Enums\AppointmentStatus;
+use App\Enums\Attendance;
 use App\Enums\AuditAction;
 use App\Enums\NoteFormat;
 use App\Http\Controllers\Controller;
@@ -66,8 +67,8 @@ class NoteController extends Controller
             'total' => fn () => (clone $due)->count(),
             'visits' => Inertia::scroll(fn () => $due->simplePaginate(config('ui.index.per_page'))->through(fn (Appointment $visit) => [
                 'ulid' => $visit->ulid,
-                'client' => $visit->attendees()['name'],
-                'initials' => $visit->attendees()['initials'],
+                'client' => $visit->shownAs()['name'],
+                'initials' => $visit->shownAs()['initials'],
                 'mrn' => $visit->patient->mrn,
                 'when' => $visit->localStart()->format('D, M j · g:i A'),
                 ...$this->dueBy($visit, $settings->note_due_days),
@@ -116,11 +117,13 @@ class NoteController extends Controller
                 'with' => $appointment->provider->display_name,
                 'status' => badge($appointment->status),
                 // the how-many-th session of this kind: individual, or with this couple or family
-                'session' => ($appointment->clientGroup ? $appointment->clientGroup->appointments() : $appointment->patient->appointments()->whereNull('client_group_id'))
-                    ->where('status', AppointmentStatus::Completed)->where('starts_at', '<', $appointment->starts_at)->count() + 1,
+                'session' => ($appointment->clientGroup
+                    ? $appointment->clientGroup->appointments()->where('status', AppointmentStatus::Completed)
+                    : $appointment->patient->sessions()->whereNull('appointments.client_group_id')->where('appointment_attendees.attendance', Attendance::Attended)
+                )->where('appointments.starts_at', '<', $appointment->starts_at)->count() + 1,
                 'together' => $appointment->clientGroup?->kind->label(),
             ],
-            'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->attendees()['name'], 'mrn' => $appointment->patient->mrn],
+            'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->shownAs()['name'], 'mrn' => $appointment->patient->mrn],
             'note' => [
                 'format' => $format->value,
                 'content' => $note?->content ?? (object) [],

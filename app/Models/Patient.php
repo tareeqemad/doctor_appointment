@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Enums\AppointmentStatus;
+use App\Enums\Attendance;
 use App\Enums\Channel;
 use App\Enums\PatientStatus;
 use App\Enums\SexAtBirth;
@@ -126,17 +126,28 @@ class Patient extends Model
     }
 
     /**
-     * Adds last_session_at (the latest held visit) and next_session_at (the next one still ahead),
-     * each one index lookup per row on (organization_id, patient_id, starts_at).
+     * Adds last_session_at (the latest session they came to) and next_session_at (the next one they're
+     * expected at), each an index lookup per row on (organization_id, patient_id, attendance).
      */
     public function scopeWithSessionDates(Builder $query): Builder
     {
-        $visits = fn () => Appointment::query()->select('starts_at')->whereColumn('appointments.patient_id', 'patients.id')->limit(1);
+        $sessions = fn (Attendance $attendance) => Appointment::query()->select('appointments.starts_at')->forPerson('patients.id', $attendance)->limit(1);
 
         return $query->addSelect([
-            'last_session_at' => $visits()->whereIn('status', Appointment::HELD)->where('starts_at', '<', now())->orderByDesc('starts_at'),
-            'next_session_at' => $visits()->ahead()->orderBy('starts_at'),
+            'last_session_at' => $sessions(Attendance::Attended)->orderByDesc('appointments.starts_at'),
+            'next_session_at' => $sessions(Attendance::Expected)->ahead()->orderBy('appointments.starts_at'),
         ]);
+    }
+
+    /**
+     * Every session they are in, theirs alone or with a partner or family, with whether they came
+     * (pivot attendance). Being seen is this, never appointments(): that's where they're the contact.
+     *
+     * @return BelongsToMany<Appointment, $this>
+     */
+    public function sessions(): BelongsToMany
+    {
+        return $this->belongsToMany(Appointment::class, 'appointment_attendees')->withPivot('attendance');
     }
 
     /** @return BelongsToMany<ClientGroup, $this> the couple or family they are seen with */
@@ -244,22 +255,24 @@ class Patient extends Model
         return $this->hasMany(PatientAccessToken::class);
     }
 
-    /** Seen at least once: a completed visit. */
+    /** Seen at least once: they came to a session (alone or with others). */
     public function scopeHasBeenSeen(Builder $query): Builder
     {
-        return $query->whereHas('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed));
+        return $query->whereHas('sessions', fn (Builder $q) => $q->where('appointment_attendees.attendance', Attendance::Attended));
     }
 
-    /** Never seen yet: no completed visit. */
+    /** Never seen yet: no session they came to. */
     public function scopeNotSeenYet(Builder $query): Builder
     {
-        return $query->whereDoesntHave('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed));
+        return $query->whereDoesntHave('sessions', fn (Builder $q) => $q->where('appointment_attendees.attendance', Attendance::Attended));
     }
 
-    /** With a visit still ahead (requested, pending, confirmed or checked in). */
+    /** With a session still ahead that they're expected at (requested, pending, confirmed or checked in). */
     public function scopeHasVisitAhead(Builder $query, bool $has = true): Builder
     {
-        return $has ? $query->whereHas('appointments', fn (Builder $q) => $q->ahead()) : $query->whereDoesntHave('appointments', fn (Builder $q) => $q->ahead());
+        $ahead = fn (Builder $q) => $q->ahead()->where('appointment_attendees.attendance', Attendance::Expected);
+
+        return $has ? $query->whereHas('sessions', $ahead) : $query->whereDoesntHave('sessions', $ahead);
     }
 
     /**
@@ -270,7 +283,7 @@ class Patient extends Model
     {
         return $query->where('status', PatientStatus::Active)
             ->hasBeenSeen()
-            ->whereDoesntHave('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed)->where('starts_at', '>', now()->subDays($days)))
+            ->whereDoesntHave('sessions', fn (Builder $q) => $q->where('appointment_attendees.attendance', Attendance::Attended)->where('appointments.starts_at', '>', now()->subDays($days)))
             ->hasVisitAhead(false);
     }
 }

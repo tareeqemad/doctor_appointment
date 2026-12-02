@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Messages\ChangeTextConsent;
 use App\Enums\AppointmentStatus;
+use App\Enums\Attendance;
 use App\Enums\AuditAction;
 use App\Enums\Channel;
 use App\Enums\Direction;
@@ -26,11 +27,8 @@ use App\Models\ProgressNote;
 use App\Models\Task;
 use App\Support\Patients\PossibleDuplicates;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -93,10 +91,11 @@ class PatientController extends Controller
         $chart->load('primaryProvider', 'phones', 'emails');
         $recordAuditEvent->handle(AuditAction::View, $chart);
 
-        $visits = fn (bool $ahead) => $chart->appointments()
-            ->with('appointmentType', 'provider', 'location')
-            ->when($ahead, fn ($q) => $q->ahead(), fn ($q) => $q->where('starts_at', '<', now()))
-            ->orderBy('starts_at', $ahead ? 'asc' : 'desc')
+        // every session they're in: theirs alone, and those with a partner or family (marked)
+        $visits = fn (bool $ahead) => $chart->sessions()
+            ->with('appointmentType', 'provider', 'location', 'clientGroup.members')
+            ->when($ahead, fn ($q) => $q->ahead()->where('appointment_attendees.attendance', Attendance::Expected), fn ($q) => $q->where('appointments.starts_at', '<', now()))
+            ->orderBy('appointments.starts_at', $ahead ? 'asc' : 'desc')
             ->limit(request()->query('visits') === 'all' ? self::VISITS_ALL : self::VISITS_SHOWN)
             ->get()
             ->map(fn (Appointment $visit) => [
@@ -107,6 +106,10 @@ class PatientController extends Controller
                 'where' => $visit->visit_mode === VisitMode::Telehealth ? 'Video' : $visit->location->name,
                 'status' => badge($visit->status),
                 'is_late' => $visit->is_late_cancellation,
+                // a session with others: who else ("with Jordan"), as this person's chart says it
+                'together' => $visit->clientGroup ? 'with '.$visit->clientGroup->members->where('id', '<>', $chart->id)->pluck('first_name')->join(', ', ' & ') : null,
+                // held with others, and this person didn't come
+                'missed' => $visit->clientGroup && $visit->pivot->attendance === Attendance::Absent->value && $visit->status !== AppointmentStatus::NoShow,
             ]);
 
         return Inertia::render('patients/Show', [
@@ -132,25 +135,27 @@ class PatientController extends Controller
                 'why' => collect(constants('ended_care_reasons'))->firstWhere('value', $chart->ended_care_reason)['label'] ?? $chart->ended_care_reason,
             ] : null,
             'canEdit' => request()->user()->can('patients.edit'),
-            // their notes, for whoever writes notes (the front desk never sees them): the latest first
-            // their individual sessions' notes; those of sessions with a partner or family are under "Seen together"
-            'notes' => request()->user()->can('notes.write') ? $this->notesOf($chart->notes()->whereNull('appointments.client_group_id')) : null,
+            // notes of their own sessions, for whoever writes notes (the front desk never sees them), latest first;
+            // those of sessions with a partner or family are on that couple's or family's page
+            'notes' => request()->user()->can('notes.write') ? $chart->notes()
+                ->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
+                ->whereNull('appointments.client_group_id')
+                ->orderByDesc('appointments.starts_at')
+                ->limit(self::VISITS_SHOWN)
+                ->get(['progress_notes.format', 'progress_notes.signed_at', 'appointments.ulid as visit_ulid', 'appointments.starts_at as visit_at'])
+                ->map(fn (ProgressNote $note) => [
+                    'visit' => $note->visit_ulid,
+                    'when' => CarbonImmutable::parse($note->visit_at)->setTimezone(Organization::current()->timezone)->format('D, M j, Y'),
+                    'format' => $note->format->label(),
+                    'signed' => $note->signed_at !== null,
+                ]) : null,
             'groups' => fn () => $chart->clientGroups()->with('members')->get()->map(fn (ClientGroup $group) => [
                 'ulid' => $group->ulid,
                 'kind' => $group->kind->label(),
                 'name' => $group->name,
                 'ended' => $group->ended_on?->format('M j, Y'),
-                'members' => $group->members->map(fn (Patient $person) => [
-                    'ulid' => $person->ulid,
-                    'name' => $person->full_name,
-                    'is_main' => $person->id === $group->primary_patient_id,
-                    'is_this' => $person->id === $chart->id,
-                ]),
-                'last' => $group->appointments()->whereIn('status', Appointment::HELD)->where('starts_at', '<', now())->first()?->localStart()->format('M j, Y'),
+                'others' => $group->members->reject(fn (Patient $person) => $person->id === $chart->id)->pluck('full_name')->join(', '),
                 'next' => $group->appointments()->ahead()->reorder('starts_at')->first()?->localStart()->format('D, M j · g:i A'),
-                'notes' => request()->user()->can('notes.write')
-                    ? $this->notesOf(ProgressNote::query()->where('appointments.client_group_id', $group->id))
-                    : null,
             ]),
             'canBook' => request()->user()->can('appointments.book') && $chart->status === PatientStatus::Active,
             'phones' => $chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
@@ -166,7 +171,10 @@ class PatientController extends Controller
             'glance' => $this->glance($chart),
             'upcoming' => $visits(true),
             'past' => $visits(false),
-            'visitCounts' => ['upcoming' => $chart->appointments()->ahead()->count(), 'past' => $chart->appointments()->where('starts_at', '<', now())->count()],
+            'visitCounts' => [
+                'upcoming' => $chart->sessions()->ahead()->where('appointment_attendees.attendance', Attendance::Expected)->count(),
+                'past' => $chart->sessions()->where('appointments.starts_at', '<', now())->count(),
+            ],
             'texts' => $chart->messages()->where('channel', Channel::Sms)->latest('id')->limit(self::TEXTS_SHOWN)->get()->reverse()->values()->map(fn (PatientMessage $text) => [
                 'from' => $text->direction === Direction::Inbound ? 'patient' : ($text->author_type === MessageAuthor::Staff ? 'staff' : 'clinic'),
                 'body' => $text->body,
@@ -192,28 +200,6 @@ class PatientController extends Controller
         ]);
     }
 
-    /**
-     * Notes as the chart lists them, latest session first.
-     *
-     * @param  Builder<ProgressNote>|HasMany<ProgressNote, Patient>  $notes
-     * @return Collection<int, array{visit: string, when: string, format: string, signed: bool}>
-     */
-    private function notesOf(Builder|HasMany $notes): Collection
-    {
-        $timezone = Organization::current()->timezone;
-
-        return $notes->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
-            ->orderByDesc('appointments.starts_at')
-            ->limit(self::VISITS_SHOWN)
-            ->get(['progress_notes.format', 'progress_notes.signed_at', 'appointments.ulid as visit_ulid', 'appointments.starts_at as visit_at'])
-            ->map(fn (ProgressNote $note) => [
-                'visit' => $note->visit_ulid,
-                'when' => CarbonImmutable::parse($note->visit_at)->setTimezone($timezone)->format('D, M j, Y'),
-                'format' => $note->format->label(),
-                'signed' => $note->signed_at !== null,
-            ]);
-    }
-
     /** Filter form target: remember the filters, then show the list (Post/Redirect/Get). */
     public function filter(Request $request, RecordAuditEvent $recordAuditEvent): RedirectResponse
     {
@@ -235,13 +221,14 @@ class PatientController extends Controller
     private function glance(Patient $chart): array
     {
         $ahead = collect(AppointmentStatus::blocking())->map(fn (AppointmentStatus $s) => "'{$s->value}'")->implode(',');
-        $row = $chart->appointments()->reorder()->toBase()->selectRaw("
-            count(*) filter (where status = 'completed') as completed,
-            count(*) filter (where status = 'no_show') as no_shows,
+        // over every session they're in: came, missed (a no-show, or absent from one held with others)
+        $row = $chart->sessions()->toBase()->selectRaw("
+            count(*) filter (where attendance = 'attended') as completed,
+            count(*) filter (where attendance = 'absent') as no_shows,
             count(*) filter (where is_late_cancellation) as late_cancels,
             count(*) filter (where status = 'cancelled' and cancelled_by_party = 'patient' and not is_late_cancellation) as cancels,
-            max(starts_at) filter (where status = 'completed') as last_at,
-            min(starts_at) filter (where status in ({$ahead}) and starts_at >= now()) as next_at
+            max(starts_at) filter (where attendance = 'attended') as last_at,
+            min(starts_at) filter (where attendance = 'expected' and status in ({$ahead}) and starts_at >= now()) as next_at
         ")->first();
 
         $last = $row->last_at ? CarbonImmutable::parse($row->last_at) : null;

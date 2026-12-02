@@ -148,7 +148,10 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                 <Card title="Upcoming visits">
                     <ul v-if="upcoming.length" class="chart-list">
                         <li v-for="visit in upcoming" :key="visit.ulid">
-                            <span><b>{{ visit.when }}</b> · {{ visit.what }} with {{ visit.with }} · {{ visit.where }}</span>
+                            <span>
+                                <b>{{ visit.when }}</b> · {{ visit.what }} with {{ visit.with }} · {{ visit.where }}
+                                <small v-if="visit.together" class="chart-together"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}</small>
+                            </span>
                             <StatusBadge :status="visit.status" />
                         </li>
                     </ul>
@@ -161,8 +164,12 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                 <Card title="Past visits" class="mt-3">
                     <ul v-if="past.length" class="chart-list">
                         <li v-for="visit in past" :key="visit.ulid">
-                            <span>{{ visit.when }} · {{ visit.what }} with {{ visit.with }}</span>
+                            <span>
+                                {{ visit.when }} · {{ visit.what }} with {{ visit.with }}
+                                <small v-if="visit.together" class="chart-together"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}</small>
+                            </span>
                             <span class="chart-visit-status">
+                                <small v-if="visit.missed" class="chart-late">Didn't come</small>
                                 <small v-if="visit.is_late" class="chart-late">Late cancel</small>
                                 <StatusBadge :status="visit.status" />
                             </span>
@@ -184,7 +191,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     <p v-else class="chart-empty">No notes yet.</p>
                 </Card>
 
-                <SeenTogether :patient="patient" :groups="groups" :can-edit="canEdit" :can-book="canBook" />
+                <SeenTogether :patient="patient" :groups="groups" :can-edit="canEdit" />
 
                 <Card title="Texts" class="mt-3">
                     <div v-if="texts.length" class="transcript">

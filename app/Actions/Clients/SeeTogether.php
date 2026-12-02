@@ -4,6 +4,7 @@ namespace App\Actions\Clients;
 
 use App\Enums\ClientGroupKind;
 use App\Enums\PatientStatus;
+use App\Models\Appointment;
 use App\Models\ClientGroup;
 use App\Models\Patient;
 use Illuminate\Support\Collection;
@@ -50,7 +51,11 @@ class SeeTogether
         if ($group->ended_on !== null || $group->members()->whereKey($person->id)->exists()) {
             throw ValidationException::withMessages(['person' => $group->ended_on ? 'They are no longer seen together.' : 'Already in it.']);
         }
-        $group->addPeople([$person->id]);
+        DB::transaction(function () use ($group, $person) {
+            $group->addPeople([$person->id]);
+            // they're expected at the sessions together still ahead, too
+            $group->appointments()->ahead()->get()->each(fn (Appointment $session) => $session->attendees()->create(['patient_id' => $person->id]));
+        });
 
         return $group;
     }
