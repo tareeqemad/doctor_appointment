@@ -94,17 +94,29 @@ return new class extends Migration
         // Texts Pulse hasn't read yet, oldest first.
         DB::statement("CREATE INDEX patient_messages_to_triage ON patient_messages (organization_id, created_at) WHERE direction = 'inbound' AND triaged_at IS NULL");
 
+        // When a session's reminder goes out. Who gets it is decided then: everyone still expected at it (a
+        // person who joins a couple's sessions later is reminded too), each with their own text and link.
         Schema::create('appointment_reminders', function (Blueprint $table) {
             $table->id();
             $table->tenant();
             $table->tenantForeignId('appointment_id', 'appointments', 'cascade');
             $table->string('channel', 10);                           // sms | voice | email
             $table->timestampTz('scheduled_at');
-            $table->string('status', 15);                            // scheduled | sent | failed | skipped
-            $table->unsignedBigInteger('patient_message_id')->nullable();   // the message sent; its sent_at is when
+            $table->string('status', 15);                            // scheduled | sent | skipped (the session was off by then)
+            $table->auditColumns();
+        });
+
+        // Each person a reminder went to, and the message they got (none: no number that takes texts).
+        // Whether it reached them is the message's own status.
+        Schema::create('appointment_reminder_recipients', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('appointment_reminder_id', 'appointment_reminders', 'cascade', index: false);   // the unique index below covers it
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->tenantForeignId('patient_message_id', 'patient_messages')->nullable();
             $table->auditColumns();
 
-            $table->index(['organization_id', 'patient_message_id']);
+            $table->unique(['organization_id', 'appointment_reminder_id', 'patient_id'], 'appointment_reminder_recipients_once');
         });
 
         // The reminder job only looks at reminders still to send.
@@ -115,24 +127,23 @@ return new class extends Migration
                 ->references(['organization_id', 'id'])->on('patient_messages')->restrictOnDelete();
         });
 
-        // A reminder or an outreach attempt that went out as a message has the message's channel.
-        foreach (['appointment_reminders', 'follow_up_outreach_attempts'] as $table) {
-            Schema::table($table, function (Blueprint $blueprint) use ($table) {
-                $blueprint->foreign(['organization_id', 'patient_message_id', 'channel'], $table.'_patient_message_id_agrees')
-                    ->references(['organization_id', 'id', 'channel'])->on('patient_messages')->restrictOnDelete();
-            });
-        }
+        // An outreach attempt that went out as a message has the message's channel.
+        Schema::table('follow_up_outreach_attempts', function (Blueprint $table) {
+            $table->foreign(['organization_id', 'patient_message_id', 'channel'], 'follow_up_outreach_attempts_patient_message_id_agrees')
+                ->references(['organization_id', 'id', 'channel'])->on('patient_messages')->restrictOnDelete();
+        });
 
         Schema::table('identity_verifications', function (Blueprint $table) {
             $table->foreign(['organization_id', 'patient_access_token_id'])
                 ->references(['organization_id', 'id'])->on('patient_access_tokens')->restrictOnDelete();
         });
 
+        // A link or a form about a session is for one of its people (its contact, or a partner or family member).
         foreach (['patient_access_tokens', 'form_requests'] as $table) {
             Schema::table($table, function (Blueprint $blueprint) use ($table) {
                 $blueprint->foreign(['organization_id', 'appointment_id', 'patient_id'], $table.'_appointment_id_agrees')
-                    ->references(['organization_id', 'id', 'patient_id'])->on('appointments')->restrictOnDelete()
-                    ->deferrable()->initiallyImmediate();   // a merge (MergePatients) moves both, checked at commit
+                    ->references(['organization_id', 'appointment_id', 'patient_id'])->on('appointment_attendees')
+                    ->deferrable()->initiallyImmediate();   // a merge (MergePatients) moves both and drops a person counted twice, checked at commit (no action, not restrict)
             });
         }
 
@@ -146,8 +157,7 @@ return new class extends Migration
         Constraint::in('patient_messages', 'author_type', ['patient', 'staff', 'agent', 'system']);
         Constraint::in('patient_messages', 'status', ['queued', 'sent', 'delivered', 'failed', 'received']);
         Constraint::in('appointment_reminders', 'channel', ['voice', 'sms', 'email', 'web']);
-        Constraint::in('appointment_reminders', 'status', ['scheduled', 'sent', 'failed', 'skipped']);
-        Constraint::check('appointment_reminders', 'sent_has_message', "status <> 'sent' OR patient_message_id IS NOT NULL");
+        Constraint::in('appointment_reminders', 'status', ['scheduled', 'sent', 'skipped']);
     }
 
     public function down(): void
@@ -162,6 +172,7 @@ return new class extends Migration
             $table->dropForeign(['organization_id', 'evidence_patient_message_id']);
         });
 
+        Schema::dropIfExists('appointment_reminder_recipients');
         Schema::dropIfExists('appointment_reminders');
         Schema::dropIfExists('slot_offers');
         Schema::dropIfExists('patient_messages');

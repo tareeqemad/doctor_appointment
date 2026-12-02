@@ -11,7 +11,7 @@ import IndexFilters from '@/components/index/IndexFilters.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
 import { useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const { w } = useWords();
 
@@ -22,6 +22,7 @@ const props = defineProps({
     statuses: Array,
     categories: Array,
     modes: Array,
+    audiences: Array,
     approvalPolicies: Array,
     colors: Array,
     providers: Array,
@@ -49,6 +50,7 @@ const toForm = (type = {}) => ({
     name: type.name ?? '',
     code: type.code ?? '',
     category: type.category ?? props.categories[0].value,
+    audience: type.audience ?? props.audiences[0].value,
     allowed_visit_mode: type.allowed_visit_mode ?? props.modes[0].value,
     default_duration_minutes: type.default_duration_minutes ?? 30,
     buffer_before_minutes: type.buffer_before_minutes ?? 0,
@@ -67,6 +69,8 @@ const toForm = (type = {}) => ({
     providers: type.providers?.map((p) => p.ulid) ?? props.providers.map((p) => p.value),
 });
 const form = useForm(toForm());
+// the online booking page books for one person
+watch(() => form.audience, (audience) => audience !== 'individual' && (form.can_patient_book = false));
 
 function open(type = {}) {
     form.defaults(toForm(type));
@@ -152,7 +156,7 @@ const save = () => {
                                 <span class="cell-main"
                                     >{{ row.name }} <code class="constant-code">{{ row.code }}</code></span
                                 >
-                                <span class="cell-sub">{{ row.category_label }}</span>
+                                <span class="cell-sub">{{ row.category_label }}<template v-if="row.audience !== 'individual'"> · for {{ row.audience_label.toLowerCase() }}</template></span>
                             </div>
                         </div>
                     </td>
@@ -220,6 +224,12 @@ const save = () => {
                             {{ category.label }}
                         </option>
                     </select>
+                </FilterField>
+                <FilterField label="Who it's for" for="typeAudience" :error="form.errors.audience">
+                    <select id="typeAudience" v-model="form.audience" class="form-select" :class="{ 'is-invalid': form.errors.audience }" :disabled="editing?.has_sessions">
+                        <option v-for="audience in audiences" :key="audience.value" :value="audience.value">{{ audience.label }}</option>
+                    </select>
+                    <small v-if="editing?.has_sessions" class="form-note">{{ w("It has :visits booked, so this stays.") }}</small>
                 </FilterField>
                 <FilterField label="How it happens" for="typeMode" :error="form.errors.allowed_visit_mode">
                     <select
@@ -355,8 +365,8 @@ const save = () => {
                         <span class="form-check-label">Pulse can book it</span>
                     </label>
                     <label class="form-check form-switch">
-                        <input v-model="form.can_patient_book" class="form-check-input" type="checkbox" role="switch" />
-                        <span class="form-check-label">{{ w(':People can book it online') }}</span>
+                        <input v-model="form.can_patient_book" class="form-check-input" type="checkbox" role="switch" :disabled="form.audience !== 'individual'" />
+                        <span class="form-check-label">{{ form.audience === 'individual' ? w(':People can book it online') : 'Online booking is for one person' }}</span>
                     </label>
                     <label class="form-check form-switch">
                         <input v-model="form.is_referral_required" class="form-check-input" type="checkbox" role="switch" />

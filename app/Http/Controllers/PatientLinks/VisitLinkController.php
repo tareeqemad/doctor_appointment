@@ -48,7 +48,9 @@ class VisitLinkController extends Controller
                 // a request was never confirmed: withdrawing it is never a late cancellation
                 'late_cancel' => $visit->status !== AppointmentStatus::Requested && ClinicSettings::current()->isLateCancellation($visit->starts_at) ? ClinicSettings::current()->late_cancel_policy : null,
                 // a new time online: when the clinic books this visit online at all (the same rules as its booking page)
-                'can_move' => $this->canMove($visit),
+                'can_move' => $this->may($link, 'move') && $this->canMove($visit),
+                // the session's contact cancels; a partner or family member confirms they're coming
+                'can_cancel' => $this->may($link, 'cancel'),
                 'location_today' => now($visit->location->timezone)->toDateString(),
             ],
         ]);
@@ -70,8 +72,9 @@ class VisitLinkController extends Controller
 
     public function cancel(Request $request, ChangeAppointmentStatus $changeStatus): RedirectResponse
     {
-        $visit = $this->link($request)->appointment;
-        abort_unless($visit->status->canBecome(AppointmentStatus::Cancelled), 409);
+        $link = $this->link($request);
+        $visit = $link->appointment;
+        abort_unless($this->may($link, 'cancel') && $visit->status->canBecome(AppointmentStatus::Cancelled), 409);
         $wasRequest = $visit->status === AppointmentStatus::Requested;
 
         $changeStatus->handle($visit, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);   // a request's inbox task closes with it
@@ -82,8 +85,9 @@ class VisitLinkController extends Controller
     /** Open times for this visit on a day: same visit, provider and place, under the booking page's rules. */
     public function slots(Request $request, AvailabilityService $availability): JsonResponse
     {
-        $visit = $this->link($request)->appointment;
-        abort_unless($this->canMove($visit), 409);
+        $link = $this->link($request);
+        $visit = $link->appointment;
+        abort_unless($this->may($link, 'move') && $this->canMove($visit), 409);
         $date = $request->validate(['date' => ['required', 'date_format:Y-m-d']])['date'];
         $day = CarbonImmutable::parse($date, $visit->location->timezone)->startOfDay();
 
@@ -100,8 +104,9 @@ class VisitLinkController extends Controller
      */
     public function move(Request $request, MoveAppointment $move, TextAboutAppointment $textAbout): RedirectResponse
     {
-        $visit = $this->link($request)->appointment;
-        abort_unless($this->canMove($visit), 409);
+        $link = $this->link($request);
+        $visit = $link->appointment;
+        abort_unless($this->may($link, 'move') && $this->canMove($visit), 409);
         $startsAt = CarbonImmutable::parse($request->validate(['starts_at' => ['required', 'date']])['starts_at'])->utc();
 
         $moved = $move->handle($visit, $visit->provider, $startsAt, Actor::PatientLink, provenPhoneHash: $visit->patient->textablePhone()?->number_hash);
@@ -109,6 +114,12 @@ class VisitLinkController extends Controller
         return to_route('visit-link.show', $textAbout->link($moved))->with('success', $moved->status === AppointmentStatus::Requested
             ? clinic_words('Asked for the new time: your :visit stays as it was until the clinic answers.')
             : 'Moved. See you then!');
+    }
+
+    /** What this link lets its holder do (TextAboutAppointment::link): the contact all of it, anyone with them confirm. */
+    private function may(PatientAccessToken $link, string $action): bool
+    {
+        return in_array($action, $link->scopes, true);
     }
 
     /** A visit still to come, of a type the clinic books online. */

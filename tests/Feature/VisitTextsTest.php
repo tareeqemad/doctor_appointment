@@ -140,7 +140,9 @@ class VisitTextsTest extends TestCase
 
         $this->travelTo(CarbonImmutable::parse('2027-03-02 17:30', 'UTC'));
         $this->artisan('appointments:send-reminders')->assertSuccessful();
-        $this->assertSame(ReminderStatus::Skipped, AppointmentReminder::sole()->status);
+        $this->assertSame(ReminderStatus::Sent, AppointmentReminder::sole()->status);
+        $this->assertNull(AppointmentReminder::sole()->recipients()->sole()->patient_message_id);   // reminded, but no text could go
+        $this->assertSame(0, PatientMessage::count());
     }
 
     public function test_due_reminders_go_out_and_a_cancelled_visit_is_skipped(): void
@@ -153,7 +155,7 @@ class VisitTextsTest extends TestCase
         $this->artisan('appointments:send-reminders')->assertSuccessful();   // each clinic on its own job
 
         $this->assertSame(ReminderStatus::Sent, $kept->reminders()->sole()->status);
-        $this->assertStringContainsString('reminder of your visit Wed, Mar 3 at 10:00 AM', $kept->reminders()->sole()->message->body);
+        $this->assertStringContainsString('reminder of your visit Wed, Mar 3 at 10:00 AM', $kept->reminders()->sole()->recipients()->sole()->message->body);
         $this->assertSame(ReminderStatus::Skipped, $cancelled->reminders()->sole()->status);
     }
 

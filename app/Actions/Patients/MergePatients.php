@@ -30,7 +30,7 @@ class MergePatients
     ];
 
     /** Left on the merged chart: history written about it (append-only), and the pairs people said were not duplicates. */
-    public const STAYS = ['audit_logs', 'patient_consents', 'patient_messages', 'patient_duplicate_dismissals'];
+    public const STAYS = ['appointment_reminder_recipients', 'audit_logs', 'patient_consents', 'patient_messages', 'patient_duplicate_dismissals'];
 
     public function __construct(private RecordAuditEvent $recordAuditEvent) {}
 

@@ -35,7 +35,10 @@ const stopForm = useForm({});
 const stop = () => stopForm.delete(`/client-groups/${props.group.ulid}`, { preserveScroll: true, onFinish: () => (stopping.value = false) });
 const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note due' };
 
-/** What every session of theirs has in common (type, provider) is said once, in the header; rows say only what differs. */
+/**
+ * What every session of theirs has in common (type, provider) is said once, in the header; rows say only what
+ * differs. Their type is always a couple's (or family's) type (TypeAudience), so a shared type says the kind too.
+ */
 const all = computed(() => [...props.upcoming, ...props.past]);
 const sameOf = (field) => (all.value.length && all.value.every((s) => s[field] === all.value[0][field]) ? all.value[0][field] : null);
 const sameWhat = computed(() => sameOf('what'));
@@ -44,7 +47,7 @@ const sessionLine = (session) => [!sameWhat.value && session.what, !sameWith.val
 </script>
 
 <template>
-    <AppPage :title="group.name" :subtitle="[group.kind, sameWhat, sameWith && !oneProvider() ? `with ${sameWith}` : null, group.ended ? `not seen together since ${group.ended}` : null].filter(Boolean).join(' · ')" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
+    <AppPage :title="group.name" :subtitle="[sameWhat ?? group.kind, sameWith && !oneProvider() ? `with ${sameWith}` : null, group.ended ? `not seen together since ${group.ended}` : null].filter(Boolean).join(' · ')" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
         <template #actions>
             <ActionButton v-if="canBook" action="book" size="sm" @click="router.visit(bookTogether())">{{ w('Book :a_visit together') }}</ActionButton>
         </template>

@@ -8,7 +8,9 @@ use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/** When a session's reminder goes out; who it went to is in its recipients. */
 class AppointmentReminder extends Model
 {
     use BelongsToOrganization, RecordsAuthors;
@@ -30,9 +32,9 @@ class AppointmentReminder extends Model
         return $this->belongsTo(Appointment::class);
     }
 
-    /** @return BelongsTo<PatientMessage, $this> */
-    public function message(): BelongsTo
+    /** @return HasMany<AppointmentReminderRecipient, $this> each person it went to, and the message they got */
+    public function recipients(): HasMany
     {
-        return $this->belongsTo(PatientMessage::class, 'patient_message_id');
+        return $this->hasMany(AppointmentReminderRecipient::class);
     }
 }

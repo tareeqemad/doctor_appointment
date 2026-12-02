@@ -4,8 +4,10 @@ namespace Database\Factories;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\TypeAudience;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\ClientGroup;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
@@ -26,7 +28,10 @@ class AppointmentFactory extends Factory
             'patient_id' => fn (array $attributes) => Patient::factory()->create(['organization_id' => $attributes['organization_id']]),
             'provider_id' => fn (array $attributes) => Provider::factory()->create(['organization_id' => $attributes['organization_id']]),
             'location_id' => fn (array $attributes) => Location::factory()->create(['organization_id' => $attributes['organization_id']]),
-            'appointment_type_id' => fn (array $attributes) => AppointmentType::factory()->create(['organization_id' => $attributes['organization_id']]),
+            // a type for its people: one person's, or its couple's or family's (the database checks)
+            'appointment_type_id' => fn (array $attributes) => AppointmentType::factory()
+                ->forPeople(TypeAudience::for(isset($attributes['client_group_id']) ? ClientGroup::withoutGlobalScopes()->findOrFail($attributes['client_group_id'])->kind : null))
+                ->create(['organization_id' => $attributes['organization_id']]),
             'status' => AppointmentStatus::Confirmed,
             'starts_at' => fn () => now('America/New_York')->next('Monday')->setTime(9, 0)->utc(),
             'ends_at' => fn (array $attributes) => $attributes['starts_at']->copy()->addMinutes(30),

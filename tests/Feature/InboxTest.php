@@ -524,7 +524,7 @@ class InboxTest extends TestCase
     public function test_a_patient_withdraws_a_request_from_its_text_and_it_leaves_the_inbox(): void
     {
         $visit = $this->requested();
-        $text = app(TextAboutAppointment::class)->handle($visit, TextAboutAppointment::BOOKED);
+        $text = app(TextAboutAppointment::class)->handle($visit, TextAboutAppointment::BOOKED)->sole();
         $this->assertStringContainsString("We'll text you once it's confirmed. See or withdraw it:", $text->body);
         preg_match('#/v/([A-Za-z0-9]{40})#', $text->body, $link);
 
@@ -545,7 +545,7 @@ class InboxTest extends TestCase
         $this->get('/settings/visit-types')->assertInertia(fn (Assert $page) => $page->where('types.data.0.waiting_requests', 1));
         $this->put("/settings/visit-types/{$type->code}", [
             ...$type->only('name', 'code', 'default_duration_minutes', 'buffer_before_minutes', 'buffer_after_minutes', 'max_days_ahead', 'color'),
-            'category' => $type->category->value, 'allowed_visit_mode' => $type->allowed_visit_mode->value, 'min_notice_hours' => 0,
+            'category' => $type->category->value, 'audience' => $type->audience->value, 'allowed_visit_mode' => $type->allowed_visit_mode->value, 'min_notice_hours' => 0,
             'color' => config('ui.calendar_colors')[0], 'approval_policy' => 'never', 'approve_waiting' => true, 'providers' => [$visit->provider->ulid],
         ])->assertSessionHas('success', "{$type->name} saved. 1 waiting request approved.");
 

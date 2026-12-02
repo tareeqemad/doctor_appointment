@@ -73,7 +73,7 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                             : visit.status === 'requested'
                               ? 'Waiting for the clinic'
                               : visit.is_confirmed_by_patient
-                                ? 'Confirmed by you'
+                                ? 'Confirmed'
                                 : 'Booked'
                     }}
                 </dd>
@@ -84,7 +84,8 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                     <AuthSubmit :state="form.processing ? 'loading' : 'idle'" :labels="{ idle: 'Yes, I’ll be there', loading: 'Confirming' }" />
                 </form>
                 <button v-if="visit.can_move" type="button" class="login-link login-text-button mt-3" @click="isMoving = true">Change the time</button>
-                <button type="button" class="login-link login-text-button mt-3" @click="isCancelling = true">I can’t make it</button>
+                <button v-if="visit.can_cancel" type="button" class="login-link login-text-button mt-3" @click="isCancelling = true">I can’t make it</button>
+                <p v-else class="booking-hint">Can’t make it? Call the clinic.</p>
             </template>
 
             <form v-if="isMoving" class="w-100" novalidate @submit.prevent="move">
@@ -105,7 +106,7 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                 <button type="button" class="login-link login-text-button mt-3" @click="isMoving = false">Keep my time</button>
             </form>
 
-            <button v-if="visit.status === 'requested' && !isCancelling" type="button" class="login-link login-text-button mt-3" @click="isCancelling = true">I don’t need it any more</button>
+            <button v-if="visit.status === 'requested' && visit.can_cancel && !isCancelling" type="button" class="login-link login-text-button mt-3" @click="isCancelling = true">I don’t need it any more</button>
 
             <template v-if="isCancelling">
                 <p v-if="visit.late_cancel" class="booking-hint">This is close to the visit: {{ visit.late_cancel }}</p>

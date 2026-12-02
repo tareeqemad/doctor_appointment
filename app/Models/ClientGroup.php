@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 
 /**
@@ -71,6 +72,12 @@ class ClientGroup extends Model
     public function appointments(): HasMany
     {
         return $this->hasMany(Appointment::class)->orderByDesc('starts_at');
+    }
+
+    /** @return HasOne<Appointment, $this> their latest session together (the type they usually book) */
+    public function latestSession(): HasOne
+    {
+        return $this->hasOne(Appointment::class)->latestOfMany('starts_at');
     }
 
     public function scopeStillSeen(Builder $query): Builder

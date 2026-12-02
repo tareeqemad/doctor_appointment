@@ -8,6 +8,7 @@ use App\Enums\HandoffReason;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Enums\TypeAudience;
 use App\Enums\VisitMode;
 use App\Filters\InboxFilter;
 use App\Http\Controllers\Controller;
@@ -76,8 +77,8 @@ class InboxController extends Controller
             'filters' => $filters->values(),
             'reasons' => enum_options(HandoffReason::class),
             'endedCareReasons' => fn () => constants('ended_care_reasons'),
-            // what "Text times" can offer: the visits the clinic runs and who sees them
-            'offerTypes' => fn () => AppointmentType::where('is_active', true)->orderBy('name')->get()->map(fn (AppointmentType $type) => [
+            // what "Text times" can offer: the visits for one person the clinic runs, and who sees them
+            'offerTypes' => fn () => AppointmentType::where('is_active', true)->for(TypeAudience::Individual)->orderBy('name')->get()->map(fn (AppointmentType $type) => [
                 'value' => $type->code,
                 'label' => $type->name,
                 'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? enum_options(VisitMode::class) : [['value' => $type->allowed_visit_mode->value, 'label' => $type->allowed_visit_mode->label()]],

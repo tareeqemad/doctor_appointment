@@ -159,6 +159,7 @@ class CalendarController extends Controller
                 ->map(fn (AppointmentType $type) => [
                     'value' => $type->code,
                     'label' => "{$type->name} · {$type->default_duration_minutes} min",
+                    'audience' => $type->audience->value,   // a session alone, or a couple's or family's
                     'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? enum_options(VisitMode::class) : [['value' => $type->allowed_visit_mode->value, 'label' => $type->allowed_visit_mode->label()]],
                 ]),
             'cancellationReasons' => fn () => constants('cancellation_reasons'),
@@ -257,7 +258,7 @@ class CalendarController extends Controller
     private function bookFor(Request $request): ?array
     {
         $client = $request->user()->can('appointments.book') && $request->filled('book')
-            ? Patient::with('primaryProvider', 'latestVisit.appointmentType', 'clientGroups.members')->where('ulid', (string) $request->query('book'))->first()
+            ? Patient::with('primaryProvider', 'latestVisit.appointmentType', 'clientGroups.members', 'clientGroups.latestSession.appointmentType')->where('ulid', (string) $request->query('book'))->first()
             : null;
 
         // from a couple's or family's card: that group comes picked (the page keeps it only if they're in it)

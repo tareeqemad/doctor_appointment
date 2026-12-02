@@ -7,6 +7,7 @@ use App\Enums\Channel;
 use App\Enums\PatientStatus;
 use App\Enums\SexAtBirth;
 use App\Enums\TaskType;
+use App\Enums\TypeAudience;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\HasPublicUlid;
@@ -156,24 +157,30 @@ class Patient extends Model
         return $this->belongsToMany(ClientGroup::class, 'client_group_members')->using(ClientGroupMember::class)->withTimestamps();
     }
 
-    /** @return HasOne<Appointment, $this> their latest visit, whatever its status (the visit they usually book) */
+    /** @return HasOne<Appointment, $this> their latest session alone, whatever its status (the type they usually book alone) */
     public function latestVisit(): HasOne
     {
-        return $this->hasOne(Appointment::class)->latestOfMany('starts_at');
+        return $this->hasOne(Appointment::class)->ofMany(['starts_at' => 'max'], fn (Builder $q) => $q->whereNull('appointments.client_group_id'));
     }
 
     /**
      * The patient as the booking form shows them: who, enough to tell them apart, and what they
-     * usually book with whom, and who they're seen with (load latestVisit.appointmentType, primaryProvider and
-     * clientGroups.members first).
+     * usually book with whom, and who they're seen with, each with what they usually book together (load
+     * latestVisit.appointmentType, primaryProvider and clientGroups.members, clientGroups.latestSession.appointmentType first).
      *
-     * @return array{ulid: string, name: string, detail: string, provider: ?string, type: ?string, groups: list<array{ulid: string, name: string, kind: string}>}
+     * @return array{ulid: string, name: string, detail: string, provider: ?string, type: ?string, groups: list<array{ulid: string, name: string, kind: string, audience: string, type: ?string}>}
      */
     public function forBooking(): array
     {
         return [
             // the couples and families they're still seen with: a session can be for one of those
-            'groups' => $this->clientGroups->whereNull('ended_on')->values()->map(fn (ClientGroup $group) => ['ulid' => $group->ulid, 'name' => $group->name, 'kind' => $group->kind->label()])->all(),
+            'groups' => $this->clientGroups->whereNull('ended_on')->values()->map(fn (ClientGroup $group) => [
+                'ulid' => $group->ulid,
+                'name' => $group->name,
+                'kind' => $group->kind->label(),
+                'audience' => TypeAudience::for($group->kind)->value,   // the visit types their sessions can be
+                'type' => $group->latestSession?->appointmentType?->code,
+            ])->all(),
             'ulid' => $this->ulid,
             'name' => $this->full_name,
             'detail' => patient_id_line($this),

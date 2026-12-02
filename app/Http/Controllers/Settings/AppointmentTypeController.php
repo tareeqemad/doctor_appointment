@@ -7,6 +7,7 @@ use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
 use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
+use App\Enums\TypeAudience;
 use App\Filters\AppointmentTypeFilter;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\AppointmentTypeRequest;
@@ -32,6 +33,7 @@ class AppointmentTypeController extends Controller
             ->with(['providers' => fn ($providers) => $providers->orderBy('last_name')])
             // what a looser approval policy could approve at once (offered when the policy changes)
             ->withCount(['appointments as waiting_requests' => fn ($visits) => $visits->where('status', AppointmentStatus::Requested)->where('starts_at', '>', now())])
+            ->withExists('appointments as has_sessions')
             ->filter($filters)
             ->orderByDesc('is_active')
             ->orderBy('name')
@@ -46,6 +48,7 @@ class AppointmentTypeController extends Controller
             'statuses' => collect(AppointmentTypeFilter::STATUSES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'categories' => enum_options(AppointmentCategory::class),
             'modes' => enum_options(AllowedVisitMode::class),
+            'audiences' => enum_options(TypeAudience::class),
             'approvalPolicies' => collect(ApprovalPolicy::cases())->map(fn (ApprovalPolicy $policy) => ['value' => $policy->value, 'label' => $policy->label(), 'description' => $policy->description()]),
             'colors' => config('ui.calendar_colors'),
             'providers' => fn () => Provider::query()->where('is_active', true)->orderBy('last_name')->get()

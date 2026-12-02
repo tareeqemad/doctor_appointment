@@ -7,10 +7,12 @@ use App\Actions\Patients\FindOrRegisterPatient;
 use App\Enums\Actor;
 use App\Enums\AllowedVisitMode;
 use App\Enums\ConsentSource;
+use App\Enums\TypeAudience;
 use App\Enums\VerificationMethod;
 use App\Enums\VisitMode;
 use App\Http\Resources\Agent\VisitResource;
 use App\Models\AgentConversation;
+use App\Models\ClientGroup;
 use App\Models\Location;
 use App\Models\Patient;
 use App\Models\Provider;
@@ -25,6 +27,10 @@ use Illuminate\Validation\ValidationException;
 /**
  * Book a time for the verified caller, or for a new patient whose details Pulse collected. A visit
  * type that needs approval comes back "requested". HoldSlot is the same with a short hold instead.
+ *
+ * A type for a couple or a family (TypeAudience) books a session together: for the couple or family the
+ * caller is the main contact of (as staff and the visit link, only the main contact books and changes
+ * those), once the caller proved the phone on their chart, as everyone in it gets texts about it.
  */
 class Book extends Tool
 {
@@ -34,7 +40,7 @@ class Book extends Tool
 
     public function description(): string
     {
-        return 'Book a time from find_slots for the verified caller, or for a new patient (new_patient). Read the time back and get a clear yes first; to keep it while they decide, use hold_slot.';
+        return 'Book a time from find_slots for the verified caller, or for a new patient (new_patient). A visit type for a couple or a family books it for the couple or family the caller is the main contact of. Read the time back and get a clear yes first; to keep it while they decide, use hold_slot.';
     }
 
     public function parameters(): array
@@ -82,14 +88,32 @@ class Book extends Tool
         try {
             $visit = DB::transaction(function () use ($conversation, $input, $type, $mode, $provider, $location) {
                 $patient = isset($input['new_patient']) ? $this->newPatient($conversation, $input['new_patient']) : $this->verifiedPatient($conversation);
+                $group = $type->audience === TypeAudience::Individual ? null : $this->groupOf($conversation, $type->audience);
 
-                return $this->bookAppointment->handle($patient, $type, $provider, $location, CarbonImmutable::parse($input['starts_at'])->utc(), Actor::Agent, $mode, $input['note'] ?? null, conversation: $conversation, hold: $this->holds());
+                return $this->bookAppointment->handle($patient, $type, $provider, $location, CarbonImmutable::parse($input['starts_at'])->utc(), Actor::Agent, $mode, $input['note'] ?? null, conversation: $conversation, hold: $this->holds(), group: $group);
             });
         } catch (ValidationException $refused) {
             throw new ToolDenied('not_available', collect($refused->errors())->flatten()->first());   // taken meanwhile, or not licensed there
         }
 
         return (new VisitResource($visit))->resolve();
+    }
+
+    /** The couple or family a session of this kind is for: the one the confirmed caller is the main contact of. */
+    private function groupOf(AgentConversation $conversation, TypeAudience $audience): ClientGroup
+    {
+        if ($conversation->patient === null) {
+            throw new ToolDenied('not_seen_together', 'A session together is for people the clinic already sees together: offer a callback.');
+        }
+        $caller = $this->confirmedPatient($conversation);
+        $groups = $caller->clientGroups()->stillSeen()->where('kind', $audience->value)->get();
+
+        return match (true) {
+            $groups->isEmpty() => throw new ToolDenied('not_seen_together', 'The clinic doesn\'t see them as '.lcfirst($audience->label()).' here: offer a callback.'),
+            $groups->count() > 1 => throw new ToolDenied('which_group', 'They are in more than one: offer a callback so the clinic books it.'),
+            $groups->first()->primary_patient_id !== $caller->id => throw new ToolDenied('not_the_contact', 'Only the main contact books their sessions together: offer a callback, or ask the main contact to call.'),
+            default => $groups->first(),
+        };
     }
 
     /** @param  array<string, mixed>  $details */

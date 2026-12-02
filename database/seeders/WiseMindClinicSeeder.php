@@ -25,6 +25,7 @@ use App\Enums\SubscriptionStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
+use App\Enums\TypeAudience;
 use App\Enums\VisitMode;
 use App\Models\AgentConversation;
 use App\Models\AgentEscalationRule;
@@ -161,12 +162,12 @@ class WiseMindClinicSeeder extends Seeder
     /** @return array<string, AppointmentType> by code */
     private function visitTypes(Organization $clinic, Provider $danielle, Provider $elijah): array
     {
-        // [name, code, category, minutes, who, online booking, Pulse books, approval]
+        // [name, code, category, minutes, who, online booking, Pulse books, approval, for whom]
         $rows = [
             ['Free consultation', 'CONSULT', AppointmentCategory::NewPatient, 15, [$danielle, $elijah], true, true, ApprovalPolicy::Never],
             ['Intake session', 'INTAKE', AppointmentCategory::NewPatient, 60, [$danielle], false, true, ApprovalPolicy::Always],
             ['Therapy session', 'THERAPY', AppointmentCategory::FollowUp, 60, [$danielle], false, true, ApprovalPolicy::NewPatients],
-            ['Couples session', 'COUPLES', AppointmentCategory::FollowUp, 60, [$danielle], false, false, ApprovalPolicy::Always],
+            ['Couples session', 'COUPLES', AppointmentCategory::FollowUp, 60, [$danielle], false, true, ApprovalPolicy::Always, TypeAudience::Couple],
             ['Intensive', 'INTENSIVE', AppointmentCategory::Procedure, 120, [$danielle], false, false, ApprovalPolicy::Always],
             ['Urgent check-in', 'CHECKIN', AppointmentCategory::SameDay, 15, [$danielle], false, false, ApprovalPolicy::Always],
             ['Coaching session', 'COACHING', AppointmentCategory::FollowUp, 60, [$elijah], false, true, ApprovalPolicy::NewPatients],
@@ -174,9 +175,10 @@ class WiseMindClinicSeeder extends Seeder
 
         return collect($rows)->mapWithKeys(function (array $row) use ($clinic) {
             [$name, $code, $category, $minutes, $who, $online, $pulse, $approval] = $row;
+            $audience = $row[8] ?? TypeAudience::Individual;
             $type = AppointmentType::create([
                 'name' => $name, 'code' => $code, 'category' => $category, 'default_duration_minutes' => $minutes,
-                'allowed_visit_mode' => AllowedVisitMode::Telehealth, 'can_patient_book' => $online, 'can_agent_book' => $pulse, 'approval_policy' => $approval,
+                'allowed_visit_mode' => AllowedVisitMode::Telehealth, 'can_patient_book' => $online, 'can_agent_book' => $pulse, 'approval_policy' => $approval, 'audience' => $audience,
             ]);
             $type->providers()->attach(collect($who)->mapWithKeys(fn (Provider $p) => [$p->id => ['organization_id' => $clinic->id]]));
 

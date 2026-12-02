@@ -5,11 +5,13 @@ namespace App\Http\Requests\Settings;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
 use App\Enums\ApprovalPolicy;
+use App\Enums\TypeAudience;
 use App\Models\AppointmentType;
 use App\Models\Provider;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /** Add or edit a visit type (appointment_types) and the providers who offer it. */
 class AppointmentTypeRequest extends FormRequest
@@ -29,6 +31,7 @@ class AppointmentTypeRequest extends FormRequest
             'name' => ['required', 'string', 'max:100'],
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9-]+$/', Rule::unique('appointment_types')->where('organization_id', tenant_id())->ignore($type instanceof AppointmentType ? $type->id : null)],
             'category' => ['required', Rule::enum(AppointmentCategory::class)],
+            'audience' => ['required', Rule::enum(TypeAudience::class)],
             'allowed_visit_mode' => ['required', Rule::enum(AllowedVisitMode::class)],
             'default_duration_minutes' => ['required', 'integer', 'min:5', 'max:480'],
             'buffer_before_minutes' => ['required', 'integer', 'min:0', 'max:120'],
@@ -55,6 +58,20 @@ class AppointmentTypeRequest extends FormRequest
             'code.unique' => clinic_words('Another :visit type uses this code.'),
             'code.regex' => 'Use capital letters, digits and dashes only (e.g. NP-60).',
         ];
+    }
+
+    /** @return array<int, callable(Validator): void> who it's for stays once it has sessions; online booking is for one person */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $type = $this->route('appointmentType');
+            if ($type instanceof AppointmentType && $type->audience->value !== $this->input('audience') && $type->appointments()->exists()) {
+                $validator->errors()->add('audience', clinic_words("It has :visits booked: who it's for stays as it is. Add a new type instead."));
+            }
+            if ($this->input('audience') !== TypeAudience::Individual->value && $this->boolean('can_patient_book')) {
+                $validator->errors()->add('can_patient_book', clinic_words('Online booking is for one person: a couple or family is set up by the clinic.'));
+            }
+        }];
     }
 
     protected function prepareForValidation(): void

@@ -3,13 +3,15 @@
 namespace App\Actions\Appointments;
 
 use App\Enums\AppointmentStatus;
-use App\Enums\MessageStatus;
 use App\Enums\ReminderStatus;
 use App\Models\AppointmentReminder;
+use App\Models\PatientMessage;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Sends the current clinic's reminders that are due. A visit that was cancelled or moved meanwhile,
- * or a patient with no number to text, gets a skipped reminder rather than a wrong one.
+ * Sends the current clinic's reminders that are due, to everyone expected at each session. A session
+ * cancelled or moved meanwhile gets a skipped reminder rather than a wrong one; a person with no number
+ * to text is a recipient with no message.
  */
 class SendDueReminders
 {
@@ -34,20 +36,17 @@ class SendDueReminders
         return $handled;
     }
 
+    /** To each person still expected at the session, with their own link; a session that's off by now is skipped. */
     private function send(AppointmentReminder $reminder): void
     {
         $visit = $reminder->appointment;
         $stillOn = in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::Pending], true) && $visit->starts_at->isFuture();
-        $message = $stillOn ? $this->textAbout->handle($visit, TextAboutAppointment::REMINDER, politely: true) : null;
 
-        $reminder->update([
-            // a text waiting for the texting hours is on its way (messages:send-queued)
-            'status' => match (true) {
-                $message === null => ReminderStatus::Skipped,
-                $message->status === MessageStatus::Failed => ReminderStatus::Failed,
-                default => ReminderStatus::Sent,
-            },
-            'patient_message_id' => $message?->id,
-        ]);
+        DB::transaction(function () use ($reminder, $visit, $stillOn) {
+            $texts = $stillOn ? $this->textAbout->handle($visit, TextAboutAppointment::REMINDER, politely: true) : collect();
+            // a text waiting for the texting hours is on its way (messages:send-queued); whether it reached them is its own status
+            $texts->each(fn (?PatientMessage $text, int $patientId) => $reminder->recipients()->create(['patient_id' => $patientId, 'patient_message_id' => $text?->id]));
+            $reminder->update(['status' => $stillOn ? ReminderStatus::Sent : ReminderStatus::Skipped]);
+        });
     }
 }

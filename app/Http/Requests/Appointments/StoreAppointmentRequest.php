@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Appointments;
 
 use App\Enums\AllowedVisitMode;
+use App\Enums\TypeAudience;
 use App\Enums\VisitMode;
 use App\Models\AppointmentType;
 use App\Models\ClientGroup;
@@ -50,7 +51,7 @@ class StoreAppointmentRequest extends FormRequest
         return $this->filled('group') ? ClientGroup::with('primaryPatient')->firstWhere('ulid', $this->input('group')) : null;
     }
 
-    /** @return array<int, callable(Validator): void> the person is in the couple or family; the visit mode is one the type allows */
+    /** @return array<int, callable(Validator): void> the person is in the couple or family; the type is for who's coming; the visit mode is one it allows */
     public function after(): array
     {
         return [function (Validator $validator): void {
@@ -60,6 +61,10 @@ class StoreAppointmentRequest extends FormRequest
             }
         }, function (Validator $validator): void {
             $type = AppointmentType::firstWhere('code', $this->input('type'));
+            $people = TypeAudience::for($this->group()?->kind);
+            if ($type && $type->audience !== $people) {
+                $validator->errors()->add('type', $people === TypeAudience::Individual ? "{$type->name} is for ".lcfirst($type->audience->label()).": pick who's coming." : "{$type->name} isn't for ".lcfirst($people->label()).'.');
+            }
             if ($type && $type->allowed_visit_mode !== AllowedVisitMode::Either && $type->allowed_visit_mode->value !== $this->input('visit_mode')) {
                 $validator->errors()->add('visit_mode', "{$type->name} is {$type->allowed_visit_mode->label()} only.");
             }

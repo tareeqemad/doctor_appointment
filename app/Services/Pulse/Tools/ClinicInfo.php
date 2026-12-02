@@ -39,6 +39,8 @@ class ClinicInfo extends Tool
                 'name' => $type->name,
                 'minutes' => $type->default_duration_minutes,
                 'category' => $type->category->value,
+                // who it's for: individual, or couple / family (booked for the caller's couple or family, they being its main contact)
+                'for' => $type->audience->value,
                 'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? ['in_person', 'telehealth'] : [$type->allowed_visit_mode->value],
                 // whose bookings wait for the clinic (never | new_patients | always): the booking's status says how it went
                 'staff_approval' => $type->approval_policy->value,

@@ -185,21 +185,30 @@ const wantedTime = ref(null); // the time clicked on the grid, picked when it is
 const pickedPatient = ref(null);
 /** Who the booking is for, in its title: the couple or family when they come together. */
 const bookingTitle = computed(() => {
-    if (moving.value) return `Move ${moving.value.patient}'s session`;
-    const group = pickedPatient.value?.groups?.find((g) => g.ulid === form.group);
-
-    return group ? `Book a session for ${group.name}` : 'Book a session';
+    if (moving.value) return w(`Move ${moving.value.patient}'s :visit`);
+    return w(comingGroup.value ? `Book :a_visit for ${comingGroup.value.name}` : 'Book :a_visit');
 });
 const slots = ref(null); // null = not loaded
 const whyNoSlots = ref('');
 
 const type = computed(() => props.types.find((t) => t.value === form.type));
+/** Who's coming: the couple or family picked, or the person alone. */
+const comingGroup = computed(() => pickedPatient.value?.groups?.find((g) => g.ulid === form.group) ?? null);
+/** The types for who's coming: a session alone is of a type for one person, a couple's of a couple's type… */
+const typesForPeople = computed(() => (moving.value ? props.types : props.types.filter((t) => t.audience === (comingGroup.value?.audience ?? 'individual'))));
+/** What they usually book, alone or together; else the first type that fits. */
+function fitType() {
+    const usual = comingGroup.value ? comingGroup.value.type : pickedPatient.value?.type;
+    if (typesForPeople.value.some((t) => t.value === usual)) form.type = usual;
+    else if (!typesForPeople.value.some((t) => t.value === form.type)) form.type = typesForPeople.value[0]?.value ?? '';
+}
+watch(() => form.group, () => moving.value || fitType());
 
 function openBooking(provider = null, minute = null, date = null) {
     form.reset();
     form.clearErrors();
     Object.assign(form, {
-        type: props.types[0]?.value ?? '',
+        type: props.types.find((t) => t.audience === 'individual')?.value ?? '',
         provider: provider ?? (isWeek.value ? props.provider : ''),
         location: props.location.ulid,
     });
@@ -309,7 +318,7 @@ function pickPatient(patient, group = '') {
     form.patient = patient.ulid;
     form.group = patient.groups?.some((g) => g.ulid === group) ? group : '';
     if (moving.value) return;
-    if (patient.type && props.types.some((t) => t.value === patient.type)) form.type = patient.type;
+    fitType();
     if (patient.provider && !form.provider && !form.starts_at) form.provider = patient.provider;
 }
 
@@ -670,10 +679,11 @@ function setStatus(status) {
 
                 <FilterField :label="w(':Visit type')" for="bookingType" :error="form.errors.type">
                     <select id="bookingType" v-model="form.type" class="form-select" :class="{ 'is-invalid': form.errors.type }" :disabled="Boolean(moving)">
-                        <option v-for="t in types" :key="t.value" :value="t.value">
+                        <option v-for="t in typesForPeople" :key="t.value" :value="t.value">
                             {{ t.label }}
                         </option>
                     </select>
+                    <small v-if="!typesForPeople.length" class="form-note">{{ w(`No :visit type is for ${comingGroup?.kind.toLowerCase() ?? 'one person'} yet: add one in Settings.`) }}</small>
                 </FilterField>
                 <FilterField label="How" for="bookingMode" :error="form.errors.visit_mode">
                     <select id="bookingMode" v-model="form.visit_mode" class="form-select" :disabled="moving || (type?.modes.length ?? 0) < 2">

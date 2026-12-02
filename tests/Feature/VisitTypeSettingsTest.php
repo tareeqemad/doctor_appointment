@@ -3,9 +3,14 @@
 namespace Tests\Feature;
 
 use App\Enums\ApprovalPolicy;
+use App\Enums\TypeAudience;
+use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\ClientGroup;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Models\Provider;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -30,6 +35,7 @@ class VisitTypeSettingsTest extends TestCase
             'name' => 'New patient visit',
             'code' => 'np-60',
             'category' => 'new_patient',
+            'audience' => 'individual',
             'allowed_visit_mode' => 'in_person',
             'default_duration_minutes' => 60,
             'buffer_before_minutes' => 0,
@@ -90,6 +96,22 @@ class VisitTypeSettingsTest extends TestCase
 
         $this->assertFalse($type->fresh()->is_active);
         $this->assertSame(0, $type->providers()->count());
+    }
+
+    public function test_a_type_for_couples_is_never_booked_online_and_keeps_who_its_for_once_booked(): void
+    {
+        $this->post('/settings/visit-types', $this->validType(['code' => 'CPL', 'audience' => 'couple', 'can_patient_book' => true]))
+            ->assertSessionHasErrors('can_patient_book');
+        $this->post('/settings/visit-types', $this->validType(['code' => 'CPL', 'audience' => 'couple']))->assertSessionHasNoErrors();
+        $type = AppointmentType::firstWhere('code', 'CPL');
+        $this->assertSame(TypeAudience::Couple, $type->audience);
+
+        $couple = ClientGroup::factory()->of(Patient::factory()->for($this->clinic)->create(), Patient::factory()->for($this->clinic)->create())->create();
+        Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id, 'patient_id' => $couple->primary_patient_id, 'client_group_id' => $couple->id]);
+
+        $this->put('/settings/visit-types/CPL', $this->validType(['code' => 'CPL', 'audience' => 'individual']))->assertSessionHasErrors('audience');
+        $this->expectException(QueryException::class);   // and the database holds it, whoever writes
+        $type->update(['audience' => TypeAudience::Individual]);
     }
 
     public function test_another_clinics_type_cannot_be_edited(): void

@@ -10,6 +10,7 @@ use App\Enums\AutoApprovalReason;
 use App\Enums\BlockType;
 use App\Enums\TaskPriority;
 use App\Enums\ToolCallStatus;
+use App\Enums\TypeAudience;
 use App\Models\AgentConversation;
 use App\Models\AgentToolCall;
 use App\Models\ApiClient;
@@ -29,6 +30,7 @@ use App\Services\SmsService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -319,6 +321,48 @@ class PulseApiTest extends TestCase
         $this->tool('list_visits')->assertJsonPath('data.visits.0.appointment', $together->ulid);
         $this->tool('cancel', ['appointment' => $together->ulid])->assertJsonPath('error.code', 'not_the_contact');
         $this->assertSame(AppointmentStatus::Confirmed, $together->fresh()->status);
+    }
+
+    public function test_the_main_contact_books_a_session_together_and_each_of_them_gets_their_own_text(): void
+    {
+        $this->setClinicSettings($this->clinic, ['identity_check' => 'name_and_dob']);
+        $sent = $this->captureTexts();
+        $jordan = $this->patientOnFile(withVisit: false);
+        $sam = Patient::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'status' => 'active']);
+        $sam->phones->each->update(['number' => '+18015550177', 'can_receive_sms' => true]);
+        $couple = DB::transaction(fn () => ClientGroup::factory()->of($jordan, $sam)->create());   // Jordan is the main contact
+        AppointmentType::factory()->for($this->clinic)->forPeople(TypeAudience::Couple)->create(['code' => 'COUPLES', 'default_duration_minutes' => 15, 'allowed_visit_mode' => 'either'])
+            ->providers()->attach($this->provider->id, ['organization_id' => $this->clinic->id]);
+        $this->verifyJordan();
+
+        $this->tool('clinic_info')->assertJsonPath('data.visit_types.0.code', 'COUPLES')->assertJsonPath('data.visit_types.0.for', 'couple')->assertJsonPath('data.visit_types.1.for', 'individual');
+        $this->tool('book', [...Arr::except($this->newCaller(), 'new_patient'), 'type' => 'COUPLES'])->assertOk();
+
+        $session = Appointment::sole();
+        $this->assertSame($couple->id, $session->client_group_id);
+        $this->assertEqualsCanonicalizing([$jordan->id, $sam->id], $session->attendees()->pluck('patient_id')->all());
+        $texts = collect($sent)->keyBy('to');
+        $this->assertStringContainsString('Confirm or cancel: ', $texts['+18015550199']['body']);   // the main contact
+        $this->assertStringContainsString("you're booked for Tue, Mar 2 at 9:00 AM with Dana Hart. Confirm: ", $texts['+18015550177']['body']);   // the partner confirms only
+    }
+
+    public function test_a_session_together_is_booked_only_by_its_main_contact_and_only_for_people_seen_together(): void
+    {
+        $this->setClinicSettings($this->clinic, ['identity_check' => 'name_and_dob']);
+        AppointmentType::factory()->for($this->clinic)->forPeople(TypeAudience::Couple)->create(['code' => 'COUPLES', 'default_duration_minutes' => 15, 'allowed_visit_mode' => 'either'])
+            ->providers()->attach($this->provider->id, ['organization_id' => $this->clinic->id]);
+        $together = [...Arr::except($this->newCaller(), 'new_patient'), 'type' => 'COUPLES'];
+
+        $this->tool('book', [...$together, 'new_patient' => $this->newCaller()['new_patient']])->assertJsonPath('error.code', 'not_seen_together');
+        $this->assertSame(0, Patient::count());   // nothing half-done: no chart made for it
+
+        $jordan = $this->patientOnFile(withVisit: false);
+        $this->verifyJordan();
+        $this->tool('book', $together)->assertJsonPath('error.code', 'not_seen_together');
+
+        DB::transaction(fn () => ClientGroup::factory()->of(Patient::factory()->for($this->clinic)->create(), $jordan)->create());   // the partner is the main contact
+        $this->tool('book', $together)->assertJsonPath('error.code', 'not_the_contact');
+        $this->assertSame(0, Appointment::count());
     }
 
     public function test_a_verified_caller_moves_and_cancels_only_their_own_visits(): void

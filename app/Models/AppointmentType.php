@@ -5,10 +5,12 @@ namespace App\Models;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
 use App\Enums\ApprovalPolicy;
+use App\Enums\TypeAudience;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\AppointmentTypeFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -26,6 +28,7 @@ class AppointmentType extends Model
     {
         return [
             'category' => AppointmentCategory::class,
+            'audience' => TypeAudience::class,
             'allowed_visit_mode' => AllowedVisitMode::class,
             'is_referral_required' => 'boolean',
             'is_prior_auth_required' => 'boolean',
@@ -34,6 +37,16 @@ class AppointmentType extends Model
             'can_patient_book' => 'boolean',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Types for this session's people: one person's, or a couple's or family's (TypeAudience).
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeFor(Builder $query, TypeAudience $audience): void
+    {
+        $query->where('audience', $audience);
     }
 
     /** @return BelongsToMany<Provider, $this> */

@@ -6,6 +6,7 @@ use App\Actions\Patients\MergePatients;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\AppointmentStatus;
 use App\Enums\BlockType;
+use App\Enums\TypeAudience;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\ClientGroup;
@@ -15,10 +16,12 @@ use App\Models\Patient;
 use App\Models\ProgressNote;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
+use App\Services\SmsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -49,7 +52,7 @@ class ClientGroupsTest extends TestCase
         $this->location = Location::factory()->for($this->clinic)->create(['timezone' => 'America/New_York']);
         $this->provider = Provider::factory()->for($this->clinic)->create();
         $this->provider->locations()->attach($this->location->id, ['organization_id' => $this->clinic->id]);
-        $type = AppointmentType::factory()->for($this->clinic)->create(['code' => 'CPL', 'default_duration_minutes' => 60, 'buffer_after_minutes' => 0]);
+        $type = AppointmentType::factory()->for($this->clinic)->forPeople(TypeAudience::Couple)->create(['code' => 'CPL', 'default_duration_minutes' => 60, 'buffer_after_minutes' => 0]);
         $type->providers()->attach($this->provider->id, ['organization_id' => $this->clinic->id]);
         $week = ScheduleTemplate::factory()->create(['organization_id' => $this->clinic->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id, 'starts_on' => '2027-02-28']);
         foreach (range(1, 5) as $day) {
@@ -68,13 +71,17 @@ class ClientGroupsTest extends TestCase
         $this->post("/patients/{$this->alex->ulid}/groups", ['kind' => 'couple', 'people' => [$this->sam->ulid]])->assertSessionHasErrors('people');   // not twice
         $couple = ClientGroup::sole();
 
-        $this->postJson('/patients/lookup', ['search' => 'alex'])->assertJsonPath('0.groups.0', ['ulid' => $couple->ulid, 'name' => 'Alex & Sam Rivera', 'kind' => 'Couple']);
+        $this->postJson('/patients/lookup', ['search' => 'alex'])->assertJsonPath('0.groups.0', ['ulid' => $couple->ulid, 'name' => 'Alex & Sam Rivera', 'kind' => 'Couple', 'audience' => 'couple', 'type' => null]);
         $this->post('/appointments', [
             'patient' => $this->alex->ulid, 'group' => $couple->ulid, 'type' => 'CPL', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
             'starts_at' => CarbonImmutable::parse('2027-03-02 09:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
         ])->assertSessionHas('success');
         $session = Appointment::sole();
         $this->assertSame($couple->id, $session->client_group_id);
+        $this->post('/appointments', [   // a couple's type is never one person's session
+            'patient' => $this->alex->ulid, 'type' => 'CPL', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
+            'starts_at' => CarbonImmutable::parse('2027-03-03 09:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
+        ])->assertSessionHasErrors(['type' => "Couples session is for a couple: pick who's coming."]);
 
         $this->get("/appointments/calendar?view=week&location={$this->location->ulid}&provider={$this->provider->ulid}")
             ->assertInertia(fn (Assert $page) => $page->where('appointments.0.patient', 'Alex & Sam Rivera')->where('appointments.0.initials', 'A&S')->where('appointments.0.together', 'Couple'));
@@ -224,6 +231,41 @@ class ClientGroupsTest extends TestCase
         $other = ClientGroup::factory()->of($this->alex, Patient::factory()->for($this->clinic)->create())->create();
         $this->expectException(QueryException::class);
         $session->update(['client_group_id' => $other->id]);
+    }
+
+    public function test_each_person_is_reminded_with_their_own_link_and_only_the_main_contact_calls_it_off(): void
+    {
+        $sent = collect();
+        $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(function (string $to, string $body) use ($sent) {
+            $sent->push(['to' => $to, 'body' => $body]);
+
+            return 'sms-'.$sent->count();
+        });
+        $this->alex->phones->each->update(['number' => '+12125550101', 'can_receive_sms' => true]);
+        $this->sam->phones->each->update(['number' => '+12125550102', 'can_receive_sms' => true]);
+        $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
+        $this->post('/appointments', [
+            'patient' => $this->alex->ulid, 'group' => $couple->ulid, 'type' => 'CPL', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
+            'starts_at' => CarbonImmutable::parse('2027-03-02 09:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
+        ])->assertSessionHas('success');
+        $session = Appointment::sole();
+
+        $this->travelTo(CarbonImmutable::parse('2027-03-01 09:30', 'America/New_York'));   // a day before: the reminder is due
+        $sent->splice(0);
+        $this->artisan('appointments:send-reminders')->assertSuccessful();
+        $this->assertEqualsCanonicalizing([$this->alex->id, $this->sam->id], $session->reminders()->sole()->recipients()->pluck('patient_id')->all());
+        [$alexLink, $samLink] = collect(['+12125550101', '+12125550102'])->map(fn (string $phone) => '/v/'.Str::match('#/v/([A-Za-z0-9]{40})#', $sent->firstWhere('to', $phone)['body']));
+
+        // the partner confirms they're coming, but can't call off the session for both
+        $this->get($samLink)->assertInertia(fn (Assert $page) => $page->where('visit.first_name', 'Sam')->where('visit.can_cancel', false)->where('visit.can_move', false));
+        $this->post("{$samLink}/cancel")->assertStatus(409);
+
+        // the main contact can, and the partner is told
+        $sent->splice(0);
+        $this->post("{$alexLink}/cancel")->assertSessionHas('success');
+        $this->assertSame(AppointmentStatus::Cancelled, $session->fresh()->status);
+        $this->assertSame(['+12125550102'], $sent->pluck('to')->all());
+        $this->assertStringContainsString('your visit Tue, Mar 2 at 9:00 AM with', $sent->first()['body']);
     }
 
     public function test_the_database_reads_attendance_from_the_same_rule_as_the_code(): void

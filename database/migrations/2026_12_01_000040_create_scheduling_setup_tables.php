@@ -32,6 +32,7 @@ return new class extends Migration
             $table->string('name', 100);
             $table->string('code', 20);
             $table->string('category', 20);                          // new_patient | follow_up | procedure | annual | same_day
+            $table->string('audience', 10)->default('individual');   // TypeAudience: individual | couple | family (who its sessions are for)
             $table->smallInteger('default_duration_minutes');
             $table->smallInteger('buffer_before_minutes')->default(0);
             $table->smallInteger('buffer_after_minutes')->default(0);
@@ -185,6 +186,9 @@ return new class extends Migration
         Constraint::in('appointment_types', 'category', ['new_patient', 'follow_up', 'procedure', 'annual', 'same_day']);
         Constraint::in('appointment_types', 'allowed_visit_mode', ['in_person', 'telehealth', 'either']);
         Constraint::in('appointment_types', 'approval_policy', ['never', 'new_patients', 'always']);
+        Constraint::in('appointment_types', 'audience', ['individual', 'couple', 'family']);
+        // the online booking page books for one person (a couple or family is set up by the clinic first)
+        Constraint::check('appointment_types', 'online_for_one', "audience = 'individual' OR NOT can_patient_book");
         Constraint::check('appointment_types', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
         Constraint::check('appointment_types', 'positive_duration', 'default_duration_minutes > 0');
         Constraint::check('appointment_types', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');

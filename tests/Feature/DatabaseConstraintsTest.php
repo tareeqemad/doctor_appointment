@@ -322,24 +322,18 @@ class DatabaseConstraintsTest extends TestCase
         $this->assertSame(1, $updated);
     }
 
-    public function test_a_sent_reminder_names_its_message_and_shares_its_channel(): void
+    public function test_a_reminder_goes_once_to_each_person_and_its_status_says_only_whether_it_went(): void
     {
         $appointmentId = $this->book('2026-12-07 09:00', '2026-12-07 09:30');
-        $messageId = DB::table('patient_messages')->insertGetId([
-            'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(), 'patient_id' => $this->clinic['patient_id'],
-            'direction' => 'outbound', 'channel' => 'sms', 'author_type' => 'system', 'body' => 'x', 'status' => 'sent',
-        ]);
-        $reminder = fn (array $overrides) => DB::table('appointment_reminders')->insert([
-            'organization_id' => $this->clinic['organization_id'], 'appointment_id' => $appointmentId,
-            'channel' => 'sms', 'scheduled_at' => '2026-12-06 09:00', 'status' => 'sent', 'patient_message_id' => $messageId,
-            ...$overrides,
+        $reminder = fn (string $status) => DB::table('appointment_reminders')->insertGetId([
+            'organization_id' => $this->clinic['organization_id'], 'appointment_id' => $appointmentId, 'channel' => 'sms', 'scheduled_at' => '2026-12-06 09:00', 'status' => $status,
         ]);
 
-        $this->assertRejected('23514', fn () => $reminder(['patient_message_id' => null]));
-        $this->assertRejected('23503', fn () => $reminder(['channel' => 'email']));
-        $reminder([]);
-
-        $this->assertSame(1, DB::table('appointment_reminders')->count());
+        $this->assertRejected('23514', fn () => $reminder('failed'));   // whether a text failed is its message's status, not the reminder's
+        $sent = $reminder('sent');
+        $recipient = fn () => DB::table('appointment_reminder_recipients')->insert(['organization_id' => $this->clinic['organization_id'], 'appointment_reminder_id' => $sent, 'patient_id' => $this->clinic['patient_id']]);
+        $recipient();
+        $this->assertRejected('23505', $recipient);
     }
 
     public function test_a_plan_clinics_are_on_cannot_change_its_price(): void

@@ -201,6 +201,32 @@ return new class extends Migration
         DB::statement('CREATE CONSTRAINT TRIGGER appointment_attendees_belong AFTER INSERT OR UPDATE OF appointment_id, patient_id ON appointment_attendees DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION appointment_attendees_belong()');
         DB::statement('CREATE CONSTRAINT TRIGGER client_group_members_stay AFTER DELETE ON client_group_members DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION appointment_attendees_belong()');
 
+        // A session's type is for its people (TypeAudience): one person's session is of an individual type, a
+        // couple's of a couple's type, a family's of a family's. A type or a group that has sessions keeps
+        // what it is, so no session's type stops fitting it.
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION appointments_type_fits() RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE type_for varchar; people varchar;
+            BEGIN
+                IF TG_TABLE_NAME = 'appointments' THEN
+                    SELECT audience INTO type_for FROM appointment_types WHERE id = NEW.appointment_type_id;
+                    SELECT COALESCE((SELECT kind FROM client_groups WHERE id = NEW.client_group_id), 'individual') INTO people;
+                    IF type_for <> people THEN
+                        RAISE EXCEPTION 'This visit type is for %, not for this session''s people', type_for USING ERRCODE = '23514';
+                    END IF;
+                    RETURN NEW;
+                END IF;
+                IF EXISTS (SELECT 1 FROM appointments a WHERE a.organization_id = NEW.organization_id
+                           AND (CASE TG_TABLE_NAME WHEN 'appointment_types' THEN a.appointment_type_id ELSE a.client_group_id END) = NEW.id) THEN
+                    RAISE EXCEPTION 'It has sessions: who it is for stays as it is' USING ERRCODE = '23514';
+                END IF;
+                RETURN NEW;
+            END $$
+            SQL);
+        DB::statement('CREATE TRIGGER appointments_type_fits BEFORE INSERT OR UPDATE OF appointment_type_id, client_group_id ON appointments FOR EACH ROW EXECUTE FUNCTION appointments_type_fits()');
+        DB::statement('CREATE TRIGGER appointment_types_audience_stays BEFORE UPDATE OF audience ON appointment_types FOR EACH ROW WHEN (NEW.audience IS DISTINCT FROM OLD.audience) EXECUTE FUNCTION appointments_type_fits()');
+        DB::statement('CREATE TRIGGER client_groups_kind_stays BEFORE UPDATE OF kind ON client_groups FOR EACH ROW WHEN (NEW.kind IS DISTINCT FROM OLD.kind) EXECUTE FUNCTION appointments_type_fits()');
+
         // Sessions together are few among many individual ones: only theirs are indexed.
         DB::statement('CREATE INDEX appointments_client_group ON appointments (organization_id, client_group_id, starts_at) WHERE client_group_id IS NOT NULL');
 
@@ -417,6 +443,7 @@ return new class extends Migration
         DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_follow_the_session() CASCADE');
         DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_follow_the_group() CASCADE');
         DB::statement('DROP FUNCTION IF EXISTS appointment_attendees_belong() CASCADE');
+        DB::statement('DROP FUNCTION IF EXISTS appointments_type_fits() CASCADE');
         DB::statement('DROP FUNCTION IF EXISTS attendance_for(varchar)');
         Schema::dropIfExists('appointments');
         Schema::dropIfExists('appointment_series');
