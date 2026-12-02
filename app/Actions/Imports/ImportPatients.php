@@ -11,11 +11,13 @@ use App\Enums\IdentifierType;
 use App\Enums\ImportEntity;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportStatus;
+use App\Enums\PatientStatus;
 use App\Models\DataImport;
 use App\Models\DataImportRow;
 use App\Models\ImportColumnMapping;
 use App\Models\Patient;
 use App\Models\PatientIdentifier;
+use App\Models\Provider;
 use App\Support\BlindIndex;
 use App\Support\Imports\PatientImportFields;
 use App\Support\Patients\Mrn;
@@ -37,6 +39,9 @@ class ImportPatients
 
     /** The consent wording an imported "agreed to texts" stands for: the clinic's earlier system. */
     public const CONSENT_VERSION = 'import';
+
+    /** @var Collection<string, int>|null the clinic's providers, by the lower-case ways a list may name them */
+    private ?Collection $providers = null;
 
     /** @var Collection<string, string>|null the clinic's referral sources, by lower-case name and by code */
     private ?Collection $referralSources = null;
@@ -87,6 +92,8 @@ class ImportPatients
             'date_of_birth' => $person['date_of_birth'],
             'sex_at_birth' => $person['sex'],
             'preferred_contact_channel' => $person['phone'] ? 'sms' : null,
+            'primary_provider_id' => $this->providerNamed($person['provider'] ?? null),
+            'status' => ($person['is_active'] ?? true) ? PatientStatus::Active : PatientStatus::Inactive,
             ...$this->referral($person['referral'] ?? null),
         ]);
         $takesTexts = $person['texts_allowed'] && $person['phone_is_mobile'];
@@ -110,6 +117,22 @@ class ImportPatients
         }
 
         return $patient;
+    }
+
+    /**
+     * The clinic's provider an old system's name means: "Danielle Szasz", "Danielle Szasz, LMFT" or "Szasz, Danielle"
+     * (none when no provider is called that: the chart is left without one, to set by hand).
+     */
+    private function providerNamed(?string $name): ?int
+    {
+        if ($name === null) {
+            return null;
+        }
+        $this->providers ??= Provider::all()->flatMap(fn (Provider $provider) => collect([
+            "{$provider->first_name} {$provider->last_name}", "{$provider->last_name}, {$provider->first_name}", $provider->display_name,
+        ])->mapWithKeys(fn (string $known) => [Str::lower($known) => $provider->id]));
+
+        return $this->providers->get(Str::lower(Str::squish($name)));
     }
 
     /**

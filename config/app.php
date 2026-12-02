@@ -55,6 +55,13 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | The load balancer or proxy in front of the app ('*' behind a host's own, e.g. Laravel Cloud, Forge with
+    | a load balancer, Cloudflare; or its addresses, comma-separated). Then links texted to clients are https
+    | and the address a form was signed from is the client's, not the proxy's. Empty: no proxy is trusted.
+    */
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

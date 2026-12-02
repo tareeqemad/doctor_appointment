@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\ImportStatus;
+use App\Enums\PatientStatus;
 use App\Models\DataImport;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientConsent;
+use App\Models\Provider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -97,6 +99,20 @@ class ImportClientsTest extends TestCase
         $sam = Patient::where('last_name', 'Lee')->sole();
         $this->assertSame(['other', 'Dr. Kim (PCP)'], [$sam->referral_source, $sam->referral_note]);   // not one of the clinic's sources: kept in its words
         $this->assertNull(Patient::where('last_name', 'Stone')->sole()->referral_source);
+    }
+
+    public function test_who_sees_each_client_and_whether_they_still_come_are_read_from_the_list(): void
+    {
+        $danielle = Provider::factory()->for($this->clinic)->create(['first_name' => 'Danielle', 'last_name' => 'Szasz', 'credential_suffix' => 'LMFT']);
+        $import = $this->upload("Client,DOB,Practitioner,Status\nJordan Reyes,03/21/1987,\"Danielle Szasz, LMFT\",Active\nSam Lee,04/02/1990,\"Szasz, Danielle\",Inactive\nRiley Stone,01/01/1980,Someone Else,");
+
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.columns.2.field', 'provider')->where('current.columns.3.field', 'status'));
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => ['Client' => 'full_name', 'DOB' => 'date_of_birth', 'Practitioner' => 'provider', 'Status' => 'status']]);
+        $this->post("/settings/import/{$import->id}/run");
+
+        $this->assertSame([$danielle->id, PatientStatus::Active], [Patient::firstWhere('last_name', 'Reyes')->primary_provider_id, Patient::firstWhere('last_name', 'Reyes')->status]);
+        $this->assertSame([$danielle->id, PatientStatus::Inactive], [Patient::firstWhere('last_name', 'Lee')->primary_provider_id, Patient::firstWhere('last_name', 'Lee')->status]);
+        $this->assertNull(Patient::firstWhere('last_name', 'Stone')->primary_provider_id);   // no provider of that name: set by hand
     }
 
     public function test_a_list_needs_a_name_and_a_date_of_birth(): void

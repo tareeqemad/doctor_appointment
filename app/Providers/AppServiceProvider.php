@@ -17,9 +17,11 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -71,6 +73,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Blueprint::mixin(new TenantBlueprint);
+
+        // behind the host's proxy: the client's own address and scheme; on a real server every link is https
+        if (filled(config('app.trusted_proxies'))) {
+            TrustProxies::at(config('app.trusted_proxies') === '*' ? '*' : array_map('trim', explode(',', config('app.trusted_proxies'))));
+        }
+        if ($this->app->isProduction()) {
+            URL::forceScheme('https');
+        }
 
         // Keyed by the token itself (its hash), not by IP: every clinic's Pulse calls come from the
         // same servers, and one busy clinic must not use up another's allowance.

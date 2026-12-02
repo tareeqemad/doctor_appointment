@@ -29,7 +29,12 @@ final class PatientImportFields
         'external_id' => 'ID in the old system',
         'texts_allowed' => 'Agreed to texts (yes / no)',
         'referral' => 'How they found you',
+        'provider' => 'Who sees them',
+        'status' => 'Active or not',
     ];
+
+    /** What an old system calls a client no longer seen (any other status, or none, is active). */
+    private const INACTIVE = ['inactive', 'discharged', 'closed', 'archived', 'former', 'ended'];
 
     /** Header words that mean a field (lower case, letters only). */
     private const ALIASES = [
@@ -44,6 +49,8 @@ final class PatientImportFields
         'external_id' => ['id', 'clientid', 'patientid', 'recordid', 'mrn', 'chartnumber'],
         'texts_allowed' => ['smsconsent', 'textconsent', 'okaytotext', 'oktotext', 'textsallowed', 'allowtexts', 'sms'],
         'referral' => ['referral', 'referralsource', 'referredby', 'leadsource', 'howdidyouhear', 'howdidyouhearaboutus', 'howtheyfoundus'],
+        'provider' => ['practitioner', 'provider', 'therapist', 'clinician', 'counselor', 'coach', 'assignedpractitioner', 'assignedprovider', 'primarypractitioner', 'primaryprovider'],
+        'status' => ['status', 'clientstatus', 'patientstatus'],
     ];
 
     /** The field a header most likely means, or null. */
@@ -101,6 +108,8 @@ final class PatientImportFields
             'external_id' => $value('external_id') ?: null,
             'texts_allowed' => in_array(Str::lower($value('texts_allowed')), ['yes', 'y', 'true', '1', 'x', 'opt in', 'opted in'], true),
             'referral' => Str::limit(Str::squish($value('referral')), 200, '') ?: null,
+            'provider' => Str::squish($value('provider')) ?: null,   // matched to the clinic's providers by name (ImportPatients)
+            'is_active' => ! in_array(Str::lower($value('status')), self::INACTIVE, true),
         ], 'error' => null];
     }
 
