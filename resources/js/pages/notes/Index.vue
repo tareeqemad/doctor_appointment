@@ -7,7 +7,7 @@ import PatientCell from '@/components/PatientCell.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
 import { router } from '@inertiajs/vue3';
 
-const { w } = useWords();
+const { w, oneProvider } = useWords();
 
 const props = defineProps({
     provider: String,
@@ -37,17 +37,20 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
                 :rows="visits.data"
                 :total="total"
                 noun="note"
-                :columns="[w(':Person'), 'Session', 'Visit', 'Provider', 'Note due', '']"
+                :columns="[w(':Person'), 'Session', 'Visit', ...(oneProvider() ? [] : ['Provider']), 'Note due', '']"
                 empty-icon="ti ti-notes"
                 empty-message="All caught up: every session has a signed note."
                 clickable
                 @row-click="write"
             >
                 <template #row="{ row }">
-                    <td><PatientCell :name="row.client" :mrn="row.mrn" :initials="row.initials" /></td>
+                    <td>
+                        <PatientCell :name="row.client" :mrn="row.mrn" :initials="row.initials" />
+                        <small v-if="row.together" class="notes-together"><i class="ti ti-users" aria-hidden="true"></i> {{ row.together }} session</small>
+                    </td>
                     <td class="text-nowrap">{{ row.when }}</td>
                     <td>{{ row.what }}</td>
-                    <td>{{ row.with }}</td>
+                    <td v-if="!oneProvider()">{{ row.with }}</td>
                     <td class="text-nowrap" :class="{ 'notes-late': row.overdue }">
                         <i v-if="row.overdue" class="ti ti-alert-triangle" aria-hidden="true"></i> {{ row.due }}
                         <small v-if="row.draft" class="notes-draft">{{ row.draft }}</small>

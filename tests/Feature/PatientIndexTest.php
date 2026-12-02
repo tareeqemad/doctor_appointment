@@ -174,7 +174,7 @@ class PatientIndexTest extends TestCase
 
         $this->get('/patients')->assertInertia(fn (Assert $page) => $page
             ->has('patients.data.0', fn (Assert $row) => $row
-                ->hasAll(['ulid', 'full_name', 'initials', 'mrn', 'date_of_birth', 'age', 'phone', 'status', 'last_session', 'next_session'])
+                ->hasAll(['ulid', 'full_name', 'initials', 'mrn', 'date_of_birth', 'age', 'phone', 'status', 'last_session', 'next_session', 'together'])
                 ->missing('id')
                 ->missing('organization_id')));
     }

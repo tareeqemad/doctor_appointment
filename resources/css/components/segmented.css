@@ -40,3 +40,9 @@
     padding: 0.1rem 0.5rem;
     font-size: 0.72rem;
 }
+/* small and inside text: the choice made has to read as chosen, not as a hover */
+.segmented.is-small button.is-current {
+    border-color: rgba(var(--primary-rgb), 0.35);
+    background: rgba(var(--primary-rgb), 0.12);
+    color: rgb(var(--primary-rgb));
+}

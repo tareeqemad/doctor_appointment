@@ -51,6 +51,7 @@ class PatientController extends Controller
         $query = Patient::query()
             ->with('primaryPhone')
             ->withSessionDates()
+            ->withExists(['clientGroups as is_seen_together' => fn ($q) => $q->stillSeen()])
             ->filter($filters)
             ->orderBy('last_name')
             ->orderBy('first_name')
@@ -153,12 +154,14 @@ class PatientController extends Controller
             'groupKinds' => fn () => ClientGroupKind::options(),
             'groups' => fn () => $chart->clientGroups()->with('members')
                 ->withMin(['appointments as next_at' => fn ($q) => $q->reorder()->ahead()], 'starts_at')   // one query for all their groups
+                ->when(request()->user()->can('notes.write'), fn ($q) => $q->withCount('notes'))
                 ->get()->map(fn (ClientGroup $group) => [
                     'ulid' => $group->ulid,
                     'kind' => $group->kind->label(),
                     'name' => $group->name,
                     'ended' => $group->ended_on?->format('M j, Y'),
                     'others' => $group->othersThan($chart),
+                    'notes' => $group->notes_count ?? null,   // only for whoever writes notes
                     'next' => $group->next_at ? CarbonImmutable::parse($group->next_at)->setTimezone(Organization::current()->timezone)->format('D, M j · g:i A') : null,
                 ]),
             'canBook' => request()->user()->can('appointments.book') && $chart->status === PatientStatus::Active,

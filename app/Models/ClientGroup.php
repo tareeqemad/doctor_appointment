@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Collection;
 
 /**
@@ -58,6 +59,12 @@ class ClientGroup extends Model
     public function addPeople(array $patientIds): void
     {
         $this->members()->attach(array_fill_keys($patientIds, ['organization_id' => $this->organization_id]));
+    }
+
+    /** @return HasManyThrough<ProgressNote, Appointment, $this> the notes of their sessions together */
+    public function notes(): HasManyThrough
+    {
+        return $this->hasManyThrough(ProgressNote::class, Appointment::class);
     }
 
     /** @return HasMany<Appointment, $this> the sessions they have together */

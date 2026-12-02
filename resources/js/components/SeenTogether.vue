@@ -44,7 +44,7 @@ const save = () =>
 <template>
     <Card title="Seen together" class="mt-3">
         <template v-if="canEdit" #actions>
-            <ActionButton action="add" size="sm" @click="start">Couple or family</ActionButton>
+            <ActionButton action="add" size="sm" subtle @click="start">Couple or family</ActionButton>
         </template>
 
         <p v-if="!groups.length" class="chart-empty">{{ w('Only individual sessions. Add a partner or family to book sessions together; each :person keeps their own chart.') }}</p>
@@ -63,7 +63,7 @@ const save = () =>
         </ul>
     </Card>
 
-    <Modal v-model="starting" :title="`Seen with ${patient.name}`" size="md">
+    <Modal v-model="starting" :title="`Add a couple or family with ${patient.name}`" size="md">
         <form id="togetherForm" class="form-grid" novalidate @submit.prevent="save">
             <FilterField label="Seen as" for="togetherKind" class="is-wide">
                 <div id="togetherKind" class="segmented" role="radiogroup" aria-label="Seen as">

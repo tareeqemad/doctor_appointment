@@ -342,6 +342,22 @@ a.sidebar-workspace:not([aria-disabled]):hover {
     .header-user-chevron {
         display: none;
     }
+    .header-icon-button.header-search-toggle {
+        display: inline-flex;
+    }
+    /* the search, opened: the full width under the bar */
+    html.search-open .header-search {
+        position: fixed;
+        top: 3.5rem;
+        right: 0.75rem;
+        left: 0.75rem;
+        z-index: 40;
+        display: flex;
+        box-shadow: var(--app-shadow-pop);
+    }
+    html.search-open .header-search kbd {
+        display: none;
+    }
     .shell-container {
         padding: 1rem;
     }

@@ -35,6 +35,7 @@ class PatientResource extends JsonResource
             'status' => badge($this->status),
             'last_session' => $this->sessionDate($this->last_session_at),
             'next_session' => $this->sessionDate($this->next_session_at),
+            'together' => (bool) $this->is_seen_together,   // also seen with a partner or family
         ];
     }
 

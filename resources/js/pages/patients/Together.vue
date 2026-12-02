@@ -21,7 +21,7 @@ const props = defineProps({
     canEdit: Boolean,
     canBook: Boolean,
 });
-const { w } = useWords();
+const { w, oneProvider } = useWords();
 
 const main = () => props.group.members.find((m) => m.is_main);
 const bookTogether = () => `/appointments/calendar?view=week&book=${main().ulid}&together=${props.group.ulid}`;
@@ -46,7 +46,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
             <div class="col-xl-4">
                 <Card title="People">
                     <template v-if="canEdit && !group.ended" #actions>
-                        <ActionButton action="add" size="sm" @click="adding = true">Add someone</ActionButton>
+                        <ActionButton action="add" size="sm" subtle @click="adding = true">Add someone</ActionButton>
                     </template>
                     <ul class="together-members">
                         <li v-for="person in group.members" :key="person.ulid">
@@ -66,17 +66,17 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
             </div>
 
             <div class="col-xl-8">
-                <Card title="Sessions ahead">
+                <Card title="Upcoming sessions">
                     <ul v-if="upcoming.length" class="chart-list">
                         <li v-for="session in upcoming" :key="session.ulid">
-                            <span><b>{{ session.when }}</b> · {{ session.what }} with {{ session.with }}</span>
+                            <span><b>{{ session.when }}</b> · {{ session.what }}<template v-if="!oneProvider()"> with {{ session.with }}</template></span>
                             <StatusBadge :status="session.status" />
                         </li>
                     </ul>
                     <p v-else class="chart-empty">Nothing booked together.</p>
                 </Card>
 
-                <Card title="Sessions held" class="mt-3">
+                <Card title="Past sessions" class="mt-3">
                     <ul v-if="past.length" class="chart-list">
                         <li v-for="session in past" :key="session.ulid">
                             <span>

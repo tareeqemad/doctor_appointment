@@ -12,7 +12,7 @@ import FilterField from '@/components/index/FilterField.vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
-const { w, showMrn } = useWords();
+const { w, showMrn, oneProvider } = useWords();
 
 const props = defineProps({
     patient: Object,
@@ -124,6 +124,8 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     </p>
                 </Card>
 
+                <SeenTogether :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
+
                 <Card v-if="tasks.length" title="In the inbox" class="mt-3">
                     <ul class="chart-list">
                         <li v-for="(task, index) in tasks" :key="index">
@@ -143,30 +145,40 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     </ul>
                     <p v-else class="chart-empty">None recorded.</p>
                 </Card>
+
+                <Card title="Texts" class="mt-3">
+                    <div v-if="texts.length" class="transcript">
+                        <p v-for="(text, index) in texts" :key="index" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
+                            <b>{{ textAuthor(text) }} · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
+                            {{ text.body }}
+                        </p>
+                    </div>
+                    <p v-else class="chart-empty">No texts yet.</p>
+                </Card>
             </div>
 
             <div class="col-xl-7">
-                <Card title="Upcoming visits">
+                <Card title="Upcoming sessions">
                     <ul v-if="upcoming.length" class="chart-list">
                         <li v-for="visit in upcoming" :key="visit.ulid">
                             <span>
-                                <b>{{ visit.when }}</b> · {{ visit.what }} with {{ visit.with }} · {{ visit.where }}
+                                <b>{{ visit.when }}</b> · {{ visit.what }}<template v-if="!oneProvider()"> with {{ visit.with }}</template> · {{ visit.where }}
                                 <small v-if="visit.together" class="chart-together"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}</small>
                             </span>
                             <StatusBadge :status="visit.status" />
                         </li>
                     </ul>
-                    <p v-else class="chart-empty">No visits ahead.</p>
+                    <p v-else class="chart-empty">Nothing booked ahead.</p>
                     <p v-if="visitCounts.upcoming > upcoming.length" class="chart-more">
                         The next {{ upcoming.length }} of {{ visitCounts.upcoming }}. <Link :href="`/patients/${patient.ulid}?visits=all`" preserve-scroll class="plain-link">Show all</Link>
                     </p>
                 </Card>
 
-                <Card title="Past visits" class="mt-3">
+                <Card title="Past sessions" class="mt-3">
                     <ul v-if="past.length" class="chart-list">
                         <li v-for="visit in past" :key="visit.ulid">
                             <span>
-                                {{ visit.when }} · {{ visit.what }} with {{ visit.with }}
+                                {{ visit.when }} · {{ visit.what }}<template v-if="!oneProvider()"> with {{ visit.with }}</template>
                                 <small v-if="visit.together" class="chart-together"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}</small>
                             </span>
                             <span class="chart-visit-status">
@@ -176,7 +188,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                             </span>
                         </li>
                     </ul>
-                    <p v-else class="chart-empty">No visits yet.</p>
+                    <p v-else class="chart-empty">No sessions yet.</p>
                     <p v-if="visitCounts.past > past.length" class="chart-more">
                         The latest {{ past.length }} of {{ visitCounts.past }}. <Link :href="`/patients/${patient.ulid}?visits=all`" preserve-scroll class="plain-link">Show all</Link>
                     </p>
@@ -189,20 +201,14 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                             <small>{{ n.format }} · {{ n.signed ? 'signed' : 'draft' }}</small>
                         </li>
                     </ul>
-                    <p v-else class="chart-empty">No notes yet.</p>
+                    <p v-else-if="!groups.some((g) => g.notes)" class="chart-empty">No notes yet.</p>
+                    <p v-for="g in groups.filter((g) => g.notes)" :key="g.ulid" class="chart-more">
+                        <i class="ti ti-users" aria-hidden="true"></i>
+                        {{ g.notes }} {{ g.notes === 1 ? 'note' : 'notes' }} from sessions with {{ g.others }}:
+                        <Link :href="`/client-groups/${g.ulid}`" class="plain-link">on {{ g.name }}'s page</Link>
+                    </p>
                 </Card>
 
-                <SeenTogether :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
-
-                <Card title="Texts" class="mt-3">
-                    <div v-if="texts.length" class="transcript">
-                        <p v-for="(text, index) in texts" :key="index" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
-                            <b>{{ textAuthor(text) }} · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
-                            {{ text.body }}
-                        </p>
-                    </div>
-                    <p v-else class="chart-empty">No texts yet.</p>
-                </Card>
             </div>
         </div>
 

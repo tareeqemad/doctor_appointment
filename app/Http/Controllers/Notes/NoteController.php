@@ -69,6 +69,7 @@ class NoteController extends Controller
                 'ulid' => $visit->ulid,
                 'client' => $visit->shownAs()['name'],
                 'initials' => $visit->shownAs()['initials'],
+                'together' => $visit->clientGroup?->kind->label(),
                 'mrn' => $visit->patient->mrn,
                 'when' => $visit->localStart()->format('D, M j · g:i A'),
                 ...$this->dueBy($visit, $settings),
@@ -122,6 +123,7 @@ class NoteController extends Controller
                     : $appointment->patient->sessions()->whereNull('appointments.client_group_id')->where('appointment_attendees.attendance', Attendance::Attended)
                 )->where('appointments.starts_at', '<', $appointment->starts_at)->count() + 1,
                 'together' => $appointment->clientGroup?->kind->label(),
+                'group' => $appointment->clientGroup?->ulid,   // a session together: its page, not one person's chart
             ],
             'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->shownAs()['name'], 'mrn' => $appointment->patient->mrn],
             'note' => [

@@ -10,7 +10,7 @@ import ColumnChart from '@/components/charts/ColumnChart.vue';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-const { w } = useWords();
+const { w, oneProvider } = useWords();
 
 const props = defineProps({
     today: String,
@@ -74,8 +74,8 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
 
         <Card :title="`Today's schedule (${rows.length})`" flush>
             <template #actions>
-                <label class="visually-hidden-label" for="scheduleProvider">Provider</label>
-                <SearchSelect id="scheduleProvider" v-model="provider" :options="providers" empty-label="All providers" class="schedule-provider" />
+                <label v-if="!oneProvider()" class="visually-hidden-label" for="scheduleProvider">Provider</label>
+                <SearchSelect v-if="!oneProvider()" id="scheduleProvider" v-model="provider" :options="providers" empty-label="All providers" class="schedule-provider" />
             </template>
 
             <div class="data-table-wrap">
@@ -85,7 +85,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
                             <th>Time</th>
                             <th>{{ w(':Person') }}</th>
                             <th>Visit</th>
-                            <th>Provider</th>
+                            <th v-if="!oneProvider()">Provider</th>
                             <th>Status</th>
                         </tr>
                     </thead>
@@ -109,11 +109,11 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
                                     {{ row.is_telehealth ? 'Telehealth' : 'In person' }}<template v-if="row.by_pulse"> · booked by Pulse</template>
                                 </span>
                             </td>
-                            <td class="text-nowrap" data-label="Provider"><span class="provider-dot" :style="{ background: row.provider_color }"></span>{{ row.provider }}</td>
+                            <td v-if="!oneProvider()" class="text-nowrap" data-label="Provider"><span class="provider-dot" :style="{ background: row.provider_color }"></span>{{ row.provider }}</td>
                             <td data-label="Status"><StatusBadge :status="row.status" /></td>
                         </tr>
                         <tr v-if="!rows.length" class="index-empty-row">
-                            <td colspan="5">
+                            <td :colspan="oneProvider() ? 4 : 5">
                                 <div class="index-empty">
                                     <span class="index-empty-icon"><i class="ti ti-calendar" aria-hidden="true"></i></span>
                                     <p>No appointments today.</p>

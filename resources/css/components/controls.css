@@ -97,7 +97,8 @@
 /* subtle: a remove-or-switch-off action that sits next to the main ones without shouting
    (<ActionButton action="no-show" subtle>): neutral face, its tone in the text */
 .btn-subtle.btn-danger,
-.btn-subtle.btn-primary {
+.btn-subtle.btn-primary,
+.btn-subtle.btn-add {
     --bs-btn-color: var(--btn-tone);
     --bs-btn-bg: var(--app-surface);
     --bs-btn-border-color: var(--default-border);

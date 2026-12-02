@@ -136,13 +136,14 @@ const opened = ref(0); // the earlier note shown in full
 <template>
     <AppPage
         :title="`Note: ${client.name}`"
-        :subtitle="`${visit.when} · ${visit.what}${visit.together ? ` · ${visit.together.toLowerCase()} session` : ''} · session ${visit.session}`"
+        :subtitle="`${visit.when} · ${visit.what} · session ${visit.session}${visit.together ? ' together' : ''}`"
         :breadcrumbs="[{ label: 'Notes', url: '/notes' }]"
         trail
     >
         <template #actions>
             <StatusBadge :status="visit.status" />
-            <Link :href="`/patients/${client.ulid}`" class="plain-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
+            <Link v-if="visit.group" :href="`/client-groups/${visit.group}`" class="plain-link"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}'s page</Link>
+            <Link v-else :href="`/patients/${client.ulid}`" class="plain-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
         </template>
 
         <div class="row g-3">

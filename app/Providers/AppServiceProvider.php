@@ -96,7 +96,12 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped('clinic.display', function () {
             $settings = tenant_id() !== null ? Models\ClinicSettings::current() : null;
 
-            return ['people' => ($settings->people_term ?? PeopleTerm::Patient)->words(), 'showMrn' => $settings->show_mrn ?? true];
+            return [
+                'people' => ($settings->people_term ?? PeopleTerm::Patient)->words(),
+                'showMrn' => $settings->show_mrn ?? true,
+                // one provider sees everyone: "with whom" and provider columns say nothing, so screens leave them out
+                'oneProvider' => $settings !== null && Models\Provider::where('is_active', true)->count() === 1,
+            ];
         });
         // What waits for the signed-in person, counted once per request (sidebar badges, dashboard).
         $this->app->scoped(WaitingWork::class, fn () => new WaitingWork(auth()->user()));

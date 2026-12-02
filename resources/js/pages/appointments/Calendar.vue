@@ -183,6 +183,13 @@ const form = useForm({
 const bookingDate = ref(props.day.date);
 const wantedTime = ref(null); // the time clicked on the grid, picked when it is open
 const pickedPatient = ref(null);
+/** Who the booking is for, in its title: the couple or family when they come together. */
+const bookingTitle = computed(() => {
+    if (moving.value) return `Move ${moving.value.patient}'s session`;
+    const group = pickedPatient.value?.groups?.find((g) => g.ulid === form.group);
+
+    return group ? `Book a session for ${group.name}` : 'Book a session';
+});
 const slots = ref(null); // null = not loaded
 const whyNoSlots = ref('');
 
@@ -626,7 +633,7 @@ function setStatus(status) {
         </Card>
 
         <!-- Book a visit -->
-        <Modal v-model="isBooking" :title="moving ? `Move ${moving.patient}'s visit` : 'Book a visit'" size="lg">
+        <Modal v-model="isBooking" :title="bookingTitle" size="lg">
             <form id="bookingForm" class="form-grid" novalidate @submit.prevent="moving ? move() : book()">
                 <p v-if="moving" class="form-note is-wide">
                     Now {{ moving.date_label }}, {{ moving.time }}{{ w('. Pick the new time: the :person gets a text with it, and the old time frees up.') }}
@@ -643,7 +650,7 @@ function setStatus(status) {
                 </FilterField>
 
                 <FilterField v-if="!moving && pickedPatient?.groups?.length" label="Who's coming" for="bookingGroup" :error="form.errors.group" class="is-wide">
-                    <div id="bookingGroup" class="segmented" role="radiogroup" aria-label="Who's coming">
+                    <div id="bookingGroup" class="segmented who-coming" role="radiogroup" aria-label="Who's coming">
                         <button type="button" role="radio" :aria-checked="!form.group" :class="{ 'is-current': !form.group }" @click="form.group = ''">
                             {{ pickedPatient.name }} alone
                         </button>
@@ -741,8 +748,9 @@ function setStatus(status) {
 
             <template #footer>
                 <ActionButton action="cancel" @click="isBooking = false" />
+                <small v-if="!form.starts_at" class="text-muted booking-hint">{{ form.patient || moving ? 'Pick a time to book' : `Pick the ${w(':person')} and a time` }}</small>
                 <ActionButton v-if="moving" action="save" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at">Move visit</ActionButton>
-                <ActionButton v-else action="add" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at || !form.patient">Book visit</ActionButton>
+                <ActionButton v-else action="add" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at || !form.patient">{{ form.group ? 'Book session together' : 'Book visit' }}</ActionButton>
             </template>
         </Modal>
 
@@ -796,6 +804,7 @@ function setStatus(status) {
                                     <small v-else-if="person.attendance === 'absent'" class="text-muted">didn't come</small>
                                 </li>
                             </ul>
+                            <small v-if="visit.status.value !== 'completed' && visit.is_active" class="text-muted">Once it's held, mark anyone who didn't come.</small>
                         </dd>
                     </template>
                     <dt>{{ visit.together ? 'Main contact' : w(':Person') }}</dt>

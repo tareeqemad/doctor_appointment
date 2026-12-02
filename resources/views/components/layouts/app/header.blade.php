@@ -10,7 +10,11 @@
 
         {{-- Global search: live matches as you type, and POST like every index filter, so names/DOBs never reach the URL --}}
         @can('patients.view')
-            <form class="header-search" role="search" action="{{ route('patients.filter') }}" method="POST">
+            {{-- phones: the search opens under the bar --}}
+            <button type="button" class="header-icon-button header-search-toggle" data-search-toggle aria-controls="globalSearchForm" aria-expanded="false" aria-label="{{ clinic_words('Search :people') }}" title="Search">
+                <x-icon name="search" />
+            </button>
+            <form id="globalSearchForm" class="header-search" role="search" action="{{ route('patients.filter') }}" method="POST">
                 @csrf
                 <x-icon name="search" />
                 <input

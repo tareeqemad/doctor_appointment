@@ -578,3 +578,18 @@
     justify-content: space-between;
     gap: 0.4rem;
 }
+
+/* booking: why Book isn't ready yet; who's coming, stacked on phones */
+.booking-hint {
+    margin-inline-end: auto;
+    font-size: 0.78rem;
+}
+@media (max-width: 575.98px) {
+    .who-coming {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .who-coming button {
+        justify-content: flex-start;
+    }
+}

@@ -91,6 +91,22 @@ export function showWaiting(waiting) {
     });
 }
 
+// Phones: the search button opens the search under the bar, focused; Escape or a visit closes it.
+function initPhoneSearch() {
+    const button = document.querySelector('[data-search-toggle]');
+    const input = document.querySelector('[data-global-search]');
+    if (!button || !input) return;
+
+    const show = (open) => {
+        html.classList.toggle('search-open', open);
+        button.setAttribute('aria-expanded', String(open));
+        if (open) input.focus();
+    };
+    button.addEventListener('click', () => show(!html.classList.contains('search-open')));
+    document.addEventListener('keydown', (e) => e.key === 'Escape' && show(false));
+    router.on('navigate', () => show(false));
+}
+
 // Press "/" anywhere (outside a text field) to jump to the patient search.
 function initSearchShortcut() {
     const input = document.querySelector('[data-global-search]');
@@ -149,7 +165,8 @@ function initLiveSearch() {
         li.addEventListener('mousedown', (e) => (e.preventDefault(), onPick()));
         return li;
     };
-    const openChart = (ulid) => (close(), (input.value = ''), router.visit(`/patients/${ulid}`));
+    const openPage = (url) => (close(), (input.value = ''), router.visit(url));
+    const openChart = (ulid) => openPage(`/patients/${ulid}`);
     const seeAll = () => (close(), input.form.requestSubmit());
 
     function show(matches, search) {
@@ -161,6 +178,9 @@ function initLiveSearch() {
             list.append(none);
         }
         matches.forEach((m, i) => list.append(option(`globalSearch-${i}`, m.name, m.detail, () => openChart(m.ulid))));
+        // the couples and families they're seen with: their own page
+        const groups = [...new Map(matches.flatMap((m) => m.groups ?? []).map((g) => [g.ulid, g])).values()];
+        groups.forEach((g, i) => list.append(option(`globalSearch-g${i}`, g.name, `${g.kind} · seen together`, () => openPage(`/client-groups/${g.ulid}`))));
         if (matches.length) list.append(option('globalSearch-all', `${input.dataset.allLabel} “${search}”`, null, seeAll));
         list.hidden = false;
         input.setAttribute('aria-expanded', 'true');
@@ -209,3 +229,4 @@ initMenuGroups();
 initBackToTop();
 initSearchShortcut();
 initLiveSearch();
+initPhoneSearch();

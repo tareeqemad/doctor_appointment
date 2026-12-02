@@ -24,6 +24,9 @@
 .header-left {
     flex: 1;
 }
+.header-icon-button.header-search-toggle {
+    display: none; /* phones only: the search box is always there on wider screens */
+}
 .header-brand {
     display: none; /* phones only: the sidebar (and its logo) is hidden there */
 }

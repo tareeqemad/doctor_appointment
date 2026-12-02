@@ -20,10 +20,9 @@
     list-style: none;
 }
 .chart-list li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;   /* what, then its status: always on the right, never wrapped under */
+    align-items: center;
     gap: 0.25rem 0.75rem;
 }
 .chart-list small {
@@ -161,10 +160,10 @@
     font-size: 0.75rem;
 }
 .chart-together {
-    display: inline-flex;
+    display: flex;   /* its own line under the session, always */
     gap: 0.25rem;
     align-items: center;
-    margin-inline-start: 0.35rem;
+    margin-top: 0.15rem;
     color: rgb(var(--primary-rgb));
     font-size: 0.72rem;
     font-weight: 600;
@@ -214,4 +213,15 @@
     flex-basis: 100%;
     color: var(--text-muted);
     font-size: 0.75rem;
+}
+
+/* the clients list: someone also seen with a partner or family */
+.list-together {
+    display: inline-flex;
+    gap: 0.2rem;
+    align-items: center;
+    margin-inline-start: 2.6rem;
+    color: rgb(var(--primary-rgb));
+    font-size: 0.7rem;
+    font-weight: 600;
 }
