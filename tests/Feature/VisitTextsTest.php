@@ -78,7 +78,7 @@ class VisitTextsTest extends TestCase
         $visit = $this->book();
 
         $text = PatientMessage::sole();
-        $this->assertStringStartsWith('Calm Mind: You have an appointment Wed, Mar 3 at 10:00 AM. Details or changes: http', $text->body);
+        $this->assertStringStartsWith('Calm Mind: You have your first appointment Wed, Mar 3 at 10:00 AM. Your link has what to expect. Details or changes: http', $text->body);
         $this->assertSame('sent', $text->status->value);
 
         $reminder = AppointmentReminder::sole();
@@ -206,6 +206,6 @@ class VisitTextsTest extends TestCase
     {
         $this->book('2027-03-03 10:00');
 
-        $this->assertStringContainsString('Wed, Mar 3 at 10:00 AM. Details', PatientMessage::sole()->body);
+        $this->assertStringContainsString('Wed, Mar 3 at 10:00 AM. Your link', PatientMessage::sole()->body);
     }
 }

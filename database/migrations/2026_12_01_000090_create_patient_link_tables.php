@@ -115,6 +115,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->tenantForeignId('appointment_id', 'appointments', 'cascade');   // when to remind: each person by the way that reaches them (their message's channel)
+            $table->string('kind', 10)->default('ahead');            // ReminderKind: ahead (the day before, in the clinic's hours) | join (a video session, minutes before)
             $table->timestampTz('scheduled_at');
             $table->string('status', 15);                            // scheduled | sent | skipped (the session was off by then)
             $table->auditColumns();
@@ -135,7 +136,8 @@ return new class extends Migration
 
         // The reminder job only looks at reminders still to send.
         DB::statement("CREATE INDEX appointment_reminders_due ON appointment_reminders (scheduled_at) WHERE status = 'scheduled'");
-        Constraint::uniqueWhere('appointment_reminders', 'one_waiting', 'organization_id, appointment_id', "status = 'scheduled'");   // a session is reminded once
+        Constraint::uniqueWhere('appointment_reminders', 'one_waiting', 'organization_id, appointment_id, kind', "status = 'scheduled'");   // each reminder of a session, once
+        Constraint::in('appointment_reminders', 'kind', ['ahead', 'join']);
 
         Schema::table('patient_consents', function (Blueprint $table) {
             $table->foreign(['organization_id', 'evidence_patient_message_id'])

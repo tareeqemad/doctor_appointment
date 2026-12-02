@@ -174,7 +174,7 @@ class CalendarImportTest extends TestCase
         $this->assertSame(2, $moved->count());   // nothing twice
         $this->assertSame(AppointmentStatus::Cancelled, $moved->firstWhere('status', AppointmentStatus::Cancelled)?->status);
         $this->assertTrue($moved->firstWhere('status', AppointmentStatus::Confirmed)->starts_at->equalTo(CarbonImmutable::parse('2027-03-12 18:00', 'UTC')));
-        $this->assertSame(1, $moved->firstWhere('status', AppointmentStatus::Confirmed)->reminders()->count());   // its reminder followed it
+        $this->assertSame(['ahead', 'join'], $moved->firstWhere('status', AppointmentStatus::Confirmed)->reminders()->orderBy('scheduled_at')->get()->map(fn ($r) => $r->kind->value)->all());   // its reminders followed it (a video session: one to join too)
 
         $third = $this->upload($this->event('c1', ':20270312T180000Z', ':20270312T190000Z', 'Sam Lee'));
         $this->page($third)->where('sessions.data.0.why', 'Already booked');

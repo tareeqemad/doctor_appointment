@@ -40,6 +40,9 @@ class MessageAboutAppointment
     /** A move that needed approval and was turned down: the visit it would have replaced stands. */
     public const MOVE_DECLINED = 'move_declined';
 
+    /** A video session about to start: the way in. */
+    public const JOIN = 'join';
+
     /** A request's "we got it" (a BOOKED request says this). */
     public const REQUESTED = 'requested';
 
@@ -110,6 +113,8 @@ class MessageAboutAppointment
         };
         $words = self::wording($kind, $privacy, [
             'when' => ClientTime::say($appointment->starts_at, $person, $appointment->location->timezone),   // their time, not the clinic's
+            'time' => ClientTime::say($appointment->starts_at, $person, $appointment->location->timezone, 'g:i A'),
+            'is_first' => $person->id === $appointment->patient_id && $appointment->isClientsFirst(),   // the contact's first; a partner's may not be
             'provider' => $appointment->provider->full_name,
             'first_name' => $person->preferred_name ?: $person->first_name,
             'video' => $appointment->visit_mode === VisitMode::Telehealth ? $appointment->provider->telehealth_url : null,
@@ -131,7 +136,7 @@ class MessageAboutAppointment
      * clinic's number where only a call will do). The same words make the messages and the examples in
      * Settings.
      *
-     * @param  array{when: string, provider: string, first_name: string, video: ?string, phone: ?string, is_contact: bool}  $facts
+     * @param  array{when: string, time: string, is_first: bool, provider: string, first_name: string, video: ?string, phone: ?string, is_contact: bool}  $facts
      * @return array{subject: string, body: string, action: ?string, opt_out: bool}
      */
     public static function wording(string $kind, MessagePrivacy $privacy, array $facts): array
@@ -153,7 +158,10 @@ class MessageAboutAppointment
             self::SERIES_CANCELLED => ["{$visits} cancelled", "we're sorry, we need to cancel your {$visits} from {$when} on{$with}. Please {$call} and we'll plan what's next.", null, false],
             self::REQUESTED => ['Your request', "we got your request for {$when}{$with}. We'll confirm it soon.", 'See or withdraw it', true],
             self::MOVED => ["{$visit} changed", "your {$visit}{$with} is now {$when}.{$video}", $act('Details or changes'), true],
-            self::BOOKED => ["{$visit} booked", "you have {$aVisit} {$when}{$with}.{$video}", $act('Details or changes'), true],
+            self::BOOKED => $facts['is_first']
+                ? ["Your first {$visit}", "you have your first {$visit} {$when}{$with}. Your link has what to expect.{$video}", $act('Details or changes'), true]
+                : ["{$visit} booked", "you have {$aVisit} {$when}{$with}.{$video}", $act('Details or changes'), true],
+            self::JOIN => ['Starting soon', "your {$visit}{$with} starts at {$facts['time']}. Join from your link when you're ready.{$video}", 'Join', false],
             self::REMINDER => ["Reminder: {$when}", "a reminder of your {$visit} {$when}{$with}.{$video}", $act('Confirm or change'), false],
         };
         $hi = $privacy === MessagePrivacy::Detailed ? "Hi {$facts['first_name']}, " : '';
@@ -164,7 +172,7 @@ class MessageAboutAppointment
     /** A message as a client would get it by text, with made-up facts: the examples in Settings. */
     public static function example(string $kind, MessagePrivacy $privacy, ClinicSettings $settings): string
     {
-        $words = self::wording($kind, $privacy, ['when' => 'Tue, Mar 2 at 9:00 AM', 'provider' => 'Dana Hart', 'first_name' => 'Jordan', 'video' => 'https://zoom.us/j/123', 'phone' => '(801) 555-0100', 'is_contact' => true]);
+        $words = self::wording($kind, $privacy, ['when' => 'Tue, Mar 2 at 9:00 AM', 'time' => '9:00 AM', 'is_first' => false, 'provider' => 'Dana Hart', 'first_name' => 'Jordan', 'video' => 'https://zoom.us/j/123', 'phone' => '(801) 555-0100', 'is_contact' => true]);
 
         return (new PatientNotice(clinic: $settings->messageName(), subject: $words['subject'], body: $words['body'], actionLabel: $words['action'], actionUrl: $words['action'] ? '[link]' : null, withOptOut: $words['opt_out']))->text();
     }

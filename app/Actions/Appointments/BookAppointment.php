@@ -8,6 +8,7 @@ use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AutoApprovalReason;
 use App\Enums\ConfirmationMethod;
+use App\Enums\ReminderKind;
 use App\Enums\ReminderStatus;
 use App\Enums\VisitMode;
 use App\Models\AgentConversation;
@@ -159,8 +160,15 @@ class BookAppointment
         // within the clinic's hours where its contact is (a client in another state isn't woken an hour early)
         $at = $hours > 0 ? $settings->lastTextingMoment($appointment->starts_at->copy()->subHours($hours), ClientTime::zone($appointment->patient, $appointment->location->timezone)) : null;
 
-        if ($at?->isFuture() && ! $appointment->reminders()->where('status', ReminderStatus::Scheduled)->exists()) {   // one at a time (the database holds it)
-            $appointment->reminders()->create(['scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);
+        $waiting = fn (ReminderKind $kind) => $appointment->reminders()->where('kind', $kind)->where('status', ReminderStatus::Scheduled)->exists();   // one of each (the database holds it)
+
+        if ($at?->isFuture() && ! $waiting(ReminderKind::Ahead)) {
+            $appointment->reminders()->create(['kind' => ReminderKind::Ahead, 'scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);
+        }
+        // a video session: the way in, minutes before (the session's own time: no waiting for the clinic's hours)
+        $join = $appointment->starts_at->copy()->subMinutes(ReminderKind::JOIN_MINUTES);
+        if ($hours > 0 && $appointment->visit_mode === VisitMode::Telehealth && $join->isFuture() && ! $waiting(ReminderKind::Join)) {   // reminders off: none of either
+            $appointment->reminders()->create(['kind' => ReminderKind::Join, 'scheduled_at' => $join, 'status' => ReminderStatus::Scheduled]);
         }
     }
 

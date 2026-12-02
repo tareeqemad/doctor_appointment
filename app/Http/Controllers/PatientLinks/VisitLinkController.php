@@ -53,6 +53,9 @@ class VisitLinkController extends Controller
                 // the session's contact cancels; a partner or family member confirms they're coming
                 'can_cancel' => $this->may($link, 'cancel'),
                 'location_today' => now($visit->location->timezone)->toDateString(),
+                // their first session: what to expect (forms still to fill in come by their own link)
+                'is_first' => $link->patient_id === $visit->patient_id && $visit->isClientsFirst(),
+                'forms_waiting' => $link->patient->forms()->open()->count(),
             ],
         ]);
     }

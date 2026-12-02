@@ -69,7 +69,7 @@ class ClientMessagePrivacyTest extends TestCase
         $visit = $this->book();
 
         $text = PatientMessage::sole()->body;
-        $this->assertStringStartsWith('The Wise Mind Group: You have an appointment Wed, Mar 3 at 10:00 AM. Details or changes: http', $text);
+        $this->assertStringStartsWith('The Wise Mind Group: You have your first appointment Wed, Mar 3 at 10:00 AM. Your link has what to expect. Details or changes: http', $text);
         foreach (['Hart', 'session', 'zoom'] as $telling) {
             $this->assertStringNotContainsString($telling, $text);
         }
@@ -83,14 +83,14 @@ class ClientMessagePrivacyTest extends TestCase
         $this->setClinicSettings($this->clinic, ['message_name' => 'WMG']);
         $this->book();
 
-        $this->assertStringStartsWith('WMG: You have an appointment', PatientMessage::sole()->body);
+        $this->assertStringStartsWith('WMG: You have your first appointment', PatientMessage::sole()->body);
     }
 
     public function test_a_client_who_asks_for_more_gets_who_its_with_and_in_detail_their_name_and_the_video_room(): void
     {
         $this->patch("/patients/{$this->client->ulid}/message-privacy", ['message_privacy' => 'standard'])->assertSessionHas('success');
         $this->book('2027-03-03 10:00');
-        $this->assertStringContainsString('You have a session Wed, Mar 3 at 10:00 AM with Dana Hart.', PatientMessage::latest('id')->first()->body);
+        $this->assertStringContainsString('You have your first session Wed, Mar 3 at 10:00 AM with Dana Hart.', PatientMessage::latest('id')->first()->body);
 
         $this->patch("/patients/{$this->client->ulid}/message-privacy", ['message_privacy' => 'detailed']);
         $visit = $this->book('2027-03-04 10:00');

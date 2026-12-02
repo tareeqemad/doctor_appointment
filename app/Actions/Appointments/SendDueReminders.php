@@ -3,6 +3,7 @@
 namespace App\Actions\Appointments;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\ReminderKind;
 use App\Enums\ReminderStatus;
 use App\Models\AppointmentReminder;
 use App\Models\PatientMessage;
@@ -43,7 +44,12 @@ class SendDueReminders
         $stillOn = in_array($visit->status, [AppointmentStatus::Confirmed, AppointmentStatus::Pending], true) && $visit->starts_at->isFuture();
 
         DB::transaction(function () use ($reminder, $visit, $stillOn) {
-            $texts = $stillOn ? $this->messageAbout->handle($visit, MessageAboutAppointment::REMINDER, politely: true) : collect();
+            // ahead: in the clinic's hours where they are; to join: now, it's the session's own time
+            $texts = match (true) {
+                ! $stillOn => collect(),
+                $reminder->kind === ReminderKind::Join => $this->messageAbout->handle($visit, MessageAboutAppointment::JOIN),
+                default => $this->messageAbout->handle($visit, MessageAboutAppointment::REMINDER, politely: true),
+            };
             // a text waiting for the texting hours is on its way (messages:send-queued); whether it reached them is its own status
             $texts->each(fn (?PatientMessage $text, int $patientId) => $reminder->recipients()->create(['patient_id' => $patientId, 'patient_message_id' => $text?->id]));
             $reminder->update(['status' => $stillOn ? ReminderStatus::Sent : ReminderStatus::Skipped]);

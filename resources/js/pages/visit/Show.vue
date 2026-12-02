@@ -79,6 +79,16 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                 </dd>
             </dl>
 
+            <section v-if="visit.is_first && isOpen" class="booking-first">
+                <h2>Before your first appointment</h2>
+                <ul>
+                    <li v-if="visit.forms_waiting">{{ visit.forms_waiting === 1 ? 'A form waits' : `${visit.forms_waiting} forms wait` }} for you: its link came in its own message.</li>
+                    <li v-if="visit.video_url">It's by video: join from this page a few minutes early, and check your camera and sound first.</li>
+                    <li v-else>Plan to arrive a few minutes early.</li>
+                    <li>It's fine to bring questions, or not to know yet what you want to talk about.</li>
+                </ul>
+            </section>
+
             <template v-if="isOpen && !isCancelling && !isMoving">
                 <form v-if="!visit.is_confirmed_by_patient" class="w-100" @submit.prevent="confirm">
                     <AuthSubmit :state="form.processing ? 'loading' : 'idle'" :labels="{ idle: 'Yes, I’ll be there', loading: 'Confirming' }" />

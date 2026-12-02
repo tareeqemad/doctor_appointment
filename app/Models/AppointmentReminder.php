@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ReminderKind;
 use App\Enums\ReminderStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
@@ -20,6 +21,7 @@ class AppointmentReminder extends Model
     {
         return [
             'status' => ReminderStatus::class,
+            'kind' => ReminderKind::class,
             'scheduled_at' => 'datetime',
         ];
     }

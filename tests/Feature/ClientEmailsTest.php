@@ -106,7 +106,7 @@ class ClientEmailsTest extends TestCase
         $this->assertSame([Channel::Email, MessageStatus::Sent, $visit->id], [$email->channel, $email->status, $email->appointment_id]);
         Mail::assertSent(PatientEmail::class, function (PatientEmail $mail) use ($visit) {
             $mail->assertTo('jordan@example.com');
-            $mail->assertHasSubject('Calm Mind: Appointment booked');
+            $mail->assertHasSubject('Calm Mind: Your first appointment');   // a new client's first
             $mail->assertSeeInHtml('Details or changes');
             $calendar = CalendarEntry::for($visit);
 

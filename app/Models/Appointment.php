@@ -62,6 +62,13 @@ class Appointment extends Model
         ];
     }
 
+    /** The client's first session: they haven't come to one yet, and none of theirs still to come is earlier. */
+    public function isClientsFirst(): bool
+    {
+        return $this->is_new_patient && ! self::where('patient_id', $this->patient_id)->whereKeyNot($this->id)
+            ->whereIn('status', AppointmentStatus::stillToCome())->where('starts_at', '<', $this->starts_at)->exists();
+    }
+
     /** @return BelongsTo<Patient, $this> */
     public function patient(): BelongsTo
     {

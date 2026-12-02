@@ -160,7 +160,7 @@ class PulseApiTest extends TestCase
         $visit = Appointment::sole();
         $this->assertSame(AgentConversation::sole()->id, $visit->agent_conversation_id);
         $this->assertSame(AgentConversation::sole()->patient_id, $visit->patient_id);
-        $this->assertStringContainsString('Calm Mind: You have an appointment Tue, Mar 2 at 9:00 AM.', PatientMessage::sole()->body);
+        $this->assertStringContainsString('Calm Mind: You have your first appointment Tue, Mar 2 at 9:00 AM.', PatientMessage::sole()->body);
         $this->assertSame([ToolCallStatus::Ok], AgentToolCall::pluck('status')->unique()->values()->all());
         $this->assertSame(4, AgentToolCall::count());
     }

@@ -229,6 +229,27 @@
     font-size: 1.8rem;
     animation: mascot-jump 0.6s ease-in-out 1;
 }
+/* a first appointment: what to expect, under its facts */
+.booking-first {
+    width: 100%;
+    margin: 0 0 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: 0.75rem;
+    background: var(--app-surface-muted);
+    text-align: left;
+}
+.booking-first h2 {
+    margin: 0 0 0.4rem;
+    color: var(--app-heading);
+    font-size: 0.95rem;
+    font-weight: 650;
+}
+.booking-first ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.86rem;
+    line-height: 1.5;
+}
 .booking-facts {
     display: grid;
     grid-template-columns: auto 1fr;
