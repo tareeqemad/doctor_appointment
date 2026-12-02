@@ -17,6 +17,7 @@ enum Permission: string
     case TasksWork = 'tasks.work';
     case AgentReview = 'agent.review';
     case BillingView = 'billing.view';
+    case BillingCharge = 'billing.charge';
     case ReportsView = 'reports.view';
     case StaffManage = 'staff.manage';
     case SettingsManage = 'settings.manage';
@@ -33,6 +34,7 @@ enum Permission: string
             self::TasksWork => 'Work on tasks',
             self::AgentReview => 'Review AI agent conversations',
             self::BillingView => 'View billing',
+            self::BillingCharge => 'Charge clients\' saved cards',
             self::ReportsView => 'View reports',
             self::StaffManage => 'Manage staff and roles',
             self::SettingsManage => 'Manage clinic settings',

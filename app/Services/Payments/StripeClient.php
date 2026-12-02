@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Services\Payments;
+
+use App\Models\ClinicPaymentAccount;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * A clinic's own Stripe account, through Stripe's REST API (no SDK): what it is, its customers and
+ * the cards they saved, and charging a saved card. Every failure is a StripeError.
+ */
+final class StripeClient
+{
+    private const API = 'https://api.stripe.com/v1';
+
+    public function __construct(#[\SensitiveParameter] private string $secretKey) {}
+
+    public static function for(ClinicPaymentAccount $account): self
+    {
+        return new self($account->secret_key);
+    }
+
+    /**
+     * The account: its id and name where the key may read them (a restricted key may not), and
+     * whether the key charges for real. Reading one customer proves the key does what Vistora needs.
+     *
+     * @return array{id: ?string, name: ?string, is_live: bool}
+     */
+    public function account(): array
+    {
+        $this->call(fn () => $this->http()->get(self::API.'/customers', ['limit' => 1]));
+        $account = rescue(fn () => $this->call(fn () => $this->http()->get(self::API.'/account')), null, report: false);
+
+        return [
+            'id' => $account['id'] ?? null,
+            'name' => $account['settings']['dashboard']['display_name'] ?? $account['business_profile']['name'] ?? null,
+            'is_live' => str_contains($this->secretKey, '_live_'),
+        ];
+    }
+
+    /**
+     * One page of customers (a hundred), each with the card they'd be charged on.
+     *
+     * @return array{customers: list<array{id: string, name: ?string, email: ?string, phone: ?string, card: ?array{id: string, brand: ?string, last4: string, exp_month: ?int, exp_year: ?int}}>, next: ?string}
+     */
+    public function customers(?string $after = null): array
+    {
+        $page = $this->call(fn () => $this->http()->get(self::API.'/customers', array_filter([
+            'limit' => 100,
+            'starting_after' => $after,
+            'expand' => ['data.invoice_settings.default_payment_method', 'data.default_source'],
+        ])));
+
+        $customers = collect($page['data'] ?? [])->map(fn (array $customer) => [
+            'id' => $customer['id'],
+            'name' => $customer['name'] ?? null,
+            'email' => $customer['email'] ?? null,
+            'phone' => $customer['phone'] ?? null,
+            'card' => self::defaultCard($customer) ?? $this->firstSavedCard($customer['id']),
+        ])->all();
+
+        return ['customers' => $customers, 'next' => ($page['has_more'] ?? false) ? end($customers)['id'] : null];
+    }
+
+    /**
+     * Charges a saved card now, the client not present. The idempotency key makes a retry (a double
+     * click, a timeout) the same charge, never a second one.
+     *
+     * @param  array<string, string>  $metadata
+     * @return array{id: string, status: string}
+     */
+    public function charge(string $customerId, string $paymentMethodId, int $amountCents, string $description, array $metadata, string $idempotencyKey): array
+    {
+        $intent = $this->call(fn () => $this->http()->withHeaders(['Idempotency-Key' => $idempotencyKey])->asForm()->post(self::API.'/payment_intents', [
+            'amount' => $amountCents,
+            'currency' => 'usd',
+            'customer' => $customerId,
+            'payment_method' => $paymentMethodId,
+            'off_session' => 'true',
+            'confirm' => 'true',
+            'description' => $description,
+            'metadata' => $metadata,
+        ]));
+
+        return ['id' => $intent['id'], 'status' => $intent['status']];
+    }
+
+    /** @return ?array{id: string, brand: ?string, last4: string, exp_month: ?int, exp_year: ?int} the card set as the customer's default */
+    private static function defaultCard(array $customer): ?array
+    {
+        $method = $customer['invoice_settings']['default_payment_method'] ?? null;
+        if (is_array($method) && isset($method['card'])) {
+            return self::card($method['id'], $method['card']);
+        }
+        $source = $customer['default_source'] ?? null;
+
+        return is_array($source) && ($source['object'] ?? null) === 'card' ? self::card($source['id'], $source) : null;
+    }
+
+    /** A customer with no default: the card they saved most recently, if any. */
+    private function firstSavedCard(string $customerId): ?array
+    {
+        $method = $this->call(fn () => $this->http()->get(self::API.'/payment_methods', ['customer' => $customerId, 'type' => 'card', 'limit' => 1]))['data'][0] ?? null;
+
+        return $method ? self::card($method['id'], $method['card']) : null;
+    }
+
+    private static function card(string $id, array $card): array
+    {
+        return ['id' => $id, 'brand' => $card['brand'] ?? null, 'last4' => (string) $card['last4'], 'exp_month' => $card['exp_month'] ?? null, 'exp_year' => $card['exp_year'] ?? null];
+    }
+
+    private function http(): PendingRequest
+    {
+        return Http::withToken($this->secretKey)->acceptJson()->timeout(30)->connectTimeout(5);
+    }
+
+    /**
+     * @param  \Closure(): Response  $request
+     * @return array<string, mixed>
+     */
+    private function call(\Closure $request): array
+    {
+        try {
+            $response = $request();
+        } catch (ConnectionException) {
+            throw new StripeError(0, null, "Couldn't reach Stripe. Try again in a minute.");
+        }
+
+        if ($response->failed()) {
+            throw StripeError::from($response->status(), $response->json('error') ?? []);
+        }
+
+        return $response->json() ?? [];
+    }
+}

@@ -9,6 +9,7 @@ import Modal from '@/components/Modal.vue';
 import SeenTogether from '@/components/SeenTogether.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
+import { money } from '@/helpers';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
@@ -38,7 +39,20 @@ const props = defineProps({
     forms: Array,
     formTemplates: Array,
     canReadForms: Boolean,
+    payments: Object,
 });
+
+// ── Payments: their card on file in the clinic's own Stripe ──
+const charging = ref(false);
+const chargeForm = useForm({ amount: '', session: '' });
+function startCharge() {
+    chargeForm.defaults({ amount: '', session: props.payments.sessions.find((s) => !s.is_paid)?.ulid ?? '' }).reset();
+    chargeForm.clearErrors();
+    charging.value = true;
+}
+const charge = () =>
+    chargeForm.post(`/patients/${props.patient.ulid}/payments`, { preserveScroll: true, onSuccess: () => (charging.value = false), onError: () => focus_first_error() });
+const chargeLabel = computed(() => (Number(chargeForm.amount) > 0 ? `Charge ${money(Math.round(Number(chargeForm.amount) * 100))}` : 'Charge'));
 
 // ── Care ending, or coming back ──
 const endingCare = ref(false);
@@ -231,6 +245,29 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     </div>
                     <p v-else class="chart-empty">No texts or emails yet.</p>
                 </Card>
+
+                <Card v-if="payments" title="Payments" class="mt-3">
+                    <template v-if="payments.can_charge" #actions>
+                        <ActionButton action="charge" size="sm" @click="startCharge" />
+                    </template>
+                    <p v-if="payments.card" class="chart-card" :class="{ 'is-expired': payments.card_expired }">
+                        <i class="ti ti-credit-card" aria-hidden="true"></i> {{ payments.card }}<template v-if="payments.card_expired"> · expired</template>
+                    </p>
+                    <p v-else class="chart-empty">
+                        <template v-if="payments.connected">No card saved for them in your Stripe account.</template>
+                        <template v-else>Stripe isn't connected (<Link href="/settings/payments" class="plain-link">Settings → Payments</Link>).</template>
+                    </p>
+                    <ul v-if="payments.history.length" class="chart-list">
+                        <li v-for="payment in payments.history" :key="payment.ulid">
+                            <span>
+                                <span class="cell-main d-block">{{ money(payment.amount_cents) }}</span>
+                                <small class="d-block">{{ [payment.session && `for ${payment.session}`, payment.card, payment.when, payment.by].filter(Boolean).join(' · ') }}</small>
+                                <small v-if="payment.reason" class="text-danger d-block">{{ payment.reason }}</small>
+                            </span>
+                            <StatusBadge :status="payment.status" />
+                        </li>
+                    </ul>
+                </Card>
             </div>
 
             <div class="col-xl-7">
@@ -301,6 +338,25 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
         </Modal>
 
         <EndCareModal v-model="endingCare" :client="{ ulid: patient.ulid, name: patient.name }" :reasons="endedCareReasons" />
+
+        <Modal v-if="payments?.can_charge" v-model="charging" :title="`Charge ${patient.name}`" size="md">
+            <form id="chargeForm" class="form-grid" novalidate @submit.prevent="charge">
+                <p class="form-note is-wide"><i class="ti ti-credit-card" aria-hidden="true"></i> {{ payments.card }}, in your Stripe account. It's charged at once: they aren't asked.</p>
+                <FilterField label="Amount (USD)" for="chargeAmount" :error="chargeForm.errors.amount">
+                    <input id="chargeAmount" v-model="chargeForm.amount" v-autofocus class="form-control" :class="{ 'is-invalid': chargeForm.errors.amount }" inputmode="decimal" placeholder="150.00" />
+                </FilterField>
+                <FilterField :label="w('For the :visit')" for="chargeSession" :error="chargeForm.errors.session">
+                    <select id="chargeSession" v-model="chargeForm.session" class="form-select">
+                        <option value="">{{ w('No :visit') }}</option>
+                        <option v-for="session in payments.sessions" :key="session.ulid" :value="session.ulid">{{ session.label }}</option>
+                    </select>
+                </FilterField>
+            </form>
+            <template #footer>
+                <ActionButton action="cancel" @click="charging = false" />
+                <ActionButton action="charge" type="submit" form="chargeForm" :disabled="chargeForm.processing || !(Number(chargeForm.amount) > 0)">{{ chargeLabel }}</ActionButton>
+            </template>
+        </Modal>
 
         <Modal v-model="editingPrivacy" :title="`What ${patient.name}'s messages say`">
             <form id="privacyForm" novalidate @submit.prevent="savePrivacy">

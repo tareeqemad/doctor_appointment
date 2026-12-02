@@ -227,6 +227,28 @@ class Patient extends Model
         return $this->hasMany(WaitlistEntry::class);
     }
 
+    /** @return HasMany<PaymentCustomer, $this> who they are in the clinic's Stripe account (a saved card) */
+    public function paymentCustomers(): HasMany
+    {
+        return $this->hasMany(PaymentCustomer::class);
+    }
+
+    /** Their card on file in the clinic's Stripe account (the most recently read, of the customers that are them); null: none, or Stripe isn't connected. */
+    public function chargeableCustomer(): ?PaymentCustomer
+    {
+        if (! ClinicPaymentAccount::where('organization_id', $this->organization_id)->exists()) {
+            return null;
+        }
+
+        return $this->paymentCustomers()->whereNotNull('payment_method_id')->latest('synced_at')->first();
+    }
+
+    /** @return HasMany<ClientPayment, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(ClientPayment::class);
+    }
+
     /** @return HasMany<PatientMessage, $this> */
     public function messages(): HasMany
     {

@@ -225,3 +225,16 @@
     font-size: 0.7rem;
     font-weight: 600;
 }
+
+/* the card on file in the clinic's Stripe (Payments) */
+.chart-card {
+    display: flex;
+    gap: 0.45rem;
+    align-items: center;
+    margin: 0 0 0.75rem;
+    color: var(--app-heading);
+    font-size: 0.85rem;
+}
+.chart-card.is-expired {
+    color: rgb(var(--danger-rgb));
+}

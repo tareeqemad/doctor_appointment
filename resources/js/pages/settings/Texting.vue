@@ -104,7 +104,7 @@ const TWILIO = {
                     <a :href="TWILIO.registration" target="_blank" rel="noopener" class="plain-link">Register <i class="ti ti-external-link" aria-hidden="true"></i></a>
                 </li>
             </ul>
-            <div class="texting-actions mt-3">
+            <div class="connect-actions mt-3">
                 <ActionButton action="next" @click="ready = true">I have these</ActionButton>
             </div>
         </SettingsSection>
@@ -112,17 +112,17 @@ const TWILIO = {
         <SettingsSection v-if="current === 'connect'" title="Connect your Twilio account" description="Both are on the first page of Twilio Console, under Account info. They’re checked with Twilio before they’re kept, encrypted, and never shown again.">
             <form class="form-grid" novalidate @submit.prevent="connect">
                 <FilterField label="Account SID" for="textingSid" :error="connectForm.errors.account_sid" class="is-wide">
-                    <input id="textingSid" v-model="connectForm.account_sid" v-autofocus class="form-control texting-secret" :class="{ 'is-invalid': connectForm.errors.account_sid }" placeholder="AC…" autocomplete="off" spellcheck="false" />
+                    <input id="textingSid" v-model="connectForm.account_sid" v-autofocus class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.account_sid }" placeholder="AC…" autocomplete="off" spellcheck="false" />
                 </FilterField>
                 <FilterField label="Auth Token" for="textingToken" :error="connectForm.errors.auth_token" class="is-wide">
-                    <div class="texting-reveal">
-                        <input id="textingToken" v-model="connectForm.auth_token" :type="showToken ? 'text' : 'password'" class="form-control texting-secret" :class="{ 'is-invalid': connectForm.errors.auth_token }" autocomplete="off" spellcheck="false" />
+                    <div class="connect-reveal">
+                        <input id="textingToken" v-model="connectForm.auth_token" :type="showToken ? 'text' : 'password'" class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.auth_token }" autocomplete="off" spellcheck="false" />
                         <button type="button" class="plain-link" :aria-label="showToken ? 'Hide the token' : 'Show the token'" @click="showToken = !showToken">
                             <i :class="showToken ? 'ti ti-eye-off' : 'ti ti-eye'" aria-hidden="true"></i>
                         </button>
                     </div>
                 </FilterField>
-                <div class="is-wide texting-actions">
+                <div class="is-wide connect-actions">
                     <ActionButton action="previous" subtle @click="ready = false">Back</ActionButton>
                     <ActionButton action="confirm" type="submit" :disabled="connectForm.processing">Check and connect</ActionButton>
                 </div>
@@ -144,7 +144,7 @@ const TWILIO = {
                     </div>
                     <small v-if="numberForm.errors.number_sid" class="invalid-feedback d-block">{{ numberForm.errors.number_sid }}</small>
                     <p class="settings-hint mt-3">Choosing it points the number’s incoming texts to Vistora in Twilio. Anything set there now is replaced.</p>
-                    <div class="texting-actions">
+                    <div class="connect-actions">
                         <ActionButton v-if="account.status.value !== 'off'" action="cancel" @click="router.visit('/settings/texting')" />
                         <ActionButton action="confirm" type="submit" :disabled="!numberForm.number_sid || numberForm.processing">Use this number</ActionButton>
                     </div>
@@ -180,7 +180,7 @@ const TWILIO = {
                         </span>
                     </label>
                     <small v-if="onForm.errors.has_baa" class="invalid-feedback d-block is-wide">{{ onForm.errors.has_baa }}</small>
-                    <div class="is-wide texting-actions">
+                    <div class="is-wide connect-actions">
                         <ActionButton action="edit" subtle @click="router.visit('/settings/texting?change=number')">Change number</ActionButton>
                         <ActionButton action="enable" type="submit" :disabled="!canTurnOn">Turn texting on</ActionButton>
                     </div>
@@ -193,13 +193,13 @@ const TWILIO = {
             <div v-if="account.status.value === 'paused'" class="texting-paused tone-danger" role="alert">
                 <p><b><i class="ti ti-alert-triangle" aria-hidden="true"></i> Texting is paused.</b> {{ account.paused_reason }}</p>
                 <p>{{ w('Meanwhile messages go by email to :people who agreed, and the ones that must reach them become calls in your inbox.') }}</p>
-                <div class="texting-actions">
+                <div class="connect-actions">
                     <a :href="TWILIO.billing" target="_blank" rel="noopener" class="plain-link align-self-center">Open Twilio billing <i class="ti ti-external-link" aria-hidden="true"></i></a>
                     <ActionButton action="check" :disabled="checking" @click="check">Check again</ActionButton>
                 </div>
             </div>
 
-            <div class="kpi-row texting-kpis">
+            <div class="kpi-row connect-kpis">
                 <KpiTile label="Twilio balance" :value="balance" :hint="`${account.checked ? `Checked ${account.checked}` : 'Not checked yet'} · we email you below ${money(account.low_balance_cents)}`" />
                 <KpiTile label="Texts this month" :value="month.sent" />
                 <KpiTile label="Delivered" :value="deliveredShare" :hint="`${month.delivered} confirmed by carriers`" />
@@ -207,7 +207,7 @@ const TWILIO = {
             </div>
 
             <SettingsSection title="Account" description="What texts go from. Nothing here changes anything in Twilio but the number’s incoming texts.">
-                <dl class="texting-facts">
+                <dl class="connect-facts">
                     <dt>Status</dt>
                     <dd><StatusBadge :status="account.status" /></dd>
                     <dt>Twilio account</dt>
@@ -226,7 +226,7 @@ const TWILIO = {
                     <dt>BAA confirmed</dt>
                     <dd>{{ account.baa }}</dd>
                 </dl>
-                <div class="texting-actions mt-3">
+                <div class="connect-actions mt-3">
                     <ActionButton action="edit" subtle @click="replacing = true">Replace the Auth Token</ActionButton>
                     <ActionButton action="disable" subtle @click="disconnecting = true">Disconnect Twilio</ActionButton>
                 </div>
@@ -237,10 +237,10 @@ const TWILIO = {
             <form id="replaceForm" class="form-grid" novalidate @submit.prevent="connect">
                 <p class="form-note is-wide">After you change the token in Twilio, texts stop until it’s replaced here. Both are checked with Twilio first.</p>
                 <FilterField label="Account SID" for="replaceSid" :error="connectForm.errors.account_sid" class="is-wide">
-                    <input id="replaceSid" v-model="connectForm.account_sid" v-autofocus class="form-control texting-secret" :class="{ 'is-invalid': connectForm.errors.account_sid }" placeholder="AC…" autocomplete="off" />
+                    <input id="replaceSid" v-model="connectForm.account_sid" v-autofocus class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.account_sid }" placeholder="AC…" autocomplete="off" />
                 </FilterField>
                 <FilterField label="New Auth Token" for="replaceToken" :error="connectForm.errors.auth_token" class="is-wide">
-                    <input id="replaceToken" v-model="connectForm.auth_token" type="password" class="form-control texting-secret" :class="{ 'is-invalid': connectForm.errors.auth_token }" autocomplete="off" />
+                    <input id="replaceToken" v-model="connectForm.auth_token" type="password" class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.auth_token }" autocomplete="off" />
                 </FilterField>
             </form>
             <template #footer>

@@ -36,7 +36,7 @@ class InstallSystemRoles
             ],
             'billing' => [
                 'name' => 'Billing',
-                'permissions' => [Permission::PatientsView, Permission::AppointmentsView, Permission::BillingView, Permission::ReportsView],
+                'permissions' => [Permission::PatientsView, Permission::AppointmentsView, Permission::BillingView, Permission::BillingCharge, Permission::ReportsView],
             ],
         ];
     }

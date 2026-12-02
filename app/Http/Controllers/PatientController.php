@@ -10,6 +10,7 @@ use App\Enums\Attendance;
 use App\Enums\AuditAction;
 use App\Enums\Channel;
 use App\Enums\ClientGroupKind;
+use App\Enums\ClientPaymentStatus;
 use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessagePrivacy;
@@ -21,7 +22,9 @@ use App\Filters\PatientFilter;
 use App\Http\Resources\PatientResource;
 use App\Models\Appointment;
 use App\Models\ClientGroup;
+use App\Models\ClientPayment;
 use App\Models\ClinicMessagingAccount;
+use App\Models\ClinicPaymentAccount;
 use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
 use App\Models\Organization;
@@ -53,6 +56,9 @@ class PatientController extends Controller
 
     /** The latest texts shown on the chart. */
     private const TEXTS_SHOWN = 30;
+
+    /** Charges shown on the chart, newest first. */
+    private const PAYMENTS_SHOWN = 10;
 
     public function index(): Response
     {
@@ -212,6 +218,8 @@ class PatientController extends Controller
                 'past' => $chart->sessions()->where('appointments.starts_at', '<', now())->count(),
             ],
             // what passed between them and the clinic, texts and emails, in order
+            // their card on file in the clinic's Stripe and what was charged: only for who sees billing
+            'payments' => fn () => request()->user()->can('billing.view') ? $this->payments($chart) : null,
             'texts' => $chart->messages()->whereIn('channel', [Channel::Sms, Channel::Email])->latest('id')->limit(self::TEXTS_SHOWN)->get()->reverse()->values()->map(fn (PatientMessage $text) => [
                 'is_email' => $text->channel === Channel::Email,
                 'from' => $text->direction === Direction::Inbound ? 'patient' : ($text->author_type === MessageAuthor::Staff ? 'staff' : 'clinic'),
@@ -275,6 +283,42 @@ class PatientController extends Controller
             'no_shows' => (int) $row->no_shows,
             'late_cancels' => (int) $row->late_cancels,
             'follow_up' => $isDue ? clinic_words("Nothing booked since the last :visit {$last->diffForHumans()}.") : null,
+        ];
+    }
+
+    /**
+     * The chart's Payments card: the card on file, what was charged lately, and the recent sessions a
+     * charge can be for (the latest past one not yet paid, first).
+     *
+     * @return array<string, mixed>
+     */
+    private function payments(Patient $chart): array
+    {
+        $customer = $chart->chargeableCustomer();
+        $paid = $chart->payments()->where('status', ClientPaymentStatus::Succeeded)->whereNotNull('appointment_id')->pluck('appointment_id');
+        $sessions = $chart->sessions()->with('location')->where('appointments.starts_at', '>', now()->subDays(60))->where('appointments.starts_at', '<', now()->addDay())
+            ->orderByDesc('appointments.starts_at')->limit(12)->get();
+
+        return [
+            'connected' => ClinicPaymentAccount::exists(),
+            'card' => $customer?->card(),
+            'card_expired' => $customer?->hasExpiredCard() ?? false,
+            'can_charge' => $customer !== null && request()->user()->can('billing.charge'),
+            'sessions' => $sessions->map(fn (Appointment $session) => [
+                'ulid' => $session->ulid,
+                'label' => $session->starts_at->setTimezone($session->location->timezone)->format('D, M j · g:i A').($paid->contains($session->id) ? ' · paid' : ''),
+                'is_paid' => $paid->contains($session->id),
+            ]),
+            'history' => $chart->payments()->with('appointment.location', 'createdBy:id,name')->latest('id')->limit(self::PAYMENTS_SHOWN)->get()->map(fn (ClientPayment $payment) => [
+                'ulid' => $payment->ulid,
+                'amount_cents' => $payment->amount_cents,
+                'status' => badge($payment->status),
+                'when' => $payment->created_at->diffForHumans(),
+                'session' => $payment->appointment?->starts_at->setTimezone($payment->appointment->location->timezone)->format('M j'),
+                'card' => $payment->card_last4 ? '···· '.$payment->card_last4 : null,
+                'by' => $payment->createdBy?->name,
+                'reason' => $payment->failure_reason,
+            ]),
         ];
     }
 }

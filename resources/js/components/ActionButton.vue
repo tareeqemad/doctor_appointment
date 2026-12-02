@@ -47,6 +47,7 @@ const ACTIONS = {
     write: { label: 'Write', icon: 'ti-writing', tone: 'primary' },
     history: { label: 'History', icon: 'ti-history', tone: 'neutral' },
     reset: { label: 'Use the suggestion', icon: 'ti-arrow-back-up', tone: 'neutral' },
+    charge: { label: 'Charge', icon: 'ti-credit-card', tone: 'primary' },
     keep: { label: 'Keep mine', icon: 'ti-check', tone: 'neutral' },
     'send-code': { label: 'Text a code to the phone on the chart', icon: 'ti-shield-lock', tone: 'neutral' },
     today: { label: 'Today', icon: null, tone: 'neutral' },
