@@ -40,7 +40,7 @@ class DisplaySettingsTest extends TestCase
         $this->patch('/settings/display', ['people_term' => 'client', 'show_mrn' => false, 'version' => $version])->assertSessionHas('success');
         $this->assertFalse(ClinicSettings::for($this->clinic->id)->show_mrn);
 
-        $client = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jane', 'last_name' => 'Doe']);
+        $client = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jane', 'last_name' => 'Doe', 'status' => 'active']);
 
         $this->get('/patients')
             ->assertSee('All clients')
