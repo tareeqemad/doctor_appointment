@@ -5,17 +5,26 @@
 
     <IndexFilters :filters="filters"> <FilterField ...> ... </FilterField> </IndexFilters>
     filters → the object returned by useIndexFilters()
+    On a phone the panel folds behind a Filters button (open when a filter is set), so results come first.
 -->
 <script setup>
 import ActionButton from '@/components/ActionButton.vue';
+import { ref } from 'vue';
 
-defineProps({
+const props = defineProps({
     filters: { type: Object, required: true },
 });
+
+const isOpen = ref(!props.filters.isEmpty);
 </script>
 
 <template>
-    <form class="index-filters" role="search" @submit.prevent="filters.submit">
+    <button type="button" class="filter-toggle" :aria-expanded="isOpen" @click="isOpen = !isOpen">
+        <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i> Filters
+        <span v-if="!filters.isEmpty" class="filter-toggle-on">on</span>
+        <i class="ti ti-chevron-down filter-toggle-chevron" aria-hidden="true"></i>
+    </button>
+    <form class="index-filters" :class="{ 'is-folded': !isOpen }" role="search" @submit.prevent="filters.submit">
         <div class="filter-fields">
             <slot />
         </div>

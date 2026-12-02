@@ -74,16 +74,16 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
                     </thead>
                     <tbody>
                         <tr v-for="row in rows" :key="row.ulid">
-                            <td class="cell-main tabular-nums text-nowrap">{{ row.time }}</td>
-                            <td><PatientCell :name="row.patient" :mrn="row.mrn" :initials="row.initials" /></td>
-                            <td>
+                            <td class="cell-main tabular-nums text-nowrap" data-label="Time">{{ row.time }}</td>
+                            <td data-label="Patient"><PatientCell :name="row.patient" :mrn="row.mrn" :initials="row.initials" /></td>
+                            <td data-label="Visit">
                                 {{ row.type }}
                                 <span class="cell-sub">
                                     {{ row.is_telehealth ? 'Telehealth' : 'In person' }}<template v-if="row.by_pulse"> · booked by Pulse</template>
                                 </span>
                             </td>
-                            <td class="text-nowrap"><span class="provider-dot" :style="{ background: row.provider_color }"></span>{{ row.provider }}</td>
-                            <td><StatusBadge :status="row.status" /></td>
+                            <td class="text-nowrap" data-label="Provider"><span class="provider-dot" :style="{ background: row.provider_color }"></span>{{ row.provider }}</td>
+                            <td data-label="Status"><StatusBadge :status="row.status" /></td>
                         </tr>
                         <tr v-if="!rows.length" class="index-empty-row">
                             <td colspan="5">

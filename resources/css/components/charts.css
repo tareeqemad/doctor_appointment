@@ -94,6 +94,14 @@
     top: -2.6rem;
     right: 0;
 }
+/* a phone: the card's title takes the header's width, so the toggle sits in the chart's own corner */
+@media (max-width: 575.98px) {
+    .chart-table-toggle {
+        position: static;
+        display: flex;
+        margin: -0.25rem 0 0.25rem auto;
+    }
+}
 .chart-table th,
 .chart-table td {
     padding: 0.3rem 0.5rem;

@@ -89,7 +89,44 @@
     padding: 0.6rem 1rem 0.9rem;
 }
 
+/* the phone's Filters button (hidden on wider screens, where the panel is always shown) */
+.filter-toggle {
+    display: none;
+}
+
 @media (max-width: 575.98px) {
+    .filter-toggle {
+        display: flex;
+        gap: 0.4rem;
+        align-items: center;
+        width: calc(100% - 2rem);
+        margin: 0.75rem 1rem 0;
+        padding: 0.45rem 0.75rem;
+        border: 1px solid var(--default-border);
+        border-radius: var(--app-radius-sm);
+        background: var(--app-surface);
+        color: var(--app-heading);
+        font-size: 0.85rem;
+        font-weight: 600;
+    }
+    .filter-toggle-on {
+        padding: 0 0.4rem;
+        border-radius: 99px;
+        background: rgb(var(--primary-rgb));
+        color: #fff;
+        font-size: 0.7rem;
+    }
+    .filter-toggle-chevron {
+        margin-left: auto;
+        transition: transform 0.15s;
+    }
+    .filter-toggle[aria-expanded='true'] .filter-toggle-chevron {
+        transform: rotate(180deg);
+    }
+    .index-filters.is-folded,
+    .index-filters.is-folded + .index-divider {
+        display: none;
+    }
     .index-filters {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -304,4 +341,58 @@
 .activity-time {
     color: var(--text-muted);
     font-size: 0.75rem;
+}
+
+/* Phone: a table row is a card, each cell labelled with its column (data-label: IndexTable sets it,
+   a hand-written .data-table writes it); the first cell is the row's title. Nothing scrolls sideways. */
+@media (max-width: 575.98px) {
+    .index-table-wrap,
+    .data-table-wrap {
+        overflow-x: visible;
+    }
+    .index-table thead,
+    .data-table thead {
+        display: none;
+    }
+    .index-table tbody tr:not(.index-empty-row),
+    .data-table tbody tr:not(.index-empty-row) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.35rem 0.75rem;
+        padding: 0.7rem 0.85rem;
+        border-bottom: 1px solid var(--default-border);
+    }
+    .index-table tbody tr:not(.index-empty-row) td,
+    .data-table tbody tr:not(.index-empty-row) td {
+        display: block;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        white-space: normal;
+    }
+    .index-table tbody tr:not(.index-empty-row) td:first-child,
+    .data-table tbody tr:not(.index-empty-row) td:first-child {
+        grid-column: 1 / -1;
+    }
+    .index-table tbody tr:not(.index-empty-row) td:not(:first-child)[data-label]:not([data-label=''])::before,
+    .data-table tbody tr:not(.index-empty-row) td:not(:first-child)[data-label]:not([data-label=''])::before {
+        content: attr(data-label);
+        display: block;
+        color: var(--text-muted);
+        font-size: 0.68rem;
+        font-weight: 500;
+    }
+    /* labelled cells read top-down: their label, then the value, with no gap above */
+    .index-table tbody tr:not(.index-empty-row) td,
+    .data-table tbody tr:not(.index-empty-row) td {
+        align-self: start;
+    }
+    .index-table tbody tr:not(.index-empty-row) td:empty,
+    .data-table tbody tr:not(.index-empty-row) td:empty {
+        display: none;
+    }
+    .index-table .num,
+    .data-table .num {
+        text-align: start;
+    }
 }

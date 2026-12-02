@@ -11,10 +11,12 @@
     columns → labels, or { label, numeric: true } for a right-aligned number column (its cells use class="num").
     row-key → the field that identifies a row, "ulid" by default (a row is never shown twice).
     clickable → rows look clickable and emit @row-click(row).
+    On a phone each row is a card: every cell is labelled with its column's name (data-label, set here).
 -->
 <script setup>
 import ActionButton from '@/components/ActionButton.vue';
 import { InfiniteScroll } from '@inertiajs/vue3';
+import { nextTick, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
     data: { type: String, required: true },
@@ -32,6 +34,21 @@ const props = defineProps({
 defineEmits(['clear', 'row-click']);
 
 const bodyId = `${props.data}Rows`;
+
+/** Each cell's column name, for the phone's card rows (the cells come from the page's slot). */
+const body = ref(null);
+const labelCells = () =>
+    body.value?.querySelectorAll('tr:not(.index-empty-row)').forEach((tr) =>
+        [...tr.children].forEach((td, i) => {
+            const column = props.columns[i];
+            td.dataset.label = column?.label ?? column ?? '';
+        }),
+    );
+onMounted(labelCells);
+watch(
+    () => [props.rows.length, props.columns],
+    () => nextTick(labelCells),
+);
 </script>
 
 <template>
@@ -43,7 +60,7 @@ const bodyId = `${props.data}Rows`;
                         <th v-for="column in columns" :key="column.label ?? column" :class="{ num: column.numeric }">{{ column.label ?? column }}</th>
                     </tr>
                 </thead>
-                <tbody :id="bodyId">
+                <tbody :id="bodyId" ref="body">
                     <tr
                         v-for="row in rows"
                         :key="row[rowKey]"

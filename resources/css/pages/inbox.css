@@ -619,6 +619,20 @@
     }
 }
 
+/* a phone: the chips would cover half the screen if they stayed at the bottom, so they follow the
+   conversation, two to a row, without the keyboard hints */
+@media (max-width: 575.98px) {
+    .inbox-outcome {
+        position: static;
+    }
+    .inbox-outcome-chips {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .outcome-chip kbd {
+        display: none;
+    }
+}
+
 /* Approvals: waiting / approved by the clinic's rules, above the list */
 .inbox-list > .segmented {
     padding: 0.5rem 0.75rem;
