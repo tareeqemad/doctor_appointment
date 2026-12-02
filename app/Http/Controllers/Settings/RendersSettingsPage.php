@@ -17,7 +17,7 @@ trait RendersSettingsPage
 {
     /**
      * @param  list<string>  $fields
-     * @param  array<string, string>  $labels  field => what the history calls it
+     * @param  array<string, string>  $labels  field => what the history calls it (in the clinic's words: :visits, :people…)
      * @param  array<string, mixed>  $props
      */
     protected function settingsPage(string $component, Model $record, array $fields, array $labels, array $props = []): Response
@@ -30,7 +30,7 @@ trait RendersSettingsPage
                 default => $value,
             }])->all(),
             'version' => SaveSettings::version($record, $fields),
-            'history' => Inertia::optional(fn () => SaveSettings::history($record, $fields)->map(fn (array $change) => [...$change, 'label' => $labels[$change['field']] ?? $change['field']])),
+            'history' => Inertia::optional(fn () => SaveSettings::history($record, $fields)->map(fn (array $change) => [...$change, 'label' => clinic_words($labels[$change['field']] ?? $change['field'])])),
         ]);
     }
 }

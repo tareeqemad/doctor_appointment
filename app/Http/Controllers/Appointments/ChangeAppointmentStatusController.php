@@ -22,7 +22,7 @@ class ChangeAppointmentStatusController extends Controller
         if ($next === AppointmentStatus::Cancelled && $request->boolean('whole_series') && $appointment->series) {
             $count = $stopSeries->handle($appointment, $request->input('cancellation_reason'), $request->enum('cancelled_by', CancellationParty::class));
 
-            return back()->with('success', "Cancelled this and the later visits ({$count}).");
+            return back()->with('success', clinic_words("Cancelled this and the later :visits ({$count})."));
         }
 
         $changeStatus->handle($appointment, $next, $request->input('cancellation_reason'), $request->enum('cancelled_by', CancellationParty::class));

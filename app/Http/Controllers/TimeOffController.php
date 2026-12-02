@@ -141,7 +141,7 @@ class TimeOffController extends Controller
     {
         $asked = $visitsInTimeOff->askToMove($visitsInTimeOff->upcoming());
 
-        return back()->with('success', $asked === 1 ? 'One visit is in the inbox to move.' : "{$asked} visits are in the inbox to move (Call back).");
+        return back()->with('success', $asked === 1 ? clinic_words('One :visit is in the inbox to move.') : clinic_words("{$asked} :visits are in the inbox to move (Call back)."));
     }
 
     /**

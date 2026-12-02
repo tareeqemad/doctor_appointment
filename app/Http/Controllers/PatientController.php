@@ -250,7 +250,7 @@ class PatientController extends Controller
             'cancels' => (int) $row->cancels,
             'last' => $last?->diffForHumans(),
             'next' => $row->next_at ? CarbonImmutable::parse($row->next_at)->setTimezone($timezone)->format('D, M j') : null,
-            'follow_up' => $isDue ? "Nothing booked since the last session {$last->diffForHumans()}." : null,
+            'follow_up' => $isDue ? clinic_words("Nothing booked since the last :visit {$last->diffForHumans()}.") : null,
         ];
     }
 }

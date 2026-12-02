@@ -47,8 +47,8 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
 
         <div class="row g-3 mb-3">
             <div class="col-xl-8">
-                <Card title="Visits per day: two weeks back, one week ahead" class="mb-0">
-                    <ColumnChart :labels="visits.labels" :series="visits.series" title="Visits per weekday, booked by staff and by Pulse" :height="280" />
+                <Card :title="w(':Visits per day: two weeks back, one week ahead')" class="mb-0">
+                    <ColumnChart :labels="visits.labels" :series="visits.series" :title="w(':Visits per weekday, booked by staff and by Pulse')" :height="280" />
                 </Card>
             </div>
             <div class="col-xl-4">
@@ -84,7 +84,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
                         <tr>
                             <th>Time</th>
                             <th>{{ w(':Person') }}</th>
-                            <th>Visit</th>
+                            <th>{{ w(':Visit') }}</th>
                             <th v-if="!oneProvider()">Provider</th>
                             <th>Status</th>
                         </tr>

@@ -44,7 +44,7 @@ const different = (pair) => router.post('/patients/duplicates/dismiss', { keep: 
                             <dd>{{ chart.date_of_birth }}</dd>
                             <dt>Phones</dt>
                             <dd>{{ chart.phones.join(', ') || 'None' }}</dd>
-                            <dt>Visits</dt>
+                            <dt>{{ w(':Visits') }}</dt>
                             <dd>{{ chart.visits }}</dd>
                             <dt>Chart since</dt>
                             <dd>{{ chart.since }}</dd>

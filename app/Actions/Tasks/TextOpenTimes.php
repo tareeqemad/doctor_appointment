@@ -110,7 +110,7 @@ class TextOpenTimes
     public function withUsualVisit(Task $task): Collection
     {
         $this->ensureCanText($task);
-        $usual = $this->timesToOffer->usualVisit($task->patient) ?? throw ValidationException::withMessages(['times' => 'no earlier visit to go by']);
+        $usual = $this->timesToOffer->usualVisit($task->patient) ?? throw ValidationException::withMessages(['times' => clinic_words('no earlier :visit to go by')]);
         $slots = $this->timesToOffer->suggest($usual['type'], $usual['provider'], $task);
         if ($slots->isEmpty()) {
             throw ValidationException::withMessages(['times' => 'no open times in the next '.TimesToOffer::LOOK_AHEAD_DAYS.' days']);

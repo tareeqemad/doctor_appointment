@@ -58,14 +58,14 @@ const show = (field, value) =>
 </script>
 
 <template>
-    <SettingsLayout title="Booking & cancellations" :description="w('When times can start, the link :people book with, how long visit requests wait, and what counts as a late cancellation.')">
+    <SettingsLayout title="Booking & cancellations" :description="w('When times can start, the link :people book with, how long :visit requests wait, and what counts as a late cancellation.')">
         <template #actions>
             <SettingsHistory :history="history" :format="show" @restore="(field, value) => (form[field] = value)" />
         </template>
 
         <SettingsSection
             title="Booking times"
-            description="Times start on this step, for staff, online booking and Pulse. Therapy practices often use 60 minutes (a 50-minute session on the hour); busy clinics 10 or 15."
+            :description="w('Times start on this step, for staff, online booking and Pulse. Therapy practices often use 60 minutes (a 50-minute :visit on the hour); busy clinics 10 or 15.')"
             effect="Applies to times offered from now on. Booked visits keep their time."
         >
             <div class="form-grid">
@@ -79,7 +79,7 @@ const show = (field, value) =>
 
         <SettingsSection
             title="Online booking"
-            :description="w('Put this link on your website and in your email signature. :People see the visit types marked “:People can book it online”, in the hours marked Online.')"
+            :description="w('Put this link on your website and in your email signature. :People see the :visit types marked “:People can book it online”, in the hours marked Online.')"
         >
             <div class="settings-link-row">
                 <span class="settings-copy-field">{{ bookingUrl }}</span>
@@ -88,8 +88,8 @@ const show = (field, value) =>
             </div>
             <p v-if="onlineTypes.length" class="settings-hint">{{ w(':People can book:') }} {{ onlineTypes.join(', ') }}.</p>
             <p v-else class="settings-warning">
-                <i class="ti ti-alert-triangle" aria-hidden="true"></i> No visit type can be booked online yet, so the page offers nothing.
-                <Link href="/settings/visit-types" class="plain-link">Choose in Visit types</Link>
+                <i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ w('No :visit type can be booked online yet, so the page offers nothing.') }}
+                <Link href="/settings/visit-types" class="plain-link">{{ w('Choose in :Visit types') }}</Link>
             </p>
             <p class="settings-hint">{{ w('Before booking, the page texts a code to the number the :person gives: whoever books holds that phone. A returning :person booking from the phone on their chart can then be booked at once, like a caller Pulse confirmed.') }}</p>
             <div class="form-grid">
@@ -101,8 +101,8 @@ const show = (field, value) =>
         </SettingsSection>
 
         <SettingsSection
-            title="Visit requests"
-            :description="w('Visit types can ask for approval before a booking by Pulse or online is confirmed (Visit types → Who waits for approval). The :person is told it\'s a request, and gets a text with the answer.')"
+            :title="w(':Visit requests')"
+            :description="w(':Visit types can ask for approval before a booking by Pulse or online is confirmed (:Visit types → Who waits for approval). The :person is told it\'s a request, and gets a text with the answer.')"
             effect="Working hours: each location's office hours (Locations), closures skipped (Time off). A request made Friday evening waits from Monday morning. One whose visit starts sooner waits only until then."
         >
             <div class="form-grid">
@@ -129,12 +129,12 @@ const show = (field, value) =>
             </div>
             <p class="settings-hint">Then it moves up in the inbox, and this number gets a text with how many (never names or times).</p>
             <p v-if="typesWithApproval.length" class="settings-hint">Waiting for approval: {{ typesWithApproval.join(', ') }}.</p>
-            <p v-else class="settings-hint">No visit type asks for approval: every booking is confirmed at once.</p>
+            <p v-else class="settings-hint">{{ w('No :visit type asks for approval: every booking is confirmed at once.') }}</p>
         </SettingsSection>
 
         <SettingsSection
             title="Booked at once"
-            :description="w('For visit types set to “New :people only”: who counts as a returning :person that Pulse or the booking page can book without you. Online, the number confirmed with a code must be the one on their chart.')"
+            :description="w('For :visit types set to “New :people only”: who counts as a returning :person that Pulse or the booking page can book without you. Online, the number confirmed with a code must be the one on their chart.')"
             effect="Each request shows these checks in the inbox: what passed, and what made it wait."
         >
             <div class="form-grid">
@@ -143,7 +143,7 @@ const show = (field, value) =>
                         <option v-for="months in returningWindows" :key="months" :value="months">{{ months }} months{{ months === 36 ? ' (US standard)' : '' }}</option>
                     </select>
                 </FilterField>
-                <FilterField label="Fewer visits ahead than" for="bookingUpcoming" :error="form.errors.auto_approve_upcoming_limit">
+                <FilterField :label="w('Fewer :visits ahead than')" for="bookingUpcoming" :error="form.errors.auto_approve_upcoming_limit">
                     <input id="bookingUpcoming" v-model.number="form.auto_approve_upcoming_limit" type="number" min="1" max="10" class="form-control" :class="{ 'is-invalid': form.errors.auto_approve_upcoming_limit }" />
                 </FilterField>
                 <FilterField label="After a crisis call, wait for you for" for="bookingCrisis" :error="form.errors.crisis_pause_days">
@@ -157,7 +157,7 @@ const show = (field, value) =>
                 </label>
             </div>
             <p class="settings-hint">{{ atOnceRule }}</p>
-            <p v-if="!typesForNewPatients.length" class="settings-hint">{{ w('No visit type is set to “New :people only” yet (Visit types).') }}</p>
+            <p v-if="!typesForNewPatients.length" class="settings-hint">{{ w('No :visit type is set to “New :people only” yet (:Visit types).') }}</p>
         </SettingsSection>
 
         <SettingsSection
@@ -166,7 +166,7 @@ const show = (field, value) =>
             effect="0 hours turns the policy off."
         >
             <div class="form-grid">
-                <FilterField label="Late within (hours before the visit)" for="bookingLateHours" :error="form.errors.late_cancel_hours">
+                <FilterField :label="w('Late within (hours before the :visit)')" for="bookingLateHours" :error="form.errors.late_cancel_hours">
                     <input
                         id="bookingLateHours"
                         v-model.number="form.late_cancel_hours"
@@ -193,12 +193,12 @@ const show = (field, value) =>
 
         <SettingsSection
             :title="w(':People to follow up')"
-            :description="w('An active :person whose last visit was this long ago, with nothing booked ahead, shows on their chart and in :People → Journey, so no one quietly drops off.')"
+            :description="w('An active :person whose last :visit was this long ago, with nothing booked ahead, shows on their chart and in :People → Journey, so no one quietly drops off.')"
         >
             <div class="form-grid">
                 <FilterField label="Follow up after" for="bookingFollowUp" :error="form.errors.follow_up_after_days">
                     <select id="bookingFollowUp" v-model.number="form.follow_up_after_days" class="form-select" :class="{ 'is-invalid': form.errors.follow_up_after_days }">
-                        <option v-for="days in followUpAfter" :key="days" :value="days">{{ days ? `${days} days without a visit ahead` : 'Off' }}</option>
+                        <option v-for="days in followUpAfter" :key="days" :value="days">{{ days ? `${days} days without ${w(':a_visit')} ahead` : 'Off' }}</option>
                     </select>
                 </FilterField>
                 <label class="form-check form-switch align-self-end">

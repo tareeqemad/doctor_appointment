@@ -4,19 +4,21 @@ namespace App\Http\Controllers\Settings;
 
 use App\Actions\Settings\SaveSettings;
 use App\Enums\PeopleTerm;
+use App\Enums\VisitTerm;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateDisplaySettingsRequest;
 use App\Models\ClinicSettings;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Response;
 
-/** Settings → Words & display: what the screens call the people seen, and whether record numbers show. */
+/** Settings → Words & display: what the screens call the people seen and their booked times, and whether record numbers show. */
 class DisplaySettingsController extends Controller
 {
     use RendersSettingsPage;
 
     private const LABELS = [
         'people_term' => 'The people you see are',
+        'visit_term' => 'A booked time is a',
         'show_mrn' => 'Show record numbers (MRN)',
     ];
 
@@ -24,6 +26,7 @@ class DisplaySettingsController extends Controller
     {
         return $this->settingsPage('settings/Display', ClinicSettings::current(), UpdateDisplaySettingsRequest::FIELDS, self::LABELS, [
             'terms' => enum_options(PeopleTerm::class),
+            'visitTerms' => enum_options(VisitTerm::class),
         ]);
     }
 

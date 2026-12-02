@@ -27,7 +27,7 @@ return [
 
         ['category' => 'Clinical'],
         [
-            'label' => 'Appointments',
+            'label' => ':Visits',
             'icon' => 'ti ti-calendar-event',
             'children' => [
                 ['label' => 'Calendar', 'route' => 'appointments.calendar', 'active' => 'appointments.calendar'],

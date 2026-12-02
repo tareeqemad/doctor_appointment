@@ -24,7 +24,7 @@ class StopSeeingTogether
             }
             $ahead = $group->appointments()->ahead()->count();
             if ($ahead > 0) {
-                throw ValidationException::withMessages(['group' => trans_choice('They have :count session|They have :count sessions', $ahead).' together ahead: cancel or move them first.']);
+                throw ValidationException::withMessages(['group' => trans_choice('They have :count :visit|They have :count :visits', $ahead).' together ahead: cancel or move them first.']);
             }
             $group->update(['ended_on' => now(Organization::current()->timezone)->toDateString()]);
 

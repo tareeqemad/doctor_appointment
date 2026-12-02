@@ -262,7 +262,7 @@ const save = () => {
                             <small v-if="form.errors[`licenses.${index}.state`]" class="invalid-feedback d-block">{{ form.errors[`licenses.${index}.state`] }}</small>
                         </div>
                         <ActionButton action="add" size="sm" @click="form.licenses.push({ state: '', license_number: '', expires_on: '' })">Add a state</ActionButton>
-                        <small class="text-muted">{{ w('Telehealth visits are only booked for :people living in these states. Leave empty to skip the check.') }}</small>
+                        <small class="text-muted">{{ w('Telehealth :visits are only booked for :people living in these states. Leave empty to skip the check.') }}</small>
                     </div>
                 </FilterField>
 

@@ -147,7 +147,7 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                 </Card>
 
                 <Card :title="w('Where :people come from')" class="mt-3">
-                    <p class="form-note">{{ w('New :people in the last 12 months (') }}{{ newClients }}), and how many came to a session.</p>
+                    <p class="form-note">{{ w('New :people in the last 12 months (') }}{{ newClients }}{{ w('), and how many came to :a_visit.') }}</p>
                     <BarList v-if="sources.length" :items="sources" />
                     <p v-else class="text-muted mb-0">{{ w('No new :people yet.') }}</p>
                     <template #footer>

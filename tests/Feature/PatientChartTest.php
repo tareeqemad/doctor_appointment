@@ -96,7 +96,7 @@ class PatientChartTest extends TestCase
         $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page
             ->where('glance.completed', 1)
             ->where('glance.next', null)
-            ->where('glance.follow_up', fn ($note) => str_starts_with($note, 'Nothing booked since the last session')));
+            ->where('glance.follow_up', fn ($note) => str_starts_with($note, 'Nothing booked since the last visit')));
         $this->assertSame([$patient->id], Patient::where('organization_id', $this->clinic->id)->dueFollowUp(21)->pluck('id')->all());
 
         // booked again: no longer due

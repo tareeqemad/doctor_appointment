@@ -21,7 +21,7 @@ class DraftNoteRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['summary.min' => 'Write a few lines about the session first.'];
+        return ['summary.min' => clinic_words('Write a few lines about the :visit first.')];
     }
 
     public function noteFormat(): NoteFormat

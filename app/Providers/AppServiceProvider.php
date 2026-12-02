@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\PeopleTerm;
 use App\Enums\Permission;
+use App\Enums\VisitTerm;
 use App\Models;
 use App\Models\User;
 use App\Services\Sms\SignedJsonWebhooks;
@@ -97,7 +98,8 @@ class AppServiceProvider extends ServiceProvider
             $settings = tenant_id() !== null ? Models\ClinicSettings::current() : null;
 
             return [
-                'people' => ($settings->people_term ?? PeopleTerm::Patient)->words(),
+                // the clinic's words for :person / :people and :visit / :visits
+                'words' => [...($settings->people_term ?? PeopleTerm::Patient)->words(), ...($settings->visit_term ?? VisitTerm::Visit)->words()],
                 'showMrn' => $settings->show_mrn ?? true,
                 // one provider sees everyone: "with whom" and provider columns say nothing, so screens leave them out
                 'oneProvider' => $settings !== null && Models\Provider::where('is_active', true)->count() === 1,

@@ -195,7 +195,7 @@ const save = () => {
                 </FilterField>
 
                 <h3 class="form-section-title">Office hours</h3>
-                <p class="form-note is-wide">When the front desk is open. Visit requests wait for an answer in these hours (Booking → Visit requests), and closures on the Time off page are skipped.</p>
+                <p class="form-note is-wide">{{ w('When the front desk is open. :Visit requests wait for an answer in these hours (Booking → :Visit requests), and closures on the Time off page are skipped.') }}</p>
                 <div class="office-hours is-wide" role="group" aria-label="Office hours">
                     <div v-for="(day, index) in form.hours" :key="day.day" class="office-hours-day" :class="{ 'is-closed': !day.open }">
                         <label class="form-check form-switch">

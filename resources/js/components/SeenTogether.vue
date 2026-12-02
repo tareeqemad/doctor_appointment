@@ -47,7 +47,7 @@ const save = () =>
             <ActionButton action="add" size="sm" subtle @click="start">Couple or family</ActionButton>
         </template>
 
-        <p v-if="!groups.length" class="chart-empty">{{ w('Only individual sessions. Add a partner or family to book sessions together; each :person keeps their own chart.') }}</p>
+        <p v-if="!groups.length" class="chart-empty">{{ w('Only individual :visits. Add a partner or family to book :visits together; each :person keeps their own chart.') }}</p>
         <ul v-else class="together-list">
             <li v-for="group in groups" :key="group.ulid" :class="{ 'is-ended': group.ended }">
                 <Link :href="`/client-groups/${group.ulid}`" class="together-link">
@@ -97,7 +97,7 @@ const save = () =>
             </FilterField>
             <p class="form-note is-wide">
                 <i class="ti ti-lock" aria-hidden="true"></i>
-                {{ w('Each :person keeps their own chart, and their individual sessions stay private. The sessions together, and their notes, belong to the couple or family.') }}
+                {{ w('Each :person keeps their own chart, and their individual :visits stay private. The :visits together, and their notes, belong to the couple or family.') }}
                 {{ patient.name }} is the main contact: texted and billed for them.
             </p>
             <p class="form-note is-wide">{{ w('Not on file yet? Add the other :person first, then come back.') }}</p>

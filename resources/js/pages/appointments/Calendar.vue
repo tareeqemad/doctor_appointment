@@ -458,7 +458,7 @@ function setStatus(status) {
 <template>
     <AppPage title="Calendar" :breadcrumbs="[{ label: 'Appointments' }]" trail>
         <template #actions>
-            <ActionButton v-if="canBook" action="add" @click="openBooking()">Book visit</ActionButton>
+            <ActionButton v-if="canBook" action="add" @click="openBooking()">{{ w('Book :visit') }}</ActionButton>
         </template>
 
         <Card class="calendar-card" flush>
@@ -587,7 +587,7 @@ function setStatus(status) {
                             <strong><i v-if="appointment.series" class="ti ti-repeat" aria-label="Repeats"></i> {{ shownName(appointment) }}</strong>
                             <span>
                                 <i v-if="appointment.is_telehealth" class="ti ti-video" aria-label="Telehealth" title="Telehealth"></i>
-                                <i v-if="appointment.together" class="ti ti-users" :aria-label="`${appointment.together} session`" :title="`${appointment.together} session`"></i>
+                                <i v-if="appointment.together" class="ti ti-users" :aria-label="`${appointment.together} ${w(':visit')}`" :title="`${appointment.together} ${w(':visit')}`"></i>
                                 {{ appointment.time }} · {{ appointment.type }}
                             </span>
                             <em v-if="['requested', 'pending'].includes(appointment.status.value)" class="calendar-tag">{{ appointment.status.label }}</em>
@@ -629,7 +629,7 @@ function setStatus(status) {
                 </div>
             </div>
 
-            <p v-if="cancelledCount" class="calendar-foot">{{ cancelledCount }} cancelled or missed {{ cancelledCount === 1 ? 'visit is' : 'visits are' }} not shown.</p>
+            <p v-if="cancelledCount" class="calendar-foot">{{ cancelledCount }} cancelled or missed {{ cancelledCount === 1 ? w(':visit is') : w(':visits are') }} not shown.</p>
         </Card>
 
         <!-- Book a visit -->
@@ -668,7 +668,7 @@ function setStatus(status) {
                     </div>
                 </FilterField>
 
-                <FilterField label="Visit type" for="bookingType" :error="form.errors.type">
+                <FilterField :label="w(':Visit type')" for="bookingType" :error="form.errors.type">
                     <select id="bookingType" v-model="form.type" class="form-select" :class="{ 'is-invalid': form.errors.type }" :disabled="Boolean(moving)">
                         <option v-for="t in types" :key="t.value" :value="t.value">
                             {{ t.label }}
@@ -727,7 +727,7 @@ function setStatus(status) {
                         <option :value="4">Every 4 weeks</option>
                     </select>
                 </FilterField>
-                <FilterField v-if="form.repeat_every_weeks" label="Number of visits" for="bookingVisits" :error="form.errors.visits">
+                <FilterField v-if="form.repeat_every_weeks" :label="w('Number of :visits')" for="bookingVisits" :error="form.errors.visits">
                     <input id="bookingVisits" v-model.number="form.visits" type="number" min="2" max="52" class="form-control" :class="{ 'is-invalid': form.errors.visits }" />
                 </FilterField>
                 <p v-if="form.repeat_every_weeks" class="form-note is-wide">
@@ -741,7 +741,7 @@ function setStatus(status) {
                         class="form-control"
                         rows="2"
                         maxlength="500"
-                        placeholder="What the visit is about, in their words"
+                        :placeholder="w('What the :visit is about, in their words')"
                     ></textarea>
                 </FilterField>
             </form>
@@ -749,8 +749,8 @@ function setStatus(status) {
             <template #footer>
                 <ActionButton action="cancel" @click="isBooking = false" />
                 <small v-if="!form.starts_at" class="text-muted booking-hint">{{ form.patient || moving ? 'Pick a time to book' : `Pick the ${w(':person')} and a time` }}</small>
-                <ActionButton v-if="moving" action="save" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at">Move visit</ActionButton>
-                <ActionButton v-else action="add" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at || !form.patient">{{ form.group ? 'Book session together' : 'Book visit' }}</ActionButton>
+                <ActionButton v-if="moving" action="save" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at">{{ w('Move :visit') }}</ActionButton>
+                <ActionButton v-else action="add" type="submit" form="bookingForm" :disabled="form.processing || !form.starts_at || !form.patient">{{ form.group ? w('Book :visit together') : w('Book :visit') }}</ActionButton>
             </template>
         </Modal>
 
@@ -762,7 +762,7 @@ function setStatus(status) {
                     <dd><StatusBadge :status="visit.status" /></dd>
                     <dt>When</dt>
                     <dd>{{ visit.date_label }}, {{ visit.time }}</dd>
-                    <dt>Visit</dt>
+                    <dt>{{ w(':Visit') }}</dt>
                     <dd>
                         {{ visit.type }} · {{ visit.visit_mode }}
                         <span v-if="visit.is_new_patient" class="chip ms-1">{{ w('New :person') }}</span>
@@ -852,7 +852,7 @@ function setStatus(status) {
                     </FilterField>
                     <label v-if="visit.series && !visit.series.is_stopped" class="form-check form-switch is-wide">
                         <input v-model="statusForm.whole_series" class="form-check-input" type="checkbox" role="switch" />
-                        <span class="form-check-label">Also cancel the later visits in this series</span>
+                        <span class="form-check-label">{{ w('Also cancel the later :visits in this series') }}</span>
                     </label>
                 </form>
                 <p v-if="statusForm.errors.status" class="invalid-feedback d-block">
@@ -897,7 +897,7 @@ function setStatus(status) {
         </Modal>
 
         <!-- A visit dropped on another time -->
-        <Modal v-model="isMoving" title="Move this visit?" size="sm">
+        <Modal v-model="isMoving" :title="w('Move this :visit?')" size="sm">
             <p v-if="pendingMove" class="mb-2">
                 <b>{{ shownName(pendingMove.visit) }}</b
                 >: from {{ pendingMove.visit.date_label }}, {{ pendingMove.visit.time }}<br />

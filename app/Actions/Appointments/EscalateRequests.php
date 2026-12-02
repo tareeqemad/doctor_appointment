@@ -57,7 +57,7 @@ class EscalateRequests
 
         $minutes = $settings->request_alert_minutes;
         $within = $minutes < 60 ? "{$minutes} minutes" : ($minutes === 60 ? 'the hour' : ($minutes / 60).' hours');
-        $what = $count === 1 ? 'a visit request needs' : "{$count} visit requests need";
+        $what = $count === 1 ? clinic_words(':a_visit request needs') : clinic_words("{$count} :visit requests need");
         $when = match (true) {
             $pastDue === 0 => "within {$within}",
             $pastDue === $count => 'now: past due',

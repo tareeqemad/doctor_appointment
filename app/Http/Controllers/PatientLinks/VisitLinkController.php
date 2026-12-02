@@ -65,7 +65,7 @@ class VisitLinkController extends Controller
             $visit->forceFill(['confirmed_at' => now(), 'confirmation_method' => ConfirmationMethod::Link])->save();
         }
 
-        return back()->with('success', 'Thanks! Your visit is confirmed.');
+        return back()->with('success', clinic_words('Thanks! Your :visit is confirmed.'));
     }
 
     public function cancel(Request $request, ChangeAppointmentStatus $changeStatus): RedirectResponse
@@ -76,7 +76,7 @@ class VisitLinkController extends Controller
 
         $changeStatus->handle($visit, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);   // a request's inbox task closes with it
 
-        return back()->with('success', $wasRequest ? 'Your request is withdrawn. Call or book again any time.' : 'Your visit is cancelled. Call the clinic to find a new time.');
+        return back()->with('success', $wasRequest ? 'Your request is withdrawn. Call or book again any time.' : clinic_words('Your :visit is cancelled. Call the clinic to find a new time.'));
     }
 
     /** Open times for this visit on a day: same visit, provider and place, under the booking page's rules. */
@@ -107,7 +107,7 @@ class VisitLinkController extends Controller
         $moved = $move->handle($visit, $visit->provider, $startsAt, Actor::PatientLink, provenPhoneHash: $visit->patient->textablePhone()?->number_hash);
 
         return to_route('visit-link.show', $textAbout->link($moved))->with('success', $moved->status === AppointmentStatus::Requested
-            ? 'Asked for the new time: your visit stays as it was until the clinic answers.'
+            ? clinic_words('Asked for the new time: your :visit stays as it was until the clinic answers.')
             : 'Moved. See you then!');
     }
 

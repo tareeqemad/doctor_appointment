@@ -64,7 +64,7 @@ class BookOnlineRequest extends FormRequest
     {
         return [
             'phone.regex' => 'Enter a 10-digit US mobile number.',
-            'state.required_if' => 'Choose the state you live in: video visits depend on it.',
+            'state.required_if' => clinic_words('Choose the state you live in: video :visits depend on it.'),
             'starts_at.required' => 'Choose a time.',
             'date_of_birth.before' => 'Check the date of birth.',
         ];
@@ -88,7 +88,7 @@ class BookOnlineRequest extends FormRequest
         return [function (Validator $validator): void {
             $type = AppointmentType::firstWhere('code', $this->input('type'));
             if ($type && $type->allowed_visit_mode !== AllowedVisitMode::Either && $type->allowed_visit_mode->value !== $this->input('visit_mode')) {
-                $validator->errors()->add('visit_mode', "This visit is {$type->allowed_visit_mode->label()} only.");
+                $validator->errors()->add('visit_mode', clinic_words("This :visit is {$type->allowed_visit_mode->label()} only."));
             }
             if ($validator->errors()->has('phone')) {
                 return;

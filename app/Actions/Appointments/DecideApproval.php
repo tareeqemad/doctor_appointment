@@ -122,8 +122,8 @@ class DecideApproval
                 ? [false, "A crisis call in the last {$settings->crisis_pause_days} days"]
                 : [true, 'No crisis call lately']),
             $this->check(ApprovalCheck::UnderUpcomingLimit, $ahead < $settings->auto_approve_upcoming_limit
-                ? [true, $ahead === 0 ? 'No other visits ahead' : "{$ahead} other ".($ahead === 1 ? 'visit' : 'visits').' ahead']
-                : [false, "{$ahead} visits ahead already: with {$settings->auto_approve_upcoming_limit} or more, a person approves"]),
+                ? [true, $ahead === 0 ? clinic_words('No other :visits ahead') : clinic_words(trans_choice(':count other :visit ahead|:count other :visits ahead', $ahead))]
+                : [false, clinic_words("{$ahead} :visits ahead already: with {$settings->auto_approve_upcoming_limit} or more, a person approves")]),
         ];
     }
 

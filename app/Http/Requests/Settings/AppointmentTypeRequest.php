@@ -52,7 +52,7 @@ class AppointmentTypeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'code.unique' => 'Another visit type uses this code.',
+            'code.unique' => clinic_words('Another :visit type uses this code.'),
             'code.regex' => 'Use capital letters, digits and dashes only (e.g. NP-60).',
         ];
     }

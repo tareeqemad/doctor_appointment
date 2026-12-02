@@ -54,7 +54,7 @@ class ReachOutToClient
             'patient_id' => $client->id,
             'title' => match ($stage) {
                 ClientStage::Inquiry => 'Reached out, not booked yet',
-                default => 'No session booked since the last one',
+                default => clinic_words('No :visit booked since the last one'),
             },
             'callback_phone' => $phone?->number,
             'callback_phone_hash' => $phone?->number_hash,
@@ -73,6 +73,6 @@ class ReachOutToClient
             ->where('patient_id', $visit->patient_id)
             ->open()
             ->get()   // each through the model: audited
-            ->each->update(['status' => TaskStatus::Done, 'completed_at' => now(), 'completed_by_user_id' => auth()->id(), 'resolution' => 'Booked a visit']);
+            ->each->update(['status' => TaskStatus::Done, 'completed_at' => now(), 'completed_by_user_id' => auth()->id(), 'resolution' => clinic_words('Booked :a_visit')]);
     }
 }

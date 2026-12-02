@@ -90,10 +90,10 @@ const save = () => {
 </script>
 
 <template>
-    <SettingsLayout title="Visit types" bare>
-        <Card class="index-card" title="Visit types" flush>
+    <SettingsLayout :title="w(':Visit types')" bare>
+        <Card class="index-card" :title="w(':Visit types')" flush>
             <template #actions>
-                <ActionButton action="add" @click="open()">New visit type</ActionButton>
+                <ActionButton action="add" @click="open()">{{ w('New :visit type') }}</ActionButton>
             </template>
 
             <IndexFilters :filters="filters">
@@ -135,11 +135,11 @@ const save = () => {
                 :rows="types.data"
                 row-key="code"
                 :total="total"
-                noun="visit type"
-                :columns="['Visit type', { label: 'Length', numeric: true }, 'How', 'Providers', 'Booking', 'Status']"
+                :noun="w(':visit type')"
+                :columns="[w(':Visit type'), { label: 'Length', numeric: true }, 'How', 'Providers', 'Booking', 'Status']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-calendar-plus"
-                empty-message="No visit types yet. Add the first one with New visit type."
+                :empty-message="w('No :visit types yet. Add the first one with New :visit type.')"
                 clickable
                 @clear="filters.clear"
                 @row-click="open"
@@ -190,7 +190,7 @@ const save = () => {
             </IndexTable>
         </Card>
 
-        <Modal v-model="isOpen" :title="isNew ? 'New visit type' : (editing?.name ?? '')" size="lg">
+        <Modal v-model="isOpen" :title="isNew ? w('New :visit type') : (editing?.name ?? '')" size="lg">
             <form id="typeForm" class="form-grid" novalidate @submit.prevent="save">
                 <FilterField label="Name" for="typeName" :error="form.errors.name">
                     <input
@@ -200,7 +200,7 @@ const save = () => {
                         class="form-control"
                         :class="{ 'is-invalid': form.errors.name }"
                         maxlength="100"
-                        :placeholder="w('New :person visit')"
+                        :placeholder="w('New :person :visit')"
                     />
                 </FilterField>
                 <FilterField label="Short code" for="typeCode" :error="form.errors.code">
@@ -376,7 +376,7 @@ const save = () => {
             <template #footer>
                 <ActionButton action="cancel" @click="isOpen = false" />
                 <ActionButton :action="isNew ? 'add' : 'save'" type="submit" form="typeForm" :disabled="form.processing">{{
-                    isNew ? 'Add visit type' : 'Save visit type'
+                    isNew ? w('Add :visit type') : w('Save :visit type')
                 }}</ActionButton>
             </template>
         </Modal>

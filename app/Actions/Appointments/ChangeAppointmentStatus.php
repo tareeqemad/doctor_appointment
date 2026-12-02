@@ -30,7 +30,7 @@ class ChangeAppointmentStatus
     public function handle(Appointment $appointment, AppointmentStatus $next, ?string $cancellationReason = null, ?CancellationParty $cancelledBy = null, bool $isMove = false): Appointment
     {
         if (! $appointment->status->canBecome($next)) {
-            throw ValidationException::withMessages(['status' => "A {$appointment->status->label()} visit can't be marked {$next->label()}."]);
+            throw ValidationException::withMessages(['status' => clinic_words("A {$appointment->status->label()} :visit can't be marked {$next->label()}.")]);
         }
 
         // Confirming a visit Pulse requested is the approval it was waiting for: a person's, or the
@@ -63,7 +63,7 @@ class ChangeAppointmentStatus
         if ($wasRequested) {
             $this->requestTask->close($appointment, match (true) {
                 $next === AppointmentStatus::Cancelled && $appointment->cancelled_by_party === CancellationParty::Patient => clinic_words('Withdrawn by the :person'),
-                default => "The visit was {$next->label()}",
+                default => clinic_words("The :visit was {$next->label()}"),
             });
         }
 

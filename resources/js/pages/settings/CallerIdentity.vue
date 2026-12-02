@@ -24,7 +24,7 @@ const label = (field, value) => (field === 'identity_check' ? (props.checks.find
 </script>
 
 <template>
-    <SettingsLayout title="Caller identity" description="How sure Pulse must be of a caller before it reads out or changes their visits.">
+    <SettingsLayout title="Caller identity" :description="w('How sure Pulse must be of a caller before it reads out or changes their :visits.')">
         <template #actions>
             <SettingsHistory :history="history" :format="label" @restore="(field, value) => (form[field] = value)" />
         </template>
@@ -45,7 +45,7 @@ const label = (field, value) => (field === 'identity_check' ? (props.checks.find
             </div>
             <label v-if="isWeaker" class="settings-confirm">
                 <input v-model="form.confirm_weaker" type="checkbox" class="form-check-input" />
-                <span>{{ w('I understand Pulse will ask callers less than before, so someone with a :person\'s details could hear or change their visits.') }}</span>
+                <span>{{ w('I understand Pulse will ask callers less than before, so someone with a :person\'s details could hear or change their :visits.') }}</span>
             </label>
             <p v-if="form.errors.confirm_weaker" class="settings-warning">{{ form.errors.confirm_weaker }}</p>
         </SettingsSection>

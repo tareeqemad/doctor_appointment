@@ -104,7 +104,7 @@ class BookingController extends Controller
         return to_route('booking.booked', $clinic)->with('booking', [
             'when' => $appointment->localStart()->format('l, F j \a\t g:i A'),
             'with' => $provider->display_name,
-            'where' => $appointment->visit_mode === VisitMode::Telehealth ? 'Video visit: the link comes with your reminder' : $location->name,
+            'where' => $appointment->visit_mode === VisitMode::Telehealth ? clinic_words('Video :visit: the link comes with your reminder') : $location->name,
             'needs_approval' => $appointment->status === AppointmentStatus::Requested,
         ]);
     }

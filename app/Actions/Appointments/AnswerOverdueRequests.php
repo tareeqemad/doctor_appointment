@@ -54,7 +54,7 @@ class AnswerOverdueRequests
             return false;   // answered by a person meanwhile
         }
         if ($visit->status !== AppointmentStatus::Requested) {
-            $this->requestTask->close($visit, "Closed: the visit is {$visit->status->label()}");
+            $this->requestTask->close($visit, clinic_words("Closed: the :visit is {$visit->status->label()}"));
 
             return true;
         }
@@ -87,6 +87,6 @@ class AnswerOverdueRequests
     private function expire(Appointment $visit): void
     {
         $visit->update(['status' => AppointmentStatus::Expired]);
-        $this->requestTask->close($visit, 'Expired: the visit time came with no answer');
+        $this->requestTask->close($visit, clinic_words('Expired: the :visit time came with no answer'));
     }
 }

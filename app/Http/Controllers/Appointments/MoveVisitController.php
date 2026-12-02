@@ -15,7 +15,7 @@ class MoveVisitController extends Controller
 {
     public function __invoke(MoveVisitRequest $request, Appointment $appointment, MoveAppointment $move): RedirectResponse
     {
-        abort_unless(in_array($appointment->status, AppointmentStatus::stillToCome(), true) && $appointment->starts_at->isFuture(), 409, 'Only a visit still to come can be moved.');
+        abort_unless(in_array($appointment->status, AppointmentStatus::stillToCome(), true) && $appointment->starts_at->isFuture(), 409, clinic_words('Only :a_visit still to come can be moved.'));
 
         $moved = $move->handle($appointment, $request->provider(), $request->startsAt(), Actor::Staff);
 

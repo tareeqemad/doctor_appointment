@@ -29,7 +29,7 @@ class ChangeAppointmentStatusRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'cancellation_reason.required_if' => 'Choose why the visit is cancelled.',
+            'cancellation_reason.required_if' => clinic_words('Choose why the :visit is cancelled.'),
             'cancelled_by.required_if' => 'Choose who cancelled.',
         ];
     }

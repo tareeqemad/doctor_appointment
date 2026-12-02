@@ -144,7 +144,7 @@ class CalendarController extends Controller
                     'label' => match ($appointment->series->repeat_every_weeks) {
                         1 => 'Weekly',
                         default => "Every {$appointment->series->repeat_every_weeks} weeks",
-                    }.' · visit '.($appointment->series->appointments->search(fn (Appointment $a) => $a->id === $appointment->id) + 1).' of '.$appointment->series->appointments->count(),
+                    }.clinic_words(' · :visit ').($appointment->series->appointments->search(fn (Appointment $a) => $a->id === $appointment->id) + 1).' of '.$appointment->series->appointments->count(),
                     'is_stopped' => $appointment->series->ended_at !== null,
                 ] : null,
                 'status' => badge($appointment->status),

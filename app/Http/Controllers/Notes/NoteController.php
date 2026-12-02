@@ -157,7 +157,7 @@ class NoteController extends Controller
     /** Saves the draft (the editor saves as it's typed). */
     public function update(SaveNoteRequest $request, Appointment $appointment, SaveNote $saveNote): RedirectResponse
     {
-        abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, 'Only the visit\'s provider writes its note.');
+        abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, clinic_words('Only the :visit\'s provider writes its note.'));
         $saveNote->handle($appointment, $request->noteFormat(), $request->content(), $this->wasDrafted($request, $appointment));
 
         return back();
@@ -166,7 +166,7 @@ class NoteController extends Controller
     /** Saves what's on screen and signs it; then the next note this provider owes opens. */
     public function sign(SaveNoteRequest $request, Appointment $appointment, SaveNote $saveNote, SignNote $signNote): RedirectResponse
     {
-        abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, 'Only the visit\'s provider signs its note.');
+        abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, clinic_words('Only the :visit\'s provider signs its note.'));
 
         DB::transaction(fn () => $signNote->handle($saveNote->handle($appointment, $request->noteFormat(), $request->content(), $this->wasDrafted($request, $appointment))));
 

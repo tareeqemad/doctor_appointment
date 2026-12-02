@@ -110,7 +110,7 @@ class ReceiveText
     private function start(InboundText $text, Collection $phones, PatientMessage $message): void
     {
         $this->changeConsent->handle($phones, $message, true);
-        $this->answerKeyword($text, "{$this->clinicName()}: you'll get texts about your visits again. Msg & data rates may apply. Reply HELP for help, STOP to stop.");
+        $this->answerKeyword($text, clinic_words("{$this->clinicName()}: you'll get texts about your :visits again. Msg & data rates may apply. Reply HELP for help, STOP to stop."));
     }
 
     private function helpText(InboundText $text): string
@@ -118,7 +118,7 @@ class ReceiveText
         $clinicNumber = ClinicPhoneNumber::query()->where('number', $text->to)->where('can_receive_calls', true)->value('number');
         $call = $clinicNumber ?? Organization::current()->phone;
 
-        return "{$this->clinicName()}: texts about your visits.".($call ? ' Call '.phone_format($call).' to reach us.' : '').' Reply STOP to stop. If this is an emergency, call 911, or call or text 988.';
+        return clinic_words("{$this->clinicName()}: texts about your :visits.").($call ? ' Call '.phone_format($call).' to reach us.' : '').' Reply STOP to stop. If this is an emergency, call 911, or call or text 988.';
     }
 
     /** STOP / START / HELP are answered by us unless the provider answers them itself. */

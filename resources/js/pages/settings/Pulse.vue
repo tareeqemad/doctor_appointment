@@ -1,10 +1,13 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import ActionButton from '@/components/ActionButton.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import SettingsSection from '@/components/settings/SettingsSection.vue';
 import { success_msg } from '@/helpers';
 import { Link, router, useForm } from '@inertiajs/vue3';
+
+const { w } = useWords();
 
 const props = defineProps({
     readiness: Object,
@@ -26,7 +29,7 @@ const turnOff = (connection) =>
 </script>
 
 <template>
-    <SettingsLayout title="Pulse" description="Pulse answers the clinic's calls and texts: it books, moves and cancels visits, and hands over what it can't do.">
+    <SettingsLayout title="Pulse" :description="w('Pulse answers the clinic\'s calls and texts: it books, moves and cancels :visits, and hands over what it can\'t do.')">
         <SettingsSection title="Readiness" description="Pulse answers live calls only when all of this is done.">
             <p v-if="readiness.ready" class="settings-ready"><i class="ti ti-circle-check" aria-hidden="true"></i> Pulse is ready to take calls.</p>
             <template v-else>

@@ -26,7 +26,7 @@ const show = (field, value) =>
 </script>
 
 <template>
-    <SettingsLayout title="Progress notes" description="The format a new note starts in, and which sessions need a note in Vistora.">
+    <SettingsLayout title="Progress notes" :description="w('The format a new note starts in, and which :visits need a note in Vistora.')">
         <template #actions>
             <SettingsHistory :history="history" :format="show" @restore="(field, value) => (form[field] = value)" />
         </template>
@@ -43,8 +43,8 @@ const show = (field, value) =>
         </SettingsSection>
 
         <SettingsSection
-            title="Which sessions need a note, and by when"
-            description="Every session held from this day on needs a signed note (Notes). Notes from before stay in your old system. A note not signed in time shows as overdue."
+            :title="w('Which :visits need a note, and by when')"
+            :description="w('Every :visit held from this day on needs a signed note (Notes). Notes from before stay in your old system. A note not signed in time shows as overdue.')"
         >
             <div class="form-grid">
                 <FilterField label="Notes tracked from" for="notesFrom" :error="form.errors.notes_from">
@@ -58,7 +58,7 @@ const show = (field, value) =>
 
         <SettingsSection
             title="Drafts from your own notes (AI)"
-            description="A provider types a few lines about the session; AI lays them out in the note's format, and they read, correct and sign it."
+            :description="w('A provider types a few lines about the :visit; AI lays them out in the note\'s format, and they read, correct and sign it.')"
         >
             <label class="form-check form-switch">
                 <input v-model="form.ai_note_drafts" class="form-check-input" type="checkbox" role="switch" :disabled="!modelReady && !form.ai_note_drafts" />

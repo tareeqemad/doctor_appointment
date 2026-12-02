@@ -7,12 +7,15 @@
     Their chart stays (inactive); visits still ahead must be cancelled first (the server says so).
 -->
 <script setup>
+import { useWords } from '@/composables/useWords';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import Modal from '@/components/Modal.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { useForm } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
+
+const { w } = useWords();
 
 const open = defineModel({ type: Boolean, default: false });
 const emit = defineEmits(['ended']);
@@ -52,7 +55,7 @@ const endCare = () =>
             <div v-if="hasVisitsAhead" class="is-wide">
                 <label class="form-check mb-0">
                     <input v-model="form.cancel_visits" class="form-check-input" type="checkbox" :class="{ 'is-invalid': form.errors.cancel_visits && !form.cancel_visits }" />
-                    <span class="form-check-label">{{ form.errors.cancel_visits ?? 'They have visits ahead.' }} Cancel them too.</span>
+                    <span class="form-check-label">{{ form.errors.cancel_visits ?? w('They have :visits ahead.') }} Cancel them too.</span>
                 </label>
             </div>
             <p class="form-note is-wide">

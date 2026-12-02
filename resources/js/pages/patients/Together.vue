@@ -39,7 +39,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
 <template>
     <AppPage :title="group.name" :subtitle="group.ended ? `${group.kind} · not seen together since ${group.ended}` : `${group.kind} · seen together`" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
         <template #actions>
-            <ActionButton v-if="canBook" action="book" size="sm" @click="router.visit(bookTogether())">Book a session together</ActionButton>
+            <ActionButton v-if="canBook" action="book" size="sm" @click="router.visit(bookTogether())">{{ w('Book :a_visit together') }}</ActionButton>
         </template>
 
         <div class="row g-3">
@@ -57,7 +57,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
                     </ul>
                     <p class="form-note mb-0">
                         <i class="ti ti-lock" aria-hidden="true"></i>
-                        {{ w('Each :person keeps their own chart; their individual sessions and notes never show here. The main contact gets the texts and the bill for sessions together.') }}
+                        {{ w('Each :person keeps their own chart; their individual :visits and notes never show here. The main contact gets the texts and the bill for :visits together.') }}
                     </p>
                     <template v-if="canEdit && !group.ended" #footer>
                         <ActionButton action="end" size="sm" subtle @click="stopping = true">No longer seen together</ActionButton>
@@ -66,7 +66,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
             </div>
 
             <div class="col-xl-8">
-                <Card title="Upcoming sessions">
+                <Card :title="w('Upcoming :visits')">
                     <ul v-if="upcoming.length" class="chart-list">
                         <li v-for="session in upcoming" :key="session.ulid">
                             <span><b>{{ session.when }}</b> · {{ session.what }}<template v-if="!oneProvider()"> with {{ session.with }}</template></span>
@@ -76,7 +76,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
                     <p v-else class="chart-empty">Nothing booked together.</p>
                 </Card>
 
-                <Card title="Past sessions" class="mt-3">
+                <Card :title="w('Past :visits')" class="mt-3">
                     <ul v-if="past.length" class="chart-list">
                         <li v-for="session in past" :key="session.ulid">
                             <span>
@@ -89,14 +89,14 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
                             </span>
                         </li>
                     </ul>
-                    <p v-else class="chart-empty">No sessions together yet.</p>
+                    <p v-else class="chart-empty">{{ w('No :visits together yet.') }}</p>
                 </Card>
             </div>
         </div>
 
         <Modal v-model="stopping" :title="`Stop seeing ${group.name} together?`" size="sm">
-            <p>Their charts, their sessions together and the notes of those all stay. Nothing more can be booked for them together.</p>
-            <p v-if="upcoming.length" class="invalid-feedback d-block mb-0">They have sessions together ahead: cancel or move them first.</p>
+            <p>{{ w('Their charts, their :visits together and the notes of those all stay. Nothing more can be booked for them together.') }}</p>
+            <p v-if="upcoming.length" class="invalid-feedback d-block mb-0">{{ w('They have :visits together ahead: cancel or move them first.') }}</p>
             <p v-if="stopForm.errors.group" class="invalid-feedback d-block mb-0">{{ stopForm.errors.group }}</p>
             <template #footer>
                 <ActionButton action="cancel" @click="stopping = false">Keep them together</ActionButton>
@@ -108,7 +108,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
             <FilterField :label="w(':Person')" for="togetherAdd" :error="addForm.errors.person ?? addForm.errors.people" class="is-wide">
                 <PersonLookup id="togetherAdd" :exclude="group.members.map((m) => m.ulid)" @pick="add" />
             </FilterField>
-            <p class="form-note">They'll be expected at the sessions together still ahead, too.</p>
+            <p class="form-note">{{ w('They\'ll be expected at the :visits together still ahead, too.') }}</p>
             <template #footer>
                 <ActionButton action="cancel" @click="adding = false" />
             </template>

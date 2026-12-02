@@ -318,7 +318,7 @@ watch(
                                 type="button"
                                 :class="{ 'is-current': showAutoApproved }"
                                 :aria-pressed="showAutoApproved"
-                                title="Visits the clinic's rules approved in the last 7 days"
+                                :title="w(':Visits the clinic\'s rules approved in the last 7 days')"
                                 @click="go('approvals', 'auto')"
                             >
                                 Approved by rules <span>{{ autoApprovedCount }}</span>
@@ -341,7 +341,7 @@ watch(
                                     />
                                     <ActionButton action="complete" size="sm" type="submit" :disabled="doneForm.processing">Mark {{ picked.length }} done</ActionButton>
                                 </form>
-                                <ActionButton v-if="!isRequests" action="text-times" size="sm" :title="w('Each :person gets times for their usual visit')" @click="textTimesToMany"
+                                <ActionButton v-if="!isRequests" action="text-times" size="sm" :title="w('Each :person gets times for their usual :visit')" @click="textTimesToMany"
                                     >Text times to {{ picked.length }}</ActionButton
                                 >
                             </template>
@@ -452,7 +452,7 @@ watch(
                                         <Link :href="`/patients/${detail.patient.ulid}`" class="plain-link">{{ detail.patient.name }}</Link>
                                         <button v-if="!detail.done" type="button" class="plain-link inbox-unlink" @click="unlinkPatient">Not them?</button>
                                         <Link v-if="detail.can_book" :href="`/appointments/calendar?view=week&book=${detail.patient.ulid}`" class="plain-link inbox-book">
-                                            <i class="ti ti-calendar-plus" aria-hidden="true"></i> Book visit
+                                            <i class="ti ti-calendar-plus" aria-hidden="true"></i> {{ w('Book :visit') }}
                                         </Link>
                                     </dd>
                                     <dt>Chart</dt>
@@ -478,7 +478,7 @@ watch(
                             </dl>
                             <p v-if="detail.request?.note" class="inbox-note">"{{ detail.request.note }}"</p>
                             <p v-if="detail.request?.moves_from" class="inbox-risk is-confirmed">
-                                <i class="ti ti-switch-horizontal" aria-hidden="true"></i> A move: their visit {{ detail.request.moves_from }} stays until you answer. Approve cancels it; decline keeps it.
+                                <i class="ti ti-switch-horizontal" aria-hidden="true"></i> {{ w('A move: their :visit') }} {{ detail.request.moves_from }} stays until you answer. Approve cancels it; decline keeps it.
                             </p>
                             <p v-if="detail.request?.cant_keep" class="inbox-risk">
                                 <i class="ti ti-calendar-off" aria-hidden="true"></i> {{ detail.request.cant_keep }}: it can't be approved. Offer other times or decline.
@@ -645,9 +645,9 @@ watch(
 
                             <p v-if="detail.done" class="form-note">Done by {{ detail.done.by }} {{ detail.done.at }}: {{ detail.done.resolution }}</p>
 
-                            <p v-if="detail.request?.status_label" class="form-note">This visit is {{ detail.request.status_label.toLowerCase() }}.</p>
+                            <p v-if="detail.request?.status_label" class="form-note">{{ w('This :visit is') }} {{ detail.request.status_label.toLowerCase() }}.</p>
                             <section v-if="isWaitingRequest && requestOffer" class="inbox-offer-preview" aria-label="Times to offer">
-                                <p v-if="!requestOffer.times.length" class="form-note">No open times for this visit in the next weeks: decline, and they're asked to call.</p>
+                                <p v-if="!requestOffer.times.length" class="form-note">{{ w('No open times for this :visit in the next weeks: decline, and they\'re asked to call.') }}</p>
                                 <template v-else>
                                     <h3>Texted to pick from</h3>
                                     <label v-for="time in requestOffer.times" :key="time.starts_at + time.provider" class="form-check">
@@ -664,7 +664,7 @@ watch(
                                 <ActionButton action="confirm" size="sm" :disabled="Boolean(detail.request.cant_keep)" @click="approve([detail.request.appointment])">Approve</ActionButton>
                             </footer>
                             <footer v-else-if="detail.request?.can_withdraw" class="inbox-detail-actions">
-                                <ActionButton action="cancel-visit" size="sm" :title="w('Cancel the visit and text the :person to call')" @click="withdraw">Cancel visit</ActionButton>
+                                <ActionButton action="cancel-visit" size="sm" :title="w('Cancel the :visit and text the :person to call')" @click="withdraw">{{ w('Cancel :visit') }}</ActionButton>
                             </footer>
                             <footer v-else-if="detail.is_callback" class="inbox-outcome">
                                 <p class="inbox-outcome-ask">How did it go?</p>
@@ -703,8 +703,8 @@ watch(
 
                                 <form v-if="offering" class="inbox-offer" novalidate @submit.prevent="textTimes">
                                     <div class="inbox-offer-choices">
-                                        <select v-model="offerForm.appointment_type" class="form-select form-select-sm" aria-label="Visit">
-                                            <option value="" disabled>Visit…</option>
+                                        <select v-model="offerForm.appointment_type" class="form-select form-select-sm" :aria-label="w(':Visit')">
+                                            <option value="" disabled>{{ w(':Visit…') }}</option>
                                             <option v-for="t in offerTypes" :key="t.value" :value="t.value">{{ t.label }}</option>
                                         </select>
                                         <select v-model="offerForm.provider" class="form-select form-select-sm" aria-label="With">
@@ -715,7 +715,7 @@ watch(
                                             <option v-for="m in offerModes" :key="m.value" :value="m.value">{{ m.label }}</option>
                                         </select>
                                     </div>
-                                    <p v-if="!detail.offer_defaults" class="form-note mb-0">No earlier visit to go by: pick the visit.</p>
+                                    <p v-if="!detail.offer_defaults" class="form-note mb-0">{{ w('No earlier :visit to go by: pick the :visit.') }}</p>
                                     <p v-if="!offerPreview && offerForm.appointment_type" class="form-note mb-0">Finding times…</p>
                                     <template v-else-if="offerPreview">
                                         <ul v-if="offerPreview.times.length" class="inbox-offer-times">
@@ -723,7 +723,7 @@ watch(
                                                 <b>{{ t.when }}</b> · {{ t.with }}
                                             </li>
                                         </ul>
-                                        <p v-else class="inbox-offer-error">No open times in the next two weeks for this visit.</p>
+                                        <p v-else class="inbox-offer-error">{{ w('No open times in the next two weeks for this :visit.') }}</p>
                                         <p v-if="offerPreview.message" class="inbox-offer-message">{{ offerPreview.message }}</p>
                                     </template>
                                     <label class="form-check mb-0">

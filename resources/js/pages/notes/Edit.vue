@@ -136,7 +136,7 @@ const opened = ref(0); // the earlier note shown in full
 <template>
     <AppPage
         :title="`Note: ${client.name}`"
-        :subtitle="`${visit.when} · ${visit.what} · session ${visit.session}${visit.together ? ' together' : ''}`"
+        :subtitle="`${visit.when} · ${visit.what} · ${w(':visit')} ${visit.session}${visit.together ? ' together' : ''}`"
         :breadcrumbs="[{ label: 'Notes', url: '/notes' }]"
         trail
     >
@@ -172,8 +172,8 @@ const opened = ref(0); // the earlier note shown in full
                             class="form-control"
                             rows="3"
                             :maxlength="summaryMax"
-                            placeholder="A few lines about the session, as you'd jot them: what came up, what you did, how they responded, what's next. No names."
-                            aria-label="Your notes from the session"
+                            :placeholder="w('A few lines about the :visit, as you\'d jot them: what came up, what you did, how they responded, what\'s next. No names.')"
+                            :aria-label="w('Your notes from the :visit')"
                         ></textarea>
                         <div class="note-draft-actions">
                             <ActionButton action="write" size="sm" :disabled="drafting || summary.trim().length < 20" @click="draftNote">
@@ -193,7 +193,7 @@ const opened = ref(0); // the earlier note shown in full
                     <form v-if="!isSigned && canWrite" id="noteForm" class="note-sections" novalidate @submit.prevent="askToSign">
                         <p v-if="copiedFrom" class="note-copied">
                             <i class="ti ti-copy" aria-hidden="true"></i>
-                            <span>Copied from the note of <b>{{ copiedFrom }}</b>. Update every section to today's session before you sign.</span>
+                            <span>Copied from the note of <b>{{ copiedFrom }}</b>{{ w('. Update every section to today\'s :visit before you sign.') }}</span>
                         </p>
                         <label v-for="section in format.sections" :key="section.key" class="note-section">
                             <span>{{ section.label }}</span>

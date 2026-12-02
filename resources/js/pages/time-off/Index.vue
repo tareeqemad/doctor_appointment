@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
@@ -8,6 +9,8 @@ import Modal from '@/components/Modal.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { router, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     closures: Array,
@@ -96,13 +99,13 @@ const removeAbsence = () =>
 <template>
     <AppPage title="Time off" :breadcrumbs="[{ label: 'Administration' }]" trail>
         <div class="timeoff-page">
-            <Card v-if="visits.length" title="Booked visits on time off" class="timeoff-visits">
+            <Card v-if="visits.length" :title="w('Booked :visits on time off')" class="timeoff-visits">
                 <template #actions>
                     <ActionButton action="confirm" size="sm" :disabled="!toMove" @click="moveVisits">
                         {{ toMove ? `Ask the front desk to move ${toMove === 1 ? 'it' : `these ${toMove}`}` : 'All in the inbox' }}
                     </ActionButton>
                 </template>
-                <p class="form-note">Time off never cancels a visit. These were booked before it was added (or on a day the clinic since closed): each goes to the inbox as a call-back to move it.</p>
+                <p class="form-note">{{ w('Time off never cancels :a_visit. These were booked before it was added (or on a day the clinic since closed): each goes to the inbox as a call-back to move it.') }}</p>
                 <ul class="timeoff-list is-clickable">
                     <li v-for="group in groups" :key="group.why" class="timeoff-group" :class="{ 'is-open': opened.has(group.why) }">
                         <button type="button" :aria-expanded="opened.has(group.why)" @click="toggle(group.why)">

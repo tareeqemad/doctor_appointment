@@ -17,7 +17,7 @@ class MarkAttendanceController extends Controller
 {
     public function __invoke(MarkAttendanceRequest $request, Appointment $appointment): RedirectResponse
     {
-        abort_unless($appointment->client_group_id !== null && $appointment->status === AppointmentStatus::Completed, 409, 'Only a session held with others marks who came.');
+        abort_unless($appointment->client_group_id !== null && $appointment->status === AppointmentStatus::Completed, 409, clinic_words('Only :a_visit held with others marks who came.'));
         $attendee = $appointment->attendees()->whereHas('patient', fn ($q) => $q->where('ulid', $request->validated('person')))->firstOrFail();
         $attendee->update(['attendance' => Attendance::from($request->validated('attendance'))]);
 

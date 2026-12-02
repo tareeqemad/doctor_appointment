@@ -46,11 +46,11 @@ class DashboardController extends Controller
             'needs' => $this->needs($waiting),
             'kpis' => [
                 [
-                    'label' => 'Appointments today',
+                    'label' => clinic_words(':Visits today'),
                     'value' => $todaysVisits['total'] ?? 0,
                     'delta' => ['value' => ($todaysVisits['total'] ?? 0) - ($sameDayLastWeek['total'] ?? 0), 'period' => 'vs last '.$now->format('l'), 'upIsGood' => true],
                     'trend' => $trendDays->map(fn (CarbonImmutable $day) => $perDay->get($day->toDateString())['total'] ?? 0)->values(),
-                    'trendLabel' => 'Appointments per weekday, last '.self::TREND_DAYS.' weekdays',
+                    'trendLabel' => clinic_words(':Visits per weekday, last ').self::TREND_DAYS.' weekdays',
                     'hint' => $this->scheduled()->whereBetween('starts_at', [$now->utc(), $today->endOfDay()->utc()])->count().' still to come',
                 ],
                 [
@@ -87,7 +87,7 @@ class DashboardController extends Controller
         return collect([
             ['key' => 'urgent', 'label' => 'in crisis, call now', 'url' => route('inbox', ['tab' => 'urgent']), 'tone' => 'danger', 'icon' => 'ti-urgent'],
             ['key' => 'callbacks', 'label' => 'calls to return', 'url' => route('inbox', ['tab' => 'callbacks']), 'tone' => 'primary', 'icon' => 'ti-phone-call'],
-            ['key' => 'approvals', 'label' => 'visit requests to answer', 'url' => route('inbox', ['tab' => 'approvals']), 'tone' => 'warning', 'icon' => 'ti-calendar-time'],
+            ['key' => 'approvals', 'label' => clinic_words(':visit requests to answer'), 'url' => route('inbox', ['tab' => 'approvals']), 'tone' => 'warning', 'icon' => 'ti-calendar-time'],
             ['key' => 'notes', 'label' => 'notes to write', 'url' => route('notes.index'), 'tone' => $counts['notes_overdue'] ? 'warning' : 'primary', 'icon' => 'ti-notes',
                 'detail' => $counts['notes_overdue'] ? "{$counts['notes_overdue']} overdue" : null],
         ])
@@ -156,7 +156,7 @@ class DashboardController extends Controller
             'value' => $thisWeek,
             'delta' => ['value' => $thisWeek - $lastWeek, 'period' => 'vs same days last week', 'upIsGood' => true],
             'trend' => $trendDays->map(fn (CarbonImmutable $day) => $perDay->get($day->toDateString())['agent'] ?? 0)->values(),
-            'trendLabel' => 'Visits booked by Pulse per weekday',
+            'trendLabel' => clinic_words(':Visits booked by Pulse per weekday'),
         ];
     }
 

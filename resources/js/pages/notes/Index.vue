@@ -37,16 +37,16 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
                 :rows="visits.data"
                 :total="total"
                 noun="note"
-                :columns="[w(':Person'), 'Session', 'Visit', ...(oneProvider() ? [] : ['Provider']), 'Note due', '']"
+                :columns="[w(':Person'), 'When', 'Type', ...(oneProvider() ? [] : ['Provider']), 'Note due', '']"
                 empty-icon="ti ti-notes"
-                empty-message="All caught up: every session has a signed note."
+                :empty-message="w('All caught up: every :visit has a signed note.')"
                 clickable
                 @row-click="write"
             >
                 <template #row="{ row }">
                     <td>
                         <PatientCell :name="row.client" :mrn="row.mrn" :initials="row.initials" />
-                        <small v-if="row.together" class="notes-together"><i class="ti ti-users" aria-hidden="true"></i> {{ row.together }} session</small>
+                        <small v-if="row.together" class="notes-together"><i class="ti ti-users" aria-hidden="true"></i> {{ row.together }} {{ w(':visit') }}</small>
                     </td>
                     <td class="text-nowrap">{{ row.when }}</td>
                     <td>{{ row.what }}</td>

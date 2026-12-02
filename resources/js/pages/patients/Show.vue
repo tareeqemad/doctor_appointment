@@ -57,7 +57,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
     <AppPage :title="patient.name" :subtitle="[showMrn() && patient.mrn, `born ${patient.born}`, patient.sex].filter(Boolean).join(' · ')" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
         <template #actions>
             <StatusBadge :status="patient.status" />
-            <ActionButton v-if="canBook" action="add" size="sm" @click="router.get('/appointments/calendar', { view: 'week', book: patient.ulid })">Book visit</ActionButton>
+            <ActionButton v-if="canBook" action="add" size="sm" @click="router.get('/appointments/calendar', { view: 'week', book: patient.ulid })">{{ w('Book :visit') }}</ActionButton>
             <template v-if="canEdit">
                 <ActionButton v-if="patient.status.value === 'active'" action="close" size="sm" @click="endingCare = true">End care</ActionButton>
                 <ActionButton v-else-if="patient.status.value === 'inactive'" action="add" size="sm" @click="resumeCare">Resume care</ActionButton>
@@ -80,11 +80,11 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
             </div>
             <div role="listitem">
                 <b>{{ glance.next ?? '—' }}</b>
-                <small>next session</small>
+                <small>{{ w('next :visit') }}</small>
             </div>
             <div role="listitem">
                 <b>{{ glance.last ?? '—' }}</b>
-                <small>last session</small>
+                <small>{{ w('last :visit') }}</small>
             </div>
             <div role="listitem" :class="{ 'is-flag': glance.late_cancels + glance.no_shows > 0 }">
                 <b>{{ glance.late_cancels }} · {{ glance.no_shows }}</b>
@@ -158,7 +158,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
             </div>
 
             <div class="col-xl-7">
-                <Card title="Upcoming sessions">
+                <Card :title="w('Upcoming :visits')">
                     <ul v-if="upcoming.length" class="chart-list">
                         <li v-for="visit in upcoming" :key="visit.ulid">
                             <span>
@@ -174,7 +174,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     </p>
                 </Card>
 
-                <Card title="Past sessions" class="mt-3">
+                <Card :title="w('Past :visits')" class="mt-3">
                     <ul v-if="past.length" class="chart-list">
                         <li v-for="visit in past" :key="visit.ulid">
                             <span>
@@ -188,7 +188,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                             </span>
                         </li>
                     </ul>
-                    <p v-else class="chart-empty">No sessions yet.</p>
+                    <p v-else class="chart-empty">{{ w('No :visits yet.') }}</p>
                     <p v-if="visitCounts.past > past.length" class="chart-more">
                         The latest {{ past.length }} of {{ visitCounts.past }}. <Link :href="`/patients/${patient.ulid}?visits=all`" preserve-scroll class="plain-link">Show all</Link>
                     </p>
@@ -204,7 +204,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     <p v-else-if="!groups.some((g) => g.notes)" class="chart-empty">No notes yet.</p>
                     <p v-for="g in groups.filter((g) => g.notes)" :key="g.ulid" class="chart-more">
                         <i class="ti ti-users" aria-hidden="true"></i>
-                        {{ g.notes }} {{ g.notes === 1 ? 'note' : 'notes' }} from sessions with {{ g.others }}:
+                        {{ g.notes }} {{ g.notes === 1 ? 'note' : 'notes' }} {{ w('from :visits with') }} {{ g.others }}:
                         <Link :href="`/client-groups/${g.ulid}`" class="plain-link">on {{ g.name }}'s page</Link>
                     </p>
                 </Card>

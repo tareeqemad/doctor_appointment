@@ -191,7 +191,7 @@ class ClientJourneyController extends Controller
 
         return ['days' => self::FUNNEL_DAYS, 'steps' => [
             ['label' => 'Reached out', 'value' => (int) $row->total],
-            ['label' => 'Booked a first visit', 'value' => (int) $row->booked],
+            ['label' => clinic_words('Booked a first :visit'), 'value' => (int) $row->booked],
             ['label' => 'Came to it', 'value' => (int) $row->came],
             ['label' => 'Came back', 'value' => (int) $row->returned],
         ]];

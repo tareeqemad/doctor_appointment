@@ -61,7 +61,7 @@ final class InboxContext
     public function forRequest(Appointment $visit, ?CarbonInterface $lastVisitAt): array
     {
         $booked = $this->howBooked($visit);
-        $seen = $lastVisitAt ? $this->fact('Returning · last visit '.$this->day($lastVisitAt)) : $this->fact(clinic_words('New :person'));
+        $seen = $lastVisitAt ? $this->fact(clinic_words('Returning · last :visit ').$this->day($lastVisitAt)) : $this->fact(clinic_words('New :person'));
 
         return $this->firstFacts($booked && $booked['tone'] === 'warning' ? [$booked, $seen] : [$seen, $booked]);
     }
@@ -80,9 +80,9 @@ final class InboxContext
             $attempt ? $this->fact("{$attempt->outcome->label()} {$this->clock($attempt->created_at)}".($task->attempts_count > 1 ? " · {$task->attempts_count} tries" : '')) : null,
             match (true) {
                 $task->patient_id === null => $this->fact('Not on file'),
-                $task->next_visit_at !== null => $this->fact('Next visit '.$this->clock($task->next_visit_at)),
-                $task->last_visit_at !== null => $this->fact('Last visit '.$this->day($task->last_visit_at)),
-                default => $this->fact('No visits yet'),
+                $task->next_visit_at !== null => $this->fact(clinic_words('Next :visit ').$this->clock($task->next_visit_at)),
+                $task->last_visit_at !== null => $this->fact(clinic_words('Last :visit ').$this->day($task->last_visit_at)),
+                default => $this->fact(clinic_words('No :visits yet')),
             },
         ]);
     }

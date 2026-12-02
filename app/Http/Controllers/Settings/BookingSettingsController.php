@@ -26,7 +26,7 @@ class BookingSettingsController extends Controller
         'returning_within_months' => 'Returning: seen within (months)',
         'returning_same_provider' => 'Returning: by the same provider',
         'crisis_pause_days' => 'No booking at once after a crisis (days)',
-        'auto_approve_upcoming_limit' => 'Booked at once with fewer visits ahead than',
+        'auto_approve_upcoming_limit' => 'Booked at once with fewer :visits ahead than',
         'online_request_limit' => 'Requests waiting per person (online)',
         'request_alert_phone' => 'Text when requests run out of time',
         'request_alert_minutes' => 'Raise requests before their deadline (min)',

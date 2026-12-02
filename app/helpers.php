@@ -62,12 +62,12 @@ if (! function_exists('phone_hint')) {
 
 if (! function_exists('clinic_words')) {
     /**
-     * Text in the clinic's own words: ":People" → "Clients" when the clinic says client (Settings → Words
-     * & display). :person, :people, and their capitalised forms, as Laravel's replacements work.
+     * Text in the clinic's own words (Settings → Words & display): ":People" → "Clients", ":visits" →
+     * "sessions". :person, :people, :visit, :visits and their capitalised forms, as Laravel's replacements work.
      */
     function clinic_words(string $text): string
     {
-        return __($text, app('clinic.display')['people']);
+        return __($text, app('clinic.display')['words']);
     }
 }
 

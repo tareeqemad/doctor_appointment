@@ -77,7 +77,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                 :rows="patients.data"
                 :total="total"
                 :noun="w(':person')"
-                :columns="[w(':Person'), 'Date of birth', 'Phone', 'Last session', 'Next session', 'Status']"
+                :columns="[w(':Person'), 'Date of birth', 'Phone', w('Last :visit'), w('Next :visit'), 'Status']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-users"
                 :empty-message="w('No :people yet. Registered :people will appear here.')"
