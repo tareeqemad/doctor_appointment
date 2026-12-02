@@ -56,6 +56,22 @@ enum MessageKind: string
         };
     }
 
+    /** @return list<array{key: string, title: string}> how the messages are grouped on the wording pages, in the clinic's words */
+    public static function groups(): array
+    {
+        return [
+            ['key' => 'booking', 'title' => 'When it’s booked'],
+            ['key' => 'before', 'title' => clinic_words('Before the :visit')],
+            ['key' => 'changes', 'title' => 'Changes and cancellations'],
+        ];
+    }
+
+    /** @return array{kind: string, label: string, sent_when: string, group: string} what every wording page says about it */
+    public function row(): array
+    {
+        return ['kind' => $this->value, 'label' => clinic_words($this->label()), 'sent_when' => clinic_words($this->sentWhen()), 'group' => $this->group()];
+    }
+
     /** @return 'booking'|'before'|'changes' where the clinic finds it */
     public function group(): string
     {

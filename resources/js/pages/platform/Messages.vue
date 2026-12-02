@@ -4,38 +4,22 @@ import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
 import WordingEditor from '@/components/messages/WordingEditor.vue';
-import { focus_first_error } from '@/autofocus';
-import { router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { useWordingEditor } from '@/composables/useWordingEditor';
+import { router } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const props = defineProps({
+    groups: Array,
     messages: Array,
     clinics: Number,
     tokens: Array,
     versions: Array,
 });
 
-const groups = [
-    { key: 'booking', title: 'When it’s booked' },
-    { key: 'before', title: 'Before the visit' },
-    { key: 'changes', title: 'Changes and cancellations' },
-];
-const inGroup = (key) => props.messages.filter((message) => message.group === key);
-
-const editing = ref(null);
-const isOpen = computed({ get: () => editing.value !== null, set: (open) => !open && (editing.value = null) });
-const message = computed(() => props.messages.find((m) => m.kind === editing.value));
-const form = useForm({ subject: '', body: '', seen: '' });
+const { editing, isOpen, message, form, inGroup, open, save, close } = useWordingEditor(props, '/platform/messages');
 /** The clinics a save reaches now: the active ones that kept the suggestion. */
 const reaches = computed(() => Math.max(props.clinics - (message.value?.own_clinics ?? 0), 0));
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-
-function open(row) {
-    editing.value = row.kind;
-    form.defaults({ subject: row.subject, body: row.body, seen: row.seen });
-    form.reset();
-    form.clearErrors();
-}
 
 /** Every version, loaded when the editor opens (a few rows a kind). */
 function loadVersions() {
@@ -47,9 +31,6 @@ function use(version) {
     form.body = version.body;
 }
 
-function save() {
-    form.put(`/platform/messages/${editing.value}`, { preserveScroll: true, onSuccess: () => (editing.value = null), onError: () => focus_first_error() });
-}
 </script>
 
 <template>
@@ -111,7 +92,7 @@ function save() {
                 <span class="wording-changed">
                     Reaches {{ plural(reaches, 'clinic', 'clinics') }} now<template v-if="message?.own_clinics">; {{ plural(message.own_clinics, 'clinic', 'clinics') }} with their own words are told</template>.
                 </span>
-                <ActionButton action="cancel" @click="editing = null" />
+                <ActionButton action="cancel" @click="close" />
                 <ActionButton action="save" type="submit" form="wordingForm" :disabled="!form.isDirty || form.processing">Save as a new version</ActionButton>
             </template>
         </Modal>

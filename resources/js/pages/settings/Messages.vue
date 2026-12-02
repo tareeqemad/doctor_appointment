@@ -5,40 +5,30 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import WordingEditor from '@/components/messages/WordingEditor.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import SettingsSection from '@/components/settings/SettingsSection.vue';
-import { focus_first_error } from '@/autofocus';
+import { useWordingEditor } from '@/composables/useWordingEditor';
 import { useWords } from '@/composables/useWords';
-import { router, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { router } from '@inertiajs/vue3';
+import { computed } from 'vue';
 
 const { w } = useWords();
 
 const props = defineProps({
+    groups: Array,
     messages: Array,
     tokens: Array,
     privacy: String,
 });
 
-const groups = [
-    { key: 'booking', title: 'When it’s booked', description: w('Booked, a first :visit, a request, a move. These also say how to stop texts.') },
-    { key: 'before', title: w('Before the :visit'), description: w('The reminder, and the way into a video :visit.') },
-    { key: 'changes', title: 'Changes and cancellations', description: w('These must reach them: if no text or email can, someone on your team is asked to call.') },
-];
-const inGroup = (key) => props.messages.filter((message) => message.group === key);
+/** What each group of messages is for, beside it. */
+const about = {
+    booking: w('Booked, a first :visit, a request, a move. These also say how to stop texts.'),
+    before: w('The reminder, and the way into a video :visit.'),
+    changes: w('These must reach them: if no text or email can, someone on your team is asked to call.'),
+};
 
-const editing = ref(null);
-const isOpen = computed({ get: () => editing.value !== null, set: (open) => !open && (editing.value = null) });
-const form = useForm({ subject: '', body: '', seen: '' });
-/** Always the row as the page has it now (after a save, the server's). */
-const message = computed(() => props.messages.find((m) => m.kind === editing.value));
+const { editing, isOpen, message, form, inGroup, open, save, close } = useWordingEditor(props, '/settings/messages');
 const isOwn = computed(() => message.value?.status.value !== 'suggested');
 const isSuggestion = computed(() => form.subject === message.value?.suggested.subject && form.body === message.value?.suggested.body);
-
-function open(row) {
-    editing.value = row.kind;
-    form.defaults({ subject: row.subject, body: row.body, seen: row.seen });
-    form.reset();
-    form.clearErrors();
-}
 
 /** Into the editor, to read or change before saving: saved as is, the clinic follows the suggestion again. */
 function startFromSuggestion() {
@@ -46,18 +36,14 @@ function startFromSuggestion() {
     form.body = message.value.suggested.body;
 }
 
-function save() {
-    form.put(`/settings/messages/${editing.value}`, { preserveScroll: true, onSuccess: () => (editing.value = null), onError: () => focus_first_error() });
-}
-
 function keepMine() {
-    router.post(`/settings/messages/${editing.value}/keep`, {}, { preserveScroll: true, onSuccess: () => (editing.value = null) });
+    router.post(`/settings/messages/${editing.value}/keep`, {}, { preserveScroll: true, onSuccess: close });
 }
 </script>
 
 <template>
     <SettingsLayout title="Message wording" :description="w('What each message to :people says. The suggested words read right at every privacy level; change any of them to sound like you.')">
-        <SettingsSection v-for="group in groups" :key="group.key" :title="group.title" :description="group.description">
+        <SettingsSection v-for="group in groups" :key="group.key" :title="group.title" :description="about[group.key]">
             <ul class="wording-list">
                 <li v-for="row in inGroup(group.key)" :key="row.kind">
                     <button type="button" class="wording-row" @click="open(row)">
@@ -94,7 +80,7 @@ function keepMine() {
             <template #footer>
                 <span v-if="message?.changed_by" class="wording-changed">Your words: {{ message.changed_by }}, {{ message.changed_at }}</span>
                 <ActionButton v-if="isOwn && !isSuggestion" action="reset" subtle @click="startFromSuggestion" />
-                <ActionButton action="cancel" @click="editing = null" />
+                <ActionButton action="cancel" @click="close" />
                 <ActionButton action="save" type="submit" form="wordingForm" :disabled="!form.isDirty || form.processing" />
             </template>
         </Modal>

@@ -23,13 +23,15 @@ class PatientTextsController extends Controller
 
     public function show(): Response
     {
+        // each level as a client would read it, from the words the messages are made of
+        [$booked, $reminder, $name] = [MessageWords::for(MessageKind::Booked, tenant_id()), MessageWords::for(MessageKind::Reminder, tenant_id()), ClinicSettings::current()->messageName()];
+
         return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['message_privacy' => 'What messages say', 'message_name' => 'Name messages start with', 'reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a :person\'s text'], [
             'clinic' => Organization::current()->name,
-            // each level as a client would read it, from the words the messages are made of
-            'privacyLevels' => collect(MessagePrivacy::cases())->map(fn (MessagePrivacy $level) => [
-                'value' => $level->value, 'label' => $level->label(), 'description' => $level->description(),
-                'booked' => MessageWords::sample(MessageKind::Booked, $level, MessageWords::for(MessageKind::Booked, tenant_id()), ClinicSettings::current()->messageName()),
-                'reminder' => MessageWords::sample(MessageKind::Reminder, $level, MessageWords::for(MessageKind::Reminder, tenant_id()), ClinicSettings::current()->messageName()),
+            'privacyLevels' => collect(MessagePrivacy::options())->map(fn (array $level) => [
+                ...$level,
+                'booked' => MessageWords::sample(MessageKind::Booked, MessagePrivacy::from($level['value']), $booked, $name),
+                'reminder' => MessageWords::sample(MessageKind::Reminder, MessagePrivacy::from($level['value']), $reminder, $name),
             ]),
             'suggestedReply' => ClinicSettings::DEFAULT_TEXT_REPLY,
             'pulseNotReady' => self::pulseNotReady(),

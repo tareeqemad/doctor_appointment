@@ -37,6 +37,12 @@ enum MessagePrivacy: string
         };
     }
 
+    /** @return list<array{value: string, label: string, description: string}> each level, to choose from */
+    public static function options(): array
+    {
+        return array_map(fn (self $level) => ['value' => $level->value, 'label' => $level->label(), 'description' => $level->description()], self::cases());
+    }
+
     /** Says who the session is with. */
     public function namesProvider(): bool
     {

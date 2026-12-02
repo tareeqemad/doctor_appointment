@@ -30,11 +30,9 @@ class MessageWordingController extends Controller
         $suggestions = MessageWords::suggestions();
 
         return Inertia::render('platform/Messages', [
+            'groups' => MessageKind::groups(),
             'messages' => collect(MessageKind::cases())->map(fn (MessageKind $kind) => [
-                'kind' => $kind->value,
-                'label' => clinic_words($kind->label()),
-                'sent_when' => clinic_words($kind->sentWhen()),
-                'group' => $kind->group(),
+                ...$kind->row(),
                 ...($words = $suggestions[$kind->value]),
                 'at' => $words['at']?->diffForHumans(),
                 'seen' => (string) $words['version'],

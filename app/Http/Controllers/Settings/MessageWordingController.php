@@ -24,18 +24,17 @@ class MessageWordingController extends Controller
     public function index(): Response
     {
         $settings = ClinicSettings::current();
+        $name = $settings->messageName();
 
         return Inertia::render('settings/Messages', [
+            'groups' => MessageKind::groups(),
             'messages' => MessageWords::all(tenant_id())->values()->map(fn (array $words) => [
-                'kind' => $words['kind']->value,
-                'label' => clinic_words($words['kind']->label()),
-                'sent_when' => clinic_words($words['kind']->sentWhen()),
-                'group' => $words['kind']->group(),
+                ...$words['kind']->row(),
                 'subject' => $words['subject'],
                 'body' => $words['body'],
                 'seen' => MessageWords::fingerprint($words),
                 'status' => badge(MessageWords::status($words)),
-                'example' => MessageWords::sample($words['kind'], $settings->message_privacy, $words, $settings->messageName()),
+                'example' => MessageWords::sample($words['kind'], $settings->message_privacy, $words, $name),
                 'suggested' => [...array_intersect_key($words['suggested'], array_flip(['subject', 'body'])), 'at' => $words['suggested']['at']?->diffForHumans()],
                 'changed_by' => $words['own']?->updatedBy?->name,
                 'changed_at' => $words['own']?->updated_at->diffForHumans(),
@@ -51,15 +50,19 @@ class MessageWordingController extends Controller
         $words = $request->words();
 
         $isOwn = DB::transaction(function () use ($request, $kind, $words) {
-            $current = $this->lockedCurrent($kind, $request->input('seen'));
-            $suggested = $current['suggested'];
+            $own = MessageWording::where('kind', $kind)->lockForUpdate()->first();
+            $suggested = MessageWords::suggestions()[$kind->value];
+            $current = $own?->only('subject', 'body') ?? $suggested;
+            if (! hash_equals(MessageWords::fingerprint($current), $request->input('seen'))) {
+                throw ValidationException::withMessages(['seen' => 'Someone changed these words meanwhile. Close this, look at them, then make your change again.']);
+            }
 
             if ($words['subject'] === $suggested['subject'] && $words['body'] === $suggested['body']) {
-                $current['own']?->delete();
+                $own?->delete();
 
                 return false;
             }
-            ($current['own'] ?? new MessageWording(['kind' => $kind]))->fill([...$words, 'based_on_version' => $suggested['version']])->save();
+            ($own ?? new MessageWording(['kind' => $kind]))->fill([...$words, 'based_on_version' => $suggested['version']])->save();
 
             return true;
         });
@@ -81,18 +84,5 @@ class MessageWordingController extends Controller
         MessageWording::where('kind', $kind)->firstOrFail()->update(['based_on_version' => MessageWords::suggestions()[$kind->value]['version']]);
 
         return back()->with('success', 'Kept your words.');
-    }
-
-    /** @return array{kind: MessageKind, subject: string, body: string, own: ?MessageWording, suggested: array{subject: string, body: string, version: int}} */
-    private function lockedCurrent(MessageKind $kind, string $seen): array
-    {
-        MessageWording::where('kind', $kind)->lockForUpdate()->first();
-        $current = MessageWords::all(tenant_id())[$kind->value];
-
-        if (! hash_equals(MessageWords::fingerprint($current), $seen)) {
-            throw ValidationException::withMessages(['seen' => 'Someone changed these words meanwhile. Close this, look at them, then make your change again.']);
-        }
-
-        return $current;
     }
 }

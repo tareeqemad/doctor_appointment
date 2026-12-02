@@ -152,8 +152,8 @@ class PatientController extends Controller
                 'referral' => $chart->referral_source ? collect(constants('referral_sources'))->firstWhere('value', $chart->referral_source)['label'] ?? $chart->referral_source : null,
                 'referral_note' => $chart->referral_note,
             ],
-            'privacyLevels' => fn () => request()->user()->can('patients.edit') ? collect(MessagePrivacy::cases())->map(fn (MessagePrivacy $level) => ['value' => $level->value, 'label' => $level->label(), 'description' => $level->description()]) : null,
-            'emailConsent' => fn () => request()->user()->can('patients.edit') ? ['disclosure' => ChangeEmailConsent::DISCLOSURE, 'takes_texts' => $chart->textablePhone() !== null] : null,
+            'privacyLevels' => fn () => request()->user()->can('patients.edit') ? MessagePrivacy::options() : null,
+            'emailConsent' => fn () => request()->user()->can('patients.edit') ? ['disclosure' => ChangeEmailConsent::DISCLOSURE, 'takes_texts' => $clinicTexts && $chart->phones->contains('can_receive_sms', true)] : null,
             'referralSources' => fn () => constants('referral_sources'),
             'endedCareReasons' => fn () => constants('ended_care_reasons'),
             'endedCare' => $chart->ended_care_on ? [
