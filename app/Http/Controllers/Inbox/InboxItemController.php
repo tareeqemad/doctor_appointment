@@ -186,7 +186,7 @@ class InboxItemController extends Controller
         return $patient ? [
             'ulid' => $patient->ulid,
             'name' => $patient->full_name,
-            'detail' => "DOB {$patient->date_of_birth->format('m/d/Y')} · MRN {$patient->mrn}",
+            'detail' => patient_id_line($patient),
             'phone' => $patient->primaryPhone?->formatted,
         ] : null;
     }

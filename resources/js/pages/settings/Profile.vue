@@ -1,10 +1,13 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import FilterField from '@/components/index/FilterField.vue';
 import SaveBar from '@/components/settings/SaveBar.vue';
 import SettingsHistory from '@/components/settings/SettingsHistory.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import SettingsSection from '@/components/settings/SettingsSection.vue';
 import { useSettingsForm } from '@/composables/useSettingsForm';
+
+const { w } = useWords();
 
 const props = defineProps({
     values: Object,
@@ -18,7 +21,7 @@ const zoneName = (value) => props.timezones.find((z) => z.value === value)?.labe
 </script>
 
 <template>
-    <SettingsLayout title="Clinic profile" description="Who the clinic is: the name patients see, the details on claims, its home time zone.">
+    <SettingsLayout title="Clinic profile" :description="w('Who the clinic is: the name :people see, the details on claims, its home time zone.')">
         <template #actions>
             <SettingsHistory
                 :history="history"
@@ -29,7 +32,7 @@ const zoneName = (value) => props.timezones.find((z) => z.value === value)?.labe
 
         <SettingsSection title="Clinic" description="The name is on every text, the booking page and Pulse's greeting. The legal name and NPI go on claims.">
             <div class="form-grid">
-                <FilterField label="Name patients see" for="profileName" :error="form.errors.name">
+                <FilterField :label="w('Name :people see')" for="profileName" :error="form.errors.name">
                     <input id="profileName" v-model="form.name" v-autofocus class="form-control" :class="{ 'is-invalid': form.errors.name }" maxlength="150" />
                 </FilterField>
                 <FilterField label="Legal name" for="profileLegal" :error="form.errors.legal_name">

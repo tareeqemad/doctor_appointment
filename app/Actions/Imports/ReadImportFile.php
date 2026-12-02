@@ -69,7 +69,7 @@ class ReadImportFile
             fclose($handle);
 
             if ($line === 1) {
-                throw ValidationException::withMessages(['file' => 'The file has no clients under its first line.']);
+                throw ValidationException::withMessages(['file' => clinic_words('The file has no :people under its first line.')]);
             }
 
             return $import;

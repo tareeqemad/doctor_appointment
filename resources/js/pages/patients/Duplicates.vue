@@ -1,8 +1,11 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import { router } from '@inertiajs/vue3';
+
+const { w } = useWords();
 
 defineProps({
     pairs: Array,
@@ -19,7 +22,7 @@ const different = (pair) => router.post('/patients/duplicates/dismiss', { keep: 
 </script>
 
 <template>
-    <AppPage title="Possible duplicates" :breadcrumbs="[{ label: 'Patients', url: '/patients' }]" trail>
+    <AppPage title="Possible duplicates" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
         <div class="duplicates-page">
             <p class="form-note">
                 Charts that may be one person: the same date of birth, and the same last name or a phone in common. Look at each pair: keep the right chart and the other merges into it, or

@@ -113,6 +113,8 @@ class WiseMindClinicSeeder extends Seeder
             'late_cancel_hours' => 24,
             'notes_from' => now()->subWeeks(4)->toDateString(),   // her notes before Vistora stay in SessionsHealth
             'note_format' => 'soap',
+            'people_term' => 'client',   // a therapy practice: clients, not patients
+            'show_mrn' => false,         // she has never used record numbers
             'late_cancel_policy' => 'Cancelling with less than 24 hours\' notice, or not logging in within 15 minutes of the start, is charged 100% of the session fee.',
             'text_reply' => 'Thanks for your text. We typically respond within one business day. This is not a crisis service: if you are in danger, call 911, or call or text 988.',
         ]);

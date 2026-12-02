@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\PeopleTerm;
 use App\Enums\Permission;
 use App\Models;
 use App\Models\User;
@@ -91,6 +92,12 @@ class AppServiceProvider extends ServiceProvider
         // Header and sidebar share one picture of the signed-in user and their workspace.
         $this->app->scoped(ShellComposer::class);
         View::composer(['components.layouts.app.header', 'components.layouts.app.sidebar'], ShellComposer::class);
+        // How the clinic's screens speak and what they show (clinic_words(), patient_id_line()), read once per request.
+        $this->app->scoped('clinic.display', function () {
+            $settings = tenant_id() !== null ? Models\ClinicSettings::current() : null;
+
+            return ['people' => ($settings->people_term ?? PeopleTerm::Patient)->words(), 'showMrn' => $settings->show_mrn ?? true];
+        });
         // What waits for the signed-in person, counted once per request (sidebar badges, dashboard).
         $this->app->scoped(WaitingWork::class, fn () => new WaitingWork(auth()->user()));
 

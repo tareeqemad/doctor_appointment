@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
@@ -8,6 +9,8 @@ import BarList from '@/components/charts/BarList.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     stage: String,
@@ -74,10 +77,10 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
 </script>
 
 <template>
-    <AppPage title="Journey" :breadcrumbs="[{ label: 'Patients', url: '/patients' }]" trail>
+    <AppPage title="Journey" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
         <template v-if="providers.length > 1" #actions>
-            <select class="form-select journey-provider" aria-label="Whose clients" :value="provider ?? ''" @change="pickProvider($event.target.value)">
-                <option value="">Everyone's clients</option>
+            <select class="form-select journey-provider" :aria-label="w('Whose :people')" :value="provider ?? ''" @change="pickProvider($event.target.value)">
+                <option value="">{{ w('Everyone\'s :people') }}</option>
                 <option v-for="p in providers" :key="p.value" :value="p.value">{{ p.label }}</option>
             </select>
         </template>
@@ -114,7 +117,7 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                         data="clients"
                         :rows="clients.data"
                         :total="current.count"
-                        noun="client"
+                        :noun="w(':person')"
                         :columns="headers"
                         empty-icon="ti ti-route"
                         :empty-message="emptyMessage"
@@ -139,20 +142,20 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
 
             <div class="col-xl-4">
                 <Card title="From first contact to care">
-                    <p class="form-note">New clients of the last {{ funnel.days }} days, and how far each got.</p>
+                    <p class="form-note">{{ w('New :people of the last') }} {{ funnel.days }} days, and how far each got.</p>
                     <BarList :items="funnelSteps" keep-order />
                 </Card>
 
-                <Card title="Where clients come from" class="mt-3">
-                    <p class="form-note">New clients in the last 12 months ({{ newClients }}), and how many came to a session.</p>
+                <Card :title="w('Where :people come from')" class="mt-3">
+                    <p class="form-note">{{ w('New :people in the last 12 months (') }}{{ newClients }}), and how many came to a session.</p>
                     <BarList v-if="sources.length" :items="sources" />
-                    <p v-else class="text-muted mb-0">No new clients yet.</p>
+                    <p v-else class="text-muted mb-0">{{ w('No new :people yet.') }}</p>
                     <template #footer>
                         <small class="text-muted">Set on the chart, asked on the online booking page, or read from an imported list.</small>
                     </template>
                 </Card>
 
-                <Card title="Why clients leave" class="mt-3">
+                <Card :title="w('Why :people leave')" class="mt-3">
                     <p class="form-note">Care ended in the last 12 months, by the reason given.</p>
                     <BarList v-if="whyTheyLeft.length" :items="whyTheyLeft" />
                     <p v-else class="text-muted mb-0">No one's care has ended yet.</p>

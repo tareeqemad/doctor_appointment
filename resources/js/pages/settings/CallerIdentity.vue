@@ -1,10 +1,13 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import SaveBar from '@/components/settings/SaveBar.vue';
 import SettingsHistory from '@/components/settings/SettingsHistory.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import SettingsSection from '@/components/settings/SettingsSection.vue';
 import { useSettingsForm } from '@/composables/useSettingsForm';
 import { computed } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     values: Object,
@@ -42,7 +45,7 @@ const label = (field, value) => (field === 'identity_check' ? (props.checks.find
             </div>
             <label v-if="isWeaker" class="settings-confirm">
                 <input v-model="form.confirm_weaker" type="checkbox" class="form-check-input" />
-                <span>I understand Pulse will ask callers less than before, so someone with a patient's details could hear or change their visits.</span>
+                <span>{{ w('I understand Pulse will ask callers less than before, so someone with a :person\'s details could hear or change their visits.') }}</span>
             </label>
             <p v-if="form.errors.confirm_weaker" class="settings-warning">{{ form.errors.confirm_weaker }}</p>
         </SettingsSection>

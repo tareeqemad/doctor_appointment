@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
@@ -13,6 +14,8 @@ import IndexTable from '@/components/index/IndexTable.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     templates: Object,
@@ -319,7 +322,7 @@ const save = () => {
                                     <input v-model="form.blocks[b.index].can_agent_book" class="form-check-input" type="checkbox" :disabled="b.block_type === 'non_bookable'" />
                                     <span class="form-check-label"><i class="ti ti-robot" aria-hidden="true"></i> Pulse</span>
                                 </label>
-                                <label class="form-check week-block-pulse" :title="'Patients can book this time online'">
+                                <label class="form-check week-block-pulse" :title="w(':People can book this time online')">
                                     <input v-model="form.blocks[b.index].can_patient_book" class="form-check-input" type="checkbox" :disabled="b.block_type === 'non_bookable'" />
                                     <span class="form-check-label"><i class="ti ti-world" aria-hidden="true"></i> Online</span>
                                 </label>

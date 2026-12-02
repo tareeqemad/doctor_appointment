@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import Card from '@/components/Card.vue';
@@ -6,6 +7,8 @@ import FilterField from '@/components/index/FilterField.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, watch } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     imports: Array,
@@ -49,13 +52,12 @@ onBeforeUnmount(() => clearInterval(timer));
 </script>
 
 <template>
-    <SettingsLayout title="Import clients" bare>
+    <SettingsLayout :title="w('Import :people')" bare>
         <template v-if="!current">
-            <Card title="Import a client list">
+            <Card :title="w('Import a :person list')">
                 <form id="uploadForm" class="form-grid" novalidate @submit.prevent="sendFile">
                     <p class="form-note is-wide">
-                        <i class="ti ti-info-circle" aria-hidden="true"></i> A CSV file with one client per line and the column names on the first line (export it from your old system, Excel or
-                        Google Sheets). Nothing is created until you check the list and choose Import. Texts are allowed only for clients the list says agreed to them.
+                        <i class="ti ti-info-circle" aria-hidden="true"></i> {{ w('A CSV file with one :person per line and the column names on the first line (export it from your old system, Excel or Google Sheets). Nothing is created until you check the list and choose Import. Texts are allowed only for :people the list says agreed to them.') }}
                     </p>
                     <FilterField label="Where the list comes from" for="importSource" :error="upload.errors.source_system">
                         <input
@@ -98,7 +100,7 @@ onBeforeUnmount(() => clearInterval(timer));
                 </template>
                 <p class="form-note">
                     <i class="ti ti-file-spreadsheet" aria-hidden="true"></i> From {{ current.source }} · {{ STATUS[current.status] }}
-                    <template v-if="current.status === 'done'"> · {{ count(current.counts, 'imported') }} clients imported</template>
+                    <template v-if="current.status === 'done'"> · {{ count(current.counts, 'imported') }} {{ w(':people imported') }}</template>
                 </p>
 
                 <template v-if="current.status === 'mapping'">
@@ -132,9 +134,9 @@ onBeforeUnmount(() => clearInterval(timer));
                     <template v-if="current.checked">
                         <h3 class="import-step">2. Import</h3>
                         <p>
-                            <b>{{ ready }}</b> clients ready to import<template v-if="leftOut">, <b>{{ leftOut }}</b> left out (below)</template>.
+                            <b>{{ ready }}</b> {{ w(':people ready to import') }}<template v-if="leftOut">, <b>{{ leftOut }}</b> left out (below)</template>.
                         </p>
-                        <ActionButton action="import" :disabled="!ready" @click="run">Import {{ ready }} clients</ActionButton>
+                        <ActionButton action="import" :disabled="!ready" @click="run">Import {{ ready }} {{ w(':people') }}</ActionButton>
                     </template>
                 </template>
 

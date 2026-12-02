@@ -31,6 +31,8 @@ class HandleInertiaRequests extends Middleware
             'settingsNav' => fn () => $request->routeIs('settings.*') && $request->user() ? SettingsMap::forUser($request->user()) : null,
             // the sidebar counts, refreshed on every visit (resources/js/shell.js puts them in the Blade menu)
             'waiting' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app(WaitingWork::class)->badges() : null,
+            // the clinic's word for the people it sees, and whether record numbers show (useWords.js)
+            'display' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app('clinic.display') : null,
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

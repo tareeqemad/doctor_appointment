@@ -37,7 +37,7 @@ class StoreAppointmentRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'patient.required' => 'Choose the patient.',
+            'patient.required' => clinic_words('Choose the :person.'),
             'starts_at.required' => 'Choose a time.',
         ];
     }

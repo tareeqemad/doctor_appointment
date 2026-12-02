@@ -36,6 +36,8 @@ return new class extends Migration
             $table->string('note_format', 15)->default('soap');               // NoteFormat a new progress note starts in (the provider can switch)
             $table->date('notes_from')->default(DB::raw('CURRENT_DATE'));     // visits from this day need a note (earlier ones live in the old system)
             $table->boolean('ai_note_drafts')->default(false);              // a provider may have the model draft a note from their own summary (DraftNote); off until the clinic turns it on
+            $table->string('people_term', 10)->default('patient');           // PeopleTerm: what the screens call the people seen (patient | client)
+            $table->boolean('show_mrn')->default(true);                       // record numbers on screens (a small practice may not use them)
             $table->smallInteger('note_due_days')->default(3);                // a session's note is overdue this many days after it (Notes, the dashboard)
             $table->string('late_cancel_policy', 200)->nullable();            // what applies then, in the clinic's words
             $table->smallInteger('reminder_hours')->default(24);              // a text this long before each visit (0 = none)
@@ -163,6 +165,7 @@ return new class extends Migration
         Constraint::check('clinic_settings', 'hours_in_range', 'late_cancel_hours BETWEEN 0 AND 168 AND reminder_hours BETWEEN 0 AND 168');
         Constraint::in('clinic_settings', 'follow_up_after_days', [0, 14, 21, 30, 45, 60]);
         Constraint::in('clinic_settings', 'note_format', ['soap', 'dap', 'birp', 'narrative']);
+        Constraint::in('clinic_settings', 'people_term', ['patient', 'client']);
         Constraint::check('clinic_settings', 'late_cancel_has_policy', 'late_cancel_hours = 0 OR late_cancel_policy IS NOT NULL');
         Constraint::check('clinic_settings', 'valid_alert_phone', "urgent_alert_phone IS NULL OR urgent_alert_phone ~ '^\\+1[0-9]{10}$'");
         Constraint::in('clinic_settings', 'identity_check', ['name_and_dob', 'code_when_risky', 'code_always']);

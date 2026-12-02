@@ -9,6 +9,7 @@
 
 use App\Contracts\HasBadge;
 use App\Models\ConstantDetail;
+use App\Models\Patient;
 use App\Support\Tenancy\TenantContext;
 
 if (! function_exists('badge')) {
@@ -56,6 +57,25 @@ if (! function_exists('phone_hint')) {
     function phone_hint(string $number): string
     {
         return 'ending in '.substr($number, -4);
+    }
+}
+
+if (! function_exists('clinic_words')) {
+    /**
+     * Text in the clinic's own words: ":People" → "Clients" when the clinic says client (Settings → Words
+     * & display). :person, :people, and their capitalised forms, as Laravel's replacements work.
+     */
+    function clinic_words(string $text): string
+    {
+        return __($text, app('clinic.display')['people']);
+    }
+}
+
+if (! function_exists('patient_id_line')) {
+    /** What tells two people of the same name apart on a screen: "DOB 03/12/1990 · MRN-123", the MRN only when the clinic shows it. */
+    function patient_id_line(Patient $patient): string
+    {
+        return "DOB {$patient->date_of_birth->format('m/d/Y')}".(app('clinic.display')['showMrn'] ? " · MRN {$patient->mrn}" : '');
     }
 }
 

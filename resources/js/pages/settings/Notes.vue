@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import DateInput from '@/components/DateInput.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import SaveBar from '@/components/settings/SaveBar.vue';
@@ -7,6 +8,8 @@ import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import SettingsSection from '@/components/settings/SettingsSection.vue';
 import { useSettingsForm } from '@/composables/useSettingsForm';
 import { computed } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     values: Object,
@@ -28,7 +31,7 @@ const show = (field, value) =>
             <SettingsHistory :history="history" :format="show" @restore="(field, value) => (form[field] = value)" />
         </template>
 
-        <SettingsSection title="Note format" description="A provider's new note starts in the format they last used for that client; a client's first note starts in this one. Anyone can switch format on the note.">
+        <SettingsSection title="Note format" :description="w('A provider\'s new note starts in the format they last used for that :person; a :person\'s first note starts in this one. Anyone can switch format on the note.')">
             <div class="form-grid">
                 <FilterField label="New notes start as" for="notesFormat" :error="form.errors.note_format">
                     <select id="notesFormat" v-model="form.note_format" class="form-select" :class="{ 'is-invalid': form.errors.note_format }">
@@ -63,7 +66,7 @@ const show = (field, value) =>
             </label>
             <ul class="settings-hint notes-ai-promises">
                 <li><i class="ti ti-microphone-off" aria-hidden="true"></i> Nothing is recorded. Only the lines the provider types are sent, never the chart.</li>
-                <li><i class="ti ti-user-off" aria-hidden="true"></i> The client's name is taken out before anything is sent.</li>
+                <li><i class="ti ti-user-off" aria-hidden="true"></i> {{ w('The :person\'s name is taken out before anything is sent.') }}</li>
                 <li><i class="ti ti-shield-lock" aria-hidden="true"></i> Sent to Anthropic under a business associate agreement (BAA); your data is not used to train AI.</li>
                 <li><i class="ti ti-writing" aria-hidden="true"></i> AI only rewrites what was typed: it adds no symptoms, diagnoses or risk statements. Every draft is reviewed and signed by the provider, and marked as drafted.</li>
             </ul>

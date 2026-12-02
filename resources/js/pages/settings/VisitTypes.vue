@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
@@ -11,6 +12,8 @@ import IndexTable from '@/components/index/IndexTable.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     types: Object,
@@ -176,7 +179,7 @@ const save = () => {
                         <span v-if="row.can_agent_book" class="chip"><i class="ti ti-robot" aria-hidden="true"></i> Pulse</span>
                         <span v-if="row.can_patient_book" class="chip"><i class="ti ti-world" aria-hidden="true"></i> Online</span>
                         <span v-if="row.approval_policy !== 'never'" class="chip" :title="`Approval: ${row.approval_policy_label}`">{{
-                            row.approval_policy === 'always' ? 'Approval' : 'Approval: new patients'
+                            row.approval_policy === 'always' ? 'Approval' : w('Approval: new :people')
                         }}</span>
                         <span v-for="(label, flag) in RULES" v-show="row[flag]" :key="flag" class="chip">{{ label }}</span>
                     </td>
@@ -197,7 +200,7 @@ const save = () => {
                         class="form-control"
                         :class="{ 'is-invalid': form.errors.name }"
                         maxlength="100"
-                        placeholder="New patient visit"
+                        :placeholder="w('New :person visit')"
                     />
                 </FilterField>
                 <FilterField label="Short code" for="typeCode" :error="form.errors.code">
@@ -343,7 +346,7 @@ const save = () => {
                 <label v-if="editing?.waiting_requests && form.approval_policy === 'never' && editing.approval_policy !== 'never'" class="form-check is-wide">
                     <input v-model="form.approve_waiting" class="form-check-input" type="checkbox" />
                     <span class="form-check-label"
-                        >Also approve the {{ editing.waiting_requests }} {{ editing.waiting_requests === 1 ? 'request' : 'requests' }} waiting for this type (each patient gets a text)</span
+                        >Also approve the {{ editing.waiting_requests }} {{ editing.waiting_requests === 1 ? 'request' : 'requests' }} {{ w('waiting for this type (each :person gets a text)') }}</span
                     >
                 </label>
                 <div class="is-wide form-checks">
@@ -353,7 +356,7 @@ const save = () => {
                     </label>
                     <label class="form-check form-switch">
                         <input v-model="form.can_patient_book" class="form-check-input" type="checkbox" role="switch" />
-                        <span class="form-check-label">Patients can book it online</span>
+                        <span class="form-check-label">{{ w(':People can book it online') }}</span>
                     </label>
                     <label class="form-check form-switch">
                         <input v-model="form.is_referral_required" class="form-check-input" type="checkbox" role="switch" />

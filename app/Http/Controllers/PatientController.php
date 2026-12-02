@@ -66,7 +66,7 @@ class PatientController extends Controller
             // charts that may be one person, for someone who can merge them
             'possibleDuplicates' => fn () => request()->user()->can('patients.edit') ? PossibleDuplicates::count() : 0,
             'figures' => fn () => [
-                ['label' => 'Total patients', 'value' => Patient::count()],
+                ['label' => clinic_words('Total :people'), 'value' => Patient::count()],
                 ['label' => 'Active', 'value' => Patient::where('status', PatientStatus::Active)->count(), 'tone' => 'success'],
                 ['label' => 'New this month', 'value' => Patient::where('created_at', '>=', now()->startOfMonth())->count(), 'tone' => 'primary'],
             ],

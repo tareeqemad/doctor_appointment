@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
@@ -9,6 +10,8 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
+
+const { w, showMrn } = useWords();
 
 const props = defineProps({
     patient: Object,
@@ -48,7 +51,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
 </script>
 
 <template>
-    <AppPage :title="patient.name" :subtitle="`${patient.mrn} · born ${patient.born} · ${patient.sex}`" :breadcrumbs="[{ label: 'Patients', url: '/patients' }]" trail>
+    <AppPage :title="patient.name" :subtitle="[showMrn() && patient.mrn, `born ${patient.born}`, patient.sex].filter(Boolean).join(' · ')" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
         <template #actions>
             <StatusBadge :status="patient.status" />
             <ActionButton v-if="canBook" action="add" size="sm" @click="router.get('/appointments/calendar', { view: 'week', book: patient.ulid })">Book visit</ActionButton>

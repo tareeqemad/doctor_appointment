@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import DateInput from '@/components/DateInput.vue';
@@ -11,6 +12,8 @@ import IndexTable from '@/components/index/IndexTable.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
+
+const { w, showMrn } = useWords();
 
 const props = defineProps({
     patients: Object,
@@ -26,8 +29,8 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 </script>
 
 <template>
-    <AppPage title="Patients" trail>
-        <Card class="index-card" title="Patients" flush>
+    <AppPage :title="w(':People')" trail>
+        <Card class="index-card" :title="w(':People')" flush>
             <template v-if="possibleDuplicates" #actions>
                 <Link href="/patients/duplicates" class="plain-link"
                     ><i class="ti ti-copy" aria-hidden="true"></i> {{ possibleDuplicates > 50 ? '50+' : possibleDuplicates }} possible duplicate
@@ -43,7 +46,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                         type="search"
                         class="form-control"
                         :class="{ 'is-invalid': filters.form.errors.search }"
-                        placeholder="Name, MRN or phone"
+                        :placeholder="showMrn() ? 'Name, MRN or phone' : 'Name or phone'"
                         autocomplete="off"
                     />
                 </FilterField>
@@ -73,11 +76,11 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
                 data="patients"
                 :rows="patients.data"
                 :total="total"
-                noun="patient"
-                :columns="['Patient', 'Date of birth', 'Phone', 'Last session', 'Next session', 'Status']"
+                :noun="w(':person')"
+                :columns="[w(':Person'), 'Date of birth', 'Phone', 'Last session', 'Next session', 'Status']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-users"
-                empty-message="No patients yet. Registered patients will appear here."
+                :empty-message="w('No :people yet. Registered :people will appear here.')"
                 @clear="filters.clear"
             >
                 <template #row="{ row }">

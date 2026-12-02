@@ -61,7 +61,7 @@ final class InboxContext
     public function forRequest(Appointment $visit, ?CarbonInterface $lastVisitAt): array
     {
         $booked = $this->howBooked($visit);
-        $seen = $lastVisitAt ? $this->fact('Returning · last visit '.$this->day($lastVisitAt)) : $this->fact('New patient');
+        $seen = $lastVisitAt ? $this->fact('Returning · last visit '.$this->day($lastVisitAt)) : $this->fact(clinic_words('New :person'));
 
         return $this->firstFacts($booked && $booked['tone'] === 'warning' ? [$booked, $seen] : [$seen, $booked]);
     }

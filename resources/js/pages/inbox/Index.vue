@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
@@ -10,6 +11,8 @@ import { useIndexFilters } from '@/composables/useIndexFilters';
 import { get_data } from '@/helpers';
 import { InfiniteScroll, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+
+const { w, showMrn } = useWords();
 
 const props = defineProps({
     endedCareReasons: Array,
@@ -338,7 +341,7 @@ watch(
                                     />
                                     <ActionButton action="complete" size="sm" type="submit" :disabled="doneForm.processing">Mark {{ picked.length }} done</ActionButton>
                                 </form>
-                                <ActionButton v-if="!isRequests" action="text-times" size="sm" title="Each patient gets times for their usual visit" @click="textTimesToMany"
+                                <ActionButton v-if="!isRequests" action="text-times" size="sm" :title="w('Each :person gets times for their usual visit')" @click="textTimesToMany"
                                     >Text times to {{ picked.length }}</ActionButton
                                 >
                             </template>
@@ -444,7 +447,7 @@ watch(
 
                             <dl v-if="detail.patient || detail.callback_phone" class="visit-facts inbox-facts">
                                 <template v-if="detail.patient">
-                                    <dt>Patient</dt>
+                                    <dt>{{ w(':Person') }}</dt>
                                     <dd>
                                         <Link :href="`/patients/${detail.patient.ulid}`" class="plain-link">{{ detail.patient.name }}</Link>
                                         <button v-if="!detail.done" type="button" class="plain-link inbox-unlink" @click="unlinkPatient">Not them?</button>
@@ -553,7 +556,7 @@ watch(
                                     v-model="chartSearch"
                                     type="search"
                                     class="form-control form-control-sm"
-                                    placeholder="Name, MRN or phone"
+                                    :placeholder="showMrn() ? 'Name, MRN or phone' : 'Name or phone'"
                                     autocomplete="off"
                                 />
                                 <ul v-if="chartMatches.length" class="patient-matches is-inline">
@@ -600,7 +603,7 @@ watch(
                                 <p class="form-note mb-2"><i class="ti ti-message" aria-hidden="true"></i> Texts with {{ detail.callback_phone }}</p>
                                 <div v-if="detail.texts.length" class="transcript">
                                     <p v-for="(text, t) in detail.texts" :key="t" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
-                                        <b>{{ text.from === 'patient' ? 'Patient' : text.by }} · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
+                                        <b>{{ text.from === 'patient' ? w(':Person') : text.by }} · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
                                         {{ text.body }}
                                     </p>
                                 </div>
@@ -614,7 +617,7 @@ watch(
                                         rows="2"
                                         :maxlength="detail.text_max"
                                         placeholder="Text them back…"
-                                        aria-label="Text to the patient"
+                                        :aria-label="w('Text to the :person')"
                                         @keydown.ctrl.enter="sendText"
                                         @keydown.meta.enter="sendText"
                                     ></textarea>
@@ -634,7 +637,7 @@ watch(
                                 <p v-if="conversation.summary" class="inbox-summary">{{ conversation.summary }}</p>
                                 <div class="transcript">
                                     <p v-for="(message, m) in conversation.messages" :key="m" class="transcript-line" :class="`is-${message.speaker}`">
-                                        <b>{{ message.speaker === 'agent' ? 'Pulse' : conversation.channel === 'voice' ? 'Caller' : 'Patient' }}</b>
+                                        <b>{{ message.speaker === 'agent' ? 'Pulse' : conversation.channel === 'voice' ? 'Caller' : w(':Person') }}</b>
                                         {{ message.content }}
                                     </p>
                                 </div>
@@ -661,7 +664,7 @@ watch(
                                 <ActionButton action="confirm" size="sm" :disabled="Boolean(detail.request.cant_keep)" @click="approve([detail.request.appointment])">Approve</ActionButton>
                             </footer>
                             <footer v-else-if="detail.request?.can_withdraw" class="inbox-detail-actions">
-                                <ActionButton action="cancel-visit" size="sm" title="Cancel the visit and text the patient to call" @click="withdraw">Cancel visit</ActionButton>
+                                <ActionButton action="cancel-visit" size="sm" :title="w('Cancel the visit and text the :person to call')" @click="withdraw">Cancel visit</ActionButton>
                             </footer>
                             <footer v-else-if="detail.is_callback" class="inbox-outcome">
                                 <p class="inbox-outcome-ask">How did it go?</p>

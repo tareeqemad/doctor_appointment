@@ -1,10 +1,13 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import PatientCell from '@/components/PatientCell.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
 import { router } from '@inertiajs/vue3';
+
+const { w } = useWords();
 
 const props = defineProps({
     provider: String,
@@ -34,7 +37,7 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
                 :rows="visits.data"
                 :total="total"
                 noun="note"
-                :columns="['Client', 'Session', 'Visit', 'Provider', 'Note due', '']"
+                :columns="[w(':Person'), 'Session', 'Visit', 'Provider', 'Note due', '']"
                 empty-icon="ti ti-notes"
                 empty-message="All caught up: every session has a signed note."
                 clickable

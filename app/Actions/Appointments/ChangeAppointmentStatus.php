@@ -62,7 +62,7 @@ class ChangeAppointmentStatus
 
         if ($wasRequested) {
             $this->requestTask->close($appointment, match (true) {
-                $next === AppointmentStatus::Cancelled && $appointment->cancelled_by_party === CancellationParty::Patient => 'Withdrawn by the patient',
+                $next === AppointmentStatus::Cancelled && $appointment->cancelled_by_party === CancellationParty::Patient => clinic_words('Withdrawn by the :person'),
                 default => "The visit was {$next->label()}",
             });
         }

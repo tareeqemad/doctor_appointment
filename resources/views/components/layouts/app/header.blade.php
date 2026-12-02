@@ -13,7 +13,7 @@
             <form class="header-search" role="search" action="{{ route('patients.filter') }}" method="POST">
                 @csrf
                 <x-icon name="search" />
-                <input name="search" placeholder="Search patients by name, MRN or phone" type="search" aria-label="Search patients" data-global-search>
+                <input name="search" placeholder="{{ clinic_words('Search :people by name or phone') }}" type="search" aria-label="{{ clinic_words('Search :people') }}" data-global-search>
                 <kbd>/</kbd>
             </form>
         @endcan

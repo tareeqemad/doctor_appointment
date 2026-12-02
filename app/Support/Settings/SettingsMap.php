@@ -22,11 +22,12 @@ final class SettingsMap
         return [
             ['key' => 'clinic', 'label' => 'Clinic', 'icon' => 'ti-building-hospital', 'pages' => [
                 self::page('profile', 'Clinic profile', 'ti-building', 'settings.profile', 'Name, legal name, NPI and time zone.', ['name', 'npi', 'legal', 'time zone', 'timezone'], ['Clinic', 'Time zone']),
-                self::page('locations', 'Locations', 'ti-map-pin', 'settings.locations.index', 'Where patients are seen: address, phone, time zone.', ['address', 'office', 'site', 'branch'], []),
+                self::page('display', 'Words & display', 'ti-typography', 'settings.display', 'Patient or client on every screen, and whether record numbers (MRN) show.', ['patient', 'client', 'wording', 'terminology', 'mrn', 'record number', 'display'], ['What you call them', 'Record numbers']),
+                self::page('locations', 'Locations', 'ti-map-pin', 'settings.locations.index', clinic_words('Where :people are seen: address, phone, time zone.'), ['address', 'office', 'site', 'branch'], []),
             ]],
             ['key' => 'scheduling', 'label' => 'Scheduling', 'icon' => 'ti-calendar-time', 'pages' => [
                 self::page('booking', 'Booking & cancellations', 'ti-calendar-event', 'settings.booking', 'When times start, the online booking link, visit requests, late cancellations.', ['slot', 'step', 'online', 'link', 'website', 'approval', 'approve', 'request', 'returning', 'established', 'late', 'cancel', 'fee', 'no-show policy'], ['Booking times', 'Online booking', 'Visit requests', 'Booked at once', 'Late cancellations']),
-                self::page('texts', 'Patient texts', 'ti-message', 'settings.texts', 'Visit reminders, what patients receive by text, and when.', ['sms', 'text', 'reminder', 'message', 'confirm', 'quiet hours', 'night'], ['Reminders', 'Texting hours']),
+                self::page('texts', clinic_words(':Person texts'), 'ti-message', 'settings.texts', clinic_words('Visit reminders, what :people receive by text, and when.'), ['sms', 'text', 'reminder', 'message', 'confirm', 'quiet hours', 'night'], ['Reminders', 'Texting hours']),
                 self::page('notes', 'Progress notes', 'ti-notes', 'settings.notes', 'The format new notes start in, and which sessions need a note.', ['note', 'notes', 'soap', 'dap', 'birp', 'documentation', 'progress', 'sign'], ['Note format', 'Which sessions need a note']),
                 self::page('visit-types', 'Visit types', 'ti-list-details', 'settings.visit-types.index', 'What can be booked, how long it takes, who offers it, who waits for approval.', ['appointment type', 'duration', 'length', 'telehealth', 'approval', 'new patients'], []),
             ]],
@@ -42,7 +43,7 @@ final class SettingsMap
             ]],
             ['key' => 'data', 'label' => 'Data', 'icon' => 'ti-database', 'pages' => [
                 self::page('lookup-lists', 'Lookup lists', 'ti-list', 'settings.constants.index', 'The choices in forms: languages, relationships, reasons.', ['constants', 'dropdown', 'options', 'languages', 'specialties'], []),
-                self::page('import', 'Import clients', 'ti-file-import', 'settings.import.index', 'Bring your client list from another system (a CSV file).', ['csv', 'excel', 'spreadsheet', 'migrate', 'import', 'clients', 'patients'], []),
+                self::page('import', clinic_words('Import :people'), 'ti-file-import', 'settings.import.index', clinic_words('Bring your :person list from another system (a CSV file).'), ['csv', 'excel', 'spreadsheet', 'migrate', 'import', 'clients', 'patients'], []),
                 self::page('audit-log', 'Audit log', 'ti-history', null, 'Who saw or changed what, for HIPAA.', ['hipaa', 'audit', 'access log'], []),
             ]],
         ];

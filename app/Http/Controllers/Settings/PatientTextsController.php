@@ -20,7 +20,7 @@ class PatientTextsController extends Controller
 
     public function show(): Response
     {
-        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a patient\'s text'], [
+        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => clinic_words('Reply to a :person\'s text')], [
             'clinic' => Organization::current()->name,
             'suggestedReply' => ClinicSettings::DEFAULT_TEXT_REPLY,
             'pulseNotReady' => self::pulseNotReady(),

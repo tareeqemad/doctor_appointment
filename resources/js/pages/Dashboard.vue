@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import KpiTile from '@/components/KpiTile.vue';
@@ -8,6 +9,8 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import ColumnChart from '@/components/charts/ColumnChart.vue';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     today: String,
@@ -80,7 +83,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
                     <thead>
                         <tr>
                             <th>Time</th>
-                            <th>Patient</th>
+                            <th>{{ w(':Person') }}</th>
                             <th>Visit</th>
                             <th>Provider</th>
                             <th>Status</th>

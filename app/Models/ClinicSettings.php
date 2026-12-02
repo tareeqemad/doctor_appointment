@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\IdentityCheck;
 use App\Enums\NoteFormat;
+use App\Enums\PeopleTerm;
 use App\Enums\UnansweredRequest;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuthors;
@@ -27,6 +28,8 @@ use RuntimeException;
  * @property NoteFormat $note_format
  * @property Carbon $notes_from
  * @property int $note_due_days
+ * @property PeopleTerm $people_term
+ * @property bool $show_mrn
  * @property ?string $late_cancel_policy
  * @property int $reminder_hours
  * @property ?string $urgent_alert_phone
@@ -103,6 +106,8 @@ class ClinicSettings extends Model
             'notes_from' => 'date',
             'ai_note_drafts' => 'boolean',
             'note_due_days' => 'integer',
+            'people_term' => PeopleTerm::class,
+            'show_mrn' => 'boolean',
             'reminder_hours' => 'integer',
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',

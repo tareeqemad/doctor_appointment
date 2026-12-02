@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
@@ -12,6 +13,8 @@ import IndexTable from '@/components/index/IndexTable.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     locations: Object,
@@ -220,7 +223,7 @@ const save = () => {
                 <template v-if="!isNew">
                     <label class="form-check form-switch is-wide">
                         <input v-model="form.is_active" class="form-check-input" type="checkbox" role="switch" :class="{ 'is-invalid': form.errors.is_active }" />
-                        <span class="form-check-label">Open: patients can be booked here</span>
+                        <span class="form-check-label">{{ w('Open: :people can be booked here') }}</span>
                     </label>
                     <p v-if="form.errors.is_active" class="invalid-feedback d-block is-wide mt-0">
                         {{ form.errors.is_active }}

@@ -63,7 +63,7 @@ class TimesLinkController extends Controller
                 'completed_at' => now(),
                 'claimed_by_user_id' => null,
                 'claimed_at' => null,
-                'resolution' => 'The patient picked a texted time: '.$this->describe($offer)['when'].'.',
+                'resolution' => clinic_words('The :person picked a texted time: ').$this->describe($offer)['when'].'.',
             ]);
         });
 

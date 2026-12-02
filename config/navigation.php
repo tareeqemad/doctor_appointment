@@ -12,6 +12,7 @@
 | 'route' is a route name. Items whose route does not exist yet render as
 | disabled placeholders, so the menu can list planned modules early.
 | 'active' is an optional route pattern for highlighting (defaults to route).
+| Labels may say :person / :people (capitalised :People): the clinic's word (clinic_words()).
 | 'count' (optional) names a sidebar badge from App\Support\WaitingWork::badges() ('inbox', 'notes').
 | 'can' (optional) is a permission (App\Enums\Permission value); the item is hidden without it.
 |
@@ -35,11 +36,11 @@ return [
             ],
         ],
         [
-            'label' => 'Patients',
+            'label' => ':People',
             'icon' => 'ti ti-users',
             'can' => 'patients.view',
             'children' => [
-                ['label' => 'All patients', 'route' => 'patients.index', 'active' => ['patients.index', 'patients.show', 'patients.duplicates.*']],
+                ['label' => 'All :people', 'route' => 'patients.index', 'active' => ['patients.index', 'patients.show', 'patients.duplicates.*']],
                 ['label' => 'Journey', 'route' => 'patients.journey'],
             ],
         ],

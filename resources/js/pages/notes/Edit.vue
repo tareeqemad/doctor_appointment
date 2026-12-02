@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
@@ -7,6 +8,8 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import { get_data } from '@/helpers';
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     visit: Object,
@@ -175,7 +178,7 @@ const opened = ref(0); // the earlier note shown in full
                             <ActionButton action="write" size="sm" :disabled="drafting || summary.trim().length < 20" @click="draftNote">
                                 {{ drafting ? 'Drafting…' : `Draft as ${format.label}` }}
                             </ActionButton>
-                            <small>Only these lines are sent, without the client's name. Nothing is recorded; nothing is used to train AI.</small>
+                            <small>{{ w('Only these lines are sent, without the :person\'s name. Nothing is recorded; nothing is used to train AI.') }}</small>
                         </div>
                         <p v-if="draftError" class="invalid-feedback d-block mb-0">{{ draftError }}</p>
                     </div>

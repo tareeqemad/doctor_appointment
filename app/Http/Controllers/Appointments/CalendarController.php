@@ -116,7 +116,7 @@ class CalendarController extends Controller
                 'patient' => $appointment->patient->full_name,
                 // privacy mode shows these instead of the name (the screen may be seen by others)
                 'initials' => mb_strtoupper(mb_substr($appointment->patient->first_name, 0, 1).'.'.mb_substr($appointment->patient->last_name, 0, 1).'.'),
-                'patient_detail' => "DOB {$appointment->patient->date_of_birth->format('m/d/Y')} · MRN {$appointment->patient->mrn}",
+                'patient_detail' => patient_id_line($appointment->patient),
                 'patient_ulid' => $appointment->patient->ulid,
                 'type' => $appointment->appointmentType->name,
                 'color' => $appointment->appointmentType->color,

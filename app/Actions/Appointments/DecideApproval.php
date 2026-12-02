@@ -104,7 +104,7 @@ class DecideApproval
                 $rulesOf === Actor::PatientLink => $patient->phones()->where('number_hash', $provenPhoneHash)->exists()
                     ? [true, 'Booked online from the phone on their chart (confirmed with a code)']
                     : [false, "Booked online from a number that isn't on their chart"],
-                $conversation?->hasConfirmed($patient) => [true, 'The caller proved to be the patient'],
+                $conversation?->hasConfirmed($patient) => [true, clinic_words('The caller proved to be the :person')],
                 default => [false, "The caller's details matched the chart but weren't proven"],
             }),
             $this->check(ApprovalCheck::ActiveChart, $patient->status === PatientStatus::Active

@@ -59,8 +59,8 @@ class VisitRequestController extends Controller
         $message = collect([
             match ($approved) {
                 0 => null,
-                1 => 'Approved. The patient gets a text with the time.',
-                default => "{$approved} approved. Each patient gets a text.",
+                1 => clinic_words('Approved. The :person gets a text with the time.'),
+                default => $approved.clinic_words(' approved. Each :person gets a text.'),
             },
             $cantKeep ? 'Not approved: '.implode(' ', $cantKeep) : null,
             $alreadyAnswered ? 'Already answered: '.implode(', ', $alreadyAnswered).'.' : null,
@@ -108,7 +108,7 @@ class VisitRequestController extends Controller
 
         return match ($offered) {
             true => back()->with('success', 'Other times texted. The request is closed; the call-back waits for their pick.'),
-            false => back()->with('warning', 'Nothing to offer (no open times, a move, or no number that takes texts): declined, and the patient is told.'),
+            false => back()->with('warning', clinic_words('Nothing to offer (no open times, a move, or no number that takes texts): declined, and the :person is told.')),
             null => back()->with('warning', 'Already answered: '.$this->whatHappened($appointment->refresh()).'.'),
         };
     }
@@ -122,7 +122,7 @@ class VisitRequestController extends Controller
         });
 
         return $declined
-            ? back()->with('success', $declined->rescheduled_from_appointment_id ? 'Declined. Their first time stands, and they get a text saying so.' : 'Declined. The patient gets a text asking them to call.')
+            ? back()->with('success', $declined->rescheduled_from_appointment_id ? 'Declined. Their first time stands, and they get a text saying so.' : clinic_words('Declined. The :person gets a text asking them to call.'))
             : back()->with('warning', 'Already answered: '.$this->whatHappened($appointment->refresh()).'.');
     }
 
@@ -132,7 +132,7 @@ class VisitRequestController extends Controller
         abort_unless($appointment->auto_approved_because !== null && $appointment->status === AppointmentStatus::Confirmed && $appointment->starts_at->isFuture(), 409);
         $answer->withdraw($appointment);
 
-        return back()->with('success', 'Cancelled. The patient gets a text asking them to call.');
+        return back()->with('success', clinic_words('Cancelled. The :person gets a text asking them to call.'));
     }
 
     /** What answered it: the request task's resolution ("Declined: no one answered in time"), else the visit's status. */

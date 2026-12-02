@@ -47,7 +47,7 @@ class CheckPatientImport
                     ->first();
 
                 $row->update(match (true) {
-                    isset($seen[$key]) => ['status' => ImportRowStatus::Skipped, 'error_message' => "Same client as line {$seen[$key]}", 'record_type' => null, 'record_id' => null],
+                    isset($seen[$key]) => ['status' => ImportRowStatus::Skipped, 'error_message' => clinic_words('Same :person as line ').$seen[$key], 'record_type' => null, 'record_id' => null],
                     $onFile !== null => ['status' => ImportRowStatus::Skipped, 'error_message' => "Already on file ({$onFile->mrn})", 'record_type' => 'patient', 'record_id' => $onFile->id],
                     default => ['status' => ImportRowStatus::Pending, 'error_message' => null, 'record_type' => null, 'record_id' => null],
                 });

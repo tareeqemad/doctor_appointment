@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
@@ -11,6 +12,8 @@ import { danger_msg, get_data } from '@/helpers';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { clockLabel, zonedIso } from '@/composables/useZonedTime';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+
+const { w, showMrn } = useWords();
 
 const props = defineProps({
     view: String,
@@ -624,9 +627,9 @@ function setStatus(status) {
         <Modal v-model="isBooking" :title="moving ? `Move ${moving.patient}'s visit` : 'Book a visit'" size="lg">
             <form id="bookingForm" class="form-grid" novalidate @submit.prevent="moving ? move() : book()">
                 <p v-if="moving" class="form-note is-wide">
-                    Now {{ moving.date_label }}, {{ moving.time }}. Pick the new time: the patient gets a text with it, and the old time frees up.
+                    Now {{ moving.date_label }}, {{ moving.time }}{{ w('. Pick the new time: the :person gets a text with it, and the old time frees up.') }}
                 </p>
-                <FilterField label="Patient" for="bookingPatient" :error="form.errors.patient" class="is-wide">
+                <FilterField :label="w(':Person')" for="bookingPatient" :error="form.errors.patient" class="is-wide">
                     <div v-if="pickedPatient" class="picked-patient">
                         <div>
                             <strong>{{ pickedPatient.name }}</strong>
@@ -642,7 +645,7 @@ function setStatus(status) {
                             type="search"
                             class="form-control"
                             :class="{ 'is-invalid': form.errors.patient }"
-                            placeholder="Name, MRN or phone"
+                            :placeholder="showMrn() ? 'Name, MRN or phone' : 'Name or phone'"
                             autocomplete="off"
                         />
                         <ul v-if="patientMatches.length" class="patient-matches">
@@ -653,7 +656,7 @@ function setStatus(status) {
                                 </button>
                             </li>
                         </ul>
-                        <small v-else-if="patientSearch.trim().length >= 2" class="text-muted">No patient matches yet.</small>
+                        <small v-else-if="patientSearch.trim().length >= 2" class="text-muted">{{ w('No :person matches yet.') }}</small>
                     </div>
                 </FilterField>
 
@@ -723,7 +726,7 @@ function setStatus(status) {
                     Same time and provider each time. A date that isn't free is skipped and listed, so you can place it by hand.
                 </p>
 
-                <FilterField v-if="!moving" label="Note from the patient (optional)" for="bookingNote" :error="form.errors.patient_note" class="is-wide">
+                <FilterField v-if="!moving" :label="w('Note from the :person (optional)')" for="bookingNote" :error="form.errors.patient_note" class="is-wide">
                     <textarea
                         id="bookingNote"
                         v-model="form.patient_note"
@@ -753,7 +756,7 @@ function setStatus(status) {
                     <dt>Visit</dt>
                     <dd>
                         {{ visit.type }} · {{ visit.visit_mode }}
-                        <span v-if="visit.is_new_patient" class="chip ms-1">New patient</span>
+                        <span v-if="visit.is_new_patient" class="chip ms-1">{{ w('New :person') }}</span>
                         <a v-if="visit.telehealth_url" :href="visit.telehealth_url" target="_blank" rel="noopener" class="visit-link"
                             ><i class="ti ti-video" aria-hidden="true"></i> Video room</a
                         >
@@ -768,7 +771,7 @@ function setStatus(status) {
                             <a :href="`tel:${visit.phone}`" class="plain-link">{{ visit.phone }}</a>
                         </dd>
                     </template>
-                    <dt>Patient</dt>
+                    <dt>{{ w(':Person') }}</dt>
                     <dd>
                         {{ visit.patient_detail }}
                         <Link :href="`/patients/${visit.patient_ulid}`" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>

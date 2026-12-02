@@ -19,6 +19,6 @@ class MoveVisitController extends Controller
 
         $moved = $move->handle($appointment, $request->provider(), $request->startsAt(), Actor::Staff);
 
-        return back()->with('success', 'Moved to '.$moved->starts_at->setTimezone($moved->location->timezone)->format('D, M j \a\t g:i A').'. The patient gets a text with the new time.');
+        return back()->with('success', 'Moved to '.$moved->starts_at->setTimezone($moved->location->timezone)->format('D, M j \a\t g:i A').clinic_words('. The :person gets a text with the new time.'));
     }
 }

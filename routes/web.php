@@ -43,6 +43,7 @@ use App\Http\Controllers\Settings\ClinicProfileController;
 use App\Http\Controllers\Settings\ConstantController;
 use App\Http\Controllers\Settings\ConstantDetailController;
 use App\Http\Controllers\Settings\CrisisAlertsController;
+use App\Http\Controllers\Settings\DisplaySettingsController;
 use App\Http\Controllers\Settings\EscalationRuleController;
 use App\Http\Controllers\Settings\ImportController;
 use App\Http\Controllers\Settings\LocationController;
@@ -213,6 +214,8 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::patch('profile', [ClinicProfileController::class, 'update'])->name('profile.update');
             Route::get('booking', [BookingSettingsController::class, 'show'])->name('booking');
             Route::patch('booking', [BookingSettingsController::class, 'update'])->name('booking.update');
+            Route::get('display', [DisplaySettingsController::class, 'show'])->name('display');
+            Route::patch('display', [DisplaySettingsController::class, 'update'])->name('display.update');
             Route::get('notes', [NotesSettingsController::class, 'show'])->name('notes');
             Route::patch('notes', [NotesSettingsController::class, 'update'])->name('notes.update');
             Route::get('texts', [PatientTextsController::class, 'show'])->name('texts');

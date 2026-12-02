@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import { focus_first_error } from '@/autofocus';
 import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
@@ -13,6 +14,8 @@ import IndexTable from '@/components/index/IndexTable.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     providers: Object,
@@ -128,7 +131,7 @@ const save = () => {
                 :rows="providers.data"
                 :total="total"
                 noun="provider"
-                :columns="['Provider', 'Locations', 'NPI', 'New patients', 'Status']"
+                :columns="['Provider', 'Locations', 'NPI', w('New :people'), 'Status']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-nurse"
                 empty-message="No providers yet. Add the first one with New provider."
@@ -210,7 +213,7 @@ const save = () => {
                         </label>
                     </div>
                 </FilterField>
-                <FilterField label="New patients" for="providerPolicy" :error="form.errors.new_patient_policy">
+                <FilterField :label="w('New :people')" for="providerPolicy" :error="form.errors.new_patient_policy">
                     <select
                         id="providerPolicy"
                         v-model="form.new_patient_policy"
@@ -259,7 +262,7 @@ const save = () => {
                             <small v-if="form.errors[`licenses.${index}.state`]" class="invalid-feedback d-block">{{ form.errors[`licenses.${index}.state`] }}</small>
                         </div>
                         <ActionButton action="add" size="sm" @click="form.licenses.push({ state: '', license_number: '', expires_on: '' })">Add a state</ActionButton>
-                        <small class="text-muted">Telehealth visits are only booked for patients living in these states. Leave empty to skip the check.</small>
+                        <small class="text-muted">{{ w('Telehealth visits are only booked for :people living in these states. Leave empty to skip the check.') }}</small>
                     </div>
                 </FilterField>
 

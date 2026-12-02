@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
  * The sidebar menu (config/navigation.php) as the current user may see it:
  * only built modules (the route exists), only what their roles allow ('can'),
  * groups that still have a child, and section headings that still have something under them.
+ * Labels are in the clinic's words (':People' → 'Clients').
  */
 class Navigation
 {
@@ -22,7 +23,15 @@ class Navigation
             ->filter(fn (array $item) => self::isVisible($item))
             ->map(function (array $item) {
                 if (isset($item['children'])) {
-                    $item['children'] = array_values(array_filter($item['children'], fn (array $child) => Route::has($child['route'])));
+                    $item['children'] = array_map(
+                        fn (array $child) => ['label' => clinic_words($child['label']), ...array_diff_key($child, ['label' => 0])],
+                        array_values(array_filter($item['children'], fn (array $child) => Route::has($child['route']))),
+                    );
+                }
+                foreach (['label', 'category'] as $text) {
+                    if (isset($item[$text])) {
+                        $item[$text] = clinic_words($item[$text]);
+                    }
                 }
 
                 return $item;

@@ -155,7 +155,7 @@ class Patient extends Model
         return [
             'ulid' => $this->ulid,
             'name' => $this->full_name,
-            'detail' => "DOB {$this->date_of_birth->format('m/d/Y')} · MRN {$this->mrn}",
+            'detail' => patient_id_line($this),
             'provider' => $this->primaryProvider?->ulid,
             'type' => $this->latestVisit?->appointmentType?->code,
         ];

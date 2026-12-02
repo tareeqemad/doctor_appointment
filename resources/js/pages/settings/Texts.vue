@@ -1,4 +1,5 @@
 <script setup>
+import { useWords } from '@/composables/useWords';
 import FilterField from '@/components/index/FilterField.vue';
 import SaveBar from '@/components/settings/SaveBar.vue';
 import SettingsHistory from '@/components/settings/SettingsHistory.vue';
@@ -7,6 +8,8 @@ import SettingsSection from '@/components/settings/SettingsSection.vue';
 import { useSettingsForm } from '@/composables/useSettingsForm';
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
+
+const { w } = useWords();
 
 const props = defineProps({
     values: Object,
@@ -32,14 +35,14 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
 </script>
 
 <template>
-    <SettingsLayout title="Patient texts" description="What patients get by text, and when. Texts go only to a number the patient agreed to.">
+    <SettingsLayout :title="w(':Person texts')" :description="w('What :people get by text, and when. Texts go only to a number the :person agreed to.')">
         <template #actions>
             <SettingsHistory :history="history" :format="show" @restore="(field, value) => (form[field] = value)" />
         </template>
 
         <SettingsSection
             title="Reminders"
-            description="A text before each visit with a link to confirm or cancel. Patients also get a text when they are booked."
+            :description="w('A text before each visit with a link to confirm or cancel. :People also get a text when they are booked.')"
             effect="Applies to visits booked from now on. Reminders already scheduled keep their time."
         >
             <div class="form-grid">
@@ -57,14 +60,14 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
                 </FilterField>
             </div>
             <figure v-if="form.reminder_hours" class="settings-sms">
-                <figcaption>What the patient gets</figcaption>
+                <figcaption>{{ w('What the :person gets') }}</figcaption>
                 <p>{{ example }}</p>
             </figure>
         </SettingsSection>
 
         <SettingsSection
             title="Texting hours"
-            description="When texts the clinic sends on its own go out: reminders, and answers to visit requests no one answered in time. Outside these hours they wait for the next morning. Texts your team or Pulse send while talking to a patient go at once."
+            :description="w('When texts the clinic sends on its own go out: reminders, and answers to visit requests no one answered in time. Outside these hours they wait for the next morning. Texts your team or Pulse send while talking to a :person go at once.')"
             effect="Clinic time. 8 AM to 9 PM is the usual rule for automated texts in the US."
         >
             <div class="form-grid">
@@ -80,12 +83,12 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
 
         <SettingsSection
             title="Pulse answers texts"
-            description="Pulse texts back with patients who text the clinic's number: it checks who they are, finds times, books and moves visits, with the same rules as on a call. What it can't do, or when they ask for a person, goes to the inbox. A crisis goes to the on-call clinician at once."
+            :description="w('Pulse texts back with :people who text the clinic\'s number: it checks who they are, finds times, books and moves visits, with the same rules as on a call. What it can\'t do, or when they ask for a person, goes to the inbox. A crisis goes to the on-call clinician at once.')"
             effect="Every conversation is kept: the inbox shows it on the call-back."
         >
             <label class="form-check form-switch">
                 <input v-model="form.pulse_answers_texts" class="form-check-input" type="checkbox" role="switch" :disabled="!!pulseNotReady && !form.pulse_answers_texts" />
-                <span class="form-check-label">Pulse answers patients' texts</span>
+                <span class="form-check-label">{{ w('Pulse answers :people\' texts') }}</span>
             </label>
             <p v-if="form.errors.pulse_answers_texts" class="invalid-feedback d-block">{{ form.errors.pulse_answers_texts }}</p>
             <p v-if="pulseNotReady" class="settings-warning">
@@ -95,8 +98,8 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
         </SettingsSection>
 
         <SettingsSection
-            title="When a patient texts"
-            description="When Pulse isn't answering, a text to the clinic's number goes to the inbox as a call-back (added to the one already open for that patient or number), and is still read for a crisis. The first one gets this reply; so does a patient Pulse hands to a person."
+            :title="w('When a :person texts')"
+            :description="w('When Pulse isn\'t answering, a text to the clinic\'s number goes to the inbox as a call-back (added to the one already open for that :person or number), and is still read for a crisis. The first one gets this reply; so does a :person Pulse hands to a person.')"
             effect="Leave it empty to send no reply. Mental health clinics usually say the number isn't watched for emergencies."
         >
             <FilterField label="Reply" for="textsReply" :error="form.errors.text_reply">
@@ -106,7 +109,7 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
                 <button type="button" class="plain-link" @click="form.text_reply = suggestedReply">Use the suggested wording</button>
             </p>
             <figure v-if="form.text_reply" class="settings-sms">
-                <figcaption>What the patient gets</figcaption>
+                <figcaption>{{ w('What the :person gets') }}</figcaption>
                 <p>{{ clinic }}: {{ form.text_reply }}</p>
             </figure>
             <p class="settings-hint">
