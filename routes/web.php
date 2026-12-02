@@ -30,6 +30,7 @@ use App\Http\Controllers\PatientDuplicateController;
 use App\Http\Controllers\PatientLinks\TimesLinkController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Patients\ClientCareController;
+use App\Http\Controllers\Patients\ClientGroupController;
 use App\Http\Controllers\Patients\ClientJourneyController;
 use App\Http\Controllers\Patients\ReachOutToClientController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
@@ -171,6 +172,10 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
         Route::middleware('can:patients.edit')->group(function () {
             Route::post('/patients/{patient}/care', [ClientCareController::class, 'store'])->name('patients.care.resume');
             Route::delete('/patients/{patient}/care', [ClientCareController::class, 'destroy'])->name('patients.care.end');
+            // couples and families seen together
+            Route::post('/patients/{patient}/groups', [ClientGroupController::class, 'store'])->name('patients.groups.store');
+            Route::post('/client-groups/{clientGroup}/members', [ClientGroupController::class, 'addMember'])->name('client-groups.members.store');
+            Route::delete('/client-groups/{clientGroup}', [ClientGroupController::class, 'destroy'])->name('client-groups.destroy');
         });
 
         // Possible duplicate charts: merged or set aside by a person

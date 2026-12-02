@@ -136,7 +136,7 @@ const opened = ref(0); // the earlier note shown in full
 <template>
     <AppPage
         :title="`Note: ${client.name}`"
-        :subtitle="`${visit.when} · ${visit.what} · session ${visit.session}`"
+        :subtitle="`${visit.when} · ${visit.what}${visit.together ? ` · ${visit.together.toLowerCase()} session` : ''} · session ${visit.session}`"
         :breadcrumbs="[{ label: 'Notes', url: '/notes' }]"
         trail
     >

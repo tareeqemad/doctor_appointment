@@ -14,6 +14,7 @@ use App\Models\AgentConversation;
 use App\Models\Appointment;
 use App\Models\AppointmentSeries;
 use App\Models\AppointmentType;
+use App\Models\ClientGroup;
 use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Patient;
@@ -49,7 +50,7 @@ class BookAppointment
      *
      * @throws ValidationException when the time is no longer free
      */
-    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null, ?Actor $offeredBy = null, ?array $approval = null, ?string $provenPhoneHash = null): Appointment
+    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $startsAt, Actor $bookedBy, VisitMode $visitMode, ?string $patientNote = null, ?AppointmentSeries $series = null, ?AgentConversation $conversation = null, bool $hold = false, ?Appointment $replaces = null, ?Actor $offeredBy = null, ?array $approval = null, ?string $provenPhoneHash = null, ?ClientGroup $group = null): Appointment
     {
         $rulesOf = $offeredBy ?? $bookedBy;   // whose booking rules apply
         $slot = $this->availability
@@ -79,6 +80,7 @@ class BookAppointment
                 'location_id' => $location->id,
                 'appointment_type_id' => $type->id,
                 'appointment_series_id' => $series?->id,
+                'client_group_id' => $group?->id,   // a couple or family session ($patient is one of them: the database checks)
                 'agent_conversation_id' => $conversation?->id,
                 'rescheduled_from_appointment_id' => $replaces?->id,
                 'status' => $status,

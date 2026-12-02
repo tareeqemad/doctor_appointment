@@ -14,6 +14,7 @@ use App\Enums\ApprovalPolicy;
 use App\Enums\BlockType;
 use App\Enums\CancellationParty;
 use App\Enums\Channel;
+use App\Enums\ClientGroupKind;
 use App\Enums\ConfirmationMethod;
 use App\Enums\Direction;
 use App\Enums\HandoffMode;
@@ -30,6 +31,7 @@ use App\Models\AgentEscalationRule;
 use App\Models\AgentHandoff;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\ClientGroup;
 use App\Models\ClinicPhoneNumber;
 use App\Models\ClinicSettings;
 use App\Models\Location;
@@ -51,6 +53,7 @@ use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -140,6 +143,7 @@ class WiseMindClinicSeeder extends Seeder
             'referral_source' => self::REFERRALS[$index % count(self::REFERRALS)],   // how a private-pay practice fills: mostly Psychology Today and word of mouth
         ]));
         $this->sessions($danielle, $elijah, $online, $types, $clients, $danielleUser);
+        $this->couple($danielle, $online, $types['COUPLES'], $danielleUser);
         $this->notes($danielle, $danielleUser);
         $clients->get(self::FINISHED)->update(['status' => 'inactive', 'ended_care_on' => now()->subWeeks(6)->toDateString(), 'ended_care_reason' => 'finished_treatment']);
         $this->inbox($clients, $types['INTAKE'], $danielle, $online);
@@ -161,6 +165,7 @@ class WiseMindClinicSeeder extends Seeder
             ['Free consultation', 'CONSULT', AppointmentCategory::NewPatient, 15, [$danielle, $elijah], true, true, ApprovalPolicy::Never],
             ['Intake session', 'INTAKE', AppointmentCategory::NewPatient, 60, [$danielle], false, true, ApprovalPolicy::Always],
             ['Therapy session', 'THERAPY', AppointmentCategory::FollowUp, 60, [$danielle], false, true, ApprovalPolicy::NewPatients],
+            ['Couples session', 'COUPLES', AppointmentCategory::FollowUp, 60, [$danielle], false, false, ApprovalPolicy::Always],
             ['Intensive', 'INTENSIVE', AppointmentCategory::Procedure, 120, [$danielle], false, false, ApprovalPolicy::Always],
             ['Urgent check-in', 'CHECKIN', AppointmentCategory::SameDay, 15, [$danielle], false, false, ApprovalPolicy::Always],
             ['Coaching session', 'COACHING', AppointmentCategory::FollowUp, 60, [$elijah], false, true, ApprovalPolicy::NewPatients],
@@ -263,6 +268,38 @@ class WiseMindClinicSeeder extends Seeder
                 ]);
             }
         }
+    }
+
+    /**
+     * A couple she sees together every other week (an LMFT's work): each has their own chart, and the
+     * sessions together are the couple's. Fictional people.
+     */
+    private function couple(Provider $danielle, Location $online, AppointmentType $couples, User $bookedBy): void
+    {
+        [$jordan, $taylor] = collect(['Jordan', 'Taylor'])->map(fn (string $first) => Patient::factory()->create([
+            'organization_id' => $danielle->organization_id,
+            'first_name' => $first, 'last_name' => 'Brooks', 'status' => 'active', 'primary_provider_id' => $danielle->id,
+            'date_of_birth' => fake()->dateTimeBetween('-45 years', '-30 years'), 'referral_source' => 'psychology_today',
+        ]))->all();
+
+        DB::transaction(function () use ($jordan, $taylor, $danielle, $online, $couples, $bookedBy) {
+            $group = ClientGroup::create(['kind' => ClientGroupKind::Couple, 'primary_patient_id' => $jordan->id]);
+            $group->addPeople([$jordan->id, $taylor->id]);
+
+            foreach ([-4, -2, 0, 2] as $weekOffset) {
+                $startsAt = $this->firstFreeHour($danielle, CarbonImmutable::now(self::TIMEZONE)->startOfWeek()->addWeeks($weekOffset)->addDays(2));
+                $held = $startsAt->isPast();
+                Appointment::create([
+                    'patient_id' => $jordan->id, 'client_group_id' => $group->id, 'provider_id' => $danielle->id, 'location_id' => $online->id,
+                    'appointment_type_id' => $couples->id, 'visit_mode' => VisitMode::Telehealth,
+                    'starts_at' => $startsAt->utc(), 'ends_at' => $startsAt->addMinutes(self::SESSION_MINUTES)->utc(),
+                    'booked_by_type' => Actor::Staff, 'created_by_user_id' => $bookedBy->id,
+                    'status' => $held ? AppointmentStatus::Completed : AppointmentStatus::Confirmed,
+                    'confirmed_at' => $startsAt->subDay()->utc(), 'confirmation_method' => ConfirmationMethod::Link,
+                    'completed_at' => $held ? $startsAt->addMinutes(self::SESSION_MINUTES)->utc() : null,
+                ]);
+            }
+        });
     }
 
     /**

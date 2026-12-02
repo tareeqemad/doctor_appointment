@@ -73,6 +73,25 @@ class Appointment extends Model
         return $this->belongsTo(Provider::class);
     }
 
+    /** @return BelongsTo<ClientGroup, $this> a couple or family session: the group seen together */
+    public function clientGroup(): BelongsTo
+    {
+        return $this->belongsTo(ClientGroup::class);
+    }
+
+    /**
+     * Who the session is with, as screens show it: the couple or family for a group session, else the
+     * person. Load clientGroup.members (and patient) first.
+     *
+     * @return array{name: string, initials: string}
+     */
+    public function attendees(): array
+    {
+        return $this->clientGroup
+            ? ['name' => $this->clientGroup->name, 'initials' => $this->clientGroup->initials]
+            : ['name' => $this->patient->full_name, 'initials' => $this->patient->initials];
+    }
+
     /** @return BelongsTo<Location, $this> */
     public function location(): BelongsTo
     {

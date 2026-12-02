@@ -1,0 +1,168 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\Patients\MergePatients;
+use App\Actions\Settings\InstallDefaultConstants;
+use App\Enums\AppointmentStatus;
+use App\Enums\BlockType;
+use App\Models\Appointment;
+use App\Models\AppointmentType;
+use App\Models\ClientGroup;
+use App\Models\Location;
+use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\ProgressNote;
+use App\Models\Provider;
+use App\Models\ScheduleTemplate;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+/** Couples and families seen together: their own charts, sessions together, and notes kept apart. */
+class ClientGroupsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Organization $clinic;
+
+    private Location $location;
+
+    private Provider $provider;
+
+    private Patient $alex;
+
+    private Patient $sam;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo(CarbonImmutable::parse('2027-03-01 06:00', 'UTC')); // Monday, 1:00 AM in New York
+        $this->clinic = Organization::factory()->create();
+        (new InstallDefaultConstants)->handle($this->clinic);
+        $this->signInToClinic($this->clinic);
+
+        $this->location = Location::factory()->for($this->clinic)->create(['timezone' => 'America/New_York']);
+        $this->provider = Provider::factory()->for($this->clinic)->create();
+        $this->provider->locations()->attach($this->location->id, ['organization_id' => $this->clinic->id]);
+        $type = AppointmentType::factory()->for($this->clinic)->create(['code' => 'CPL', 'default_duration_minutes' => 60, 'buffer_after_minutes' => 0]);
+        $type->providers()->attach($this->provider->id, ['organization_id' => $this->clinic->id]);
+        $week = ScheduleTemplate::factory()->create(['organization_id' => $this->clinic->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id, 'starts_on' => '2027-02-28']);
+        foreach (range(1, 5) as $day) {
+            $week->blocks()->create(['organization_id' => $this->clinic->id, 'day_of_week' => $day, 'start_time' => '08:00', 'end_time' => '12:00', 'block_type' => BlockType::Open]);
+        }
+
+        $this->alex = Patient::factory()->for($this->clinic)->create(['first_name' => 'Alex', 'last_name' => 'Rivera', 'status' => 'active']);
+        $this->sam = Patient::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'last_name' => 'Rivera', 'status' => 'active']);
+    }
+
+    public function test_a_couple_is_started_from_a_chart_and_booked_together_by_its_main_contact(): void
+    {
+        $this->post("/patients/{$this->alex->ulid}/groups", ['kind' => 'couple', 'people' => [$this->sam->ulid]])->assertSessionHas('success', 'Alex & Sam Rivera: sessions together can be booked now.');
+        $this->post("/patients/{$this->alex->ulid}/groups", ['kind' => 'couple', 'people' => [$this->sam->ulid]])->assertSessionHasErrors('people');   // not twice
+        $couple = ClientGroup::sole();
+
+        $this->postJson('/patients/lookup', ['search' => 'alex'])->assertJsonPath('0.groups.0', ['ulid' => $couple->ulid, 'name' => 'Alex & Sam Rivera', 'kind' => 'Couple']);
+        $this->post('/appointments', [
+            'patient' => $this->alex->ulid, 'group' => $couple->ulid, 'type' => 'CPL', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
+            'starts_at' => CarbonImmutable::parse('2027-03-02 09:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
+        ])->assertSessionHas('success');
+        $session = Appointment::sole();
+        $this->assertSame($couple->id, $session->client_group_id);
+
+        $this->get("/appointments/calendar?view=week&location={$this->location->ulid}&provider={$this->provider->ulid}")
+            ->assertInertia(fn (Assert $page) => $page->where('appointments.0.patient', 'Alex & Sam Rivera')->where('appointments.0.initials', 'A&S')->where('appointments.0.together', 'Couple'));
+        // the partner's chart shows the couple and their next session together
+        $this->get("/patients/{$this->sam->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->where('groups.0.name', 'Alex & Sam Rivera')
+            ->where('groups.0.next', 'Tue, Mar 2 · 9:00 AM')
+            ->where('groups.0.members.0.is_main', true));
+
+        // someone not in the couple can't be its booking
+        $other = Patient::factory()->for($this->clinic)->create(['status' => 'active']);
+        $this->post('/appointments', [
+            'patient' => $other->ulid, 'group' => $couple->ulid, 'type' => 'CPL', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
+            'starts_at' => CarbonImmutable::parse('2027-03-02 11:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
+        ])->assertStatus(422);
+    }
+
+    public function test_the_database_keeps_a_group_session_to_one_of_its_people(): void
+    {
+        $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
+        $stranger = Patient::factory()->for($this->clinic)->create();
+
+        $this->expectException(QueryException::class);
+        DB::transaction(fn () => Appointment::factory()->for($this->clinic)->create(['patient_id' => $stranger->id, 'client_group_id' => $couple->id]));
+    }
+
+    public function test_notes_of_sessions_together_and_alone_are_never_shown_beside_each_other(): void
+    {
+        $this->signInToClinic($this->clinic, 'provider');
+        $this->provider->update(['user_id' => auth()->id()]);
+        $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
+        $samAlone = $this->signedNote($this->sam, -10, null, 'Sam on their own');
+        $together = $this->signedNote($this->alex, -7, $couple, 'Both of them');
+        $alexAlone = $this->signedNote($this->alex, -5, null, 'Alex on their own');
+        $next = $this->visit($this->alex, -1, $couple);
+
+        $this->get("/visits/{$next->ulid}/note")->assertInertia(fn (Assert $page) => $page
+            ->where('client.name', 'Alex & Sam Rivera')
+            ->where('visit.together', 'Couple')
+            ->where('visit.session', 2)
+            ->has('earlier', 1)
+            ->where('earlier.0.content.data', 'Both of them'));   // never Sam's or Alex's own sessions
+
+        $alone = $this->visit($this->alex, -1);
+        $this->get("/visits/{$alone->ulid}/note")->assertInertia(fn (Assert $page) => $page->has('earlier', 1)->where('earlier.0.content.data', 'Alex on their own'));
+        $this->get("/patients/{$this->alex->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->where('notes', fn ($notes) => collect($notes)->pluck('visit')->all() === [$alexAlone->appointment->ulid])
+            ->where('groups.0.notes.0.visit', $together->appointment->ulid));
+        $this->assertNotNull($samAlone);
+    }
+
+    public function test_seeing_them_apart_waits_for_their_sessions_ahead_and_a_merge_keeps_the_couple(): void
+    {
+        $couple = ClientGroup::factory()->of($this->alex, $this->sam)->create();
+        $ahead = $this->visit($this->alex, 3, $couple, AppointmentStatus::Confirmed);
+
+        $this->delete("/client-groups/{$couple->ulid}")->assertSessionHasErrors('group');
+        $ahead->update(['status' => AppointmentStatus::Cancelled, 'cancelled_at' => now()]);
+        $this->delete("/client-groups/{$couple->ulid}")->assertSessionHas('success');
+        $this->assertNotNull($couple->fresh()->ended_on);
+
+        // Sam had a second chart, in the same couple: merged, the couple names Sam once and keeps its sessions
+        $samAgain = Patient::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'last_name' => 'Rivera']);
+        $couple->addPeople([$samAgain->id]);
+        $this->visit($samAgain, -2, $couple);
+        app(MergePatients::class)->handle($this->sam, $samAgain);
+        DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+        $this->assertEqualsCanonicalizing([$this->alex->id, $this->sam->id], $couple->members()->pluck('patients.id')->all());
+        $this->assertSame(2, $couple->appointments()->count());
+    }
+
+    private function visit(Patient $who, int $daysFromNow, ?ClientGroup $group = null, AppointmentStatus $status = AppointmentStatus::Completed): Appointment
+    {
+        static $hour = 0;
+        $at = now()->addDays($daysFromNow)->startOfDay()->addHours(13 + $hour++ % 8);
+
+        return Appointment::factory()->for($this->clinic)->create([
+            'patient_id' => $who->id, 'client_group_id' => $group?->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id,
+            'starts_at' => $at, 'ends_at' => $at->copy()->addHour(), 'status' => $status,
+            'completed_at' => $status === AppointmentStatus::Completed ? $at->copy()->addHour() : null,
+        ]);
+    }
+
+    private function signedNote(Patient $who, int $daysAgo, ?ClientGroup $group, string $text): ProgressNote
+    {
+        $visit = $this->visit($who, $daysAgo, $group);
+
+        return ProgressNote::create([
+            'organization_id' => $this->clinic->id, 'appointment_id' => $visit->id, 'patient_id' => $who->id, 'provider_id' => $this->provider->id, 'format' => 'dap',
+            'content' => ['data' => $text, 'assessment' => 'x', 'plan' => 'y'], 'signed_at' => now(), 'signed_by_user_id' => auth()->id(),
+        ]);
+    }
+}

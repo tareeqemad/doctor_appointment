@@ -60,7 +60,7 @@ class CalendarController extends Controller
         $shown = $view === 'week' ? collect([$provider])->filter() : $providers;
 
         $appointments = Appointment::query()
-            ->with('patient.primaryPhone', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
+            ->with('patient.primaryPhone', 'clientGroup.members', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
             ->where('location_id', $location->id)
             ->whereIn('provider_id', $shown->pluck('id'))
             ->where('starts_at', '>=', $days->first()->utc())
@@ -113,9 +113,10 @@ class CalendarController extends Controller
                 'start' => $local($appointment->starts_at)->format('H:i'),
                 'end' => $local($appointment->ends_at)->format('H:i'),
                 'time' => $local($appointment->starts_at)->format('g:i').'–'.$local($appointment->ends_at)->format('g:i A'),
-                'patient' => $appointment->patient->full_name,
+                'patient' => $appointment->attendees()['name'],
                 // privacy mode shows these instead of the name (the screen may be seen by others)
-                'initials' => mb_strtoupper(mb_substr($appointment->patient->first_name, 0, 1).'.'.mb_substr($appointment->patient->last_name, 0, 1).'.'),
+                'initials' => $appointment->clientGroup ? $appointment->clientGroup->initials : mb_strtoupper(mb_substr($appointment->patient->first_name, 0, 1).'.'.mb_substr($appointment->patient->last_name, 0, 1).'.'),
+                'together' => $appointment->clientGroup?->kind->label(),   // a couple or family session
                 'patient_detail' => patient_id_line($appointment->patient),
                 'patient_ulid' => $appointment->patient->ulid,
                 'type' => $appointment->appointmentType->name,
@@ -245,9 +246,10 @@ class CalendarController extends Controller
     private function bookFor(Request $request): ?array
     {
         $client = $request->user()->can('appointments.book') && $request->filled('book')
-            ? Patient::with('primaryProvider', 'latestVisit.appointmentType')->where('ulid', (string) $request->query('book'))->first()
+            ? Patient::with('primaryProvider', 'latestVisit.appointmentType', 'clientGroups.members')->where('ulid', (string) $request->query('book'))->first()
             : null;
 
-        return $client?->forBooking();
+        // from a couple's or family's card: that group comes picked (the page keeps it only if they're in it)
+        return $client ? [...$client->forBooking(), 'group' => (string) $request->query('together')] : null;
     }
 }

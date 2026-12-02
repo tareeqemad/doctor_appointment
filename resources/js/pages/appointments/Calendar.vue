@@ -6,6 +6,7 @@ import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import DateInput from '@/components/DateInput.vue';
 import Modal from '@/components/Modal.vue';
+import PersonLookup from '@/components/PersonLookup.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { danger_msg, get_data } from '@/helpers';
@@ -146,7 +147,7 @@ onMounted(() => {
     // arrived from a chart or the inbox to book this client: the booking opens with them picked
     if (props.bookFor && props.canBook) {
         openBooking(props.bookFor.provider);
-        pickPatient(props.bookFor);
+        pickPatient(props.bookFor, props.bookFor.group);
     }
     tick();
     clock = setInterval(tick, 60_000);
@@ -174,13 +175,12 @@ const form = useForm({
     starts_at: '',
     visit_mode: '',
     patient_note: '',
+    group: '', // a couple or family session: the group's ulid
     repeat_every_weeks: '',
     visits: 8,
 });
 const bookingDate = ref(props.day.date);
 const wantedTime = ref(null); // the time clicked on the grid, picked when it is open
-const patientSearch = ref('');
-const patientMatches = ref([]);
 const pickedPatient = ref(null);
 const slots = ref(null); // null = not loaded
 const whyNoSlots = ref('');
@@ -198,8 +198,6 @@ function openBooking(provider = null, minute = null, date = null) {
     form.visit_mode = type.value?.modes[0].value ?? 'in_person';
     bookingDate.value = date ?? props.day.date;
     wantedTime.value = minute;
-    patientSearch.value = '';
-    patientMatches.value = [];
     pickedPatient.value = null;
     isBooking.value = true;
     loadSlots();
@@ -294,17 +292,14 @@ const dropFits = computed(() => {
     return Boolean(column && isWorking(column, d.minute, d.minute + minutes(d.visit.end) - minutes(d.visit.start)));
 });
 
-let searchTimer;
-watch(patientSearch, (search) => {
-    clearTimeout(searchTimer);
-    if (search.trim().length < 2) return (patientMatches.value = []);
-    searchTimer = setTimeout(async () => (patientMatches.value = await get_data('/patients/lookup', { search }, { loading: false })), 300);
-});
-/** Picking someone sets what they usually book (their last visit's type) and, if none chosen yet, their provider. */
-function pickPatient(patient) {
+/**
+ * Picking someone sets what they usually book (their last visit's type) and, if none chosen yet, their
+ * provider; a couple or family they're seen with can be picked as who's coming (from a chart: given).
+ */
+function pickPatient(patient, group = '') {
     pickedPatient.value = patient;
     form.patient = patient.ulid;
-    patientMatches.value = [];
+    form.group = patient.groups?.some((g) => g.ulid === group) ? group : '';
     if (moving.value) return;
     if (patient.type && props.types.some((t) => t.value === patient.type)) form.type = patient.type;
     if (patient.provider && !form.provider && !form.starts_at) form.provider = patient.provider;
@@ -579,6 +574,7 @@ function setStatus(status) {
                             <strong><i v-if="appointment.series" class="ti ti-repeat" aria-label="Repeats"></i> {{ shownName(appointment) }}</strong>
                             <span>
                                 <i v-if="appointment.is_telehealth" class="ti ti-video" aria-label="Telehealth" title="Telehealth"></i>
+                                <i v-if="appointment.together" class="ti ti-users" :aria-label="`${appointment.together} session`" :title="`${appointment.together} session`"></i>
                                 {{ appointment.time }} · {{ appointment.type }}
                             </span>
                             <em v-if="['requested', 'pending'].includes(appointment.status.value)" class="calendar-tag">{{ appointment.status.label }}</em>
@@ -635,28 +631,27 @@ function setStatus(status) {
                             <strong>{{ pickedPatient.name }}</strong>
                             <small>{{ pickedPatient.detail }}</small>
                         </div>
-                        <ActionButton v-if="!moving" action="edit" size="sm" @click="((pickedPatient = null), (form.patient = ''))">Change</ActionButton>
+                        <ActionButton v-if="!moving" action="edit" size="sm" @click="((pickedPatient = null), (form.patient = ''), (form.group = ''))">Change</ActionButton>
                     </div>
-                    <div v-else class="patient-lookup">
-                        <input
-                            id="bookingPatient"
-                            v-model="patientSearch"
-                            v-autofocus
-                            type="search"
-                            class="form-control"
-                            :class="{ 'is-invalid': form.errors.patient }"
-                            :placeholder="showMrn() ? 'Name, MRN or phone' : 'Name or phone'"
-                            autocomplete="off"
-                        />
-                        <ul v-if="patientMatches.length" class="patient-matches">
-                            <li v-for="patient in patientMatches" :key="patient.ulid">
-                                <button type="button" @click="pickPatient(patient)">
-                                    <strong>{{ patient.name }}</strong>
-                                    <small>{{ patient.detail }}</small>
-                                </button>
-                            </li>
-                        </ul>
-                        <small v-else-if="patientSearch.trim().length >= 2" class="text-muted">{{ w('No :person matches yet.') }}</small>
+                    <PersonLookup v-else id="bookingPatient" :invalid="Boolean(form.errors.patient)" @pick="pickPatient" />
+                </FilterField>
+
+                <FilterField v-if="!moving && pickedPatient?.groups?.length" label="Who's coming" for="bookingGroup" :error="form.errors.group" class="is-wide">
+                    <div id="bookingGroup" class="segmented" role="radiogroup" aria-label="Who's coming">
+                        <button type="button" role="radio" :aria-checked="!form.group" :class="{ 'is-current': !form.group }" @click="form.group = ''">
+                            {{ pickedPatient.name }} alone
+                        </button>
+                        <button
+                            v-for="g in pickedPatient.groups"
+                            :key="g.ulid"
+                            type="button"
+                            role="radio"
+                            :aria-checked="form.group === g.ulid"
+                            :class="{ 'is-current': form.group === g.ulid }"
+                            @click="form.group = g.ulid"
+                        >
+                            {{ g.name }} <small>· {{ g.kind.toLowerCase() }}</small>
+                        </button>
                     </div>
                 </FilterField>
 
@@ -771,7 +766,11 @@ function setStatus(status) {
                             <a :href="`tel:${visit.phone}`" class="plain-link">{{ visit.phone }}</a>
                         </dd>
                     </template>
-                    <dt>{{ w(':Person') }}</dt>
+                    <template v-if="visit.together">
+                        <dt>Session</dt>
+                        <dd><span class="chip">{{ visit.together }}</span> together · main contact below</dd>
+                    </template>
+                    <dt>{{ visit.together ? 'Main contact' : w(':Person') }}</dt>
                     <dd>
                         {{ visit.patient_detail }}
                         <Link :href="`/patients/${visit.patient_ulid}`" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>

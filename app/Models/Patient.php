@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -138,6 +139,12 @@ class Patient extends Model
         ]);
     }
 
+    /** @return BelongsToMany<ClientGroup, $this> the couple or family they are seen with */
+    public function clientGroups(): BelongsToMany
+    {
+        return $this->belongsToMany(ClientGroup::class, 'client_group_members')->using(ClientGroupMember::class)->withTimestamps();
+    }
+
     /** @return HasOne<Appointment, $this> their latest visit, whatever its status (the visit they usually book) */
     public function latestVisit(): HasOne
     {
@@ -146,13 +153,16 @@ class Patient extends Model
 
     /**
      * The patient as the booking form shows them: who, enough to tell them apart, and what they
-     * usually book with whom (load latestVisit.appointmentType and primaryProvider first).
+     * usually book with whom, and who they're seen with (load latestVisit.appointmentType, primaryProvider and
+     * clientGroups.members first).
      *
-     * @return array{ulid: string, name: string, detail: string, provider: ?string, type: ?string}
+     * @return array{ulid: string, name: string, detail: string, provider: ?string, type: ?string, groups: list<array{ulid: string, name: string, kind: string}>}
      */
     public function forBooking(): array
     {
         return [
+            // the couples and families they're still seen with: a session can be for one of those
+            'groups' => $this->clientGroups->whereNull('ended_on')->values()->map(fn (ClientGroup $group) => ['ulid' => $group->ulid, 'name' => $group->name, 'kind' => $group->kind->label()])->all(),
             'ulid' => $this->ulid,
             'name' => $this->full_name,
             'detail' => patient_id_line($this),

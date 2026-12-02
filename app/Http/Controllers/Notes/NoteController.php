@@ -56,7 +56,7 @@ class NoteController extends Controller
         $due = Appointment::query()
             ->needsNote($settings->notes_from)
             ->when($provider, fn (Builder $q) => $q->where('provider_id', $provider->id))
-            ->with('patient', 'appointmentType', 'provider', 'location', 'note:id,appointment_id,updated_at')
+            ->with('patient', 'clientGroup.members', 'appointmentType', 'provider', 'location', 'note:id,appointment_id,updated_at')
             ->orderBy('starts_at')
             ->orderBy('id');
 
@@ -66,8 +66,8 @@ class NoteController extends Controller
             'total' => fn () => (clone $due)->count(),
             'visits' => Inertia::scroll(fn () => $due->simplePaginate(config('ui.index.per_page'))->through(fn (Appointment $visit) => [
                 'ulid' => $visit->ulid,
-                'client' => $visit->patient->full_name,
-                'initials' => $visit->patient->initials,
+                'client' => $visit->attendees()['name'],
+                'initials' => $visit->attendees()['initials'],
                 'mrn' => $visit->patient->mrn,
                 'when' => $visit->localStart()->format('D, M j · g:i A'),
                 ...$this->dueBy($visit, $settings->note_due_days),
@@ -80,15 +80,21 @@ class NoteController extends Controller
 
     public function edit(Request $request, Appointment $appointment, RecordAuditEvent $recordAuditEvent): Response
     {
-        $appointment->load('patient', 'appointmentType', 'provider', 'location', 'note.addenda.createdBy', 'note.signedBy');
+        $appointment->load('patient', 'clientGroup.members', 'appointmentType', 'provider', 'location', 'note.addenda.createdBy', 'note.signedBy');
         $note = $appointment->note;
         $recordAuditEvent->handle(AuditAction::View, $note ?? $appointment);
 
+        // beside a couple or family session: that group's earlier notes; beside an individual one: only the
+        // person's own individual notes (a partner never reads the other's individual sessions here)
         $earlier = ProgressNote::query()
-            ->where('progress_notes.patient_id', $appointment->patient_id)
             ->whereNotNull('progress_notes.signed_at')
             ->where('progress_notes.id', '<>', $note?->id ?? 0)
             ->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
+            ->when(
+                $appointment->client_group_id,
+                fn (Builder $q) => $q->where('appointments.client_group_id', $appointment->client_group_id),
+                fn (Builder $q) => $q->where('progress_notes.patient_id', $appointment->patient_id)->whereNull('appointments.client_group_id'),
+            )
             ->where('appointments.starts_at', '<', $appointment->starts_at)
             ->orderByDesc('appointments.starts_at')
             ->select('progress_notes.*', 'appointments.starts_at as visit_at')
@@ -109,9 +115,12 @@ class NoteController extends Controller
                 'what' => $appointment->appointmentType->name,
                 'with' => $appointment->provider->display_name,
                 'status' => badge($appointment->status),
-                'session' => $appointment->patient->appointments()->where('status', AppointmentStatus::Completed)->where('starts_at', '<', $appointment->starts_at)->count() + 1,
+                // the how-many-th session of this kind: individual, or with this couple or family
+                'session' => ($appointment->clientGroup ? $appointment->clientGroup->appointments() : $appointment->patient->appointments()->whereNull('client_group_id'))
+                    ->where('status', AppointmentStatus::Completed)->where('starts_at', '<', $appointment->starts_at)->count() + 1,
+                'together' => $appointment->clientGroup?->kind->label(),
             ],
-            'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->patient->full_name, 'mrn' => $appointment->patient->mrn],
+            'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->attendees()['name'], 'mrn' => $appointment->patient->mrn],
             'note' => [
                 'format' => $format->value,
                 'content' => $note?->content ?? (object) [],

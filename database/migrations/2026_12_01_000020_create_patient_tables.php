@@ -178,6 +178,36 @@ return new class extends Migration
         Constraint::check('patients', 'ended_care_is_inactive', "ended_care_on IS NULL OR status = 'inactive'");
         Constraint::check('patients', 'not_merged_into_itself', 'merged_into_patient_id IS NULL OR merged_into_patient_id <> id');
 
+        // A couple or a family seen together. Each person keeps their own chart (their own sessions stay
+        // theirs alone); the sessions they have together, and the notes of those, belong to the group.
+        Schema::create('client_groups', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->ulid('ulid')->unique();
+            $table->string('kind', 10);                                          // ClientGroupKind: couple | family
+            $table->tenantForeignId('primary_patient_id', 'patients');           // who is texted and billed for the group's sessions
+            $table->date('ended_on')->nullable();                                // no longer seen together (their charts and notes stay)
+            $table->auditColumns();
+        });
+
+        Schema::create('client_group_members', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('client_group_id', 'client_groups', 'cascade', index: false);   // the unique index below covers it
+            $table->tenantForeignId('patient_id', 'patients');
+            $table->auditColumns();
+
+            $table->unique(['organization_id', 'client_group_id', 'patient_id']);   // each person once; and what visits point at (below)
+        });
+
+        // The main contact is one of the group (checked at commit: a group is made, then its people).
+        Schema::table('client_groups', function (Blueprint $table) {
+            $table->foreign(['organization_id', 'id', 'primary_patient_id'], 'client_groups_primary_is_member')
+                ->references(['organization_id', 'client_group_id', 'patient_id'])->on('client_group_members')
+                ->deferrable()->initiallyImmediate(false);   // initially deferred
+        });
+        Constraint::in('client_groups', 'kind', ['couple', 'family']);
+
         // Two charts someone looked at and said are different people: not suggested as duplicates again.
         Schema::create('patient_duplicate_dismissals', function (Blueprint $table) {
             $table->id();
@@ -202,6 +232,9 @@ return new class extends Migration
         Schema::dropIfExists('patient_phones');
         Schema::dropIfExists('patient_identifiers');
         Schema::dropIfExists('patient_duplicate_dismissals');
+        Schema::table('client_groups', fn (Blueprint $table) => $table->dropForeign('client_groups_primary_is_member'));
+        Schema::dropIfExists('client_group_members');
+        Schema::dropIfExists('client_groups');
         Schema::dropIfExists('patients');
     }
 };

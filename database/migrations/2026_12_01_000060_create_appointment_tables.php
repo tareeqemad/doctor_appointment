@@ -41,6 +41,7 @@ return new class extends Migration
             $table->tenantForeignId('visit_reason_id', 'visit_reasons')->nullable();
             $table->tenantForeignId('rescheduled_from_appointment_id', 'appointments')->nullable();
             $table->tenantForeignId('appointment_series_id', 'appointment_series')->nullable();
+            $table->unsignedBigInteger('client_group_id')->nullable();           // a couple or family session: the group's (patient_id is its main contact)
             $table->string('status', 20);
             $table->string('visit_mode', 15)->default('in_person');     // in_person | telehealth
             $table->timestampTz('starts_at');
@@ -79,6 +80,11 @@ return new class extends Migration
             $table->unique(['organization_id', 'id', 'patient_id']);     // lets other rows check they name the same patient
             $table->index(['organization_id', 'provider_id', 'starts_at']);
             $table->index(['organization_id', 'patient_id', 'starts_at']);
+            $table->index(['organization_id', 'client_group_id', 'starts_at']);
+            // a group session is booked for one of the group's people
+            $table->foreign(['organization_id', 'client_group_id', 'patient_id'], 'appointments_group_member')
+                ->references(['organization_id', 'client_group_id', 'patient_id'])->on('client_group_members')
+                ->deferrable()->initiallyImmediate();
             $table->index(['organization_id', 'location_id', 'starts_at']);
         });
 

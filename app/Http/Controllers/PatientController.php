@@ -15,6 +15,7 @@ use App\Enums\VisitMode;
 use App\Filters\PatientFilter;
 use App\Http\Resources\PatientResource;
 use App\Models\Appointment;
+use App\Models\ClientGroup;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\Patient;
@@ -25,8 +26,11 @@ use App\Models\ProgressNote;
 use App\Models\Task;
 use App\Support\Patients\PossibleDuplicates;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -129,17 +133,25 @@ class PatientController extends Controller
             ] : null,
             'canEdit' => request()->user()->can('patients.edit'),
             // their notes, for whoever writes notes (the front desk never sees them): the latest first
-            'notes' => request()->user()->can('notes.write') ? $chart->notes()
-                ->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
-                ->orderByDesc('appointments.starts_at')
-                ->limit(self::VISITS_SHOWN)
-                ->get(['progress_notes.format', 'progress_notes.signed_at', 'appointments.ulid as visit_ulid', 'appointments.starts_at as visit_at'])
-                ->map(fn (ProgressNote $note) => [
-                    'visit' => $note->visit_ulid,
-                    'when' => CarbonImmutable::parse($note->visit_at)->setTimezone(Organization::current()->timezone)->format('D, M j, Y'),
-                    'format' => $note->format->label(),
-                    'signed' => $note->signed_at !== null,
-                ]) : null,
+            // their individual sessions' notes; those of sessions with a partner or family are under "Seen together"
+            'notes' => request()->user()->can('notes.write') ? $this->notesOf($chart->notes()->whereNull('appointments.client_group_id')) : null,
+            'groups' => fn () => $chart->clientGroups()->with('members')->get()->map(fn (ClientGroup $group) => [
+                'ulid' => $group->ulid,
+                'kind' => $group->kind->label(),
+                'name' => $group->name,
+                'ended' => $group->ended_on?->format('M j, Y'),
+                'members' => $group->members->map(fn (Patient $person) => [
+                    'ulid' => $person->ulid,
+                    'name' => $person->full_name,
+                    'is_main' => $person->id === $group->primary_patient_id,
+                    'is_this' => $person->id === $chart->id,
+                ]),
+                'last' => $group->appointments()->whereIn('status', Appointment::HELD)->where('starts_at', '<', now())->first()?->localStart()->format('M j, Y'),
+                'next' => $group->appointments()->ahead()->reorder('starts_at')->first()?->localStart()->format('D, M j · g:i A'),
+                'notes' => request()->user()->can('notes.write')
+                    ? $this->notesOf(ProgressNote::query()->where('appointments.client_group_id', $group->id))
+                    : null,
+            ]),
             'canBook' => request()->user()->can('appointments.book') && $chart->status === PatientStatus::Active,
             'phones' => $chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
                 'number' => $phone->formatted,
@@ -178,6 +190,28 @@ class PatientController extends Controller
                 'when' => $merged->merged_at?->format('M j, Y'),
             ]),
         ]);
+    }
+
+    /**
+     * Notes as the chart lists them, latest session first.
+     *
+     * @param  Builder<ProgressNote>|HasMany<ProgressNote, Patient>  $notes
+     * @return Collection<int, array{visit: string, when: string, format: string, signed: bool}>
+     */
+    private function notesOf(Builder|HasMany $notes): Collection
+    {
+        $timezone = Organization::current()->timezone;
+
+        return $notes->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
+            ->orderByDesc('appointments.starts_at')
+            ->limit(self::VISITS_SHOWN)
+            ->get(['progress_notes.format', 'progress_notes.signed_at', 'appointments.ulid as visit_ulid', 'appointments.starts_at as visit_at'])
+            ->map(fn (ProgressNote $note) => [
+                'visit' => $note->visit_ulid,
+                'when' => CarbonImmutable::parse($note->visit_at)->setTimezone($timezone)->format('D, M j, Y'),
+                'format' => $note->format->label(),
+                'signed' => $note->signed_at !== null,
+            ]);
     }
 
     /** Filter form target: remember the filters, then show the list (Post/Redirect/Get). */

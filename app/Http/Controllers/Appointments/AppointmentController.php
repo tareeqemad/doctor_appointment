@@ -32,13 +32,16 @@ class AppointmentController extends Controller
             VisitMode::from($request->input('visit_mode')),
         ];
 
+        $group = $request->group();
+        abort_if($request->filled('group') && $group === null, 422, 'That person is not in this couple or family.');
+
         if (! $request->filled('repeat_every_weeks')) {
-            $appointment = $bookAppointment->handle(...$visit, patientNote: $request->input('patient_note'));
+            $appointment = $bookAppointment->handle(...$visit, patientNote: $request->input('patient_note'), group: $group);
 
             return back()->with('success', 'Booked for '.$appointment->localStart()->format('D, M j \a\t g:i A').'.');
         }
 
-        $result = $bookSeries->handle(...$visit, everyWeeks: $request->integer('repeat_every_weeks'), visits: $request->integer('visits'), patientNote: $request->input('patient_note'));
+        $result = $bookSeries->handle(...$visit, everyWeeks: $request->integer('repeat_every_weeks'), visits: $request->integer('visits'), patientNote: $request->input('patient_note'), group: $group);
         $booked = "Booked {$result['booked']->count()} of {$request->integer('visits')} visits.";
 
         return $result['skipped']

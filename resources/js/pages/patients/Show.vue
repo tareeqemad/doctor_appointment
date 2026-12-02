@@ -6,6 +6,7 @@ import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import EndCareModal from '@/components/EndCareModal.vue';
 import Modal from '@/components/Modal.vue';
+import SeenTogether from '@/components/SeenTogether.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
@@ -30,6 +31,7 @@ const props = defineProps({
     canEdit: Boolean,
     canBook: Boolean,
     notes: Array,
+    groups: Array,
 });
 
 // ── Care ending, or coming back ──
@@ -181,6 +183,8 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     </ul>
                     <p v-else class="chart-empty">No notes yet.</p>
                 </Card>
+
+                <SeenTogether :patient="patient" :groups="groups" :can-edit="canEdit" :can-book="canBook" />
 
                 <Card title="Texts" class="mt-3">
                     <div v-if="texts.length" class="transcript">

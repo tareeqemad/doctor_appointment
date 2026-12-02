@@ -7,6 +7,7 @@ use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\AppointmentSeries;
 use App\Models\AppointmentType;
+use App\Models\ClientGroup;
 use App\Models\Location;
 use App\Models\Patient;
 use App\Models\Provider;
@@ -29,9 +30,9 @@ class BookAppointmentSeries
      *
      * @throws ValidationException when the first time is not free
      */
-    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $firstStartsAt, Actor $bookedBy, VisitMode $visitMode, int $everyWeeks, int $visits, ?string $patientNote = null): array
+    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $firstStartsAt, Actor $bookedBy, VisitMode $visitMode, int $everyWeeks, int $visits, ?string $patientNote = null, ?ClientGroup $group = null): array
     {
-        return DB::transaction(function () use ($patient, $type, $provider, $location, $firstStartsAt, $bookedBy, $visitMode, $everyWeeks, $visits, $patientNote) {
+        return DB::transaction(function () use ($patient, $type, $provider, $location, $firstStartsAt, $bookedBy, $visitMode, $everyWeeks, $visits, $patientNote, $group) {
             $series = AppointmentSeries::create([
                 'patient_id' => $patient->id,
                 'provider_id' => $provider->id,
@@ -46,7 +47,7 @@ class BookAppointmentSeries
             for ($n = 0; $n < $visits; $n++) {
                 $local = $localFirst->addWeeks($n * $everyWeeks);
                 try {
-                    $booked->push($this->bookAppointment->handle($patient, $type, $provider, $location, $local->utc(), $bookedBy, $visitMode, $patientNote, $series));
+                    $booked->push($this->bookAppointment->handle($patient, $type, $provider, $location, $local->utc(), $bookedBy, $visitMode, $patientNote, $series, group: $group));
                 } catch (ValidationException $taken) {
                     if ($n === 0) {
                         throw $taken;

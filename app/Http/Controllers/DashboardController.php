@@ -194,15 +194,15 @@ class DashboardController extends Controller
     {
         return Appointment::query()
             ->whereBetween('starts_at', [$today->utc(), $today->endOfDay()->utc()])
-            ->with('patient', 'provider', 'appointmentType')
+            ->with('patient', 'clientGroup.members', 'provider', 'appointmentType')
             ->orderBy('starts_at')
             ->get()
             ->map(fn (Appointment $appointment) => [
                 'ulid' => $appointment->ulid,
                 'patient_ulid' => $appointment->patient->ulid,
                 'time' => $appointment->starts_at->setTimezone($timezone)->format('g:i A'),
-                'patient' => $appointment->patient->full_name,
-                'initials' => $appointment->patient->initials,
+                'patient' => $appointment->attendees()['name'],
+                'initials' => $appointment->attendees()['initials'],
                 'mrn' => $appointment->patient->mrn,
                 'type' => $appointment->appointmentType->name,
                 'is_telehealth' => $appointment->visit_mode === VisitMode::Telehealth,

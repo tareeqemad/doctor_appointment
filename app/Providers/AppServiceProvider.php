@@ -125,6 +125,8 @@ class AppServiceProvider extends ServiceProvider
             'appointment_stage_change' => Models\AppointmentStageChange::class,
             'appointment_type' => Models\AppointmentType::class,
             'appointment_type_provider' => Models\AppointmentTypeProvider::class,
+            'client_group' => Models\ClientGroup::class,
+            'client_group_member' => Models\ClientGroupMember::class,
             'audit_log' => Models\AuditLog::class,
             'clinic_settings' => Models\ClinicSettings::class,
             'clinic_phone_number' => Models\ClinicPhoneNumber::class,

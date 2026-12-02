@@ -5,6 +5,7 @@ namespace App\Http\Requests\Appointments;
 use App\Enums\AllowedVisitMode;
 use App\Enums\VisitMode;
 use App\Models\AppointmentType;
+use App\Models\ClientGroup;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -28,6 +29,7 @@ class StoreAppointmentRequest extends FormRequest
             'location' => ['required', 'string', Rule::exists('locations', 'ulid')->where('organization_id', tenant_id())],
             'starts_at' => ['required', 'date'],
             'visit_mode' => ['required', Rule::enum(VisitMode::class)],
+            'group' => ['nullable', 'string', Rule::exists('client_groups', 'ulid')->where('organization_id', tenant_id())->whereNull('ended_on')],   // a couple or family session
             'patient_note' => ['nullable', 'string', 'max:500'],
             'repeat_every_weeks' => ['nullable', 'integer', 'between:1,4'],
             'visits' => ['nullable', 'required_with:repeat_every_weeks', 'integer', 'between:2,52'],
@@ -40,6 +42,14 @@ class StoreAppointmentRequest extends FormRequest
             'patient.required' => clinic_words('Choose the :person.'),
             'starts_at.required' => 'Choose a time.',
         ];
+    }
+
+    /** The couple or family the session is for, if any: only one the person picked is in. */
+    public function group(): ?ClientGroup
+    {
+        return $this->filled('group')
+            ? ClientGroup::where('ulid', $this->input('group'))->whereHas('members', fn ($q) => $q->where('ulid', $this->input('patient')))->first()
+            : null;
     }
 
     /** @return array<int, callable(Validator): void> the visit mode is one the type allows */
