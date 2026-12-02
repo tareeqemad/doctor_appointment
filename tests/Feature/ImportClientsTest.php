@@ -131,7 +131,7 @@ class ImportClientsTest extends TestCase
     {
         $import = $this->upload("First Name,Last Name,Birth Date\nRiley,Stone,2/2/1990");
         $this->post("/settings/import/{$import->id}/check", ['mapping' => ['First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth']]);
-        $import->update(['status' => ImportStatus::Importing, 'settings' => [...$import->settings, 'done_rows' => 0]]);
+        $import->refresh()->update(['status' => ImportStatus::Importing, 'settings' => [...$import->settings, 'done_rows' => 0]]);
         $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.importing', ['done' => 0, 'of' => 1]));   // how far it is
         $import->update(['status' => ImportStatus::Failed]);   // the job stopped
 
