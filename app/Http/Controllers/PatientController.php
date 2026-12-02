@@ -203,11 +203,11 @@ class PatientController extends Controller
                 'number' => $phone->formatted,
                 'type' => ucfirst($phone->phone_type),
                 'is_primary' => $phone->is_primary,
-                'texts' => match (true) {
-                    ChangeTextConsent::stoppedByText($phone->number_hash) => 'Texted STOP',
-                    $phone->can_receive_sms && ! $clinicTexts => 'Agreed to texts · clinic texting is off',   // they'd take texts; none go until Settings → Texting is on
-                    $phone->can_receive_sms => 'Takes texts',
-                    default => 'No texts',
+                ...match (true) {
+                    ChangeTextConsent::stoppedByText($phone->number_hash) => ['texts' => 'Texted STOP', 'texts_blocked' => true],
+                    $phone->can_receive_sms && ! $clinicTexts => ['texts' => 'Agreed to texts · clinic texting is off', 'texts_blocked' => true],   // none go until Settings → Texting is on
+                    $phone->can_receive_sms => ['texts' => 'Takes texts', 'texts_blocked' => false],
+                    default => ['texts' => 'No texts', 'texts_blocked' => false],
                 },
             ]),
             'glance' => $this->glance($chart),

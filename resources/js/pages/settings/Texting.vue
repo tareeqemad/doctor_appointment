@@ -2,6 +2,7 @@
 import ActionButton from '@/components/ActionButton.vue';
 import KpiTile from '@/components/KpiTile.vue';
 import Modal from '@/components/Modal.vue';
+import SecretInput from '@/components/SecretInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
@@ -32,12 +33,11 @@ const steps = [
 ];
 const current = computed(() => (props.step === 'connect' && !ready.value ? 'before' : props.step));
 const position = (key) => steps.findIndex((s) => s.key === key);
-const isSettingUp = computed(() => props.step !== 'on' && !(props.step === 'number' && props.account?.status.value !== 'off'));
+const isSettingUp = computed(() => !props.account || props.account.status.value === 'off');
 
 const options = { preserveScroll: true, onError: () => focus_first_error() };
 
 const connectForm = useForm({ account_sid: '', auth_token: '' });
-const showToken = ref(false);
 const replacing = ref(false);
 const connect = () => connectForm.post('/settings/texting/connect', { ...options, onSuccess: () => ((replacing.value = false), connectForm.reset()) });
 
@@ -112,15 +112,10 @@ const TWILIO = {
         <SettingsSection v-if="current === 'connect'" title="Connect your Twilio account" description="Both are on the first page of Twilio Console, under Account info. They’re checked with Twilio before they’re kept, encrypted, and never shown again.">
             <form class="form-grid" novalidate @submit.prevent="connect">
                 <FilterField label="Account SID" for="textingSid" :error="connectForm.errors.account_sid" class="is-wide">
-                    <input id="textingSid" v-model="connectForm.account_sid" v-autofocus class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.account_sid }" placeholder="AC…" autocomplete="off" spellcheck="false" />
+                    <input id="textingSid" v-model="connectForm.account_sid" v-autofocus class="form-control connect-id" :class="{ 'is-invalid': connectForm.errors.account_sid }" placeholder="AC…" autocomplete="off" spellcheck="false" />
                 </FilterField>
                 <FilterField label="Auth Token" for="textingToken" :error="connectForm.errors.auth_token" class="is-wide">
-                    <div class="connect-reveal">
-                        <input id="textingToken" v-model="connectForm.auth_token" :type="showToken ? 'text' : 'password'" class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.auth_token }" autocomplete="off" spellcheck="false" />
-                        <button type="button" class="plain-link" :aria-label="showToken ? 'Hide the token' : 'Show the token'" @click="showToken = !showToken">
-                            <i :class="showToken ? 'ti ti-eye-off' : 'ti ti-eye'" aria-hidden="true"></i>
-                        </button>
-                    </div>
+                    <SecretInput id="textingToken" v-model="connectForm.auth_token" :invalid="Boolean(connectForm.errors.auth_token)" />
                 </FilterField>
                 <div class="is-wide connect-actions">
                     <ActionButton action="previous" subtle @click="ready = false">Back</ActionButton>
@@ -190,7 +185,7 @@ const TWILIO = {
 
         <!-- on, or paused -->
         <template v-if="step === 'on'">
-            <div v-if="account.status.value === 'paused'" class="texting-paused tone-danger" role="alert">
+            <div v-if="account.status.value === 'paused'" class="notice tone-danger connect-notice" role="alert">
                 <p><b><i class="ti ti-alert-triangle" aria-hidden="true"></i> Texting is paused.</b> {{ account.paused_reason }}</p>
                 <p>{{ w('Meanwhile messages go by email to :people who agreed, and the ones that must reach them become calls in your inbox.') }}</p>
                 <div class="connect-actions">
@@ -237,10 +232,10 @@ const TWILIO = {
             <form id="replaceForm" class="form-grid" novalidate @submit.prevent="connect">
                 <p class="form-note is-wide">After you change the token in Twilio, texts stop until it’s replaced here. Both are checked with Twilio first.</p>
                 <FilterField label="Account SID" for="replaceSid" :error="connectForm.errors.account_sid" class="is-wide">
-                    <input id="replaceSid" v-model="connectForm.account_sid" v-autofocus class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.account_sid }" placeholder="AC…" autocomplete="off" />
+                    <input id="replaceSid" v-model="connectForm.account_sid" v-autofocus class="form-control connect-id" :class="{ 'is-invalid': connectForm.errors.account_sid }" placeholder="AC…" autocomplete="off" />
                 </FilterField>
                 <FilterField label="New Auth Token" for="replaceToken" :error="connectForm.errors.auth_token" class="is-wide">
-                    <input id="replaceToken" v-model="connectForm.auth_token" type="password" class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.auth_token }" autocomplete="off" />
+                    <SecretInput id="replaceToken" v-model="connectForm.auth_token" :invalid="Boolean(connectForm.errors.auth_token)" />
                 </FilterField>
             </form>
             <template #footer>

@@ -27,6 +27,12 @@ class RowLevelSecurity
      * With $allowsSharedRows, rows whose organization_id is NULL (built-in roles, default prompts)
      * can be read by everyone but written by no tenant: reading and writing get separate policies.
      */
+    /** updated_at from the database clock, as on every table (the set_updated_at trigger of prepare_postgres). */
+    public static function clockUpdatedAt(string $table): void
+    {
+        DB::statement("CREATE TRIGGER {$table}_set_updated_at BEFORE UPDATE ON {$table} FOR EACH ROW EXECUTE FUNCTION set_updated_at()");
+    }
+
     public static function enable(string $table, string $column = 'organization_id', bool $allowsSharedRows = false): void
     {
         $own = "{$column} = ".self::CURRENT;

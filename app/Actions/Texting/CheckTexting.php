@@ -2,6 +2,7 @@
 
 namespace App\Actions\Texting;
 
+use App\Enums\NumberRegistration;
 use App\Enums\Permission;
 use App\Enums\TextingStatus;
 use App\Models\ClinicMessagingAccount;
@@ -31,40 +32,46 @@ class CheckTexting
         try {
             $twilio = TwilioClient::for($account)->account();
         } catch (TwilioError $error) {
-            $this->record($account, $error->getMessage(), settles: $error->isAboutTheAccount());
+            // a refused account decides on or paused; Twilio out of reach decides nothing
+            $error->isAboutTheAccount() ? $this->settle($account, $error->getMessage()) : $account->update(['checked_at' => now()]);
+            $this->tellAdmins($account, $wasOn, $balanceBefore, $error->getMessage());
 
-            return $this->told($account, $wasOn, $balanceBefore, $error->getMessage());
+            return $error->getMessage();
         }
 
         $account->fill(['account_name' => $twilio['name'], 'balance_cents' => $twilio['balance_cents'], 'balance_currency' => $twilio['currency']]);
         $why = match (true) {
-            ! $twilio['is_active'] => "Twilio {$twilio['status']} the account. This is often a balance that ran out: add funds in Twilio.",
+            $twilio['status'] !== 'active' => "Twilio {$twilio['status']} the account. This is often a balance that ran out: add funds in Twilio.",
             $twilio['balance_cents'] !== null && $twilio['balance_cents'] <= 0 => 'The Twilio balance ran out: add funds in Twilio.',
             default => null,
         };
-        $this->record($account, $why, settles: true);
+        $this->settle($account, $why);
         $this->checkRegistration($account);
+        $this->tellAdmins($account, $wasOn, $balanceBefore, $why);
 
-        return $this->told($account, $wasOn, $balanceBefore, $why);
+        return $why;
     }
 
-    /** `$settles`: the answer is about the account (not "Twilio couldn't be reached"), so it decides on or paused. */
-    private function record(ClinicMessagingAccount $account, ?string $why, bool $settles): void
+    /** On or paused, as Twilio answered: on pauses with why, paused comes back on. */
+    private function settle(ClinicMessagingAccount $account, ?string $why): void
     {
         $account->checked_at = now();
-        if ($settles && $why !== null && $account->status === TextingStatus::On) {
+        if ($why !== null && $account->status === TextingStatus::On) {
             $account->fill(['status' => TextingStatus::Paused, 'paused_reason' => mb_substr($why, 0, 200)]);
-        } elseif ($settles && $why === null && $account->status === TextingStatus::Paused) {
+        } elseif ($why === null && $account->status === TextingStatus::Paused) {
             $account->fill(['status' => TextingStatus::On, 'paused_reason' => null]);
         }
         $account->save();
     }
 
-    /** The number's A2P 10DLC registration, as Twilio says now; kept as it was when Twilio can't say. */
+    /**
+     * The number's A2P 10DLC registration, as Twilio says now, until it is registered (then it stays so:
+     * no calls every hour for an answer that doesn't change); kept as it was when Twilio can't say.
+     */
     private function checkRegistration(ClinicMessagingAccount $account): void
     {
         $number = $account->phoneNumber;
-        if ($number?->provider_sid === null) {
+        if ($number?->provider_sid === null || $number->registration === NumberRegistration::Registered) {
             return;
         }
 
@@ -76,18 +83,18 @@ class CheckTexting
     }
 
     /** Tells the clinic's admins what changed: texting paused just now, or the balance just went low. */
-    private function told(ClinicMessagingAccount $account, bool $wasOn, ?int $balanceBefore, ?string $why): ?string
+    private function tellAdmins(ClinicMessagingAccount $account, bool $wasOn, ?int $balanceBefore, ?string $why): void
     {
         $low = (int) config('services.sms.low_balance_cents');
-        $clinic = Organization::find($account->organization_id)->name;
-        $admins = fn () => User::withPermissionIn(Permission::SettingsManage, $account->organization_id)->get();
-
-        if ($wasOn && $account->status === TextingStatus::Paused) {
-            Notification::send($admins(), new TextingNeedsAttention($clinic, 'texting is paused', $why ?? '', 'Meanwhile clients get their messages by email where they agreed to it, and the ones that must reach them become calls in your inbox. Texting comes back on by itself once Twilio sends again.'));
-        } elseif ($account->status === TextingStatus::On && $account->balance_cents !== null && $account->balance_cents > 0 && $account->balance_cents < $low && ($balanceBefore === null || $balanceBefore >= $low)) {
-            Notification::send($admins(), new TextingNeedsAttention($clinic, 'your Twilio balance is low', 'Your Twilio balance is '.money($account->balance_cents).'.', 'Texts stop when it runs out. Add funds in Twilio, or turn on auto-recharge there.'));
+        $justPaused = $wasOn && $account->status === TextingStatus::Paused;
+        $justLow = $account->status === TextingStatus::On && $account->balance_cents !== null && $account->balance_cents > 0 && $account->balance_cents < $low && ($balanceBefore === null || $balanceBefore >= $low);
+        if (! $justPaused && ! $justLow) {
+            return;
         }
 
-        return $why;
+        $clinic = Organization::find($account->organization_id)->name;
+        Notification::send(User::withPermissionIn(Permission::SettingsManage, $account->organization_id)->get(), $justPaused
+            ? new TextingNeedsAttention($clinic, 'texting is paused', $why ?? '', 'Meanwhile clients get their messages by email where they agreed to it, and the ones that must reach them become calls in your inbox. Texting comes back on by itself once Twilio sends again.')
+            : new TextingNeedsAttention($clinic, 'your Twilio balance is low', 'Your Twilio balance is '.money($account->balance_cents).'.', 'Texts stop when it runs out. Add funds in Twilio, or turn on auto-recharge there.'));
     }
 }

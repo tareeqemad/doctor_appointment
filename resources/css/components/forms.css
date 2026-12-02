@@ -159,3 +159,14 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* a key or token pasted from another service (SecretInput): monospace, with the eye beside it */
+.secret-input {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.secret-input .form-control {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.82rem;
+}

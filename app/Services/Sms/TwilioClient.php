@@ -4,6 +4,7 @@ namespace App\Services\Sms;
 
 use App\Enums\NumberRegistration;
 use App\Models\ClinicMessagingAccount;
+use App\Support\UsPhone;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -30,7 +31,7 @@ final class TwilioClient
      * The account's name, whether Twilio lets it send, and its balance (null where Twilio won't say,
      * e.g. a subaccount).
      *
-     * @return array{name: string, is_active: bool, status: string, balance_cents: ?int, currency: ?string}
+     * @return array{name: string, status: string, balance_cents: ?int, currency: ?string}
      */
     public function account(): array
     {
@@ -39,7 +40,6 @@ final class TwilioClient
 
         return [
             'name' => (string) $account['friendly_name'],
-            'is_active' => $account['status'] === 'active',
             'status' => (string) $account['status'],
             'balance_cents' => $balance ? to_cents($balance['balance']) : null,
             'currency' => $balance['currency'] ?? null,
@@ -60,7 +60,7 @@ final class TwilioClient
      */
     public function registrationOf(string $numberSid, string $number): NumberRegistration
     {
-        if (preg_match('/^\+18(00|33|44|55|66|77|88)/', $number)) {
+        if (UsPhone::isTollFree($number)) {
             return NumberRegistration::TollFree;
         }
 

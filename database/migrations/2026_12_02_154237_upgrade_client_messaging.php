@@ -98,7 +98,7 @@ return new class extends Migration
             });
             Constraint::in('platform_message_wordings', 'kind', self::KINDS);
             Constraint::check('platform_message_wordings', 'valid_version', 'version > 0');
-            $this->clockedByTheDatabase('platform_message_wordings');
+            RowLevelSecurity::clockUpdatedAt('platform_message_wordings');
             DB::statement('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON platform_message_wordings FROM '.RowLevelSecurity::RUNTIME_ROLE);   // the platform's: clinics read it
         }
 
@@ -117,7 +117,7 @@ return new class extends Migration
             Constraint::in('message_wordings', 'kind', self::KINDS);
             Constraint::check('message_wordings', 'valid_based_on_version', 'based_on_version >= 0');
             RowLevelSecurity::enable('message_wordings');
-            $this->clockedByTheDatabase('message_wordings');
+            RowLevelSecurity::clockUpdatedAt('message_wordings');
         }
     }
 
@@ -156,12 +156,6 @@ return new class extends Migration
         Constraint::check('clinic_messaging_accounts', 'on_has_number_and_baa', "status = 'off' OR (phone_number_id IS NOT NULL AND baa_confirmed_at IS NOT NULL)");
         Constraint::check('clinic_messaging_accounts', 'paused_has_reason', "(status = 'paused') = (paused_reason IS NOT NULL)");
         RowLevelSecurity::enable('clinic_messaging_accounts');
-        $this->clockedByTheDatabase('clinic_messaging_accounts');
-    }
-
-    /** updated_at from the database clock, as on every other table (the RLS migration's trigger). */
-    private function clockedByTheDatabase(string $table): void
-    {
-        DB::statement("CREATE TRIGGER {$table}_set_updated_at BEFORE UPDATE ON {$table} FOR EACH ROW EXECUTE FUNCTION set_updated_at()");
+        RowLevelSecurity::clockUpdatedAt('clinic_messaging_accounts');
     }
 };

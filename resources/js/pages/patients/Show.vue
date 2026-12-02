@@ -150,7 +150,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                             <dt>{{ phone.type }}{{ phone.is_primary ? ' · main' : '' }}</dt>
                             <dd>
                                 <a :href="`tel:${phone.number}`" class="plain-link">{{ phone.number }}</a>
-                                <small :class="{ 'chart-texts-no': phone.texts !== 'Takes texts' && phone.texts !== 'No texts' }"> · {{ phone.texts }}</small>
+                                <small :class="{ 'chart-texts-no': phone.texts_blocked }"> · {{ phone.texts }}</small>
                             </dd>
                         </template>
                         <template v-for="email in patient.emails" :key="email.email">

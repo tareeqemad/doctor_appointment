@@ -85,7 +85,7 @@ return new class extends Migration
 
         foreach (self::TABLES as $table) {
             RowLevelSecurity::enable($table);
-            DB::statement("CREATE TRIGGER {$table}_set_updated_at BEFORE UPDATE ON {$table} FOR EACH ROW EXECUTE FUNCTION set_updated_at()");
+            RowLevelSecurity::clockUpdatedAt($table);
         }
 
         // a database that already has the built-in roles (a live one) gets billing.charge on them; a new one installs them as always

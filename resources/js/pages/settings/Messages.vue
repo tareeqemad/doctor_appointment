@@ -61,9 +61,9 @@ function keepMine() {
 
         <Modal v-model="isOpen" :title="message?.label ?? ''" size="xl">
             <template v-if="message">
-                <p v-if="form.errors.seen" class="wording-alert tone-warning" role="alert"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ form.errors.seen }}</p>
+                <p v-if="form.errors.seen" class="notice tone-warning mb-3" role="alert"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ form.errors.seen }}</p>
 
-                <div v-if="message.status.value === 'suggestion_changed'" class="wording-alert wording-news tone-warning">
+                <div v-if="message.status.value === 'suggestion_changed'" class="notice tone-warning mb-3">
                     <p><b>The suggested words changed {{ message.suggested.at }}.</b> Yours stay until you choose.</p>
                     <p class="wording-news-words">{{ message.suggested.body }}</p>
                     <div class="wording-news-actions">

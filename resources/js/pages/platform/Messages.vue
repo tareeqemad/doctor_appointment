@@ -69,7 +69,7 @@ function use(version) {
 
         <Modal v-model="isOpen" :title="message?.label ?? ''" size="xl" @opened="loadVersions">
             <template v-if="message">
-                <p v-if="form.errors.seen" class="wording-alert tone-warning" role="alert"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ form.errors.seen }}</p>
+                <p v-if="form.errors.seen" class="notice tone-warning mb-3" role="alert"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ form.errors.seen }}</p>
 
                 <form id="wordingForm" novalidate @submit.prevent="save">
                     <WordingEditor :form="form" :kind="message.kind" :sent-when="message.sent_when" :tokens="tokens" preview-url="/platform/messages/preview" />

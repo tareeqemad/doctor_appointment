@@ -28,7 +28,7 @@ class FormsLinkController extends Controller
         $link = $this->link($request);
         $clinic = Organization::findOrFail($link->organization_id)->name;
 
-        if (! $this->isUnlocked($request, $link)) {
+        if (! LinkStepUp::isDone($request, $link)) {
             return Inertia::render('forms/Unlock', ['token' => $request->route('token'), 'clinic' => $clinic]);
         }
 
@@ -60,7 +60,7 @@ class FormsLinkController extends Controller
     public function edit(Request $request): Response
     {
         $link = $this->link($request);
-        abort_unless($this->isUnlocked($request, $link), 403);
+        abort_unless(LinkStepUp::isDone($request, $link), 403);
         $form = PatientForm::toFillIn($link, (string) $request->route('form'))->firstOrFail();
 
         return Inertia::render('forms/Fill', [
@@ -80,7 +80,7 @@ class FormsLinkController extends Controller
     /** Saved for later: started. */
     public function save(SaveFormAnswersRequest $request, SaveFormAnswers $save): RedirectResponse
     {
-        abort_unless($this->isUnlocked($request, $this->link($request)), 403);
+        abort_unless(LinkStepUp::isDone($request, $this->link($request)), 403);
         $save->handle($request->form(), $request->validated('answers', []), false, null, $request);
 
         return back()->with('success', 'Saved. You can finish it later from the same link.');
@@ -89,15 +89,10 @@ class FormsLinkController extends Controller
     /** Sent: done, signed and sealed. */
     public function submit(SaveFormAnswersRequest $request, SaveFormAnswers $save): RedirectResponse
     {
-        abort_unless($this->isUnlocked($request, $this->link($request)), 403);
+        abort_unless(LinkStepUp::isDone($request, $this->link($request)), 403);
         $form = $save->handle($request->form(), $request->validated('answers', []), true, $request->signed(), $request);
 
         return to_route('forms-link.show', $request->route('token'))->with('success', "Thank you! {$form->template->name} is done.");
-    }
-
-    private function isUnlocked(Request $request, PatientAccessToken $link): bool
-    {
-        return LinkStepUp::isDone($request, $link);
     }
 
     /** The link, counted as used. */

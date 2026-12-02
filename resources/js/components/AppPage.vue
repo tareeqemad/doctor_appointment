@@ -40,7 +40,7 @@ const textingPaused = computed(() => page.props.textingPaused);
 <template>
     <Head :title="title" />
 
-    <div v-if="textingPaused" class="app-notice tone-danger" role="alert">
+    <div v-if="textingPaused" class="notice is-inline tone-danger mb-3" role="alert">
         <i class="ti ti-message-off" aria-hidden="true"></i>
         <span><b>Texting is paused.</b> {{ textingPaused }} Clients get email or a call meanwhile.</span>
         <Link href="/settings/texting" class="plain-link">Fix it</Link>

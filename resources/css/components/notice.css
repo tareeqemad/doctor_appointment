@@ -1,0 +1,32 @@
+/*
+ | Something to read before going on: a tinted, bordered block in its tone (tone-warning, tone-danger).
+ | <div class="notice tone-warning" role="alert"> <p>…</p> </div>; is-inline: one line, a link at the end.
+ */
+.notice {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid rgba(var(--tone-rgb), 0.3);
+    border-radius: var(--app-radius-sm);
+    background: rgba(var(--tone-rgb), 0.07);
+    color: var(--app-heading);
+    font-size: 0.82rem;
+}
+.notice p {
+    margin: 0;
+}
+.notice.is-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.6rem;
+    align-items: center;
+    padding: 0.6rem 0.9rem;
+}
+.notice.is-inline > .ti {
+    color: rgb(var(--tone-rgb));
+    font-size: 1rem;
+}
+.notice.is-inline .plain-link {
+    margin-left: auto;
+    font-weight: 600;
+}

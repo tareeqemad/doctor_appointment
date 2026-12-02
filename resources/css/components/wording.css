@@ -93,20 +93,7 @@
     color: var(--default-text-color);
 }
 
-/* the suggestion changed under the clinic's own words; someone saved meanwhile */
-.wording-alert {
-    display: grid;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid rgba(var(--tone-rgb), 0.3);
-    border-radius: var(--app-radius-sm);
-    background: rgba(var(--tone-rgb), 0.08);
-    font-size: 0.8rem;
-}
-.wording-alert p {
-    margin: 0;
-}
+/* the suggestion changed under the clinic's own words */
 .wording-news-words {
     padding: 0.5rem 0.75rem;
     border-radius: var(--app-radius-sm);

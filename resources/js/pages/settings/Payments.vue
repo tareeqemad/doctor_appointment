@@ -3,6 +3,7 @@ import ActionButton from '@/components/ActionButton.vue';
 import KpiTile from '@/components/KpiTile.vue';
 import Modal from '@/components/Modal.vue';
 import PersonLookup from '@/components/PersonLookup.vue';
+import SecretInput from '@/components/SecretInput.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import SettingsSection from '@/components/settings/SettingsSection.vue';
@@ -20,7 +21,6 @@ const props = defineProps({
 });
 
 const connectForm = useForm({ secret_key: '' });
-const showKey = ref(false);
 const replacing = ref(false);
 const connect = () => connectForm.post('/settings/payments/connect', { preserveScroll: true, onSuccess: () => ((replacing.value = false), connectForm.reset()), onError: () => focus_first_error() });
 
@@ -62,12 +62,7 @@ const STRIPE_KEYS = 'https://dashboard.stripe.com/apikeys';
             </ol>
             <form class="form-grid mt-3" novalidate @submit.prevent="connect">
                 <FilterField label="Restricted key" for="paymentsKey" :error="connectForm.errors.secret_key" class="is-wide">
-                    <div class="connect-reveal">
-                        <input id="paymentsKey" v-model="connectForm.secret_key" v-autofocus :type="showKey ? 'text' : 'password'" class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.secret_key }" placeholder="rk_live_…" autocomplete="off" spellcheck="false" />
-                        <button type="button" class="plain-link" :aria-label="showKey ? 'Hide the key' : 'Show the key'" @click="showKey = !showKey">
-                            <i :class="showKey ? 'ti ti-eye-off' : 'ti ti-eye'" aria-hidden="true"></i>
-                        </button>
-                    </div>
+                    <SecretInput id="paymentsKey" v-model="connectForm.secret_key" v-autofocus :invalid="Boolean(connectForm.errors.secret_key)" placeholder="rk_live_…" />
                 </FilterField>
                 <div class="is-wide connect-actions">
                     <ActionButton action="confirm" type="submit" :disabled="connectForm.processing">Check and connect</ActionButton>
@@ -114,7 +109,7 @@ const STRIPE_KEYS = 'https://dashboard.stripe.com/apikeys';
         <Modal v-model="replacing" title="Replace the key" size="md">
             <form id="replaceKeyForm" class="form-grid" novalidate @submit.prevent="connect">
                 <FilterField label="New restricted key" for="replaceKey" :error="connectForm.errors.secret_key" class="is-wide">
-                    <input id="replaceKey" v-model="connectForm.secret_key" v-autofocus type="password" class="form-control connect-secret" :class="{ 'is-invalid': connectForm.errors.secret_key }" placeholder="rk_live_…" autocomplete="off" />
+                    <SecretInput id="replaceKey" v-model="connectForm.secret_key" v-autofocus :invalid="Boolean(connectForm.errors.secret_key)" placeholder="rk_live_…" />
                 </FilterField>
             </form>
             <template #footer>

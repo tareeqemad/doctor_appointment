@@ -10,8 +10,16 @@ namespace App\Support;
  */
 final class UsPhone
 {
+    private const TOLL_FREE = ['800', '833', '844', '855', '866', '877', '888'];
+
     /** Toll-free and premium area codes: never a patient's mobile. */
-    private const NOT_PERSONAL = ['800', '833', '844', '855', '866', '877', '888', '900', '976'];
+    private const NOT_PERSONAL = [...self::TOLL_FREE, '900', '976'];
+
+    /** @param  string  $e164  +1 and 10 digits */
+    public static function isTollFree(string $e164): bool
+    {
+        return in_array(substr($e164, 2, 3), self::TOLL_FREE, true);
+    }
 
     /** @param  string  $e164  +1 and 10 digits */
     public static function canBePersonal(string $e164): bool

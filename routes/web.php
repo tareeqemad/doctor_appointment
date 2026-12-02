@@ -271,7 +271,7 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::get('texting', [TextingController::class, 'show'])->name('texting');
             Route::post('texting/connect', [TextingController::class, 'connect'])->name('texting.connect');
             Route::post('texting/number', [TextingController::class, 'number'])->name('texting.number');
-            Route::post('texting/test', [TextingController::class, 'test'])->name('texting.test');
+            Route::post('texting/test', [TextingController::class, 'test'])->middleware('throttle:texting-test')->name('texting.test');
             Route::post('texting/on', [TextingController::class, 'turnOn'])->name('texting.on');
             Route::post('texting/check', [TextingController::class, 'check'])->name('texting.check');
             Route::delete('texting', [TextingController::class, 'destroy'])->name('texting.destroy');

@@ -18,9 +18,9 @@ use App\Models\Organization;
 use App\Models\PatientMessage;
 use App\Services\Sms\TwilioClient;
 use App\Services\Sms\TwilioError;
+use App\Support\Settings\TestText;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -32,20 +32,13 @@ use Inertia\Response;
  */
 class TextingController extends Controller
 {
-    private const TEST_SESSION_KEY = 'settings.texting_test';
-
-    private const TEST_VALID_MINUTES = 10;
-
-    private const TESTS_PER_HOUR = 5;
-
     public function show(Request $request): Response
     {
         $account = ClinicMessagingAccount::with('phoneNumber', 'baaConfirmedBy:id,name')->first();
         $step = match (true) {
             $account === null => 'connect',
-            $account->status === TextingStatus::Off && ($account->phone_number_id === null || $request->query('change') === 'number') => 'number',
+            $request->query('change') === 'number' || $account->phone_number_id === null => 'number',
             $account->status === TextingStatus::Off => 'turn_on',
-            $request->query('change') === 'number' => 'number',
             default => 'on',
         };
 
@@ -57,7 +50,6 @@ class TextingController extends Controller
                 'status' => badge($account->status),
                 'paused_reason' => $account->paused_reason,
                 'balance_cents' => $account->balance_cents,
-                'currency' => $account->balance_currency,
                 'checked' => $account->checked_at?->diffForHumans(),
                 'number' => $account->phoneNumber ? phone_format($account->phoneNumber->number) : null,
                 'registration' => $account->phoneNumber?->registration ? badge($account->phoneNumber->registration) : null,
@@ -67,7 +59,7 @@ class TextingController extends Controller
             ] : null,
             'numbers' => $step === 'number' ? $this->numbers($account) : null,
             'month' => $account?->status === TextingStatus::Off ? null : $this->thisMonth(),
-            'testSentTo' => ($test = $request->session()->get(self::TEST_SESSION_KEY)) && $test['expires_at'] > now()->timestamp ? phone_format($test['phone']) : null,
+            'testSentTo' => ($phone = TestText::pendingFor($request, 'texting')) ? phone_format($phone) : null,
         ]);
     }
 
@@ -119,33 +111,26 @@ class TextingController extends Controller
     {
         $account = ClinicMessagingAccount::with('phoneNumber')->firstOrFail();
         abort_if($account->phoneNumber === null, 409, 'Choose a number first.');
-        if (RateLimiter::tooManyAttempts($limit = 'texting-test:'.tenant_id(), self::TESTS_PER_HOUR)) {
-            throw ValidationException::withMessages(['phone' => 'Too many test texts. Try again in an hour.']);
-        }
-        RateLimiter::hit($limit, 3600);
-
-        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $code = TestText::issue($request, 'texting', $request->input('phone'), 'phone');
         try {
             TwilioClient::for($account)->send($account->phoneNumber->number, $request->input('phone'), Organization::current()->name.": your Vistora texting test code is {$code}.");
         } catch (TwilioError $error) {
             throw ValidationException::withMessages(['phone' => "The test didn't go: {$error->getMessage()}"]);
         }
-        $request->session()->put(self::TEST_SESSION_KEY, ['phone' => $request->input('phone'), 'hash' => hash_hmac('sha256', $code, (string) config('app.key')), 'expires_at' => now()->addMinutes(self::TEST_VALID_MINUTES)->timestamp]);
 
         return back()->with('success', 'Test text sent to '.phone_format($request->input('phone')).'. Type the code it shows.');
     }
 
     public function turnOn(TurnOnTextingRequest $request): RedirectResponse
     {
-        $test = $request->session()->get(self::TEST_SESSION_KEY);
-        if (! $test || $test['expires_at'] < now()->timestamp || ! hash_equals($test['hash'], hash_hmac('sha256', $request->input('code'), (string) config('app.key')))) {
+        if (! TestText::proves($request, 'texting', $request->input('code'))) {
             throw ValidationException::withMessages(['code' => "That isn't the code from the test text (or it's over 10 minutes old)."]);
         }
 
         $account = ClinicMessagingAccount::firstOrFail();
         abort_if($account->phone_number_id === null, 409, 'Choose a number first.');
         $account->update(['status' => TextingStatus::On, 'paused_reason' => null, 'baa_confirmed_at' => now(), 'baa_confirmed_by_user_id' => $request->user()->id]);
-        $request->session()->forget(self::TEST_SESSION_KEY);
+        TestText::forget($request, 'texting');
 
         return to_route('settings.texting')->with('success', 'Texting is on: messages go by text from now on.');
     }

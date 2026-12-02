@@ -66,6 +66,7 @@ class AppServiceProvider extends ServiceProvider
         'recovery-codes' => 6,
         'pulse-connections' => 10,
         'crisis-alert-test' => 10,
+        'texting-test' => 10,
         'note-drafts' => 10,   // a model call each
         'sms-webhook' => 600,   // a provider posts from a few addresses, for every clinic
     ];
