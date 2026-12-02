@@ -58,6 +58,8 @@ class AvailabilityService
         $from = CarbonImmutable::instance($from)->utc();
         $to = CarbonImmutable::instance($to)->utc();
 
+        // staff skip the notice and booking-window rules, never the past (a booking texts the patient a confirmation)
+        $from = $from->max($now);
         if ($bookedBy !== Actor::Staff) {
             $from = $from->max($now->addMinutes($type->min_notice_minutes));
             $to = $to->min($now->addDays($type->max_days_ahead));

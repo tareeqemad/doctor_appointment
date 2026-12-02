@@ -11,6 +11,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Location;
+use App\Models\Patient;
 use App\Models\Provider;
 use App\Models\ScheduleTemplateBlock;
 use App\Services\AvailabilityService;
@@ -137,6 +138,8 @@ class CalendarController extends Controller
             'cancelledBy' => enum_options(CancellationParty::class),
             'canBook' => $request->user()->can('appointments.book'),
             'lateCancel' => ['hours' => ClinicSettings::current()->late_cancel_hours, 'policy' => ClinicSettings::current()->late_cancel_policy],
+            // "Book visit" from a chart or the inbox: the booking opens with this client picked
+            'bookFor' => $this->bookFor($request),
         ]);
     }
 
@@ -226,5 +229,21 @@ class CalendarController extends Controller
         return $from->month === $to->month
             ? $from->format('M j').' – '.$to->format('j, Y')
             : $from->format('M j').' – '.$to->format('M j, Y');
+    }
+
+    /** @return array{ulid: string, name: string, detail: string, provider: ?string, type: ?string}|null the client, their provider and their usual visit (their latest) */
+    private function bookFor(Request $request): ?array
+    {
+        $client = $request->user()->can('appointments.book') && $request->filled('book')
+            ? Patient::with('primaryProvider')->where('ulid', (string) $request->query('book'))->first()
+            : null;
+
+        return $client ? [
+            'ulid' => $client->ulid,
+            'name' => $client->full_name,
+            'detail' => "DOB {$client->date_of_birth->format('m/d/Y')} · MRN {$client->mrn}",
+            'provider' => $client->primaryProvider?->ulid,
+            'type' => $client->appointments()->reorder()->latest('starts_at')->first()?->appointmentType()->value('code'),
+        ] : null;
     }
 }

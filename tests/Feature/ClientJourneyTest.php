@@ -197,4 +197,20 @@ class ClientJourneyTest extends TestCase
         $this->assertSame(PatientStatus::Active, $client->status);
         $this->assertNull($client->ended_care_reason);
     }
+
+    public function test_a_provider_sees_only_their_own_clients(): void
+    {
+        $other = Provider::factory()->for($this->clinic)->create();
+        $mine = $this->client(['primary_provider_id' => $this->provider->id]);
+        $this->visit($mine, -40, AppointmentStatus::Completed);
+        $theirs = $this->client(['primary_provider_id' => $other->id]);
+        $this->visit($theirs, -41, AppointmentStatus::Completed);
+
+        $this->get("/patients/journey?provider={$this->provider->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->where('provider', $this->provider->ulid)
+            ->where('stages.3.count', 1)
+            ->where('clients.data.0.ulid', $mine->ulid)
+            ->has('clients.data', 1));
+        $this->get('/patients/journey')->assertInertia(fn (Assert $page) => $page->where('stages.3.count', 2));
+    }
 }

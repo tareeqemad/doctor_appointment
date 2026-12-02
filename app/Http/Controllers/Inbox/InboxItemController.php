@@ -107,6 +107,8 @@ class InboxItemController extends Controller
                 'failed' => $text->status === MessageStatus::Failed,
             ]),
             'can_text' => $task->callback_phone !== null && ! $isRequest,
+            // a person on file who isn't a request: book them from here (the calendar opens with them picked)
+            'can_book' => $task->patient !== null && ! $isRequest && $task->status !== TaskStatus::Done && request()->user()->can('appointments.book'),
             'text_blocked' => $isRequest ? null : ReplyByText::whyNot($task),
             'text_max' => ReplyByTextRequest::MAX_LENGTH,
             // what Vistora and people noted on the task (a crisis read, a text that couldn't reach them)

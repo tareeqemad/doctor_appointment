@@ -60,6 +60,9 @@
 .journey-stage.is-ended {
     --stage-color: rgb(var(--secondary-rgb));
 }
+.journey-provider {
+    width: 15rem;
+}
 .journey-outreach {
     white-space: nowrap;
 }

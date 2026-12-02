@@ -11,6 +11,8 @@ import { computed, ref } from 'vue';
 
 const props = defineProps({
     stage: String,
+    provider: String,
+    providers: Array,
     stages: Array,
     followUpDays: Number,
     clients: Object,
@@ -23,6 +25,10 @@ const props = defineProps({
 });
 
 const current = computed(() => props.stages.find((s) => s.value === props.stage));
+
+/** The page's address for a stage, keeping the provider filter. */
+const stageUrl = (stage) => `/patients/journey?stage=${stage}${props.provider ? `&provider=${props.provider}` : ''}`;
+const pickProvider = (provider) => router.get('/patients/journey', { stage: props.stage, provider: provider || undefined });
 
 /** What matters about a client differs by stage: when they reached out, their first visit, their last session. */
 const COLUMNS = {
@@ -68,11 +74,17 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
 
 <template>
     <AppPage title="Journey" :breadcrumbs="[{ label: 'Patients', url: '/patients' }]" trail>
+        <template v-if="providers.length > 1" #actions>
+            <select class="form-select journey-provider" aria-label="Whose clients" :value="provider ?? ''" @change="pickProvider($event.target.value)">
+                <option value="">Everyone's clients</option>
+                <option v-for="p in providers" :key="p.value" :value="p.value">{{ p.label }}</option>
+            </select>
+        </template>
         <nav class="journey-stages" aria-label="Stages">
             <Link
                 v-for="s in stages"
                 :key="s.value"
-                :href="`/patients/journey?stage=${s.value}`"
+                :href="stageUrl(s.value)"
                 class="journey-stage"
                 :class="[`is-${s.value}`, { 'is-current': s.value === stage }]"
                 :aria-current="s.value === stage ? 'page' : undefined"

@@ -34,6 +34,9 @@ class PatientController extends Controller
     /** Visits listed each way (upcoming, past); the counts say how many in all. */
     private const VISITS_SHOWN = 10;
 
+    /** "Show all" on the chart: every visit, up to this many each way (years of weekly sessions). */
+    private const VISITS_ALL = 500;
+
     /** Visits still ahead of them: a cancelled or expired one is history. */
     private const AHEAD = [AppointmentStatus::Requested, AppointmentStatus::Pending, AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn];
 
@@ -90,7 +93,7 @@ class PatientController extends Controller
             ->where('starts_at', $ahead ? '>=' : '<', now())
             ->when($ahead, fn ($q) => $q->whereIn('status', self::AHEAD))
             ->orderBy('starts_at', $ahead ? 'asc' : 'desc')
-            ->limit(self::VISITS_SHOWN)
+            ->limit(request()->query('visits') === 'all' ? self::VISITS_ALL : self::VISITS_SHOWN)
             ->get()
             ->map(fn (Appointment $visit) => [
                 'ulid' => $visit->ulid,
@@ -125,6 +128,7 @@ class PatientController extends Controller
                 'why' => collect(constants('ended_care_reasons'))->firstWhere('value', $chart->ended_care_reason)['label'] ?? $chart->ended_care_reason,
             ] : null,
             'canEdit' => request()->user()->can('patients.edit'),
+            'canBook' => request()->user()->can('appointments.book') && $chart->status === PatientStatus::Active,
             'phones' => $chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
                 'number' => $phone->formatted,
                 'type' => ucfirst($phone->phone_type),

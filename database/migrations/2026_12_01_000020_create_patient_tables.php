@@ -3,6 +3,7 @@
 use App\Support\Database\Constraint;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -171,6 +172,8 @@ return new class extends Migration
             $table->foreign(['organization_id', 'merged_into_patient_id'])->references(['organization_id', 'id'])->on('patients')->restrictOnDelete();
         });
         Constraint::check('patients', 'merged_with_time', '(merged_into_patient_id IS NULL) = (merged_at IS NULL)');
+        // a chart's "merged into this chart" list: only the few merged charts are indexed
+        DB::statement('CREATE INDEX patients_merged_into ON patients (organization_id, merged_into_patient_id) WHERE merged_into_patient_id IS NOT NULL');
         Constraint::check('patients', 'ended_care_with_reason', '(ended_care_on IS NULL) = (ended_care_reason IS NULL)');
         Constraint::check('patients', 'ended_care_is_inactive', "ended_care_on IS NULL OR status = 'inactive'");
         Constraint::check('patients', 'not_merged_into_itself', 'merged_into_patient_id IS NULL OR merged_into_patient_id <> id');

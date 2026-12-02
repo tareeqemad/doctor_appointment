@@ -456,6 +456,7 @@
     color: var(--text-muted);
 }
 .inbox-unlink,
+.inbox-book,
 .inbox-hint-inline {
     margin-left: 0.4rem;
     font-size: 0.78rem;

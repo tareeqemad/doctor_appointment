@@ -25,6 +25,7 @@ const props = defineProps({
     endedCareReasons: Array,
     endedCare: Object,
     canEdit: Boolean,
+    canBook: Boolean,
 });
 
 // ── Care ending, or coming back ──
@@ -49,6 +50,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
     <AppPage :title="patient.name" :subtitle="`${patient.mrn} · born ${patient.born} · ${patient.sex}`" :breadcrumbs="[{ label: 'Patients', url: '/patients' }]" trail>
         <template #actions>
             <StatusBadge :status="patient.status" />
+            <ActionButton v-if="canBook" action="add" size="sm" @click="router.get('/appointments/calendar', { view: 'week', book: patient.ulid })">Book visit</ActionButton>
             <template v-if="canEdit">
                 <ActionButton v-if="patient.status.value === 'active'" action="close" size="sm" @click="endingCare = true">End care</ActionButton>
                 <ActionButton v-else-if="patient.status.value === 'inactive'" action="add" size="sm" @click="resumeCare">Resume care</ActionButton>
@@ -145,7 +147,9 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                         </li>
                     </ul>
                     <p v-else class="chart-empty">No visits ahead.</p>
-                    <p v-if="visitCounts.upcoming > upcoming.length" class="chart-more">The next {{ upcoming.length }} of {{ visitCounts.upcoming }}.</p>
+                    <p v-if="visitCounts.upcoming > upcoming.length" class="chart-more">
+                        The next {{ upcoming.length }} of {{ visitCounts.upcoming }}. <Link :href="`/patients/${patient.ulid}?visits=all`" preserve-scroll class="plain-link">Show all</Link>
+                    </p>
                 </Card>
 
                 <Card title="Past visits" class="mt-3">
@@ -159,7 +163,9 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                         </li>
                     </ul>
                     <p v-else class="chart-empty">No visits yet.</p>
-                    <p v-if="visitCounts.past > past.length" class="chart-more">The latest {{ past.length }} of {{ visitCounts.past }}.</p>
+                    <p v-if="visitCounts.past > past.length" class="chart-more">
+                        The latest {{ past.length }} of {{ visitCounts.past }}. <Link :href="`/patients/${patient.ulid}?visits=all`" preserve-scroll class="plain-link">Show all</Link>
+                    </p>
                 </Card>
 
                 <Card title="Texts" class="mt-3">

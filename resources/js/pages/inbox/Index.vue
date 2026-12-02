@@ -438,6 +438,9 @@ watch(
                                     <dd>
                                         <Link :href="`/patients/${detail.patient.ulid}`" class="plain-link">{{ detail.patient.name }}</Link>
                                         <button v-if="!detail.done" type="button" class="plain-link inbox-unlink" @click="unlinkPatient">Not them?</button>
+                                        <Link v-if="detail.can_book" :href="`/appointments/calendar?view=week&book=${detail.patient.ulid}`" class="plain-link inbox-book">
+                                            <i class="ti ti-calendar-plus" aria-hidden="true"></i> Book visit
+                                        </Link>
                                     </dd>
                                     <dt>Chart</dt>
                                     <dd>{{ detail.patient.detail }}</dd>

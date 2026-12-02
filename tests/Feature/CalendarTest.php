@@ -116,6 +116,18 @@ class CalendarTest extends TestCase
                 ->where('appointments.0.date_label', 'Thursday, March 4'));
     }
 
+    public function test_booking_from_a_chart_opens_with_the_client_and_their_provider(): void
+    {
+        $this->patient->update(['primary_provider_id' => $this->provider->id]);
+
+        $this->get("/appointments/calendar?view=week&location={$this->location->ulid}&book={$this->patient->ulid}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('bookFor.ulid', $this->patient->ulid)
+                ->where('bookFor.name', 'Jane Doe')
+                ->where('bookFor.provider', $this->provider->ulid));
+        $this->get('/appointments/calendar?book=01h00000000000000000000000')->assertInertia(fn (Assert $page) => $page->where('bookFor', null));
+    }
+
     public function test_open_times_come_from_the_schedule(): void
     {
         $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-02'])
@@ -124,6 +136,15 @@ class CalendarTest extends TestCase
             ->assertJsonPath('0.time', '8:00 AM')
             ->assertJsonPath('0.minute', 480)
             ->assertJsonPath('0.provider', $this->provider->ulid);
+    }
+
+    public function test_staff_are_never_offered_a_time_that_has_passed(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-03-02 10:05', 'America/New_York'));
+
+        $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-02'])
+            ->assertOk()
+            ->assertJsonPath('0.time', '10:15 AM');   // the day's 8:00 to 10:00 are gone
     }
 
     public function test_a_booked_time_is_confirmed_and_cannot_be_taken_twice(): void

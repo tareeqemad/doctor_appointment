@@ -11,8 +11,10 @@ use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\Provider;
 use App\Models\Task;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -31,15 +33,20 @@ class ClientJourneyController extends Controller
     /** Days of new clients followed through the funnel (long enough for a first visit and a second). */
     private const FUNNEL_DAYS = 90;
 
+    /** One provider's clients only (their primary provider), or everyone's. */
+    private ?Provider $provider = null;
+
     public function __invoke(Request $request, RecordAuditEvent $recordAuditEvent): Response
     {
         $stage = ClientStage::tryFrom((string) $request->query('stage')) ?? ClientStage::FollowUp;
+        $providers = Provider::where('is_active', true)->orderBy('last_name')->get();
+        $this->provider = $providers->firstWhere('ulid', (string) $request->query('provider'));
         $followUpDays = ClinicSettings::current()->follow_up_after_days;
         $zone = Organization::current()->timezone;
         $sources = collect(constants('referral_sources'))->pluck('label', 'value');
         $reasons = collect(constants('ended_care_reasons'));
 
-        $query = $stage->apply(Patient::query(), $followUpDays)
+        $query = $stage->apply($this->clients(), $followUpDays)
             ->with('latestFollowUp.latestAttempt')
             ->addSelect([
                 'patients.*',
@@ -53,16 +60,19 @@ class ClientJourneyController extends Controller
             ->when($stage === ClientStage::Ended, fn ($q) => $q->orderByDesc('ended_care_on'))
             ->orderBy('id');
 
-        $recordAuditEvent->handle(AuditAction::Search, changes: ['journey' => $stage->value]);
+        $recordAuditEvent->handle(AuditAction::Search, changes: ['journey' => $stage->value, 'provider' => $this->provider?->ulid]);
         $date = fn (?string $at) => $at ? CarbonImmutable::parse($at)->setTimezone($zone) : null;
 
         return Inertia::render('patients/Journey', [
             'stage' => $stage->value,
-            'stages' => collect(ClientStage::cases())->map(fn (ClientStage $s) => [
+            'provider' => $this->provider?->ulid,
+            'providers' => $providers->map(fn (Provider $p) => ['value' => $p->ulid, 'label' => trim("{$p->first_name} {$p->last_name}, {$p->credential_suffix}", ', ')]),
+            // closures: loading more rows (infinite scroll reloads only "clients") doesn't count them again
+            'stages' => fn () => collect(ClientStage::cases())->map(fn (ClientStage $s) => [
                 'value' => $s->value,
                 'label' => $s->label(),
                 'hint' => $s->hint(),
-                'count' => $s->apply(Patient::query(), $followUpDays)->count(),
+                'count' => $s->apply($this->clients(), $followUpDays)->count(),
             ]),
             'followUpDays' => $followUpDays,
             'clients' => Inertia::scroll(fn () => $query->simplePaginate(config('ui.index.per_page'))->through(fn (Patient $client) => [
@@ -96,10 +106,13 @@ class ClientJourneyController extends Controller
      */
     private function whereClientsComeFrom(Collection $sources): array
     {
-        return Patient::query()
+        $clients = $this->clients()
             ->where('created_at', '>=', now()->subMonths(self::SOURCE_MONTHS))
-            ->toBase()
-            ->selectRaw("referral_source, count(*) as total, count(*) filter (where exists (select 1 from appointments a where a.patient_id = patients.id and a.status = 'completed' and a.deleted_at is null)) as seen")
+            ->select('referral_source')
+            ->selectSub($this->visitsOf(AppointmentStatus::Completed), 'seen');
+
+        return DB::query()->fromSub($clients, 'c')
+            ->selectRaw('referral_source, count(*) as total, count(*) filter (where seen > 0) as seen')
             ->groupBy('referral_source')
             ->get()
             ->map(fn (object $row) => [
@@ -138,7 +151,7 @@ class ClientJourneyController extends Controller
      */
     private function whyClientsLeave(Collection $reasons): array
     {
-        return Patient::query()
+        return $this->clients()
             ->where('ended_care_on', '>=', now()->subMonths(self::SOURCE_MONTHS)->toDateString())
             ->toBase()
             ->selectRaw('ended_care_reason, count(*) as total')
@@ -158,11 +171,10 @@ class ClientJourneyController extends Controller
      */
     private function funnel(): array
     {
-        $visits = fn (string $where) => "(select count(*) from appointments a where a.patient_id = patients.id and a.deleted_at is null and {$where})";
-        $clients = Patient::query()
+        $clients = $this->clients()
             ->where('created_at', '>=', now()->subDays(self::FUNNEL_DAYS))
-            ->toBase()
-            ->selectRaw($visits("a.status <> 'expired'").' as booked, '.$visits("a.status = 'completed'").' as seen');
+            ->selectSub($this->visitsOf(), 'booked')
+            ->selectSub($this->visitsOf(AppointmentStatus::Completed), 'seen');
 
         $row = DB::query()->fromSub($clients, 'c')
             ->selectRaw('count(*) as total, count(*) filter (where booked > 0) as booked, count(*) filter (where seen > 0) as came, count(*) filter (where seen > 1) as returned')
@@ -174,5 +186,24 @@ class ClientJourneyController extends Controller
             ['label' => 'Came to it', 'value' => (int) $row->came],
             ['label' => 'Came back', 'value' => (int) $row->returned],
         ]];
+    }
+
+    /**
+     * How many visits a client has (of one status, or any that was booked): a subquery per client row.
+     * Built on the model so the clinic's scope is in it, which is what lets the database use the
+     * (organization_id, patient_id) index instead of reading every visit for every client.
+     */
+    private function visitsOf(?AppointmentStatus $status = null): Builder
+    {
+        return Appointment::query()
+            ->selectRaw('count(*)')
+            ->whereColumn('appointments.patient_id', 'patients.id')
+            ->when($status, fn (Builder $q) => $q->where('status', $status), fn (Builder $q) => $q->where('status', '<>', AppointmentStatus::Expired));
+    }
+
+    /** @return Builder<Patient> the clinic's clients, or the chosen provider's */
+    private function clients(): Builder
+    {
+        return Patient::query()->when($this->provider, fn (Builder $q, Provider $provider) => $q->where('primary_provider_id', $provider->id));
     }
 }

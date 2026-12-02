@@ -25,6 +25,7 @@ const props = defineProps({
     cancelledBy: Array,
     canBook: Boolean,
     lateCancel: Object,
+    bookFor: Object,
 });
 
 // ── The grid: a column per provider (day) or per day (one provider's week) ──
@@ -115,6 +116,12 @@ const tick = () => {
     nowMinute.value = props.day.is_today ? Number(h) * 60 + Number(m) : null; // day.is_today: today is on screen
 };
 onMounted(() => {
+    // arrived from a chart or the inbox to book this client: the booking opens with them picked
+    if (props.bookFor && props.canBook) {
+        openBooking(props.bookFor.provider);
+        pickPatient(props.bookFor);
+        if (props.bookFor.type && props.types.some((t) => t.value === props.bookFor.type)) form.type = props.bookFor.type;   // their usual visit
+    }
     tick();
     clock = setInterval(tick, 60_000);
 });
@@ -498,7 +505,8 @@ function setStatus(status) {
                     </select>
                 </FilterField>
                 <FilterField label="Date" for="bookingDate">
-                    <DateInput id="bookingDate" v-model="bookingDate" min-date="today" />
+                    <!-- the clinic's today, not this screen's: late evening in Denver is already tomorrow in UTC -->
+                    <DateInput id="bookingDate" v-model="bookingDate" :min-date="day.today" />
                 </FilterField>
 
                 <FilterField label="Open times" for="bookingSlots" :error="form.errors.starts_at" class="is-wide">
