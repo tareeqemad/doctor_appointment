@@ -79,16 +79,20 @@ class Patient extends Model
         });
     }
 
-    /** The address the patient agreed to get the clinic's emails at (their main one first), or null. */
+    /** The address the patient agreed to get the clinic's emails at (their main one first), or null. From `emails` when loaded. */
     public function emailableAddress(): ?PatientEmail
     {
-        return $this->emails()->where('can_receive_email', true)->orderByDesc('is_primary')->first();
+        return $this->relationLoaded('emails')
+            ? $this->emails->where('can_receive_email', true)->sortByDesc('is_primary')->first()
+            : $this->emails()->where('can_receive_email', true)->orderByDesc('is_primary')->first();
     }
 
-    /** The number they agreed to texts on, the primary one first: their consent, whether or not the clinic texts now. */
+    /** The number they agreed to texts on, the primary one first: their consent, whether or not the clinic texts now. From `phones` when loaded. */
     public function textablePhone(): ?PatientPhone
     {
-        return $this->phones()->where('can_receive_sms', true)->orderByDesc('is_primary')->first();
+        return $this->relationLoaded('phones')
+            ? $this->phones->where('can_receive_sms', true)->sortByDesc('is_primary')->first()
+            : $this->phones()->where('can_receive_sms', true)->orderByDesc('is_primary')->first();
     }
 
     /** The number a text reaches them on now: one they agreed to, while the clinic's texting is on (SmsService). */

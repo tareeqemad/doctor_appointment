@@ -38,6 +38,7 @@ class EmailPatient
             'send_after' => $sendAt->isFuture() ? $sendAt : null,
             'must_reach' => $mustReach,
         ]);
+        $message->setRelation('patient', $patient);
 
         if ($message->send_after === null) {
             $this->deliver($message, $notice);

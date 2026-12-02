@@ -11,6 +11,7 @@ use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
+use App\Services\Sms\TextingUnavailable;
 use App\Services\Sms\TwilioError;
 use App\Services\SmsService;
 use Throwable;
@@ -54,6 +55,7 @@ class TextPatient
             'must_reach' => $mustReach,
             'appointment_id' => $about?->id,
         ]);
+        $message->setRelation('patient', $patient);
 
         if ($message->send_after === null) {
             $this->deliver($message, $body);
@@ -64,11 +66,12 @@ class TextPatient
 
     /**
      * Sends a message now (a queued one when its time comes, with the number the patient allows
-     * texts on at that moment). A secret is never queued, so the kept body is the one to send.
+     * texts on at that moment; SmsService refuses it while the clinic's texting is off). A secret is
+     * never queued, so the kept body is the one to send.
      */
     public function deliver(PatientMessage $message, ?string $body = null): void
     {
-        $phone = $message->patient->reachablePhone();
+        $phone = $message->patient->textablePhone();
         if ($phone === null) {
             $this->markFailed->handle($message, 'no number that takes texts');
 
@@ -77,6 +80,8 @@ class TextPatient
 
         try {
             $message->update(['external_message_id' => $this->sms->send($message->organization_id, $phone->number, $body ?? $message->body), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
+        } catch (TextingUnavailable) {
+            $this->markFailed->handle($message, "the clinic's texting isn't on");
         } catch (TwilioError $error) {
             if ($error->twilioCode === TwilioError::UNSUBSCRIBED) {
                 // the number said STOP: no more tries, here or on any chart with it, until it says START

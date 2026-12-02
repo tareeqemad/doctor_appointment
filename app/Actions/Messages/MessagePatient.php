@@ -19,6 +19,7 @@ class MessagePatient
 
     public function handle(Patient $patient, PatientNotice $notice, bool $politely = false, bool $mustReach = false, ?string $timezone = null): ?PatientMessage
     {
+        $patient->load('phones', 'emails');   // as they are now, read once for the choice, the message and its sending
         $channel = self::channelFor($patient);
         if ($channel === Channel::Sms) {
             return $this->textPatient->handle($patient, $notice->text(), politely: $politely, mustReach: $mustReach, timezone: $timezone, about: $notice->appointment);

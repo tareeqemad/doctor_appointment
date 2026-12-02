@@ -18,6 +18,7 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Enums\VerificationMethod;
+use App\Jobs\DeliverQueuedMessages;
 use App\Models\AgentConversation;
 use App\Models\AgentHandoff;
 use App\Models\Appointment;
@@ -36,6 +37,7 @@ use App\Services\SmsService;
 use App\Support\BlindIndex;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -454,6 +456,28 @@ class InboxTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-02 08:00', 'America/Denver'));
         $this->artisan('messages:send-queued')->assertSuccessful();
         $this->assertSame(MessageStatus::Sent, $waiting->fresh()->status);
+    }
+
+    public function test_messages_that_waited_go_out_in_batches_once_and_a_lost_batch_becomes_calls(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 05:00', 'UTC'));   // 10 PM in Denver: both answers wait for morning
+        $visits = [$this->requested(), $this->requested()];
+        Task::where('task_type', TaskType::BookingApproval)->update(['due_at' => now()->subMinute()]);
+        $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
+
+        Queue::fake([DeliverQueuedMessages::class]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 08:00', 'America/Denver'));
+        $this->artisan('messages:send-queued')->assertSuccessful();
+        $this->artisan('messages:send-queued')->assertSuccessful();   // a minute on: what a batch holds isn't queued again
+
+        Queue::assertPushed(DeliverQueuedMessages::class, 1);
+        $batch = Queue::pushed(DeliverQueuedMessages::class)->sole();
+        $this->assertCount(2, $batch->messageIds);
+
+        // the worker died with them unsent: they had to reach the client, so a person calls each
+        $batch->failed(null);
+        $this->assertSame([MessageStatus::Failed], PatientMessage::pluck('status')->unique()->values()->all());
+        $this->assertSame(2, Task::where('task_type', TaskType::Callback)->whereIn('patient_id', array_column($visits, 'patient_id'))->count());
     }
 
     public function test_a_request_about_to_run_out_is_raised_and_the_clinic_texted_once(): void
