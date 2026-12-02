@@ -24,6 +24,7 @@ class ProgressNote extends Model
             'format' => NoteFormat::class,
             'content' => 'encrypted:array',
             'signed_at' => 'datetime',
+            'ai_drafted' => 'boolean',
         ];
     }
 

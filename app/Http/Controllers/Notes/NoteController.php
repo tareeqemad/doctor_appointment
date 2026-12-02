@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Notes;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Notes\AddAddendum;
+use App\Actions\Notes\DraftNote;
 use App\Actions\Notes\NoteAuthor;
 use App\Actions\Notes\SaveNote;
 use App\Actions\Notes\SignNote;
@@ -12,14 +13,17 @@ use App\Enums\AuditAction;
 use App\Enums\NoteFormat;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Notes\AddAddendumRequest;
+use App\Http\Requests\Notes\DraftNoteRequest;
 use App\Http\Requests\Notes\SaveNoteRequest;
 use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\ProgressNote;
 use App\Models\ProgressNoteAddendum;
 use App\Models\Provider;
+use App\Services\Pulse\PulseModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +36,8 @@ use Inertia\Response;
  */
 class NoteController extends Controller
 {
+    public function __construct(private PulseModel $model) {}
+
     /** Earlier signed notes of the client shown beside the one being written. */
     private const EARLIER_NOTES = 5;
 
@@ -107,6 +113,7 @@ class NoteController extends Controller
                 'format' => $format->value,
                 'content' => $note?->content ?? (object) [],
                 'saved' => $note?->updated_at?->diffForHumans(),
+                'ai_drafted' => (bool) $note?->ai_drafted,
                 'signed' => $note?->isSigned() ? ['at' => $note->signed_at->setTimezone($appointment->location->timezone)->format('M j, Y g:i A'), 'by' => $note->signedBy?->name] : null,
                 'addenda' => $note?->addenda->map(fn (ProgressNoteAddendum $addendum) => [
                     'body' => $addendum->body,
@@ -121,7 +128,10 @@ class NoteController extends Controller
                 'content' => $shown->content,
             ]),
             'formats' => NoteFormat::forEditor(),
-            'canWrite' => NoteAuthor::canWrite($request->user(), $appointment),
+            'canWrite' => $canWrite = NoteAuthor::canWrite($request->user(), $appointment),
+            // a draft from the provider's own summary: when the clinic turned it on and a model key is set
+            'aiDrafts' => $canWrite && ! $note?->isSigned() && ClinicSettings::current()->ai_note_drafts && $this->model->isConfigured(),
+            'summaryMax' => DraftNote::SUMMARY_MAX,
             'sectionMax' => SaveNoteRequest::SECTION_MAX,
         ]);
     }
@@ -130,7 +140,7 @@ class NoteController extends Controller
     public function update(SaveNoteRequest $request, Appointment $appointment, SaveNote $saveNote): RedirectResponse
     {
         abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, 'Only the visit\'s provider writes its note.');
-        $saveNote->handle($appointment, $request->noteFormat(), $request->content());
+        $saveNote->handle($appointment, $request->noteFormat(), $request->content(), $request->boolean('ai_drafted'));
 
         return back();
     }
@@ -140,13 +150,26 @@ class NoteController extends Controller
     {
         abort_unless(NoteAuthor::canWrite($request->user(), $appointment), 403, 'Only the visit\'s provider signs its note.');
 
-        DB::transaction(fn () => $signNote->handle($saveNote->handle($appointment, $request->noteFormat(), $request->content())));
+        DB::transaction(fn () => $signNote->handle($saveNote->handle($appointment, $request->noteFormat(), $request->content(), $request->boolean('ai_drafted'))));
 
         $next = Appointment::query()->needsNote(ClinicSettings::current()->notes_from)->where('provider_id', $appointment->provider_id)->orderBy('starts_at')->first();
 
         return $next
             ? to_route('notes.edit', $next->ulid)->with('success', "Signed. Next: {$next->patient->full_name}'s note.")
             : to_route('notes.index')->with('success', 'Signed. No notes left to write.');
+    }
+
+    /** A draft of the note from the provider's own summary (only that summary goes, without the client's name). */
+    public function draft(DraftNoteRequest $request, Appointment $appointment, DraftNote $draftNote, RecordAuditEvent $recordAuditEvent): JsonResponse
+    {
+        abort_unless(NoteAuthor::canWrite($request->user(), $appointment) && ClinicSettings::current()->ai_note_drafts && $this->model->isConfigured(), 403);
+        abort_if($appointment->note?->isSigned(), 409, 'This note is signed.');
+
+        $content = $draftNote->handle($appointment, $request->noteFormat(), $request->validated('summary'));
+        // what left for the model, logged like any disclosure of patient data
+        $recordAuditEvent->handle(AuditAction::Export, $appointment, ['to' => 'note draft model', 'format' => $request->noteFormat()->value]);
+
+        return response()->json(['content' => $content]);
     }
 
     public function addendum(AddAddendumRequest $request, Appointment $appointment, AddAddendum $addAddendum): RedirectResponse

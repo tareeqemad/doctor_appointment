@@ -19,6 +19,7 @@ class SaveNoteRequest extends FormRequest
             'format' => ['required', Rule::enum(NoteFormat::class)],
             'content' => ['present', 'array'],
             'content.*' => ['nullable', 'string', 'max:'.self::SECTION_MAX],
+            'ai_drafted' => ['boolean'],   // it started from a model's draft (DraftNote)
         ];
     }
 

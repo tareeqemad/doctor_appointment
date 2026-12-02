@@ -132,3 +132,51 @@
     gap: 0.5rem;
     justify-items: start;
 }
+
+/* Settings → Progress notes: what an AI draft promises */
+.notes-ai-promises {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+.notes-ai-promises li {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+}
+
+/* the editor's draft panel */
+.note-draft {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px dashed rgba(var(--primary-rgb), 0.35);
+    border-radius: var(--app-radius-sm);
+    background: rgba(var(--primary-rgb), 0.04);
+}
+.note-draft > b {
+    color: var(--app-heading);
+    font-size: 0.85rem;
+}
+.note-draft small {
+    color: var(--text-muted);
+}
+.note-draft-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+.note-ai-flag {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0 0 1rem;
+    padding: 0.55rem 0.8rem;
+    border-radius: var(--app-radius-sm);
+    background: rgba(var(--warning-rgb), 0.1);
+    font-size: 0.82rem;
+}

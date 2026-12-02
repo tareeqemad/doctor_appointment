@@ -7,6 +7,7 @@ use App\Enums\NoteFormat;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateNotesSettingsRequest;
 use App\Models\ClinicSettings;
+use App\Services\Pulse\PulseModel;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Response;
 
@@ -15,15 +16,19 @@ class NotesSettingsController extends Controller
 {
     use RendersSettingsPage;
 
+    public function __construct(private PulseModel $model) {}
+
     private const LABELS = [
         'note_format' => 'New notes start as',
         'notes_from' => 'Notes tracked from',
+        'ai_note_drafts' => 'Drafts from your own notes (AI)',
     ];
 
     public function show(): Response
     {
         return $this->settingsPage('settings/Notes', ClinicSettings::current(), UpdateNotesSettingsRequest::FIELDS, self::LABELS, [
             'formats' => NoteFormat::forEditor(),
+            'modelReady' => $this->model->isConfigured(),
         ]);
     }
 

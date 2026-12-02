@@ -49,21 +49,21 @@ class PulseModel
     }
 
     /**
-     * A decision about one piece of text, as JSON matching `$schema` (structured output); null when
-     * the model declined or said nothing.
+     * A decision about (or a rewrite of) one piece of text, as JSON matching `$schema` (structured
+     * output); null when the model declined or said nothing.
      *
      * @param  list<array<string, mixed>>  $system
      * @param  array<string, mixed>  $schema
      * @return array<string, mixed>|null
      */
-    public function decide(array $system, string $text, array $schema): ?array
+    public function decide(array $system, string $text, array $schema, int $maxTokens = 2000, string $effort = 'low'): ?array
     {
         $message = $this->client()->beta->messages->create(
-            maxTokens: 2000,
+            maxTokens: $maxTokens,
             messages: [['role' => 'user', 'content' => $text]],
             model: config('services.anthropic.model'),
             fallbacks: 'default',
-            outputConfig: ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]],
+            outputConfig: ['effort' => $effort, 'format' => ['type' => 'json_schema', 'schema' => $schema]],
             system: $system,
             betas: [self::FALLBACK_BETA],
         );

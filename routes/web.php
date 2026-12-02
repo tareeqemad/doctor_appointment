@@ -148,6 +148,7 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::put('/visits/{appointment:ulid}/note', [NoteController::class, 'update'])->name('notes.update');
             Route::post('/visits/{appointment:ulid}/note/sign', [NoteController::class, 'sign'])->name('notes.sign');
             Route::post('/visits/{appointment:ulid}/note/addenda', [NoteController::class, 'addendum'])->name('notes.addenda.store');
+            Route::post('/visits/{appointment:ulid}/note/draft', [NoteController::class, 'draft'])->middleware('throttle:note-drafts')->name('notes.draft');
         });
         Route::get('/appointments/calendar', CalendarController::class)->middleware('can:appointments.view')->name('appointments.calendar');
         Route::middleware('can:appointments.book')->group(function () {

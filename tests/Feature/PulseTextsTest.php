@@ -95,7 +95,7 @@ class PulseTextsTest extends TestCase
                 return $turn instanceof \Throwable ? throw $turn : $turn;
             }
 
-            public function decide(array $system, string $text, array $schema): ?array
+            public function decide(array $system, string $text, array $schema, int $maxTokens = 2000, string $effort = 'low'): ?array
             {
                 return $this->decision;
             }

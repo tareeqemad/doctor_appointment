@@ -3,6 +3,7 @@ import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import { get_data } from '@/helpers';
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -14,10 +15,12 @@ const props = defineProps({
     formats: Array,
     canWrite: Boolean,
     sectionMax: Number,
+    aiDrafts: Boolean,
+    summaryMax: Number,
 });
 
 const isSigned = computed(() => props.note.signed !== null);
-const form = useForm({ format: props.note.format, content: { ...props.note.content } });
+const form = useForm({ format: props.note.format, content: { ...props.note.content }, ai_drafted: props.note.ai_drafted });
 const format = computed(() => props.formats.find((f) => f.value === form.format));
 const formatOf = (value) => props.formats.find((f) => f.value === value);
 
@@ -57,7 +60,8 @@ watch(
     (ulid) => {
         clearTimeout(timer);
         editing = ulid;
-        form.defaults({ format: props.note.format, content: { ...props.note.content } });
+        form.defaults({ format: props.note.format, content: { ...props.note.content }, ai_drafted: props.note.ai_drafted });
+        summary.value = '';
         form.reset();
         form.clearErrors();
         status.value = savedStatus();
@@ -88,6 +92,26 @@ function loadLast() {
         shared.forEach((key) => (form.content[key] = last.value.content[key]));
     } else {
         form.content[sections[0]] = Object.values(last.value.content).filter(Boolean).join('\n\n');
+    }
+}
+
+// ── A draft from the provider's own lines about the session (only those go; the name is taken out) ──
+const summary = ref('');
+const drafting = ref(false);
+const draftError = ref('');
+async function draftNote() {
+    const written = Object.values(form.content).some((text) => (text ?? '').trim());
+    if (written && !confirm('Replace what you wrote with the draft?')) return;
+    drafting.value = true;
+    draftError.value = '';
+    try {
+        const { content } = await get_data(`${noteUrl(editing)}/draft`, { format: form.format, summary: summary.value }, { loading: false });
+        form.content = { ...content };
+        form.ai_drafted = true;
+    } catch (error) {
+        draftError.value = error.errors?.summary?.[0] ?? '';
+    } finally {
+        drafting.value = false;
     }
 }
 
@@ -127,6 +151,31 @@ const opened = ref(0); // the earlier note shown in full
                             </button>
                         </div>
                     </template>
+
+                    <!-- a draft from a few lines (when the clinic turned it on) -->
+                    <div v-if="aiDrafts && !isSigned" class="note-draft">
+                        <b><i class="ti ti-wand" aria-hidden="true"></i> Draft from your notes</b>
+                        <textarea
+                            v-model="summary"
+                            class="form-control"
+                            rows="3"
+                            :maxlength="summaryMax"
+                            placeholder="A few lines about the session, as you'd jot them: what came up, what you did, how they responded, what's next. No names."
+                            aria-label="Your notes from the session"
+                        ></textarea>
+                        <div class="note-draft-actions">
+                            <ActionButton action="write" size="sm" :disabled="drafting || summary.trim().length < 20" @click="draftNote">
+                                {{ drafting ? 'Drafting…' : `Draft as ${format.label}` }}
+                            </ActionButton>
+                            <small>Only these lines are sent, without the client's name. Nothing is recorded; nothing is used to train AI.</small>
+                        </div>
+                        <p v-if="draftError" class="invalid-feedback d-block mb-0">{{ draftError }}</p>
+                    </div>
+                    <p v-if="form.ai_drafted" class="note-ai-flag">
+                        <i class="ti ti-wand" aria-hidden="true"></i>
+                        <span v-if="!isSigned">Drafted by AI from your notes. Read and correct every section before you sign.</span>
+                        <span v-else>Started from an AI draft of the provider's notes; reviewed and signed by the provider.</span>
+                    </p>
 
                     <!-- writing -->
                     <form v-if="!isSigned && canWrite" id="noteForm" class="note-sections" novalidate @submit.prevent="sign">

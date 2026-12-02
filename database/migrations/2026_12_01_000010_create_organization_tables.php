@@ -34,7 +34,8 @@ return new class extends Migration
             $table->smallInteger('follow_up_after_days')->default(21);        // an active client with no visit ahead this long after the last one needs a follow-up (0 = off)
             $table->boolean('follow_up_to_inbox')->default(true);
             $table->string('note_format', 15)->default('soap');               // NoteFormat a new progress note starts in (the provider can switch)
-            $table->date('notes_from')->default(DB::raw('CURRENT_DATE'));     // visits from this day need a note (earlier ones live in the old system)            // those clients go to the inbox on their own each morning (QueueClientFollowUps)
+            $table->date('notes_from')->default(DB::raw('CURRENT_DATE'));     // visits from this day need a note (earlier ones live in the old system)
+            $table->boolean('ai_note_drafts')->default(false);              // a provider may have the model draft a note from their own summary (DraftNote); off until the clinic turns it on            // those clients go to the inbox on their own each morning (QueueClientFollowUps)
             $table->string('late_cancel_policy', 200)->nullable();            // what applies then, in the clinic's words
             $table->smallInteger('reminder_hours')->default(24);              // a text this long before each visit (0 = none)
             $table->time('texts_from')->default('08:00');                     // texts the clinic sends on its own (reminders, answers by its rules)

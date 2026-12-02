@@ -24,6 +24,7 @@ return new class extends Migration
             $table->tenantForeignId('provider_id', 'providers');
             $table->string('format', 15);                            // NoteFormat: soap | dap | birp | narrative
             $table->text('content');                                 // encrypted JSON: section => text
+            $table->boolean('ai_drafted')->default(false);           // started from a model's draft of the provider's own summary (DraftNote), then reviewed
             $table->timestampTz('signed_at')->nullable();
             $table->foreignId('signed_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->auditColumns();

@@ -11,6 +11,7 @@ use App\Models\Patient;
 use App\Models\ProgressNote;
 use App\Models\Provider;
 use App\Models\User;
+use App\Services\Pulse\PulseModel;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -146,9 +147,46 @@ class ProgressNotesTest extends TestCase
         $this->get('/settings/notes')->assertInertia(fn (Assert $page) => $page->where('values.note_format', 'dap')->where('values.notes_from', now()->subDays(30)->toDateString()));
 
         $version = $this->get('/settings/notes')->viewData('page')['props']['version'];
-        $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->addDay()->toDateString(), 'version' => $version])->assertSessionHasErrors('notes_from');
-        $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->toDateString(), 'version' => $version])->assertSessionHas('success');
+        $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->addDay()->toDateString(), 'ai_note_drafts' => false, 'version' => $version])->assertSessionHasErrors('notes_from');
+        $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->toDateString(), 'ai_note_drafts' => true, 'version' => $version])->assertSessionHas('success');
 
         $this->assertSame('birp', ClinicSettings::for($this->clinic->id)->note_format->value);
+    }
+
+    public function test_a_draft_comes_from_the_providers_own_lines_without_the_clients_name_and_only_when_the_clinic_allows_it(): void
+    {
+        config(['services.anthropic.key' => 'test-key']);
+        $this->client->update(['first_name' => 'Jordan', 'last_name' => 'Reyes']);
+        $visit = $this->visit(-1);
+        $sent = [];
+        $this->app->instance(PulseModel::class, new class($sent) extends PulseModel
+        {
+            public function __construct(private array &$sent) {}
+
+            public function decide(array $system, string $text, array $schema, int $maxTokens = 2000, string $effort = 'low'): ?array
+            {
+                $this->sent[] = ['text' => $text, 'sections' => $schema['required']];
+
+                return ['data' => 'The client discussed work stress.', 'assessment' => 'Not addressed in this session.', 'plan' => 'Practice grounding; next week.'];
+            }
+        });
+        $summary = ['format' => 'dap', 'summary' => 'Jordan talked about stress at work; Reyes family visiting. Practiced grounding, homework the same.'];
+
+        $this->postJson("/visits/{$visit->ulid}/note/draft", $summary)->assertForbidden();   // off until the clinic turns it on
+        $this->setClinicSettings($this->clinic, ['ai_note_drafts' => true]);
+        $this->get("/visits/{$visit->ulid}/note")->assertInertia(fn (Assert $page) => $page->where('aiDrafts', true));
+
+        $this->postJson("/visits/{$visit->ulid}/note/draft", $summary)
+            ->assertOk()
+            ->assertJsonPath('content.data', 'The client discussed work stress.');
+        $this->assertSame(['data', 'assessment', 'plan'], $sent[0]['sections']);
+        $this->assertStringNotContainsString('Jordan', $sent[0]['text']);
+        $this->assertStringNotContainsString('Reyes', $sent[0]['text']);
+        $this->assertStringContainsString('the client talked about stress at work', $sent[0]['text']);
+
+        // kept as drafted by AI once it's saved and signed
+        $this->post("/visits/{$visit->ulid}/note/sign", [...$this->dap(), 'ai_drafted' => true]);
+        $this->assertTrue(ProgressNote::sole()->ai_drafted);
+        $this->postJson("/visits/{$visit->ulid}/note/draft", $summary)->assertStatus(409);
     }
 }

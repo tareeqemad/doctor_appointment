@@ -13,11 +13,13 @@ const props = defineProps({
     version: String,
     history: Array,
     formats: Array,
+    modelReady: Boolean,
 });
 
 const { form, save } = useSettingsForm(props, '/settings/notes');
 const format = computed(() => props.formats.find((f) => f.value === form.note_format));
-const show = (field, value) => (field === 'note_format' ? (props.formats.find((f) => f.value === value)?.label ?? value) : value);
+const show = (field, value) =>
+    field === 'note_format' ? (props.formats.find((f) => f.value === value)?.label ?? value) : field === 'ai_note_drafts' ? (value ? 'on' : 'off') : value;
 </script>
 
 <template>
@@ -46,6 +48,23 @@ const show = (field, value) => (field === 'note_format' ? (props.formats.find((f
                     <DateInput id="notesFrom" v-model="form.notes_from" max-date="today" />
                 </FilterField>
             </div>
+        </SettingsSection>
+
+        <SettingsSection
+            title="Drafts from your own notes (AI)"
+            description="A provider types a few lines about the session; AI lays them out in the note's format, and they read, correct and sign it."
+        >
+            <label class="form-check form-switch">
+                <input v-model="form.ai_note_drafts" class="form-check-input" type="checkbox" role="switch" :disabled="!modelReady && !form.ai_note_drafts" />
+                <span class="form-check-label">Offer a draft on each note</span>
+            </label>
+            <ul class="settings-hint notes-ai-promises">
+                <li><i class="ti ti-microphone-off" aria-hidden="true"></i> Nothing is recorded. Only the lines the provider types are sent, never the chart.</li>
+                <li><i class="ti ti-user-off" aria-hidden="true"></i> The client's name is taken out before anything is sent.</li>
+                <li><i class="ti ti-shield-lock" aria-hidden="true"></i> Sent to Anthropic under a business associate agreement (BAA); your data is not used to train AI.</li>
+                <li><i class="ti ti-writing" aria-hidden="true"></i> AI only rewrites what was typed: it adds no symptoms, diagnoses or risk statements. Every draft is reviewed and signed by the provider, and marked as drafted.</li>
+            </ul>
+            <p v-if="!modelReady" class="settings-hint">Not available yet: Vistora's AI connection isn't set up on this server.</p>
         </SettingsSection>
 
         <SaveBar :form="form" @save="save" />

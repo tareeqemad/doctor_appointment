@@ -100,6 +100,7 @@ class ClinicSettings extends Model
             'follow_up_to_inbox' => 'boolean',
             'note_format' => NoteFormat::class,
             'notes_from' => 'date',
+            'ai_note_drafts' => 'boolean',
             'reminder_hours' => 'integer',
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',
