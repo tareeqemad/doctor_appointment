@@ -20,7 +20,7 @@ class AppointmentAttendee extends Model
 {
     use BelongsToOrganization, RecordsAuditTrail, RecordsAuthors;
 
-    protected $fillable = ['appointment_id', 'patient_id', 'attendance'];
+    protected $guarded = ['id'];
 
     protected function casts(): array
     {

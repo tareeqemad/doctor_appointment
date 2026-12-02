@@ -20,10 +20,15 @@ const search = ref('');
 const found = ref([]);
 const matches = computed(() => found.value.filter((person) => !props.exclude.includes(person.ulid)));
 let timer = null;
+let asked = 0; // the newest search: an older answer arriving late is dropped
 watch(search, (text) => {
     clearTimeout(timer);
+    const mine = ++asked;
     if (text.trim().length < 2) return (found.value = []);
-    timer = setTimeout(async () => (found.value = await get_data('/patients/lookup', { search: text }, { loading: false })), 300);
+    timer = setTimeout(async () => {
+        const matches = await get_data('/patients/lookup', { search: text }, { loading: false });
+        if (mine === asked) found.value = matches;
+    }, 300);
 });
 function pick(person) {
     emit('pick', person);

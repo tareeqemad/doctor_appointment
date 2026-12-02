@@ -226,6 +226,15 @@ class Appointment extends Model
             ->when($attendance, fn ($join) => $join->where('appointment_attendees.attendance', $attendance->value)));
     }
 
+    /**
+     * Of a person's sessions (joined to appointment_attendees: Patient::sessions(), forPerson()), those
+     * still ahead that they're expected at.
+     */
+    public function scopeExpectedAhead(Builder $query): Builder
+    {
+        return $query->ahead()->where('appointment_attendees.attendance', Attendance::Expected);
+    }
+
     /** Visits still ahead of the patient: not yet started, and requested, pending, confirmed or checked in. */
     public function scopeAhead(Builder $query): Builder
     {

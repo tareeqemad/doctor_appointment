@@ -32,6 +32,7 @@ const props = defineProps({
     canBook: Boolean,
     notes: Array,
     groups: Array,
+    groupKinds: Array,
 });
 
 // ── Care ending, or coming back ──
@@ -191,7 +192,7 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     <p v-else class="chart-empty">No notes yet.</p>
                 </Card>
 
-                <SeenTogether :patient="patient" :groups="groups" :can-edit="canEdit" />
+                <SeenTogether :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
 
                 <Card title="Texts" class="mt-3">
                     <div v-if="texts.length" class="transcript">

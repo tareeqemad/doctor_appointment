@@ -81,6 +81,12 @@ class ClinicSettings extends Model
 
     private ?string $clinicTimezone = null;
 
+    /** A session before this has an overdue note (the clinic gives note_due_days after the session). */
+    public function noteOverdueBefore(): CarbonInterface
+    {
+        return now()->subDays($this->note_due_days + 1);
+    }
+
     /** The clinic the request works in. */
     public static function current(): self
     {

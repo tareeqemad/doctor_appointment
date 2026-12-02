@@ -2,7 +2,7 @@
     On a chart: the couples and families this person is seen with, each a line to its own page (its
     people, sessions together, who came, their notes). Each person keeps their own chart, and their
     individual sessions stay theirs. Starting one is here.
-    <SeenTogether :patient="patient" :groups="groups" :can-edit="canEdit" />
+    <SeenTogether :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
 -->
 <script setup>
 import ActionButton from '@/components/ActionButton.vue';
@@ -12,11 +12,12 @@ import PersonLookup from '@/components/PersonLookup.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { useWords } from '@/composables/useWords';
 import { Link, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     patient: Object,
     groups: Array,
+    kinds: Array, // ClientGroupKind::options(): value, label, most (others), others (their label)
     canEdit: Boolean,
 });
 const { w } = useWords();
@@ -24,13 +25,14 @@ const { w } = useWords();
 // ── Seen together from now on: a couple or a family ──
 const starting = ref(false);
 const picked = ref([]);
-const form = useForm({ kind: 'couple', people: [] });
+const form = useForm({ kind: props.kinds[0].value, people: [] });
 function start() {
     form.reset();
     form.clearErrors();
     picked.value = [];
     starting.value = true;
 }
+const kind = computed(() => props.kinds.find((k) => k.value === form.kind));
 const pick = (person) => picked.value.push(person);
 const save = () =>
     form
@@ -65,11 +67,20 @@ const save = () =>
         <form id="togetherForm" class="form-grid" novalidate @submit.prevent="save">
             <FilterField label="Seen as" for="togetherKind" class="is-wide">
                 <div id="togetherKind" class="segmented" role="radiogroup" aria-label="Seen as">
-                    <button type="button" role="radio" :aria-checked="form.kind === 'couple'" :class="{ 'is-current': form.kind === 'couple' }" @click="form.kind = 'couple'">Couple</button>
-                    <button type="button" role="radio" :aria-checked="form.kind === 'family'" :class="{ 'is-current': form.kind === 'family' }" @click="form.kind = 'family'">Family</button>
+                    <button
+                        v-for="option in kinds"
+                        :key="option.value"
+                        type="button"
+                        role="radio"
+                        :aria-checked="form.kind === option.value"
+                        :class="{ 'is-current': form.kind === option.value }"
+                        @click="((form.kind = option.value), picked.splice(option.most))"
+                    >
+                        {{ option.label }}
+                    </button>
                 </div>
             </FilterField>
-            <FilterField :label="form.kind === 'couple' ? 'Partner' : 'Family members'" for="togetherPeople" :error="form.errors.people ?? form.errors['people.0']" class="is-wide">
+            <FilterField :label="kind.others" for="togetherPeople" :error="form.errors.people ?? form.errors['people.0']" class="is-wide">
                 <ul v-if="picked.length" class="together-picked">
                     <li v-for="(person, i) in picked" :key="person.ulid">
                         {{ person.name }}
@@ -77,7 +88,7 @@ const save = () =>
                     </li>
                 </ul>
                 <PersonLookup
-                    v-if="form.kind === 'family' || !picked.length"
+                    v-if="picked.length < kind.most"
                     id="togetherPeople"
                     :invalid="Boolean(form.errors.people)"
                     :exclude="[patient.ulid, ...picked.map((p) => p.ulid)]"

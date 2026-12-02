@@ -56,7 +56,7 @@ class ClientGroupController extends Controller
                 'kind' => $clientGroup->kind->label(),
                 'name' => $clientGroup->name,
                 'ended' => $clientGroup->ended_on?->format('M j, Y'),
-                'members' => $clientGroup->members->sortByDesc(fn (Patient $p) => $p->id === $clientGroup->primary_patient_id)->values()->map(fn (Patient $person) => [
+                'members' => $clientGroup->peopleInOrder()->map(fn (Patient $person) => [
                     'ulid' => $person->ulid,
                     'name' => $person->full_name,
                     'detail' => patient_id_line($person),

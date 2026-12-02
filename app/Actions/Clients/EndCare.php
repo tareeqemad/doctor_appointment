@@ -4,7 +4,6 @@ namespace App\Actions\Clients;
 
 use App\Actions\Appointments\ChangeAppointmentStatus;
 use App\Enums\AppointmentStatus;
-use App\Enums\Attendance;
 use App\Enums\CancellationParty;
 use App\Enums\PatientStatus;
 use App\Enums\TaskStatus;
@@ -33,7 +32,7 @@ class EndCare
      */
     public function handle(Patient $client, string $reason, ?Task $from = null, bool $cancelVisitsAhead = false): Patient
     {
-        $sessions = $client->sessions()->ahead()->where('appointment_attendees.attendance', Attendance::Expected)->orderBy('appointments.starts_at')->get();
+        $sessions = $client->sessions()->expectedAhead()->orderBy('appointments.starts_at')->get();
         // sessions with a partner or family are theirs too: changed on purpose, from the couple's page
         $together = $sessions->whereNotNull('client_group_id')->count();
         if ($together > 0) {

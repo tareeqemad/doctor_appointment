@@ -29,7 +29,7 @@ class ClientGroup extends Model
     /** @use HasFactory<ClientGroupFactory> */
     use BelongsToOrganization, HasFactory, HasPublicUlid, RecordsAuditTrail, RecordsAuthors;
 
-    protected $fillable = ['kind', 'primary_patient_id', 'ended_on'];
+    protected $guarded = ['id'];
 
     protected function casts(): array
     {
@@ -96,8 +96,14 @@ class ClientGroup extends Model
         return Attribute::get(fn (): string => $this->peopleInOrder()->map(fn (Patient $person) => mb_substr($person->first_name, 0, 1))->join('&'));
     }
 
-    /** @return Collection<int, Patient> the main contact first, then the others by first name */
-    private function peopleInOrder(): Collection
+    /** "Jordan" or "Kai & Sam": the others in it, as one of them reads it ("with Jordan"). Load members first. */
+    public function othersThan(Patient $person): string
+    {
+        return $this->peopleInOrder()->where('id', '<>', $person->id)->pluck('first_name')->join(', ', ' & ');
+    }
+
+    /** @return Collection<int, Patient> the main contact first, then the others by first name (members loaded) */
+    public function peopleInOrder(): Collection
     {
         return $this->members->sortByDesc(fn (Patient $person) => $person->id === $this->primary_patient_id)->values();
     }

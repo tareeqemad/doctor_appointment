@@ -135,7 +135,7 @@ class Patient extends Model
 
         return $query->addSelect([
             'last_session_at' => $sessions(Attendance::Attended)->orderByDesc('appointments.starts_at'),
-            'next_session_at' => $sessions(Attendance::Expected)->ahead()->orderBy('appointments.starts_at'),
+            'next_session_at' => $sessions(Attendance::Expected)->ahead()->orderBy('appointments.starts_at'),   // forPerson(Expected) + ahead() = expectedAhead()
         ]);
     }
 
@@ -270,7 +270,7 @@ class Patient extends Model
     /** With a session still ahead that they're expected at (requested, pending, confirmed or checked in). */
     public function scopeHasVisitAhead(Builder $query, bool $has = true): Builder
     {
-        $ahead = fn (Builder $q) => $q->ahead()->where('appointment_attendees.attendance', Attendance::Expected);
+        $ahead = fn (Builder $q) => $q->expectedAhead();
 
         return $has ? $query->whereHas('sessions', $ahead) : $query->whereDoesntHave('sessions', $ahead);
     }

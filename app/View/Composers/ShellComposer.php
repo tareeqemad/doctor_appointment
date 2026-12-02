@@ -26,7 +26,7 @@ class ShellComposer
      *
      * @return array<string, array{count: int, urgent: bool}>
      */
-    public static function badges(?User $user, ?Organization $clinic): array
+    private static function badges(?User $user, ?Organization $clinic): array
     {
         return $user && $clinic ? app(WaitingWork::class)->badges() : [];
     }

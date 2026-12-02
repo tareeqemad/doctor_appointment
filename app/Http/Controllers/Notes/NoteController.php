@@ -71,7 +71,7 @@ class NoteController extends Controller
                 'initials' => $visit->shownAs()['initials'],
                 'mrn' => $visit->patient->mrn,
                 'when' => $visit->localStart()->format('D, M j · g:i A'),
-                ...$this->dueBy($visit, $settings->note_due_days),
+                ...$this->dueBy($visit, $settings),
                 'what' => $visit->appointmentType->name,
                 'with' => $visit->provider->display_name,
                 'draft' => $visit->note ? 'Draft saved '.$visit->note->updated_at->diffForHumans() : null,
@@ -204,17 +204,18 @@ class NoteController extends Controller
      *
      * @return array{due: string, overdue: bool}
      */
-    private function dueBy(Appointment $visit, int $dueDays): array
+    private function dueBy(Appointment $visit, ClinicSettings $settings): array
     {
-        $daysLeft = $dueDays - (int) $visit->starts_at->diffInDays(now());
+        $daysLeft = $settings->note_due_days - (int) $visit->starts_at->diffInDays(now());
+        $overdue = $visit->starts_at->lt($settings->noteOverdueBefore());   // the dashboard's rule too (WaitingWork)
 
         return [
             'due' => match (true) {
-                $daysLeft < 0 => 'Overdue by '.trans_choice('{1} 1 day|[2,*] :count days', -$daysLeft),
+                $overdue => 'Overdue by '.trans_choice('{1} 1 day|[2,*] :count days', max(1, -$daysLeft)),
                 $daysLeft === 0 => 'Due today',
                 default => 'Due in '.trans_choice('{1} 1 day|[2,*] :count days', $daysLeft),
             },
-            'overdue' => $daysLeft < 0,
+            'overdue' => $overdue,
         ];
     }
 

@@ -8,6 +8,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\Attendance;
 use App\Enums\AuditAction;
 use App\Enums\Channel;
+use App\Enums\ClientGroupKind;
 use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
@@ -94,7 +95,7 @@ class PatientController extends Controller
         // every session they're in: theirs alone, and those with a partner or family (marked)
         $visits = fn (bool $ahead) => $chart->sessions()
             ->with('appointmentType', 'provider', 'location', 'clientGroup.members')
-            ->when($ahead, fn ($q) => $q->ahead()->where('appointment_attendees.attendance', Attendance::Expected), fn ($q) => $q->where('appointments.starts_at', '<', now()))
+            ->when($ahead, fn ($q) => $q->expectedAhead(), fn ($q) => $q->where('appointments.starts_at', '<', now()))
             ->orderBy('appointments.starts_at', $ahead ? 'asc' : 'desc')
             ->limit(request()->query('visits') === 'all' ? self::VISITS_ALL : self::VISITS_SHOWN)
             ->get()
@@ -107,7 +108,7 @@ class PatientController extends Controller
                 'status' => badge($visit->status),
                 'is_late' => $visit->is_late_cancellation,
                 // a session with others: who else ("with Jordan"), as this person's chart says it
-                'together' => $visit->clientGroup ? 'with '.$visit->clientGroup->members->where('id', '<>', $chart->id)->pluck('first_name')->join(', ', ' & ') : null,
+                'together' => $visit->clientGroup ? 'with '.$visit->clientGroup->othersThan($chart) : null,
                 // held with others, and this person didn't come
                 'missed' => $visit->clientGroup && $visit->pivot->attendance === Attendance::Absent->value && $visit->status !== AppointmentStatus::NoShow,
             ]);
@@ -149,14 +150,17 @@ class PatientController extends Controller
                     'format' => $note->format->label(),
                     'signed' => $note->signed_at !== null,
                 ]) : null,
-            'groups' => fn () => $chart->clientGroups()->with('members')->get()->map(fn (ClientGroup $group) => [
-                'ulid' => $group->ulid,
-                'kind' => $group->kind->label(),
-                'name' => $group->name,
-                'ended' => $group->ended_on?->format('M j, Y'),
-                'others' => $group->members->reject(fn (Patient $person) => $person->id === $chart->id)->pluck('full_name')->join(', '),
-                'next' => $group->appointments()->ahead()->reorder('starts_at')->first()?->localStart()->format('D, M j · g:i A'),
-            ]),
+            'groupKinds' => fn () => ClientGroupKind::options(),
+            'groups' => fn () => $chart->clientGroups()->with('members')
+                ->withMin(['appointments as next_at' => fn ($q) => $q->reorder()->ahead()], 'starts_at')   // one query for all their groups
+                ->get()->map(fn (ClientGroup $group) => [
+                    'ulid' => $group->ulid,
+                    'kind' => $group->kind->label(),
+                    'name' => $group->name,
+                    'ended' => $group->ended_on?->format('M j, Y'),
+                    'others' => $group->othersThan($chart),
+                    'next' => $group->next_at ? CarbonImmutable::parse($group->next_at)->setTimezone(Organization::current()->timezone)->format('D, M j · g:i A') : null,
+                ]),
             'canBook' => request()->user()->can('appointments.book') && $chart->status === PatientStatus::Active,
             'phones' => $chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
                 'number' => $phone->formatted,
@@ -172,7 +176,7 @@ class PatientController extends Controller
             'upcoming' => $visits(true),
             'past' => $visits(false),
             'visitCounts' => [
-                'upcoming' => $chart->sessions()->ahead()->where('appointment_attendees.attendance', Attendance::Expected)->count(),
+                'upcoming' => $chart->sessions()->expectedAhead()->count(),
                 'past' => $chart->sessions()->where('appointments.starts_at', '<', now())->count(),
             ],
             'texts' => $chart->messages()->where('channel', Channel::Sms)->latest('id')->limit(self::TEXTS_SHOWN)->get()->reverse()->values()->map(fn (PatientMessage $text) => [

@@ -30,9 +30,9 @@ const adding = ref(false);
 const addForm = useForm({ person: '' });
 const add = (person) => addForm.transform(() => ({ person: person.ulid })).post(`/client-groups/${props.group.ulid}/members`, { preserveScroll: true, onSuccess: () => (adding.value = false) });
 
-const stop = () =>
-    confirm(`Stop seeing ${props.group.name} together? Their charts and the notes of their sessions stay.`) &&
-    router.delete(`/client-groups/${props.group.ulid}`, { preserveScroll: true });
+const stopping = ref(false);
+const stopForm = useForm({});
+const stop = () => stopForm.delete(`/client-groups/${props.group.ulid}`, { preserveScroll: true, onFinish: () => (stopping.value = false) });
 const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note due' };
 </script>
 
@@ -60,7 +60,7 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
                         {{ w('Each :person keeps their own chart; their individual sessions and notes never show here. The main contact gets the texts and the bill for sessions together.') }}
                     </p>
                     <template v-if="canEdit && !group.ended" #footer>
-                        <button type="button" class="plain-link together-stop" @click="stop">No longer seen together</button>
+                        <ActionButton action="end" size="sm" subtle @click="stopping = true">No longer seen together</ActionButton>
                     </template>
                 </Card>
             </div>
@@ -93,6 +93,16 @@ const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note du
                 </Card>
             </div>
         </div>
+
+        <Modal v-model="stopping" :title="`Stop seeing ${group.name} together?`" size="sm">
+            <p>Their charts, their sessions together and the notes of those all stay. Nothing more can be booked for them together.</p>
+            <p v-if="upcoming.length" class="invalid-feedback d-block mb-0">They have sessions together ahead: cancel or move them first.</p>
+            <p v-if="stopForm.errors.group" class="invalid-feedback d-block mb-0">{{ stopForm.errors.group }}</p>
+            <template #footer>
+                <ActionButton action="cancel" @click="stopping = false">Keep them together</ActionButton>
+                <ActionButton action="end" :disabled="stopForm.processing || upcoming.length > 0" @click="stop">Stop seeing them together</ActionButton>
+            </template>
+        </Modal>
 
         <Modal v-model="adding" :title="`Add to ${group.name}`" size="md">
             <FilterField :label="w(':Person')" for="togetherAdd" :error="addForm.errors.person ?? addForm.errors.people" class="is-wide">

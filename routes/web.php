@@ -160,10 +160,10 @@ Route::middleware('auth')->group(function () use ($accountRoutes) {
             Route::patch('/appointments/{appointment:ulid}/status', ChangeAppointmentStatusController::class)->name('appointments.status');
             Route::patch('/appointments/{appointment:ulid}/move', MoveVisitController::class)->name('appointments.move');
             Route::patch('/appointments/{appointment:ulid}/attendance', MarkAttendanceController::class)->name('appointments.attendance');
-            Route::post('/patients/lookup', LookUpPatientsController::class)->middleware('can:patients.view')->name('patients.lookup');
         });
 
         Route::middleware('can:patients.view')->group(function () {
+            Route::post('/patients/lookup', LookUpPatientsController::class)->name('patients.lookup');   // the header search, booking, couples
             Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
             Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
             Route::get('/patients/{patient}', [PatientController::class, 'show'])->whereUlid('patient')->name('patients.show');

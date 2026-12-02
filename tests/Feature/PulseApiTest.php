@@ -16,6 +16,7 @@ use App\Models\ApiClient;
 use App\Models\ApiIdempotencyKey;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\ClientGroup;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
@@ -28,6 +29,7 @@ use App\Services\SmsService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use RuntimeException;
@@ -303,6 +305,20 @@ class PulseApiTest extends TestCase
         $this->tool('check_code', ['code' => '123456'])->assertJsonPath('error.code', 'no_code');   // expired
         $this->tool('send_code')->assertOk();
         $this->tool('send_code')->assertJsonPath('error.code', 'too_many_codes');   // 3 an hour
+    }
+
+    public function test_a_partner_hears_the_session_together_but_only_its_main_contact_changes_it(): void
+    {
+        $this->setClinicSettings($this->clinic, ['identity_check' => 'name_and_dob']);   // name and birth date are enough here
+        $jordan = $this->patientOnFile(withVisit: false);
+        $partner = Patient::factory()->for($this->clinic)->create(['status' => 'active']);
+        $couple = DB::transaction(fn () => ClientGroup::factory()->of($partner, $jordan)->create());   // the partner is the main contact
+        $together = Appointment::factory()->create(['organization_id' => $this->clinic->id, 'patient_id' => $partner->id, 'client_group_id' => $couple->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id, 'status' => AppointmentStatus::Confirmed, 'starts_at' => CarbonImmutable::parse('2027-03-04 16:00', 'UTC'), 'ends_at' => CarbonImmutable::parse('2027-03-04 17:00', 'UTC')]);
+        $this->verifyJordan();
+
+        $this->tool('list_visits')->assertJsonPath('data.visits.0.appointment', $together->ulid);
+        $this->tool('cancel', ['appointment' => $together->ulid])->assertJsonPath('error.code', 'not_the_contact');
+        $this->assertSame(AppointmentStatus::Confirmed, $together->fresh()->status);
     }
 
     public function test_a_verified_caller_moves_and_cancels_only_their_own_visits(): void

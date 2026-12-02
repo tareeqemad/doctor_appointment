@@ -23,13 +23,13 @@ class SeeTogether
      */
     public function handle(Patient $main, Collection $others, ClientGroupKind $kind): ClientGroup
     {
-        $people = $others->prepend($main);
+        $people = collect([$main])->concat($others);   // a new list: $others stays the others
         $this->ensureCanJoin($people);
         if ($people->pluck('id')->unique()->count() < 2 || $people->pluck('id')->unique()->count() !== $people->count()) {
             throw ValidationException::withMessages(['people' => 'Pick at least one other person, each once.']);
         }
-        if ($kind === ClientGroupKind::Couple && $people->count() !== 2) {
-            throw ValidationException::withMessages(['people' => 'A couple is two people: start a family for more.']);
+        if ($others->count() > $kind->mostOthers()) {
+            throw ValidationException::withMessages(['people' => $kind === ClientGroupKind::Couple ? 'A couple is two people: start a family for more.' : 'That is more people than a family here can have.']);
         }
         $ids = $people->pluck('id')->sort()->values()->all();
         $alreadySeen = $main->clientGroups()->stillSeen()->with('members:id')->get()
@@ -60,7 +60,7 @@ class SeeTogether
             $group = ClientGroup::whereKey($group->id)->lockForUpdate()->firstOrFail();
             match (true) {
                 $group->ended_on !== null => throw ValidationException::withMessages(['person' => 'They are no longer seen together.']),
-                $group->kind === ClientGroupKind::Couple => throw ValidationException::withMessages(['person' => 'A couple is two people: start a family instead.']),
+                $group->members()->count() > $group->kind->mostOthers() => throw ValidationException::withMessages(['person' => $group->kind === ClientGroupKind::Couple ? 'A couple is two people: start a family instead.' : 'This family is full.']),
                 $group->members()->whereKey($person->id)->exists() => throw ValidationException::withMessages(['person' => 'Already in it.']),
                 default => $group->addPeople([$person->id]),
             };

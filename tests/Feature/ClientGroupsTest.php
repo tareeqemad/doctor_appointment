@@ -85,7 +85,7 @@ class ClientGroupsTest extends TestCase
             ->where('upcoming.0.together', 'with Alex')
             ->where('glance.next', fn ($next) => $next !== null)
             ->where('groups.0.name', 'Alex & Sam Rivera')
-            ->where('groups.0.others', 'Alex Rivera')
+            ->where('groups.0.others', 'Alex')
             ->where('groups.0.next', 'Tue, Mar 2 · 9:00 AM'));
         $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
             ->component('patients/Together')
@@ -98,6 +98,12 @@ class ClientGroupsTest extends TestCase
             'patient' => $other->ulid, 'group' => $couple->ulid, 'type' => 'CPL', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
             'starts_at' => CarbonImmutable::parse('2027-03-02 11:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
         ])->assertSessionHasErrors('group');
+    }
+
+    public function test_a_therapist_can_find_people_to_see_together_without_booking_rights(): void
+    {
+        $this->signInToClinic($this->clinic, 'provider');
+        $this->postJson('/patients/lookup', ['search' => 'sam'])->assertOk()->assertJsonPath('0.ulid', $this->sam->ulid);
     }
 
     public function test_the_database_keeps_a_group_session_to_one_of_its_people(): void

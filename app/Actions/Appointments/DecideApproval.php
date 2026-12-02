@@ -93,10 +93,9 @@ class DecideApproval
         $settings = ClinicSettings::for($patient->organization_id);
         $months = $settings->returning_within_months;
         $withWhom = $settings->returning_same_provider && $provider ? " by {$provider->full_name}" : '';
-        $ahead = $patient->sessions()   // every session they're in, alone or with others
-            ->where('appointment_attendees.attendance', Attendance::Expected)
+        $ahead = $patient->sessions()   // every session they're in, alone or with others, still to come
+            ->expectedAhead()
             ->whereIn('status', AppointmentStatus::stillToCome())
-            ->where('starts_at', '>', now())
             ->when($replaces, fn (Builder $q) => $q->whereKeyNot($replaces->id))
             ->count();
 

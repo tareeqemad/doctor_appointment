@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Appointments;
 use App\Actions\Notes\NoteAuthor;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentStatus;
+use App\Enums\Attendance;
 use App\Enums\CancellationParty;
 use App\Enums\VisitMode;
 use App\Http\Controllers\Controller;
@@ -101,6 +102,8 @@ class CalendarController extends Controller
             'location' => $location->only('ulid', 'name', 'timezone'),
             'locations' => $locations->map(fn (Location $l) => ['value' => $l->ulid, 'label' => $l->name]),
             'providers' => $providers->map(fn (Provider $p) => ['ulid' => $p->ulid, 'name' => $p->display_name]),
+            // a session held with others: each person came or didn't
+            'attendanceChoices' => collect([Attendance::Attended, Attendance::Absent])->map(fn (Attendance $a) => ['value' => $a->value, 'label' => $a->label()]),
             'provider' => $provider?->ulid,
             'columns' => $view === 'week'
                 ? $this->dayColumns($provider, $days, $location, $today, $availability)
@@ -116,7 +119,7 @@ class CalendarController extends Controller
                 'time' => $local($appointment->starts_at)->format('g:i').'–'.$local($appointment->ends_at)->format('g:i A'),
                 'patient' => $appointment->shownAs()['name'],
                 // privacy mode shows these instead of the name (the screen may be seen by others)
-                'initials' => $appointment->clientGroup ? $appointment->clientGroup->initials : mb_strtoupper(mb_substr($appointment->patient->first_name, 0, 1).'.'.mb_substr($appointment->patient->last_name, 0, 1).'.'),
+                'initials' => $appointment->shownAs()['initials'],
                 'together' => $appointment->clientGroup?->kind->label(),   // a couple or family session
                 'group_ulid' => $appointment->clientGroup?->ulid,
                 'contact' => $appointment->patient->full_name,   // who is texted and billed for it

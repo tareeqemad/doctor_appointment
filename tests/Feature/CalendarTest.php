@@ -92,7 +92,7 @@ class CalendarTest extends TestCase
                 ->has('appointments', 1)
                 ->where('appointments.0.column', $this->provider->ulid)
                 ->where('appointments.0.start', '09:00')
-                ->where('appointments.0.initials', 'J.D.')
+                ->where('appointments.0.initials', 'JD')
                 ->where('appointments.0.patient', $this->patient->full_name)
                 ->where('appointments.0.next.0.value', 'checked_in'));
     }

@@ -14,7 +14,7 @@ import { Link, router, useForm } from '@inertiajs/vue3';
 import { clockLabel, zonedIso } from '@/composables/useZonedTime';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-const { w, showMrn } = useWords();
+const { w } = useWords();
 
 const props = defineProps({
     view: String,
@@ -31,6 +31,7 @@ const props = defineProps({
     canBook: Boolean,
     lateCancel: Object,
     bookFor: Object,
+    attendanceChoices: Array,
 });
 
 // ── The grid: a column per provider (day) or per day (one provider's week) ──
@@ -418,10 +419,6 @@ const NOTE_MARKS = {
 const openVideo = (url) => window.open(url, '_blank', 'noopener');
 
 // ── A session held with others: who came ──
-const ATTENDANCE = [
-    { value: 'attended', label: 'Came' },
-    { value: 'absent', label: "Didn't come" },
-];
 const markAttendance = (person, attendance) =>
     person.attendance !== attendance &&
     router.patch(`/appointments/${visit.value.ulid}/attendance`, { person: person.ulid, attendance }, { preserveScroll: true, onSuccess: () => (person.attendance = attendance) });
@@ -785,7 +782,7 @@ function setStatus(status) {
                                     <!-- held: mark who came (the session counts for each person by this) -->
                                     <span v-if="visit.status.value === 'completed'" class="segmented is-small" role="radiogroup" :aria-label="`Did ${person.name} come?`">
                                         <button
-                                            v-for="choice in ATTENDANCE"
+                                            v-for="choice in attendanceChoices"
                                             :key="choice.value"
                                             type="button"
                                             role="radio"

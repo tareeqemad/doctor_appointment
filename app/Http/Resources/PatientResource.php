@@ -16,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class PatientResource extends JsonResource
 {
     /** @param  string  $timezone  the clinic's, for the session dates */
-    public function __construct(Patient $patient, private string $timezone = 'UTC')
+    public function __construct(Patient $patient, private string $timezone)
     {
         parent::__construct($patient);
     }

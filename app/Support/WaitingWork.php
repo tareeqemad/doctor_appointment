@@ -77,7 +77,7 @@ class WaitingWork
 
         $settings = ClinicSettings::current();
         $owed = Appointment::query()->needsNote($settings->notes_from)->where('provider_id', $provider->id)
-            ->selectRaw('COUNT(*) AS notes, COUNT(*) FILTER (WHERE starts_at < ?) AS overdue', [now()->subDays($settings->note_due_days + 1)])
+            ->selectRaw('COUNT(*) AS notes, COUNT(*) FILTER (WHERE starts_at < ?) AS overdue', [$settings->noteOverdueBefore()])
             ->toBase()
             ->first();
 
