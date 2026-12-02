@@ -44,7 +44,7 @@ class MoveAppointment
             // Freed first (its time may overlap the new one), unless it must stand until the move is answered.
             if (! $keepOldUntilAnswered) {
                 $this->requestTask->close($old, 'Moved to another time');
-                $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);
+                $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient, isMove: true);
             }
 
             return $this->bookAppointment->handle($old->patient, $old->appointmentType, $provider, $old->location, $startsAt, $movedBy, $old->visit_mode, conversation: $conversation, replaces: $old, approval: $approval);

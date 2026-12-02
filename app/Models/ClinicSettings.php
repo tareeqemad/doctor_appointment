@@ -20,6 +20,7 @@ use RuntimeException;
  *
  * @property int $slot_step_minutes
  * @property int $late_cancel_hours
+ * @property int $follow_up_after_days
  * @property ?string $late_cancel_policy
  * @property int $reminder_hours
  * @property ?string $urgent_alert_phone
@@ -55,6 +56,9 @@ class ClinicSettings extends Model
     /** No booking at once this many days after a crisis call (0: only the call itself); the database allows the same. */
     public const CRISIS_PAUSES = [0, 7, 14, 30, 90];
 
+    /** Days after the last visit, with none ahead, before a client is due a follow-up (0 = off). */
+    public const FOLLOW_UP_AFTER = [0, 14, 21, 30, 45, 60];
+
     /** How long before its deadline a request is raised (minutes); the database allows the same. */
     public const REQUEST_ALERT_LEADS = [30, 60, 120, 240];
 
@@ -87,6 +91,7 @@ class ClinicSettings extends Model
         return [
             'slot_step_minutes' => 'integer',
             'late_cancel_hours' => 'integer',
+            'follow_up_after_days' => 'integer',
             'reminder_hours' => 'integer',
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',

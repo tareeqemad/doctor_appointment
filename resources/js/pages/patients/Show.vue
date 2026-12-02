@@ -10,6 +10,7 @@ defineProps({
     upcoming: Array,
     past: Array,
     visitCounts: Object,
+    glance: Object,
     texts: Array,
     tasks: Array,
     consents: Array,
@@ -24,6 +25,29 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
         <template #actions>
             <StatusBadge :status="patient.status" />
         </template>
+
+        <p v-if="glance.follow_up" class="chart-follow-up">
+            <i class="ti ti-calendar-time" aria-hidden="true"></i>
+            <span><b>Due a follow-up.</b> {{ glance.follow_up }}</span>
+        </p>
+        <div class="chart-glance" role="list" aria-label="At a glance">
+            <div role="listitem">
+                <b>{{ glance.completed }}</b>
+                <small>{{ glance.completed === 1 ? 'session' : 'sessions' }}</small>
+            </div>
+            <div role="listitem">
+                <b>{{ glance.next ?? '—' }}</b>
+                <small>next session</small>
+            </div>
+            <div role="listitem">
+                <b>{{ glance.last ?? '—' }}</b>
+                <small>last session</small>
+            </div>
+            <div role="listitem" :class="{ 'is-flag': glance.late_cancels + glance.no_shows > 0 }">
+                <b>{{ glance.late_cancels }} · {{ glance.no_shows }}</b>
+                <small>late cancels · no-shows</small>
+            </div>
+        </div>
 
         <div class="row g-3">
             <div class="col-xl-5">
@@ -88,7 +112,10 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                     <ul v-if="past.length" class="chart-list">
                         <li v-for="visit in past" :key="visit.ulid">
                             <span>{{ visit.when }} · {{ visit.what }} with {{ visit.with }}</span>
-                            <StatusBadge :status="visit.status" />
+                            <span class="chart-visit-status">
+                                <small v-if="visit.is_late" class="chart-late">Late cancel</small>
+                                <StatusBadge :status="visit.status" />
+                            </span>
                         </li>
                     </ul>
                     <p v-else class="chart-empty">No visits yet.</p>

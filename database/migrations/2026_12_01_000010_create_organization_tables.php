@@ -30,6 +30,7 @@ return new class extends Migration
             $table->foreignId('organization_id')->unique()->constrained()->cascadeOnDelete();
             $table->smallInteger('slot_step_minutes')->default(15);           // booking times start every n minutes
             $table->smallInteger('late_cancel_hours')->default(0);            // closer than this is a late cancellation (0 = no policy)
+            $table->smallInteger('follow_up_after_days')->default(21);        // an active client with no visit ahead this long after the last one needs a follow-up (0 = off)
             $table->string('late_cancel_policy', 200)->nullable();            // what applies then, in the clinic's words
             $table->smallInteger('reminder_hours')->default(24);              // a text this long before each visit (0 = none)
             $table->time('texts_from')->default('08:00');                     // texts the clinic sends on its own (reminders, answers by its rules)
@@ -154,6 +155,7 @@ return new class extends Migration
         Constraint::check('organizations', 'valid_npi', "npi IS NULL OR npi ~ '^[0-9]{10}$'");
         Constraint::check('clinic_settings', 'valid_slot_step', 'slot_step_minutes IN (5, 10, 15, 20, 30, 60)');
         Constraint::check('clinic_settings', 'hours_in_range', 'late_cancel_hours BETWEEN 0 AND 168 AND reminder_hours BETWEEN 0 AND 168');
+        Constraint::in('clinic_settings', 'follow_up_after_days', [0, 14, 21, 30, 45, 60]);
         Constraint::check('clinic_settings', 'late_cancel_has_policy', 'late_cancel_hours = 0 OR late_cancel_policy IS NOT NULL');
         Constraint::check('clinic_settings', 'valid_alert_phone', "urgent_alert_phone IS NULL OR urgent_alert_phone ~ '^\\+1[0-9]{10}$'");
         Constraint::in('clinic_settings', 'identity_check', ['name_and_dob', 'code_when_risky', 'code_always']);

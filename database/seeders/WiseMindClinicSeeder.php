@@ -73,6 +73,9 @@ class WiseMindClinicSeeder extends Seeder
     private const THERAPY_HOURS = ['09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'];
 
     /** Elijah's coaching clients, one hour each (Tuesday and Thursday afternoons). */
+    /** Clients (by position) whose sessions stopped five weeks ago: due a follow-up. */
+    private const DRIFTED_OFF = [17, 18];
+
     private const COACHING_HOURS = [[2, '13:00'], [2, '14:00'], [4, '13:00'], [4, '14:00']];
 
     private const SESSION_MINUTES = 60;
@@ -121,6 +124,7 @@ class WiseMindClinicSeeder extends Seeder
 
         $clients = Patient::factory(24)->for($clinic)->create(['status' => 'active', 'date_of_birth' => fn () => fake()->dateTimeBetween('-60 years', '-25 years')]);   // adults, working professionals
         $clients->each(fn (Patient $client, int $index) => $client->addresses()->create(['address_type' => 'home', 'state' => $index % 3 === 0 ? 'CA' : 'UT', 'is_primary' => true]));
+        $clients->each(fn (Patient $client, int $index) => $client->update(['primary_provider_id' => ($index >= 20 ? $elijah : $danielle)->id]));   // the last four coach with Elijah
         $this->sessions($danielle, $elijah, $online, $types, $clients, $danielleUser);
         $this->inbox($clients, $types['INTAKE'], $danielle, $online);
 
@@ -174,6 +178,7 @@ class WiseMindClinicSeeder extends Seeder
     /**
      * Weekly sessions, three weeks back and three ahead: each client keeps their hour with Danielle
      * (a few coaching clients with Elijah), the past completed with the odd late cancel or no-show.
+     * Two clients stopped coming a month ago with nothing booked: they show as due a follow-up.
      *
      * @param  array<string, AppointmentType>  $types
      * @param  Collection<int, Patient>  $clients
@@ -186,7 +191,7 @@ class WiseMindClinicSeeder extends Seeder
         foreach ($clients as $index => $client) {
             $coaching = $index >= 20;
             [$weekday, $hour] = $coaching ? self::COACHING_HOURS[$index - 20] : $hours[$index];
-            foreach (range(-3, 3) as $weekOffset) {
+            foreach (in_array($index, self::DRIFTED_OFF, true) ? range(-6, -5) : range(-3, 3) as $weekOffset) {
                 $startsAt = $now->startOfWeek()->addWeeks($weekOffset)->addDays($weekday - 1)->setTimeFromTimeString($hour);
                 $status = match (true) {
                     $startsAt->isFuture() => AppointmentStatus::Confirmed,
@@ -200,7 +205,7 @@ class WiseMindClinicSeeder extends Seeder
                     'starts_at' => $startsAt->utc(), 'ends_at' => $startsAt->addMinutes(self::SESSION_MINUTES)->utc(),
                     'booked_by_type' => Actor::Staff, 'created_by_user_id' => $bookedBy->id, 'status' => $status,
                     ...match ($status) {
-                        AppointmentStatus::Cancelled => ['cancelled_at' => $startsAt->subHours(5)->utc(), 'cancelled_by_party' => CancellationParty::Patient, 'cancellation_reason' => 'schedule_conflict'],
+                        AppointmentStatus::Cancelled => ['cancelled_at' => $startsAt->subHours(5)->utc(), 'cancelled_by_party' => CancellationParty::Patient, 'cancellation_reason' => 'schedule_conflict', 'is_late_cancellation' => true],
                         AppointmentStatus::Completed => ['confirmed_at' => $startsAt->subDay()->utc(), 'confirmation_method' => ConfirmationMethod::Link, 'completed_at' => $startsAt->addMinutes(self::SESSION_MINUTES)->utc()],
                         default => ['confirmed_at' => $startsAt->subDay()->utc(), 'confirmation_method' => ConfirmationMethod::Link],
                     },

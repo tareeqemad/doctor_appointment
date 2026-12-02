@@ -27,13 +27,8 @@ class ChangeAppointmentStatusController extends Controller
 
         $changeStatus->handle($appointment, $next, $request->input('cancellation_reason'), $request->enum('cancelled_by', CancellationParty::class));
 
-        $settings = ClinicSettings::current();
-        $isLate = $next === AppointmentStatus::Cancelled
-            && $appointment->cancelled_by_party === CancellationParty::Patient
-            && $settings->isLateCancellation($appointment->starts_at);
-
-        return $isLate
-            ? back()->with('warning', "Marked Cancelled. Late cancellation: {$settings->late_cancel_policy}")
+        return $appointment->is_late_cancellation
+            ? back()->with('warning', 'Marked Cancelled. Late cancellation: '.ClinicSettings::current()->late_cancel_policy)
             : back()->with('success', "Marked {$next->label()}.");
     }
 }

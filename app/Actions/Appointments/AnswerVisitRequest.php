@@ -45,7 +45,7 @@ class AnswerVisitRequest
             $this->changeStatus->handle($visit, AppointmentStatus::Confirmed);
             $this->bookAppointment->scheduleReminder($visit);
             if (($old = $this->movedFrom($visit)) !== null) {
-                $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient);
+                $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient, isMove: true);
             }
             // answered by the rules, on their own: the text waits for the texting hours
             DB::afterCommit(fn () => $this->textAbout->handle($visit, TextAboutAppointment::BOOKED, politely: $because !== null));

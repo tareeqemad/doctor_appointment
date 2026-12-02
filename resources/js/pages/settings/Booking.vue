@@ -20,6 +20,7 @@ const props = defineProps({
     typesWithApproval: Array,
     returningWindows: Array,
     crisisPauses: Array,
+    followUpAfter: Array,
     alertLeads: Array,
     peoplePerNumber: Number,
     typesForNewPatients: Array,
@@ -183,6 +184,19 @@ const show = (field, value) =>
                         maxlength="200"
                         placeholder="$75 late cancellation fee"
                     />
+                </FilterField>
+            </div>
+        </SettingsSection>
+
+        <SettingsSection
+            title="Clients to follow up"
+            description="An active client whose last visit was this long ago, with nothing booked ahead, shows on their chart and in Clients → Follow up, so no one quietly drops off."
+        >
+            <div class="form-grid">
+                <FilterField label="Follow up after" for="bookingFollowUp" :error="form.errors.follow_up_after_days">
+                    <select id="bookingFollowUp" v-model.number="form.follow_up_after_days" class="form-select" :class="{ 'is-invalid': form.errors.follow_up_after_days }">
+                        <option v-for="days in followUpAfter" :key="days" :value="days">{{ days ? `${days} days without a visit ahead` : 'Off' }}</option>
+                    </select>
                 </FilterField>
             </div>
         </SettingsSection>

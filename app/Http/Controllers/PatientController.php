@@ -15,12 +15,15 @@ use App\Enums\VisitMode;
 use App\Filters\PatientFilter;
 use App\Http\Resources\PatientResource;
 use App\Models\Appointment;
+use App\Models\ClinicSettings;
+use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientConsent;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
 use App\Models\Task;
 use App\Support\Patients\PossibleDuplicates;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -96,6 +99,7 @@ class PatientController extends Controller
                 'with' => "{$visit->provider->first_name} {$visit->provider->last_name}",
                 'where' => $visit->visit_mode === VisitMode::Telehealth ? 'Video' : $visit->location->name,
                 'status' => badge($visit->status),
+                'is_late' => $visit->is_late_cancellation,
             ]);
 
         return Inertia::render('patients/Show', [
@@ -121,6 +125,7 @@ class PatientController extends Controller
                     default => 'No texts',
                 },
             ]),
+            'glance' => $this->glance($chart),
             'upcoming' => $visits(true),
             'past' => $visits(false),
             'visitCounts' => ['upcoming' => $chart->appointments()->where('starts_at', '>=', now())->whereIn('status', self::AHEAD)->count(), 'past' => $chart->appointments()->where('starts_at', '<', now())->count()],
@@ -159,5 +164,39 @@ class PatientController extends Controller
         }
 
         return to_route('patients.index');
+    }
+
+    /**
+     * The chart's "at a glance": sessions held, missed and cancelled late (as stamped when it happened),
+     * the last and next session, and whether the client is due a follow-up. One query over their visits.
+     *
+     * @return array{completed: int, no_shows: int, late_cancels: int, cancels: int, last: ?string, next: ?string, follow_up: ?string}
+     */
+    private function glance(Patient $chart): array
+    {
+        $ahead = collect(self::AHEAD)->map(fn (AppointmentStatus $s) => "'{$s->value}'")->implode(',');
+        $row = $chart->appointments()->reorder()->toBase()->selectRaw("
+            count(*) filter (where status = 'completed') as completed,
+            count(*) filter (where status = 'no_show') as no_shows,
+            count(*) filter (where is_late_cancellation) as late_cancels,
+            count(*) filter (where status = 'cancelled' and cancelled_by_party = 'patient' and not is_late_cancellation) as cancels,
+            max(starts_at) filter (where status = 'completed') as last_at,
+            min(starts_at) filter (where status in ({$ahead}) and starts_at >= now()) as next_at
+        ")->first();
+
+        $last = $row->last_at ? CarbonImmutable::parse($row->last_at) : null;
+        $timezone = Organization::current()->timezone;   // the date as the clinic sees it
+        $days = ClinicSettings::current()->follow_up_after_days;
+        $isDue = $days > 0 && Patient::whereKey($chart->id)->dueFollowUp($days)->exists();   // the same rule as the follow-up list
+
+        return [
+            'completed' => (int) $row->completed,
+            'no_shows' => (int) $row->no_shows,
+            'late_cancels' => (int) $row->late_cancels,
+            'cancels' => (int) $row->cancels,
+            'last' => $last?->diffForHumans(),
+            'next' => $row->next_at ? CarbonImmutable::parse($row->next_at)->setTimezone($timezone)->format('D, M j') : null,
+            'follow_up' => $isDue ? "Nothing booked since the last session {$last->diffForHumans()}." : null,
+        ];
     }
 }

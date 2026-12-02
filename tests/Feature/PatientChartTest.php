@@ -2,17 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Appointments\ChangeAppointmentStatus;
 use App\Actions\Messages\ChangeTextConsent;
 use App\Actions\Patients\MergePatients;
+use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\Channel;
 use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
+use App\Models\Appointment;
 use App\Models\AuditLog;
+use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientMessage;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -60,5 +65,43 @@ class PatientChartTest extends TestCase
 
         $this->get("/patients/{$duplicate->ulid}")->assertRedirect("/patients/{$kept->ulid}");
         $this->get("/patients/{$kept->ulid}")->assertInertia(fn (Assert $page) => $page->where('mergedFrom.0.mrn', $duplicate->mrn));
+    }
+
+    public function test_a_late_cancellation_is_stamped_when_it_happens_and_a_move_is_not_one(): void
+    {
+        app(TenantContext::class)->enter($this->clinic->id);   // the actions run here, outside a request
+        ClinicSettings::for($this->clinic->id)->update(['late_cancel_hours' => 24, 'late_cancel_policy' => '$75 fee']);
+        $patient = Patient::factory()->for($this->clinic)->create();
+        $visit = fn (string $when) => Appointment::factory()->for($this->clinic)->create(['patient_id' => $patient->id, 'starts_at' => now()->add($when), 'ends_at' => now()->add($when)->addHour()]);
+        $changeStatus = app(ChangeAppointmentStatus::class);
+
+        $late = $changeStatus->handle($visit('3 hours'), AppointmentStatus::Cancelled, 'sick');
+        $moved = $changeStatus->handle($visit('5 hours'), AppointmentStatus::Cancelled, 'patient_request', isMove: true);
+        $early = $changeStatus->handle($visit('3 days'), AppointmentStatus::Cancelled, 'sick');
+
+        $this->assertTrue($late->is_late_cancellation);
+        $this->assertFalse($moved->is_late_cancellation);
+        $this->assertFalse($early->is_late_cancellation);
+
+        // the clinic changes its window later: what happened stays as it was
+        ClinicSettings::for($this->clinic->id)->update(['late_cancel_hours' => 0, 'late_cancel_policy' => null]);
+        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.late_cancels', 1)->where('glance.cancels', 2));
+    }
+
+    public function test_a_client_with_nothing_booked_weeks_after_their_last_session_is_due_a_follow_up(): void
+    {
+        $patient = Patient::factory()->for($this->clinic)->create(['status' => 'active']);
+        Appointment::factory()->for($this->clinic)->create(['patient_id' => $patient->id, 'status' => AppointmentStatus::Completed, 'starts_at' => now()->subDays(30), 'ends_at' => now()->subDays(30)->addHour(), 'completed_at' => now()->subDays(30)->addHour()]);
+
+        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->where('glance.completed', 1)
+            ->where('glance.next', null)
+            ->where('glance.follow_up', fn ($note) => str_starts_with($note, 'Nothing booked since the last session')));
+        $this->assertSame([$patient->id], Patient::where('organization_id', $this->clinic->id)->dueFollowUp(21)->pluck('id')->all());
+
+        // booked again: no longer due
+        Appointment::factory()->for($this->clinic)->create(['patient_id' => $patient->id, 'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHour()]);
+        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.follow_up', null)->whereNot('glance.next', null));
+        $this->assertSame(0, Patient::where('organization_id', $this->clinic->id)->dueFollowUp(21)->count());
     }
 }

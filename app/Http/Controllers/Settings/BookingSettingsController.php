@@ -32,6 +32,7 @@ class BookingSettingsController extends Controller
         'request_alert_minutes' => 'Raise requests before their deadline (min)',
         'late_cancel_hours' => 'Late within (hours)',
         'late_cancel_policy' => 'What applies',
+        'follow_up_after_days' => 'Follow up after (days)',
     ];
 
     public function show(): Response
@@ -42,6 +43,7 @@ class BookingSettingsController extends Controller
             'unansweredChoices' => enum_options(UnansweredRequest::class),
             'returningWindows' => ClinicSettings::RETURNING_WINDOWS,
             'crisisPauses' => ClinicSettings::CRISIS_PAUSES,
+            'followUpAfter' => ClinicSettings::FOLLOW_UP_AFTER,
             'alertLeads' => ClinicSettings::REQUEST_ALERT_LEADS,
             'peoplePerNumber' => BookOnlineRequest::PEOPLE_PER_NUMBER,
             'typesForNewPatients' => AppointmentType::where('is_active', true)->where('approval_policy', ApprovalPolicy::NewPatients)->orderBy('name')->pluck('name'),

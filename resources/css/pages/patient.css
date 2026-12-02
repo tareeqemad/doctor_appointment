@@ -41,3 +41,60 @@
 .chart-texts-no {
     color: rgb(var(--danger-rgb));
 }
+
+.chart-visit-status {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+.chart-late {
+    color: rgb(var(--warning-rgb));
+    font-weight: 600;
+}
+
+/* At a glance: four facts above the visits, then a follow-up note when one is due */
+.chart-glance {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+.chart-glance > div {
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius-sm);
+    background: var(--app-surface);
+}
+.chart-glance b {
+    display: block;
+    color: var(--app-heading);
+    font-size: 1.05rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.chart-glance small {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+.chart-glance .is-flag b {
+    color: rgb(var(--warning-rgb));
+}
+.chart-follow-up {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    margin: 0 0 0.75rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--app-radius-sm);
+    background: rgba(var(--warning-rgb), 0.1);
+    color: var(--default-text-color);
+}
+.chart-follow-up .ti {
+    color: rgb(var(--warning-rgb));
+    font-size: 1.15rem;
+}
+@media (max-width: 575.98px) {
+    .chart-glance {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

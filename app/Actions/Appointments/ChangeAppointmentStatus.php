@@ -7,12 +7,16 @@ use App\Enums\CancellationParty;
 use App\Enums\CheckInMethod;
 use App\Enums\ConfirmationMethod;
 use App\Models\Appointment;
+use App\Models\ClinicSettings;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Moves a visit along its lifecycle (AppointmentStatus::nextStatuses) from the front desk: confirm,
  * check in, complete, no-show or cancel, stamping when and how. The change is audited like any edit
  * of an appointment (RecordsAuditTrail).
+ *
+ * A patient's cancellation inside the clinic's late-cancellation window is stamped as late then, so a
+ * later change of the window doesn't rewrite history. A move to another time ($isMove) is not one.
  *
  * A visit that leaves "requested" any way (the patient withdraws it by link, Pulse or the front desk
  * cancels it) closes its request task, so nothing waits in the inbox for a visit that's gone. An
@@ -23,7 +27,7 @@ class ChangeAppointmentStatus
     public function __construct(private VisitRequestTask $requestTask) {}
 
     /** @throws ValidationException when the visit can't go there from where it is */
-    public function handle(Appointment $appointment, AppointmentStatus $next, ?string $cancellationReason = null, ?CancellationParty $cancelledBy = null): Appointment
+    public function handle(Appointment $appointment, AppointmentStatus $next, ?string $cancellationReason = null, ?CancellationParty $cancelledBy = null, bool $isMove = false): Appointment
     {
         if (! $appointment->status->canBecome($next)) {
             throw ValidationException::withMessages(['status' => "A {$appointment->status->label()} visit can't be marked {$next->label()}."]);
@@ -45,6 +49,10 @@ class ChangeAppointmentStatus
                 'cancelled_by_party' => $cancelledBy ?? CancellationParty::Patient,
                 'cancelled_by_user_id' => auth()->id(),
                 'cancellation_reason' => $cancellationReason,
+                'is_late_cancellation' => ! $isMove
+                    && ($cancelledBy ?? CancellationParty::Patient) === CancellationParty::Patient
+                    && $appointment->getOriginal('status') !== AppointmentStatus::Requested   // an unapproved request withdrawn is no visit lost
+                    && ClinicSettings::current()->isLateCancellation($appointment->starts_at),
             ]),
             default => null,
         };

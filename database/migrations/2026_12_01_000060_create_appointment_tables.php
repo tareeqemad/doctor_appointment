@@ -67,6 +67,7 @@ return new class extends Migration
             $table->timestampTz('completed_at')->nullable();
             $table->timestampTz('cancelled_at')->nullable();
             $table->string('cancelled_by_party', 10)->nullable();       // patient | clinic
+            $table->boolean('is_late_cancellation')->default(false);     // the patient cancelled inside the clinic's window, as it was then (not a move)
             $table->foreignId('cancelled_by_user_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->string('cancellation_reason', 50)->nullable();      // code from constants: cancellation_reasons
             $table->decimal('no_show_risk_score', 4, 3)->nullable();
@@ -259,6 +260,7 @@ return new class extends Migration
         Constraint::check('appointments', 'approved_by_one', 'approved_by_user_id IS NULL OR auto_approved_because IS NULL');
         Constraint::in('appointments', 'auto_approved_because', ['returning_patient', 'no_answer_in_time']);
         Constraint::check('appointments', 'cancelled_has_time', "status <> 'cancelled' OR cancelled_at IS NOT NULL");
+        Constraint::check('appointments', 'late_only_when_cancelled', "NOT is_late_cancellation OR (status = 'cancelled' AND cancelled_by_party = 'patient')");
         Constraint::check('appointments', 'checked_in_has_time', "status <> 'checked_in' OR checked_in_at IS NOT NULL");
         Constraint::check('appointments', 'completed_has_time', "status <> 'completed' OR completed_at IS NOT NULL");
     }

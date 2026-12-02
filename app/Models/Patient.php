@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentStatus;
 use App\Enums\Channel;
 use App\Enums\PatientStatus;
 use App\Enums\SexAtBirth;
@@ -11,6 +12,7 @@ use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
 use Database\Factories\PatientFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -174,5 +176,17 @@ class Patient extends Model
     public function accessTokens(): HasMany
     {
         return $this->hasMany(PatientAccessToken::class);
+    }
+
+    /**
+     * Active clients due a follow-up: seen before, the last visit $days or more ago, and nothing booked
+     * ahead (Settings → Booking: follow up after). They show on their chart and in Clients → Follow up.
+     */
+    public function scopeDueFollowUp(Builder $query, int $days): Builder
+    {
+        return $query->where('status', PatientStatus::Active)
+            ->whereHas('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed))
+            ->whereDoesntHave('appointments', fn (Builder $q) => $q->where('status', AppointmentStatus::Completed)->where('starts_at', '>', now()->subDays($days)))
+            ->whereDoesntHave('appointments', fn (Builder $q) => $q->whereIn('status', AppointmentStatus::blocking())->where('starts_at', '>=', now()));
     }
 }

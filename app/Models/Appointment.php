@@ -51,6 +51,7 @@ class Appointment extends Model
             'checked_in_at' => 'datetime',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'is_late_cancellation' => 'boolean',
             'is_overbooked' => 'boolean',
             'is_new_patient' => 'boolean',
             'patient_note' => 'encrypted',
