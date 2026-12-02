@@ -41,11 +41,7 @@ class CheckPatientImport
                 }
 
                 $key = mb_strtolower("{$person['first_name']}|{$person['last_name']}|{$person['date_of_birth']}");
-                $onFile = Patient::query()
-                    ->whereRaw('lower(first_name) = ?', [mb_strtolower($person['first_name'])])
-                    ->whereRaw('lower(last_name) = ?', [mb_strtolower($person['last_name'])])
-                    ->whereDate('date_of_birth', $person['date_of_birth'])
-                    ->first();
+                $onFile = self::onFile($person);
 
                 $row->update(match (true) {
                     isset($seen[$key]) => ['status' => ImportRowStatus::Skipped, 'error_message' => clinic_words('Same :person as line ').$seen[$key], 'record_type' => null, 'record_id' => null],
@@ -55,6 +51,20 @@ class CheckPatientImport
                 $seen[$key] ??= $row->source_row_number;
             }
         });
+    }
+
+    /**
+     * The chart already on file for this person: the same name and date of birth.
+     *
+     * @param  array{first_name: string, last_name: string, date_of_birth: string}  $person
+     */
+    public static function onFile(array $person): ?Patient
+    {
+        return Patient::query()
+            ->whereRaw('lower(first_name) = ?', [mb_strtolower($person['first_name'])])
+            ->whereRaw('lower(last_name) = ?', [mb_strtolower($person['last_name'])])
+            ->whereDate('date_of_birth', $person['date_of_birth'])
+            ->first();
     }
 
     /** @return array<string, int> rows by status */

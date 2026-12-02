@@ -203,6 +203,10 @@
     color: var(--text-muted);
     font-size: 0.75rem;
 }
+/* a line that changes something already booked (moves or cancels it): read before acting */
+.cell-sub.is-warning {
+    color: rgb(var(--warning-rgb));
+}
 
 .index-empty {
     display: grid;

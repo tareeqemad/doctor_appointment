@@ -12,9 +12,10 @@ use Throwable;
  * Reads an iCalendar file (.ics, RFC 5545) as a practice system's calendar feed writes it, into the
  * sessions it holds: each with its own key (the entry's UID, and for a repeating entry which week),
  * when it starts and ends, what it says, and whether it was cancelled. A repeating entry gives each of
- * its sessions (weekly, every other week, daily; a week taken out or moved is honoured). Nothing is
- * dropped without a word: an entry this can't place in time (all day, an unknown time zone, a pattern
- * it can't read) is still a session, with the reason it can't be booked.
+ * its sessions from now on (weekly, every other week, daily, on extra dates; a week taken out or moved
+ * is honoured), however long ago it began. Nothing is dropped without a word: an entry this can't place
+ * in time (all day, an unknown time zone, a pattern it can't read, a second entry with the same UID) is
+ * still a session, with the reason it can't be booked.
  */
 final class IcsCalendar
 {
@@ -32,20 +33,25 @@ final class IcsCalendar
         'hawaii' => 'Pacific/Honolulu',
         'hawaiian' => 'Pacific/Honolulu',
         'atlantic' => 'America/Halifax',
+        'us eastern' => 'America/Indiana/Indianapolis',
     ];
 
-    /** BYDAY's days, ISO-numbered. */
+    /** BYDAY's and WKST's days, ISO-numbered. */
     private const WEEKDAYS = ['MO' => 1, 'TU' => 2, 'WE' => 3, 'TH' => 4, 'FR' => 5, 'SA' => 6, 'SU' => 7];
 
-    /** The most sessions one repeating entry gives (a weekly session for a year and more). */
+    /** The most sessions one repeating entry gives from now on (every day for a year and more). */
     private const MOST_REPEATS = 400;
+
+    /** The most times a repeating entry with a COUNT is followed from its start (its count holds the past ones too). */
+    private const MOST_STEPS = 20000;
 
     /**
      * @param  string  $timezone  the clinic's: for a time written with no zone at all (a "floating" time)
-     * @param  CarbonImmutable  $until  repeating entries give their sessions up to here
+     * @param  CarbonImmutable  $from  repeating entries give their sessions from here (those ending after it)
+     * @param  CarbonImmutable  $until  and up to here
      * @return list<array{key: string, starts_at: ?CarbonImmutable, ends_at: ?CarbonImmutable, summary: string, description: string, is_cancelled: bool, problem: ?string}>
      */
-    public static function sessions(string $ics, string $timezone, CarbonImmutable $until): array
+    public static function sessions(string $ics, string $timezone, CarbonImmutable $from, CarbonImmutable $until): array
     {
         $events = self::events($ics);
         $zones = self::zoneNames($ics);
@@ -66,12 +72,19 @@ final class IcsCalendar
 
                 continue;
             }
-            foreach (self::repeats($event, $session, $until, $timezone, $zones) as $week) {
+            foreach (self::repeats($event, $session, $from, $until, $timezone, $zones) as $week) {
                 $sessions[] = $overrides->pull($week['key']) ?? $week;
             }
         }
 
-        return collect([...$sessions, ...$overrides->values()])->unique('key')->values()->all();
+        // two entries with one UID (and the same week) can't both be followed on a later import: the second waits for a person
+        $seen = [];
+
+        return collect([...$sessions, ...$overrides->values()])->map(function (array $session) use (&$seen) {
+            $times = $seen[$session['key']] = ($seen[$session['key']] ?? 0) + 1;
+
+            return $times === 1 ? $session : [...$session, 'key' => "{$session['key']}#{$times}", 'problem' => $session['problem'] ?? 'Another entry of the old calendar has the same ID (UID): book it by hand'];
+        })->values()->all();
     }
 
     /**
@@ -221,9 +234,11 @@ final class IcsCalendar
             }
         }
 
-        $words = Str::lower($tzid);
+        // the whole name, not part of a longer one ("Canada Central Standard Time" isn't Central), after a display offset ("(UTC-07:00) ")
+        $words = Str::squish(preg_replace('/^\((utc|gmt)[^)]*\)\s*/', '', Str::lower(trim($tzid, ' "'))));
         foreach (self::NAMED_ZONES as $name => $zone) {
-            if (str_contains($words, "{$name} standard time") || str_contains($words, "{$name} time") || str_contains($words, "({$name})") || $words === 'us/'.str_replace(' ', '-', $name)) {   // "US/Eastern", where the zone data has no older names
+            $names = ["{$name} standard time", "{$name} daylight time", "{$name} time", "{$name} time (us & canada)", "({$name})", 'us/'.str_replace(' ', '-', $name)];   // "US/Eastern", where the zone data has no older names
+            if (in_array($words, $names, true) || preg_match('/^(utc|gmt)[+-][\d:]+ \('.preg_quote($name, '/').'\)$/', $words)) {
                 return $zone;
             }
         }
@@ -250,51 +265,86 @@ final class IcsCalendar
     }
 
     /**
-     * The sessions of a repeating entry up to $until: daily or weekly (on the days it names), every n,
-     * for a number of times or until a date; each at the same local time (9 AM stays 9 AM across a clock
-     * change); the weeks it takes out (EXDATE) left out. A pattern beyond that is one session with why.
+     * The sessions of a repeating entry from $from up to $until: daily or weekly (on the days it names, its
+     * weeks starting on WKST), every n, for a number of times or until a date (that day included), and on
+     * its extra dates (RDATE); the weeks it takes out (EXDATE) left out. Each repeats the wall time of its
+     * start in that start's own zone (9 AM stays 9 AM across a clock change; a start written in UTC repeats
+     * in UTC, as RFC 5545 says). However long ago it began, its sessions from now on are all there: past
+     * weeks are stepped over, not counted against the limit. A pattern beyond that is one session with why.
      *
      * @return list<array<string, mixed>>
      */
-    private static function repeats(array $event, array $first, CarbonImmutable $until, string $timezone, array $zones): array
+    private static function repeats(array $event, array $first, CarbonImmutable $from, CarbonImmutable $until, string $timezone, array $zones): array
     {
         $rule = collect(explode(';', strtoupper($event['RRULE'][0]['value'])))->mapWithKeys(fn (string $part) => [Str::before($part, '=') => Str::after($part, '=')]);
         $unsupported = array_diff($rule->keys()->all(), ['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'BYDAY', 'WKST']);
         $byDay = collect(explode(',', (string) $rule->get('BYDAY')))->filter();
-        if (! in_array($rule->get('FREQ'), ['DAILY', 'WEEKLY'], true) || $unsupported !== [] || $byDay->contains(fn (string $day) => ! isset(self::WEEKDAYS[$day]))) {
+        $weekStart = self::WEEKDAYS[$rule->get('WKST', 'MO')] ?? null;
+        if (! in_array($rule->get('FREQ'), ['DAILY', 'WEEKLY'], true) || $unsupported !== [] || $weekStart === null || $byDay->contains(fn (string $day) => ! isset(self::WEEKDAYS[$day]))) {
             return [[...$first, 'problem' => 'It repeats in a way this import can\'t read ('.$event['RRULE'][0]['value'].'): book it as a series by hand']];
         }
 
         $start = $event['DTSTART'][0];
-        $local = $first['starts_at']->setTimezone(match (true) {   // the entry's own zone: its wall time is what repeats
+        $zone = match (true) {   // the entry's own zone: its wall time is what repeats
             str_ends_with(trim($start['value']), 'Z') => 'UTC',
             isset($start['params']['TZID']) => self::zone($start['params']['TZID'], $zones),
             default => $timezone,
-        });
+        };
+        $local = $first['starts_at']->setTimezone($zone);
         $length = $first['starts_at']->diffInSeconds($first['ends_at'], true);
+        $uid = Str::before($first['key'], '|');
+        $session = fn (CarbonImmutable $at) => [...$first, 'key' => self::occurrenceKey($uid, $at), 'starts_at' => $at->utc(), 'ends_at' => $at->addSeconds($length)->utc()];
+        $isAhead = fn (CarbonImmutable $at) => $at->addSeconds($length)->greaterThan($from) && $at->lessThanOrEqualTo($until);
+
         $every = max(1, (int) $rule->get('INTERVAL', 1));
         $count = $rule->has('COUNT') ? (int) $rule->get('COUNT') : null;
-        $last = $rule->has('UNTIL') ? (self::moment(['value' => $rule->get('UNTIL'), 'params' => []], $local->tzName, $zones)['at'] ?? $until) : $until;
+        $last = $until;
+        if ($rule->has('UNTIL')) {
+            $ends = self::moment(['value' => $rule->get('UNTIL'), 'params' => []], $zone, $zones)['at'];
+            $last = strlen($rule->get('UNTIL')) === 8 ? $ends?->endOfDay() : $ends;   // a date: through that day
+            $last ??= $until;
+        }
         $skipped = collect($event['EXDATE'] ?? [])->flatMap(fn (array $exdate) => collect(explode(',', $exdate['value']))
-            ->map(fn (string $value) => self::moment(['value' => $value, 'params' => $exdate['params']], $local->tzName, $zones)['at']?->utc()->format('Ymd\THis\Z')))->filter()->all();
-        $days = $byDay->isEmpty() ? [$local->dayOfWeekIso] : $byDay->map(fn (string $day) => self::WEEKDAYS[$day])->sort()->values()->all();
+            ->map(fn (string $value) => self::moment(['value' => $value, 'params' => $exdate['params']], $zone, $zones)['at']?->utc()->format('Ymd\THis\Z')))->filter()->all();
+        $isDaily = $rule->get('FREQ') === 'DAILY';
+        // each day's place in a week that starts on WKST (an every-other-week Tue/Sun series depends on it)
+        $offset = fn (int $isoDay) => ($isoDay - $weekStart + 7) % 7;
+        $days = ($byDay->isEmpty() ? collect([$local->dayOfWeekIso]) : $byDay->map(fn (string $day) => self::WEEKDAYS[$day]))->map($offset)->unique()->sort()->values()->all();
+        $firstWeek = $local->subDays($offset($local->dayOfWeekIso))->startOfDay();
+
+        // with no count, the periods before $from are stepped over at once (a weekly session since 2019 is still weekly now)
+        $step = 0;
+        if ($count === null && $from->greaterThan($local)) {
+            $periods = $isDaily ? (int) $local->startOfDay()->diffInDays($from->setTimezone($zone)->startOfDay()) : (int) floor($firstWeek->diffInDays($from->setTimezone($zone)->startOfDay()) / 7);
+            $step = max(0, intdiv($periods, $every) - 1);
+        }
 
         $sessions = [];
         $made = 0;
-        for ($step = 0; $made < self::MOST_REPEATS; $step++) {
-            $period = $rule->get('FREQ') === 'DAILY' ? [$local->addDays($step * $every)] : collect($days)
-                ->map(fn (int $day) => $local->startOfWeek(CarbonImmutable::MONDAY)->addWeeks($step * $every)->addDays($day - 1)->setTimeFrom($local))->all();
+        for ($steps = 0; $steps < self::MOST_STEPS && count($sessions) < self::MOST_REPEATS; $step++, $steps++) {
+            $period = $isDaily ? [$local->addDays($step * $every)] : array_map(fn (int $day) => $firstWeek->addWeeks($step * $every)->addDays($day)->setTimeFrom($local), $days);
             foreach ($period as $at) {
                 if ($at->lessThan($local)) {
                     continue;   // a day of the first week before the entry starts
                 }
                 if ($at->greaterThan($last) || $at->greaterThan($until) || ($count !== null && $made >= $count)) {
-                    return $sessions;
+                    break 2;
                 }
                 $made++;
-                $key = self::occurrenceKey(Str::before($first['key'], '|'), $at);
-                if (! in_array($at->utc()->format('Ymd\THis\Z'), $skipped, true)) {
-                    $sessions[] = [...$first, 'key' => $key, 'starts_at' => $at->utc(), 'ends_at' => $at->addSeconds($length)->utc()];
+                if ($isAhead($at) && ! in_array($at->utc()->format('Ymd\THis\Z'), $skipped, true)) {
+                    $sessions[] = $session($at);
+                }
+            }
+        }
+
+        // its extra dates, each a session of its own
+        foreach ($event['RDATE'] ?? [] as $rdate) {
+            foreach (explode(',', $rdate['value']) as $value) {
+                $extra = ($rdate['params']['VALUE'] ?? '') === 'PERIOD' ? null : self::moment(['value' => $value, 'params' => $rdate['params']], $zone, $zones);   // a period: not read
+                if ($extra === null || $extra['problem'] !== null) {
+                    $sessions[] = [...$first, 'key' => self::occurrenceKey($uid, null).'rdate:'.$value, 'starts_at' => null, 'ends_at' => null, 'problem' => 'It has an extra date this import can\'t read ('.$value.'): book it by hand'];
+                } elseif ($isAhead($extra['at']) && ! in_array($extra['at']->utc()->format('Ymd\THis\Z'), $skipped, true)) {
+                    $sessions[] = $session($extra['at']);
                 }
             }
         }

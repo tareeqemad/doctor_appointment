@@ -29,6 +29,9 @@ use Illuminate\Support\Facades\DB;
  * now, or cancels one cancelled there. The database refuses a time already taken and a session twice.
  * Each session is its own transaction: a stop halfway keeps what was done, and running it again goes on.
  * Reminders follow only when the import says so (the old system may still be sending its own).
+ *
+ * A booking here isn't a new booking (BookAppointment): these are existing clients' sessions coming over, so
+ * no intake forms go out and nothing counts them as new clients; old system's sessions, as they were.
  */
 class BookImportedSessions
 {
@@ -83,7 +86,7 @@ class BookImportedSessions
             'location_id' => $settings['location_id'],
             'appointment_type_id' => $type->id,
             'status' => AppointmentStatus::Confirmed,
-            'visit_mode' => VisitMode::from($settings['visit_mode']),
+            'visit_mode' => VisitMode::from($read['visit_mode']),   // the type's own way, or the one chosen for a type that can be either
             'starts_at' => CarbonImmutable::parse($entry['starts_at']),
             'ends_at' => CarbonImmutable::parse($entry['ends_at']),
             'buffer_before_minutes' => $type->buffer_before_minutes,

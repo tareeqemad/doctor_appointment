@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Imports\CheckPatientImport;
 use App\Actions\Imports\ReadImportFile;
+use App\Enums\AllowedVisitMode;
 use App\Enums\AuditAction;
 use App\Enums\ImportEntity;
 use App\Enums\ImportRowStatus;
@@ -57,7 +58,7 @@ class ImportController extends Controller
                 'locations' => Location::where('is_active', true)->orderBy('name')->get()->map(fn (Location $location) => ['value' => $location->ulid, 'label' => $location->name]),
                 // each with who offers it; a provider's regular sessions (follow-ups) first, what most of a calendar is
                 'types' => AppointmentType::where('is_active', true)->for(TypeAudience::Individual)->with('providers:id,ulid')->orderByRaw("category = 'follow_up' DESC")->orderBy('name')->get()
-                    ->map(fn (AppointmentType $type) => ['value' => $type->code, 'label' => $type->name, 'providers' => $type->providers->pluck('ulid')]),
+                    ->map(fn (AppointmentType $type) => ['value' => $type->code, 'label' => $type->name, 'providers' => $type->providers->pluck('ulid'), 'either' => $type->allowed_visit_mode === AllowedVisitMode::Either]),
                 'modes' => enum_options(VisitMode::class),
             ],
         ]);
@@ -104,6 +105,7 @@ class ImportController extends Controller
 
     public function check(CheckImportRequest $request, DataImport $import, CheckPatientImport $check): RedirectResponse
     {
+        abort_unless($import->entity === ImportEntity::Patients, 404);
         abort_unless($import->status === ImportStatus::Mapping, 409, 'This list was already imported.');
         $check->handle($import, $request->input('mapping'));
 
@@ -112,9 +114,11 @@ class ImportController extends Controller
         return back()->with('success', ($counts['pending'] ?? 0).' ready to import, '.(($counts['failed'] ?? 0) + ($counts['skipped'] ?? 0)).' left out (see why below).');
     }
 
+    /** Import what's ready; after a stop halfway, the rest (what was imported stays). */
     public function run(DataImport $import): RedirectResponse
     {
-        abort_unless($import->status === ImportStatus::Mapping, 409, 'This list was already imported.');
+        abort_unless($import->entity === ImportEntity::Patients, 404);
+        abort_unless(in_array($import->status, [ImportStatus::Mapping, ImportStatus::Failed], true), 409, 'This list was already imported.');
         abort_unless($import->isChecked() && $import->rows()->where('status', ImportRowStatus::Pending)->exists(), 422, 'Check the list first: nothing is ready to import.');
 
         $import->update(['status' => ImportStatus::Importing, 'started_at' => now()]);   // at once: the page follows it, and a second click can't run it twice

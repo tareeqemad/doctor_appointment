@@ -59,6 +59,12 @@ class ImportPatients
                     $number = Mrn::highest();
                     foreach ($rows as $row) {
                         $person = PatientImportFields::read($row->raw_data, $mapping)['person'];
+                        // on file since the check (the same list imported twice, or a chart made by hand): linked, not made twice
+                        if (($onFile = CheckPatientImport::onFile($person)) !== null) {
+                            $row->update(['status' => ImportRowStatus::Skipped, 'error_message' => "Already on file ({$onFile->mrn})", 'record_type' => 'patient', 'record_id' => $onFile->id]);
+
+                            continue;
+                        }
                         $patient = $this->chart($person, Mrn::format(++$number), $import);
                         $row->update(['status' => ImportRowStatus::Imported, 'record_type' => 'patient', 'record_id' => $patient->id]);
                         $imported++;

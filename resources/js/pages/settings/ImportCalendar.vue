@@ -18,12 +18,24 @@ const ready = computed(() => props.upload.counts.pending ?? 0);
 const notImported = computed(() => props.upload.counts.failed ?? 0);
 const isBooking = computed(() => props.upload.status === 'importing');
 
+/** What Book does, said plainly: "Book 8 sessions, cancel 7". */
+const doLabel = computed(() => {
+    const { book = 0, move = 0, cancel = 0 } = props.upload.actions ?? {};
+    const parts = [
+        book && `book ${book} ${book === 1 ? ':visit' : ':visits'}`,
+        move && `move ${move}`,
+        cancel && `cancel ${cancel}`,
+    ].filter(Boolean);
+    const text = parts.join(', ');
+    return w(text.charAt(0).toUpperCase() + text.slice(1));
+});
+
 /** The list starts on what needs a look; all of it is one tap away. */
 const showing = ref(notImported.value ? 'failed' : 'all');
 const shown = computed(() => (showing.value === 'all' ? props.sessions : props.sessions.filter((s) => s.status.value === showing.value)));
 
 /** The old calendar's words, when they say more than the client's name. */
-const differs = (session) => session.client && session.entry.trim().toLowerCase() !== session.client.toLowerCase();
+const differs = (session) => session.client && session.entry.trim() !== '' && session.entry.trim().toLowerCase() !== session.client.toLowerCase();
 
 const busy = ref(false);
 const post = (step) => router.post(`/settings/import/calendar/${props.upload.id}/${step}`, {}, { preserveScroll: true, onStart: () => (busy.value = true), onFinish: () => (busy.value = false) });
@@ -47,10 +59,13 @@ onBeforeUnmount(() => clearInterval(timer));
             <p class="form-note">
                 <i class="ti ti-calendar-event" aria-hidden="true"></i>
                 {{ upload.provider }}'s calendar · {{ upload.remind ? 'Vistora texts their reminders' : 'no reminders from Vistora' }}
-                <template v-if="upload.already_happened"> · {{ upload.already_happened }} {{ w('past :visits left out') }}</template>
             </p>
 
-            <p v-if="isBooking" class="import-progress"><i class="ti ti-loader" aria-hidden="true"></i> {{ w('Booking the :visits… you can leave this page.') }}</p>
+            <p v-if="upload.replaced_by" class="form-note">
+                <i class="ti ti-history" aria-hidden="true"></i>
+                A newer read of this calendar decides now. <Link :href="`/settings/import/calendar/${upload.replaced_by}`" class="plain-link">Open the newest</Link>
+            </p>
+            <p v-else-if="isBooking" class="import-progress"><i class="ti ti-loader" aria-hidden="true"></i> {{ w('Booking the :visits… you can leave this page.') }}</p>
             <template v-else>
                 <p>
                     <b>{{ ready }}</b> {{ w('ready') }}<template v-if="upload.counts.imported">, <b>{{ upload.counts.imported }}</b> {{ w('brought over') }}</template
@@ -62,7 +77,7 @@ onBeforeUnmount(() => clearInterval(timer));
                     {{ w(`${upload.cannot_text} of these ${upload.clients} :people have no number that takes texts: Vistora can't remind them. Keep the old system's reminders on for them, or ask them to agree to texts.`) }}
                 </p>
                 <div class="import-actions">
-                    <ActionButton v-if="ready" action="import" :disabled="busy" @click="post('run')">{{ w(`Book ${ready} ${ready === 1 ? ':visit' : ':visits'}`) }}</ActionButton>
+                    <ActionButton v-if="ready" action="import" :disabled="busy" @click="post('run')">{{ doLabel }}</ActionButton>
                     <ActionButton action="check" subtle :disabled="busy" @click="post('check')">Check again</ActionButton>
                 </div>
                 <p v-if="notImported" class="form-note mt-2">{{ w('Imported a missing :person, resumed care or freed a time? Check again, then book what became ready.') }}</p>
@@ -102,7 +117,7 @@ onBeforeUnmount(() => clearInterval(timer));
                                     ><template v-if="differs(session)">“{{ session.entry }}”</template>
                                 </span>
                                 <span v-if="session.why" class="cell-sub">{{ session.why }}</span>
-                                <span v-else-if="session.note" class="cell-sub" :class="{ 'text-warning': session.action !== 'book' }">{{ session.note }}</span>
+                                <span v-else-if="session.note" class="cell-sub" :class="{ 'is-warning': session.action !== 'book' }">{{ session.note }}</span>
                             </td>
                             <td :data-label="w(':Visit')">{{ session.type }}</td>
                             <td><StatusBadge :status="session.status" /></td>

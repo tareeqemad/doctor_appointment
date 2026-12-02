@@ -29,7 +29,7 @@ class UploadCalendarRequest extends FormRequest
             'provider' => ['required', 'string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())->where('is_active', true)],
             'location' => ['required', 'string', Rule::exists('locations', 'ulid')->where('organization_id', tenant_id())->where('is_active', true)],
             'type' => ['required', 'string', Rule::exists('appointment_types', 'code')->where('organization_id', tenant_id())->where('is_active', true)->where('audience', TypeAudience::Individual->value)],
-            'visit_mode' => ['required', Rule::enum(VisitMode::class)],
+            'visit_mode' => ['nullable', Rule::enum(VisitMode::class)],   // for the types that can be either; the others have their own
             'remind' => ['boolean'],
             'source_system' => ['required', 'string', 'max:100'],   // whose IDs the entries carry: the client list imported from it
         ];
@@ -55,7 +55,7 @@ class UploadCalendarRequest extends FormRequest
         }];
     }
 
-    /** @return array{provider_id: int, location_id: int, appointment_type_id: int, visit_mode: string, remind: bool, source_system: string} */
+    /** @return array{provider_id: int, location_id: int, appointment_type_id: int, visit_mode: ?string, remind: bool, source_system: string} */
     public function settings(): array
     {
         return [

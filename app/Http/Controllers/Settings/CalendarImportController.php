@@ -19,6 +19,7 @@ use App\Models\DataImportRow;
 use App\Models\Location;
 use App\Models\Patient;
 use App\Models\Provider;
+use App\Support\Imports\CalendarSessions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -59,10 +60,12 @@ class CalendarImportController extends Controller
                 'provider' => Provider::find($import->settings['provider_id'])?->display_name,
                 'remind' => $import->settings['remind'],
                 'counts' => CheckPatientImport::counts($import),
-                'already_happened' => $import->settings['already_happened'] ?? 0,
+                'replaced_by' => CalendarSessions::newerRead($import),   // a later read of this calendar decides from now on
                 // reminders reach only those with a number that takes texts (a list from another system says none agreed)
                 'cannot_text' => $readyClients->reject(fn (int $id) => $clients[$id]->phones->contains('can_receive_sms', true))->count(),
                 'clients' => $readyClients->count(),
+                // what Book does: new sessions, and sessions already here it moves or cancels
+                'actions' => $ready->countBy(fn (DataImportRow $row) => $checked[$row->id]['action'] ?? 'book')->all(),
             ],
             'sessions' => $rows->map(function (DataImportRow $row) use ($checked, $clients, $types, $timezone) {
                 $found = $checked[$row->id];
@@ -91,6 +94,7 @@ class CalendarImportController extends Controller
     {
         abort_unless($import->entity === ImportEntity::Appointments, 404);
         abort_if($import->status === ImportStatus::Importing, 409, 'It is booking: wait until it is done.');
+        abort_if(CalendarSessions::newerRead($import) !== null, 409, 'A newer read of this calendar decides now: check that one.');
         $check->handle($import);
 
         return back()->with('success', 'Checked again.');
@@ -99,6 +103,7 @@ class CalendarImportController extends Controller
     public function run(DataImport $import): RedirectResponse
     {
         abort_unless($import->entity === ImportEntity::Appointments, 404);
+        abort_if(CalendarSessions::newerRead($import) !== null, 409, 'A newer read of this calendar decides now: book from that one.');
         abort_unless($import->rows()->where('status', ImportRowStatus::Pending)->exists(), 422, 'Nothing is ready to book.');
         // one booking at a time: only the request that moves it to "importing" goes on
         $started = DataImport::whereKey($import->id)->where('status', '<>', ImportStatus::Importing)->update(['status' => ImportStatus::Importing, 'started_at' => now()]);

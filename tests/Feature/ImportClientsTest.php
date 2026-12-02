@@ -99,6 +99,32 @@ class ImportClientsTest extends TestCase
         $this->assertSame('Stone', Patient::sole()->last_name);
     }
 
+    public function test_the_same_list_imported_twice_makes_each_chart_once(): void
+    {
+        $list = "Internal ID,First Name,Last Name,Birth Date\nSH00019,Riley,Stone,2/2/1990\nSH00020,Avery,Brooks,5/5/1985";
+        $mapping = ['Internal ID' => 'external_id', 'First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth'];
+        [$first, $second] = [$this->upload($list), $this->upload($list)];
+        $this->post("/settings/import/{$first->id}/check", ['mapping' => $mapping]);
+        $this->post("/settings/import/{$second->id}/check", ['mapping' => $mapping]);   // both checked before either ran
+
+        $this->post("/settings/import/{$first->id}/run");
+        $this->post("/settings/import/{$second->id}/run");
+
+        $this->assertSame(2, Patient::count());
+        $this->get("/settings/import/{$second->id}")->assertInertia(fn (Assert $page) => $page->where('current.problems.0.why', fn (string $why) => str_starts_with($why, 'Already on file')));
+    }
+
+    public function test_a_list_that_stopped_partway_imports_the_rest(): void
+    {
+        $import = $this->upload("First Name,Last Name,Birth Date\nRiley,Stone,2/2/1990");
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => ['First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth']]);
+        $import->update(['status' => ImportStatus::Failed]);   // the job stopped
+
+        $this->post("/settings/import/{$import->id}/run")->assertSessionHas('success');
+        $this->assertSame(ImportStatus::Done, $import->fresh()->status);
+        $this->assertSame(1, Patient::count());
+    }
+
     public function test_how_a_client_found_the_clinic_is_read_from_the_list(): void
     {
         (new InstallDefaultConstants)->handle($this->clinic);

@@ -3,19 +3,23 @@
 namespace App\Actions\Imports;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
 use App\Enums\ImportEntity;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportStatus;
+use App\Models\Appointment;
 use App\Models\DataImport;
 use App\Models\DataImportRow;
 use App\Models\Location;
+use App\Support\Imports\CalendarSessions;
 use App\Support\Imports\IcsCalendar;
 use Carbon\CarbonImmutable;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -25,7 +29,9 @@ use Throwable;
 /**
  * An old system's calendar (its feed link, or a downloaded .ics file) becomes an import of the sessions
  * still to come, each checked at once (CheckCalendarImport). Nothing is booked until someone has seen the
- * list and says so (BookImportedSessions).
+ * list and says so (BookImportedSessions). A session an earlier import of this provider's calendar booked
+ * that the calendar no longer has (deleted there, or its series changed) comes in too, to be cancelled:
+ * only up to the calendar's last session, so a shorter file can't cancel what it doesn't cover.
  *
  * A link is fetched only from the public internet, over https on its usual port, by an address checked
  * before connecting and then used for the connection itself (a name can't point elsewhere in between),
@@ -57,19 +63,21 @@ class ReadCalendarFeed
         if (! str_contains($ics, 'BEGIN:VCALENDAR')) {
             throw ValidationException::withMessages([$file ? 'file' : 'link' => 'That isn\'t a calendar (.ics). Copy the "One-Way Sync" link again, or download the file.']);
         }
-        $sessions = collect(IcsCalendar::sessions($ics, Location::findOrFail($settings['location_id'])->timezone, CarbonImmutable::now()->addMonths(self::MONTHS_AHEAD)));
-        $ahead = $sessions->filter(fn (array $session) => $session['starts_at'] === null || $session['starts_at']->endOfDay()->isFuture())->sortBy(fn (array $session) => $session['starts_at']?->timestamp ?? PHP_INT_MAX)->values();
+        $now = CarbonImmutable::now();
+        $sessions = collect(IcsCalendar::sessions($ics, Location::findOrFail($settings['location_id'])->timezone, $now, $now->addMonths(self::MONTHS_AHEAD)));
+        $ahead = $sessions->filter(fn (array $session) => $session['starts_at'] === null || $session['starts_at']->endOfDay()->isFuture());
         if ($ahead->count() > self::MOST_SESSIONS) {
             throw ValidationException::withMessages([$file ? 'file' : 'link' => 'Up to '.number_format(self::MOST_SESSIONS).' sessions at a time.']);
         }
+        $ahead = $ahead->concat($this->gone($ahead, $settings['provider_id']))->sortBy(fn (array $session) => $session['starts_at']?->timestamp ?? PHP_INT_MAX)->values();
 
-        $import = DB::transaction(function () use ($ahead, $sessions, $file, $link, $settings) {
+        $import = DB::transaction(function () use ($ahead, $file, $link, $settings) {
             $import = DataImport::create([
                 'source_system_name' => $settings['source_system'],
                 'entity' => ImportEntity::Appointments,
                 'file_path' => $file ? mb_substr($file->getClientOriginalName(), 0, 200) : (parse_url((string) $link, PHP_URL_HOST) ?: 'calendar link'),
                 'status' => ImportStatus::Mapping,
-                'settings' => [...$settings, 'already_happened' => $sessions->count() - $ahead->count()],
+                'settings' => $settings,
             ]);
             $ahead->each(fn (array $session, int $index) => DataImportRow::create([
                 'data_import_id' => $import->id, 'source_row_number' => $index + 1, 'status' => ImportRowStatus::Pending,
@@ -81,6 +89,30 @@ class ReadCalendarFeed
         $this->audit->handle(AuditAction::Create, $import, changes: ['sessions' => $ahead->count()]);   // clients' sessions brought in from outside
 
         return $this->check->handle($import);
+    }
+
+    /**
+     * The sessions earlier imports of this provider's calendar booked, still to come and up to the calendar's
+     * last session, that the calendar no longer has: each a session to cancel here.
+     *
+     * @param  Collection<int, array<string, mixed>>  $sessions
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function gone(Collection $sessions, int $providerId): Collection
+    {
+        $last = $sessions->pluck('starts_at')->filter()->max();
+        if ($last === null) {
+            return collect();   // an empty calendar says nothing about what was removed from it
+        }
+        $keys = $sessions->pluck('key')->map(fn (string $key) => CalendarSessions::key($key))->all();
+
+        return Appointment::where('provider_id', $providerId)->where('idempotency_key', 'like', 'calendar:%')
+            ->whereIn('status', AppointmentStatus::stillToCome())->where('starts_at', '>', now())->where('starts_at', '<=', $last)
+            ->whereNotIn('idempotency_key', $keys)->get()
+            ->map(fn (Appointment $session) => [
+                'key' => null, 'gone' => $session->id, 'starts_at' => CarbonImmutable::parse($session->starts_at), 'ends_at' => CarbonImmutable::parse($session->ends_at),
+                'summary' => '', 'description' => '', 'is_cancelled' => false, 'problem' => null,
+            ]);
     }
 
     private function download(string $link): string

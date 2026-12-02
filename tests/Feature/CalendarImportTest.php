@@ -41,7 +41,7 @@ class CalendarImportTest extends TestCase
         $this->online = Location::factory()->for($this->clinic)->create(['name' => 'Online', 'timezone' => 'America/Denver']);
         $this->danielle = Provider::factory()->for($this->clinic)->create(['first_name' => 'Danielle', 'last_name' => 'Szasz']);
         foreach ([['THERAPY', 'Therapy session', 60], ['INTENSIVE', 'Intensive', 120]] as [$code, $name, $minutes]) {
-            AppointmentType::factory()->for($this->clinic)->create(['code' => $code, 'name' => $name, 'default_duration_minutes' => $minutes, 'buffer_after_minutes' => 10])
+            AppointmentType::factory()->for($this->clinic)->create(['code' => $code, 'name' => $name, 'default_duration_minutes' => $minutes, 'buffer_after_minutes' => 10, 'allowed_visit_mode' => 'either'])
                 ->providers()->attach($this->danielle->id, ['organization_id' => $this->clinic->id]);
         }
     }
@@ -110,7 +110,6 @@ class CalendarImportTest extends TestCase
         $this->get("/settings/import/calendar/{$import->id}")->assertInertia(fn (Assert $page) => $page
             ->component('settings/ImportCalendar')
             ->where('upload.counts', ['failed' => 3, 'pending' => 2, 'skipped' => 1])
-            ->where('upload.already_happened', 1)
             ->where('sessions.0.when', 'Tue, Mar 2, 2027 9:00 AM')->where('sessions.0.client', 'Jordan Reyes')->where('sessions.0.by', 'id')->where('sessions.0.type', 'Therapy session')
             ->where('sessions.1.client', 'Sam Lee')->where('sessions.1.by', 'name')->where('sessions.1.type', 'Intensive')->where('sessions.1.minutes', 120)
             ->where('sessions.2.client', 'Sam Lee')->where('sessions.2.why', 'Something else is booked then')
@@ -186,7 +185,7 @@ class CalendarImportTest extends TestCase
             $this->event('w1', ';TZID=America/Denver:20270316T110000', ';TZID=America/Denver:20270316T120000', 'Sam Lee', "RECURRENCE-ID;TZID=America/Denver:20270315T090000\r\n"),
         ]));
         // weeks 9–12 of 12 are ahead (Mar 8 taken out, Mar 15 moved to Tuesday 11:00); none can be booked before Sam is a client here
-        $this->page($import)->where('upload.counts', ['failed' => 3])->where('upload.already_happened', 8)
+        $this->page($import)->where('upload.counts', ['failed' => 3])
             ->where('sessions.0.when', 'Mon, Mar 1, 2027 9:00 AM')->where('sessions.1.when', 'Tue, Mar 16, 2027 11:00 AM')->where('sessions.2.when', 'Mon, Mar 22, 2027 9:00 AM');
 
         $this->client('Sam', 'Lee');
@@ -241,5 +240,68 @@ class CalendarImportTest extends TestCase
         $this->post('/settings/import/calendar', ['link' => 'https://8.8.8.8/moved', ...$this->settings()])->assertSessionHasErrors('link');
         $this->post('/settings/import/calendar', ['link' => 'webcal://8.8.8.8/feed.ics', ...$this->settings()])->assertSessionHasNoErrors();
         $this->assertSame(1, DataImport::sole()->rows()->count());
+    }
+
+    public function test_a_session_gone_from_the_old_calendar_is_cancelled_here_and_a_moved_series_is_not_booked_twice(): void
+    {
+        $sam = $this->client('Sam', 'Lee');
+        $weekly = fn (string $time) => $this->event('s1', ";TZID=America/Denver:20270308T{$time}", ';TZID=America/Denver:20270308T'.sprintf('%02d', (int) substr($time, 0, 2) + 1).'0000', 'Sam Lee', "RRULE:FREQ=WEEKLY;COUNT=4\r\n");
+        $first = $this->upload($weekly('090000').$this->event('one', ':20270302T160000Z', ':20270302T170000Z', 'Sam Lee'));
+        $this->post("/settings/import/calendar/{$first->id}/run");
+        $this->assertSame(5, Appointment::where('status', AppointmentStatus::Confirmed)->count());
+
+        // the whole series moved to 2 PM there ("edit all"), and the single session was deleted there
+        $again = $this->upload($weekly('140000'));
+        $this->page($again)->where('upload.counts', ['pending' => 9])->where('upload.actions.book', 4)->where('upload.actions.cancel', 5)
+            ->where('sessions.0.note', 'No longer in the old calendar (deleted there, or its series changed): cancels it here');
+        $this->post("/settings/import/calendar/{$again->id}/run");
+
+        $confirmed = Appointment::where('patient_id', $sam->id)->where('status', AppointmentStatus::Confirmed)->orderBy('starts_at')->get();
+        $this->assertSame(4, $confirmed->count());   // the 2 PM weeks, not both
+        $this->assertSame('14:00', $confirmed->first()->starts_at->setTimezone('America/Denver')->format('H:i'));
+        $this->assertSame(5, Appointment::where('status', AppointmentStatus::Cancelled)->count());
+
+        // a shorter file covers less: it cancels nothing beyond its last session
+        $short = $this->upload($this->event('s1', ';TZID=America/Denver:20270308T140000', ';TZID=America/Denver:20270308T150000', 'Sam Lee', "RECURRENCE-ID;TZID=America/Denver:20270308T140000\r\n"));
+        $this->page($short)->where('upload.counts', ['skipped' => 1]);
+    }
+
+    public function test_only_the_newest_read_of_a_calendar_moves_or_books(): void
+    {
+        $this->client('Sam', 'Lee');
+        $older = $this->upload($this->event('m1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee'));
+        $this->post("/settings/import/calendar/{$older->id}/run");
+        $newer = $this->upload($this->event('m1', ':20270311T160000Z', ':20270311T170000Z', 'Sam Lee'));
+        $this->post("/settings/import/calendar/{$newer->id}/run");
+
+        $this->page($older)->where('upload.replaced_by', $newer->id);
+        $this->post("/settings/import/calendar/{$older->id}/check")->assertStatus(409);
+        $this->post("/settings/import/calendar/{$older->id}/run")->assertStatus(409);
+        $this->assertTrue(Appointment::sole()->starts_at->equalTo(CarbonImmutable::parse('2027-03-11 16:00', 'UTC')));   // where the calendar has it now
+    }
+
+    public function test_an_entry_now_with_someone_else_or_named_by_a_bare_number_waits_for_a_person(): void
+    {
+        $sam = $this->client('Sam', 'Lee');
+        $this->client('Ann', 'Lee');
+        $this->oldId($sam, '120');
+        $first = $this->upload($this->event('r1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee').$this->event('r2', ':20270311T160000Z', ':20270311T180000Z', 'Intensive 120'));
+        $this->page($first)->where('sessions.1.why', 'A number alone isn\'t sure to be a patient\'s ID: book it from their chart');
+        $this->post("/settings/import/calendar/{$first->id}/run");
+
+        $again = $this->upload($this->event('r1', ':20270310T160000Z', ':20270310T170000Z', 'Ann Lee'));
+        $this->page($again)->where('sessions.0.why', 'Now with another patient in the old calendar: check it by hand');
+        $this->assertSame($sam->id, Appointment::sole()->patient_id);
+    }
+
+    public function test_a_session_is_held_the_way_its_type_is(): void
+    {
+        $this->client('Sam', 'Lee');
+        AppointmentType::where('code', 'INTENSIVE')->update(['allowed_visit_mode' => 'telehealth']);
+        $import = $this->upload($this->event('v1', ':20270310T160000Z', ':20270310T180000Z', 'Sam Lee - Intensive').$this->event('v2', ':20270311T160000Z', ':20270311T170000Z', 'Sam Lee'), ['visit_mode' => '']);
+
+        $this->page($import)->where('sessions.1.why', 'Therapy session can be in person or telehealth: import the calendar again saying which');
+        $this->post("/settings/import/calendar/{$import->id}/run");
+        $this->assertSame('telehealth', Appointment::sole()->visit_mode->value);
     }
 }

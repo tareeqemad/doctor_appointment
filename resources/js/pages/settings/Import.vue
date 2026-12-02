@@ -18,7 +18,7 @@ const props = defineProps({
     calendar: Object,
 });
 
-const STATUS = { mapping: 'Not imported yet', importing: 'Importing…', done: 'Imported', failed: 'Stopped: run it again', uploaded: 'Uploaded', validating: 'Checking' };
+const STATUS = { mapping: 'Not imported yet', importing: 'Importing…', done: 'Imported', failed: 'Stopped partway', uploaded: 'Uploaded', validating: 'Checking' };
 const count = (counts, key) => counts?.[key] ?? 0;
 
 // ── Upload ────────────────────────────────────────────────────────────────
@@ -32,12 +32,13 @@ const sessions = useForm({
     provider: props.calendar?.providers[0]?.value ?? '',
     location: props.calendar?.locations[0]?.value ?? '',
     type: props.calendar?.types[0]?.value ?? '',
-    visit_mode: props.calendar?.modes.at(-1)?.value ?? '',
+    visit_mode: '',   // only for types that can be either: the others are held their own way
     remind: false,
     source_system: props.sources?.[0] ?? 'SessionsHealth',   // whose Internal IDs the entries carry: the client list imported from it
 });
 /** The types the chosen provider offers; their regular session picked to start with. */
 const providerTypes = computed(() => props.calendar?.types.filter((t) => t.providers.includes(sessions.provider)) ?? []);
+const someEither = computed(() => providerTypes.value.some((t) => t.either));
 watch(
     () => sessions.provider,
     () => providerTypes.value.some((t) => t.value === sessions.type) || (sessions.type = providerTypes.value[0]?.value ?? ''),
@@ -134,8 +135,9 @@ onBeforeUnmount(() => clearInterval(timer));
                             <option v-for="l in calendar.locations" :key="l.value" :value="l.value">{{ l.label }}</option>
                         </select>
                     </FilterField>
-                    <FilterField label="How" for="calendarMode" :error="sessions.errors.visit_mode">
+                    <FilterField v-if="someEither" :label="w('How, for :visit types that can be either')" for="calendarMode" :error="sessions.errors.visit_mode">
                         <select id="calendarMode" v-model="sessions.visit_mode" class="form-select">
+                            <option value="">Choose…</option>
                             <option v-for="m in calendar.modes" :key="m.value" :value="m.value">{{ m.label }}</option>
                         </select>
                     </FilterField>
@@ -206,6 +208,10 @@ onBeforeUnmount(() => clearInterval(timer));
                     </template>
                 </template>
 
+                <template v-else-if="current.status === 'failed'">
+                    <p class="form-note is-warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i> It stopped partway. What came in stays; run it again for the rest.</p>
+                    <ActionButton v-if="ready" action="import" @click="run">Import the other {{ ready }} {{ w(ready === 1 ? ':person' : ':people') }}</ActionButton>
+                </template>
                 <p v-else-if="current.status === 'importing'" class="import-progress"><i class="ti ti-loader" aria-hidden="true"></i> Importing in the background… you can leave this page.</p>
             </Card>
 

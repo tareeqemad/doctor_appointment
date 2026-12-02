@@ -5,6 +5,7 @@ namespace App\Support\Imports;
 use App\Actions\Appointments\BookAppointment;
 use App\Enums\AppointmentStatus;
 use App\Enums\IdentifierType;
+use App\Enums\ImportEntity;
 use App\Enums\ImportRowStatus;
 use App\Enums\PatientStatus;
 use App\Enums\TypeAudience;
@@ -27,13 +28,16 @@ use Illuminate\Support\Str;
  * cancelled in the old calendar, or nothing, with why. The client must be certain, never guessed:
  *
  *  - by the old system's ID (SessionsHealth can show its Internal ID as the entry's title), only a whole
- *    word of the title, only an ID that system's client list gave (the client import keeps them);
+ *    word of the title, only an ID that system's client list gave (the client import keeps them); an ID
+ *    of digits alone ("120") could be a length or a room as well, so it counts only with the name too;
  *  - else by name, the title itself (less the session type and dashes): a whole name, not a part of one.
  *
  * Anything else (two clients in one entry, two clients of that name, an ID and a name that disagree, a
  * client whose care ended) is left for a person, with the reason. A session already booked by an earlier
  * import is found by the entry's own key (its UID, and for a repeating one, which week), so importing the
- * calendar again follows what changed there instead of booking it twice.
+ * calendar again follows what changed there instead of booking it twice: moved, cancelled, gone from it,
+ * or now with someone else (that one waits for a person). Only the newest read of a provider's calendar
+ * does any of this: an older one, booked or checked after it, would undo what the calendar says now.
  */
 final class CalendarSessions
 {
@@ -51,9 +55,13 @@ final class CalendarSessions
     /** @var Collection<string, list<int>> client ids by each whole way a title may name them */
     private Collection $names;
 
+    /** A later read of this provider's calendar: it, not this one, says what the calendar has now. */
+    private ?int $replacedBy;
+
     public function __construct(private DataImport $import)
     {
         $this->provider = Provider::findOrFail($import->settings['provider_id']);
+        $this->replacedBy = self::newerRead($import);
         $this->types = AppointmentType::where('is_active', true)->for(TypeAudience::Individual)
             ->whereHas('providers', fn ($q) => $q->whereKey($this->provider->id))
             ->get()->sortByDesc(fn (AppointmentType $type) => mb_strlen($type->name))->values();
@@ -65,6 +73,13 @@ final class CalendarSessions
             ->groupBy(0)->map(fn (Collection $pairs) => $pairs->pluck(1)->unique()->values()->all());
     }
 
+    /** The newest read of the same provider's calendar after $import, if there is one. */
+    public static function newerRead(DataImport $import): ?int
+    {
+        return DataImport::where('entity', ImportEntity::Appointments)->whereRaw("(settings->>'provider_id')::bigint = ?", [$import->settings['provider_id']])
+            ->where('id', '>', $import->id)->max('id');
+    }
+
     /** An entry's key on the session it became: importing the calendar again finds it. */
     public static function key(string $entryKey): string
     {
@@ -73,13 +88,19 @@ final class CalendarSessions
 
     /**
      * @param  array<string, mixed>  $entry  as ReadCalendarFeed keeps it
-     * @return array{status: ImportRowStatus, why: ?string, action: ?string, patient_id: ?int, appointment_id: ?int, appointment_type_id: ?int, by: ?string, note: ?string}
+     * @return array{status: ImportRowStatus, why: ?string, action: ?string, patient_id: ?int, appointment_id: ?int, appointment_type_id: ?int, visit_mode?: ?string, by: ?string, note: ?string}
      */
     public function read(array $entry): array
     {
         $result = fn (ImportRowStatus $status, ?string $why, array $more = []) => ['status' => $status, 'why' => $why, 'action' => null, 'patient_id' => null, 'appointment_id' => null, 'appointment_type_id' => null, 'by' => null, 'note' => null, ...$more];
+        if ($this->replacedBy !== null) {
+            return $result(ImportRowStatus::Skipped, 'A newer read of this calendar decides this');
+        }
         if ($entry['problem'] !== null) {
             return $result(ImportRowStatus::Failed, $entry['problem']);
+        }
+        if (isset($entry['gone'])) {
+            return $this->gone(Appointment::withTrashed()->find($entry['gone']), $entry, $result);
         }
         $starts = CarbonImmutable::parse($entry['starts_at']);
         $ends = CarbonImmutable::parse($entry['ends_at']);
@@ -97,16 +118,37 @@ final class CalendarSessions
         };
     }
 
-    /** A session an earlier import booked: unchanged, moved, or cancelled in the old calendar since. */
+    /** A session an earlier import booked that the old calendar no longer has: cancelled here, unless it changed here since. */
+    private function gone(?Appointment $session, array $entry, \Closure $result): array
+    {
+        if ($session === null || ! self::isAhead($session)) {
+            return $result(ImportRowStatus::Skipped, 'Gone from the old calendar, and no longer booked here');
+        }
+        $about = ['patient_id' => $session->patient_id, 'appointment_id' => $session->id, 'appointment_type_id' => $session->appointment_type_id];
+        if (! $session->starts_at->equalTo(CarbonImmutable::parse($entry['starts_at']))) {
+            return $result(ImportRowStatus::Failed, 'Gone from the old calendar, but moved here since: cancel it by hand if it should go', $about);
+        }
+
+        return $result(ImportRowStatus::Pending, null, [...$about, 'action' => 'cancel', 'note' => 'No longer in the old calendar (deleted there, or its series changed): cancels it here']);
+    }
+
+    private static function isAhead(Appointment $session): bool
+    {
+        return ! $session->trashed() && in_array($session->status, AppointmentStatus::stillToCome(), true) && $session->starts_at->isFuture();
+    }
+
+    /** A session an earlier import booked: unchanged, moved, cancelled, or now someone else's in the old calendar since. */
     private function changed(Appointment $before, array $entry, CarbonImmutable $starts, CarbonImmutable $ends, \Closure $result): array
     {
         $about = ['patient_id' => $before->patient_id, 'appointment_id' => $before->id, 'appointment_type_id' => $before->appointment_type_id];
-        $isAhead = ! $before->trashed() && in_array($before->status, AppointmentStatus::stillToCome(), true) && $before->starts_at->isFuture();
+        $isAhead = self::isAhead($before);
         $was = $before->starts_at->setTimezone($this->timezone())->format('D, M j g:i A');
+        $now = $entry['is_cancelled'] ? null : $this->client(Str::squish($entry['summary']))['id'];   // who the entry names now, when it names one for certain
 
         return match (true) {
             $entry['is_cancelled'] && $isAhead => $result(ImportRowStatus::Pending, null, [...$about, 'action' => 'cancel', 'note' => 'Cancelled in the old calendar: cancels it here']),
             $entry['is_cancelled'] => $result(ImportRowStatus::Skipped, 'Cancelled in both calendars', $about),
+            $isAhead && $now !== null && $now !== $before->patient_id => $result(ImportRowStatus::Failed, clinic_words('Now with another :person in the old calendar: check it by hand'), $about),
             $before->starts_at->equalTo($starts) && $before->ends_at->equalTo($ends) => $result(ImportRowStatus::Skipped, 'Already booked', $about),
             ! $isAhead => $result(ImportRowStatus::Failed, "Booked before ({$was}), changed here since, and moved in the old calendar: check it by hand", $about),
             $starts->isPast() => $result(ImportRowStatus::Failed, "Moved in the old calendar to a time that has passed: check it by hand (here it's {$was})", $about),
@@ -138,10 +180,13 @@ final class CalendarSessions
             return $result(ImportRowStatus::Failed, clinic_words("{$this->provider->display_name} offers no :visit type for one person: add one in Settings"), $about);
         }
         $about['appointment_type_id'] = $type->id;
+        $mode = $type->allowed_visit_mode->visitMode(VisitMode::tryFrom((string) ($this->import->settings['visit_mode'] ?? '')));
+        $about['visit_mode'] = $mode?->value;
 
-        $unlicensed = $this->import->settings['visit_mode'] === VisitMode::Telehealth->value ? BookAppointment::licenseProblem($this->provider, $client) : null;
+        $unlicensed = $mode === VisitMode::Telehealth ? BookAppointment::licenseProblem($this->provider, $client) : null;
 
         return match (true) {
+            $mode === null => $result(ImportRowStatus::Failed, clinic_words("{$type->name} can be in person or telehealth: import the calendar again saying which"), $about),
             $unlicensed !== null => $result(ImportRowStatus::Failed, $unlicensed, $about),
             $this->isTaken($starts, $ends) => $result(ImportRowStatus::Failed, 'Something else is booked then', $about),
             default => $result(ImportRowStatus::Pending, null, [...$about, 'action' => 'book', 'note' => $client->primary_provider_id !== null && $client->primary_provider_id !== $this->provider->id
@@ -157,14 +202,17 @@ final class CalendarSessions
     private function client(string $title): array
     {
         $words = collect(preg_split('/[\s,;:()\[\]|]+/', $title))->filter();
-        $byId = $words->filter(fn (string $word) => preg_match('/^[A-Za-z]{0,8}-?\d{2,}[A-Za-z0-9-]*$/', $word))
+        $ids = $words->filter(fn (string $word) => preg_match('/^[A-Za-z]{0,8}-?\d{2,}[A-Za-z0-9-]*$/', $word));
+        $byId = $ids
             ->flatMap(fn (string $word) => PatientIdentifier::query()->where('identifier_type', IdentifierType::ExternalSystemId)
                 ->where('source_system', $this->import->settings['source_system'])->where('value_hash', BlindIndex::value($word, tenant_id()))->pluck('patient_id'))
             ->unique()->values();
         $rest = $this->nameIn($words->reject(fn (string $word) => preg_match('/\d/', $word))->implode(' '));
         $byName = $rest === '' ? [] : ($this->names[$rest] ?? []);
+        $digitsOnly = $ids->isNotEmpty() && $ids->every(fn (string $word) => ctype_digit($word));
 
         return match (true) {
+            $byId->count() === 1 && $digitsOnly && ! in_array($byId->first(), $byName, true) => ['id' => null, 'by' => null, 'why' => clinic_words('A number alone isn\'t sure to be a :person\'s ID: book it from their chart')],
             $byId->count() > 1 => ['id' => null, 'by' => null, 'why' => 'Its IDs are two different clients\': check it by hand'],
             $byId->count() === 1 && $rest !== '' && ! in_array($byId->first(), $byName, true) => ['id' => null, 'by' => null, 'why' => clinic_words('Its ID is another :person\'s than its name: check it by hand')],
             $byId->count() === 1 && ! Patient::whereKey($byId->first())->exists() => ['id' => null, 'by' => null, 'why' => clinic_words('Its ID is a :person no longer on file')],

@@ -44,7 +44,9 @@ class TrialClinicTest extends TestCase
         $this->get('/patients')->assertRedirect('/account/password');
         $this->post('/account/password', ['password' => 'Handed-Over-2026', 'password_confirmation' => 'Handed-Over-2026'])->assertSessionHasErrors('password');
 
-        $this->post('/account/password', ['password' => 'Only-Mine-2026x', 'password_confirmation' => 'Only-Mine-2026x'])->assertRedirect('/dashboard');
+        // a full page load into the app (its own root view and libraries), not a visit inside the sign-in page
+        $this->post('/account/password', ['password' => 'Only-Mine-2026x', 'password_confirmation' => 'Only-Mine-2026x'], ['X-Inertia' => 'true'])
+            ->assertStatus(409)->assertHeader('X-Inertia-Location', url('/dashboard'));
         $this->assertFalse($user->fresh()->is_password_temporary);
         $this->get('/dashboard')->assertOk();
         $this->get('/account/password')->assertRedirect('/dashboard');
