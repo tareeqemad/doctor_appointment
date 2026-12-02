@@ -60,6 +60,13 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 
+    // What Vistora pays its providers per unit, in cents (fractions allowed: a text segment is ~0.8¢):
+    // the platform console sets them against each clinic's revenue. Unset: the console says so.
+    'usage_costs' => [
+        'ai_minutes' => env('COST_AI_MINUTE_CENTS'),
+        'sms_segments' => env('COST_SMS_SEGMENT_CENTS'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

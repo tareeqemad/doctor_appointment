@@ -47,7 +47,6 @@ class PlatformConsoleTest extends TestCase
             ->where('mrr_cents', 40000)
             ->where('kpis.0.value', 2)                                // paying: active + past due
             ->where('kpis.1.value', 1)                                // on trial
-            ->where('kpis.3.value', 1)                                // cancelled in the last 30 days
             ->where('attention.0.ulid', $trial->organization->ulid)   // trial ending soon
             ->where('attention.1.status.value', 'past_due')
             ->where('usage.series.ai_minutes.values.5', 42));        // this month

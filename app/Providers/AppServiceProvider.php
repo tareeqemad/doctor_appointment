@@ -198,6 +198,7 @@ class AppServiceProvider extends ServiceProvider
             'schedule_template_block' => Models\ScheduleTemplateBlock::class,
             'scheduling_rule' => Models\SchedulingRule::class,
             'subscription' => Models\Subscription::class,
+            'subscription_change' => Models\SubscriptionChange::class,
             'task' => Models\Task::class,
             'task_attempt' => Models\TaskAttempt::class,
             'slot_offer' => Models\SlotOffer::class,

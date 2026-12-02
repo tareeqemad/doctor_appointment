@@ -22,10 +22,11 @@ return new class extends Migration
         'agent_messages' => [],
         'patient_messages' => ['status', 'sent_at', 'send_after', 'external_message_id', 'triaged_at', 'updated_by_user_id', 'updated_at'],
         'agent_tool_calls' => ['status', 'result', 'appointment_id', 'duration_ms', 'updated_by_user_id', 'updated_at'],
+        'subscription_changes' => [],
     ];
 
     /** Kept by the platform console (its own database login); clinics may only read them. */
-    private const PLATFORM_READ_ONLY_TABLES = ['plans', 'plan_features', 'subscriptions'];
+    private const PLATFORM_READ_ONLY_TABLES = ['plans', 'plan_features', 'subscriptions', 'subscription_changes'];
 
     /** Not visible to clinics at all. */
     private const PLATFORM_ONLY_TABLES = ['platform_staff'];

@@ -10,6 +10,7 @@ use App\Models\DataImport;
 use App\Models\Organization;
 use App\Models\Subscription;
 use App\Models\UsageRecord;
+use App\Support\Platform\GrowthReport;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,6 +25,9 @@ class DashboardController extends Controller
     private const TRIAL_WARNING_DAYS = 7;
 
     private const USAGE_MONTHS = 6;
+
+    /** Clinics in "what's left this month", least first. */
+    private const MARGINS_SHOWN = 10;
 
     public function __invoke(): Response
     {
@@ -44,12 +48,9 @@ class DashboardController extends Controller
                 ->groupBy(fn (Subscription $s) => $s->plan->name)
                 ->map(fn ($subscriptions, $plan) => ['label' => $plan, 'value' => $subscriptions->sum(fn (Subscription $s) => $s->monthlyRevenueCents())])
                 ->values(),
-            'kpis' => [
-                ['label' => 'Paying clinics', 'value' => $count(...SubscriptionStatus::paying()), 'hint' => Organization::where('created_at', '>=', now()->startOfMonth())->count().' joined this month'],
-                ['label' => 'On trial', 'value' => $count(SubscriptionStatus::Trialing), 'hint' => $trialsEnding->count().' end within '.self::TRIAL_WARNING_DAYS.' days'],
-                ['label' => 'Past due', 'value' => $count(SubscriptionStatus::PastDue), 'hint' => 'Payment failing'],
-                ['label' => 'Cancelled', 'value' => Subscription::where('cancelled_at', '>=', now()->subDays(30))->count(), 'hint' => 'Last 30 days'],
-            ],
+            'kpis' => self::kpis($count, $trialsEnding->count()),
+            'revenue_by_month' => GrowthReport::revenueByMonth(),
+            'margins' => GrowthReport::marginThisMonth(self::MARGINS_SHOWN),
             'attention' => $trialsEnding
                 ->sortBy('trial_ends_on')
                 ->concat($current->where('status', SubscriptionStatus::PastDue))
@@ -76,6 +77,26 @@ class DashboardController extends Controller
                     ])),
             'usage' => $this->usageByMonth(),
         ]);
+    }
+
+    /**
+     * Paying clinics, trials, how many trials became paying, how many paying clinics left. (Payments
+     * failing are on the attention list.)
+     *
+     * @return list<array{label: string, value: string|int, hint: string}>
+     */
+    private static function kpis(\Closure $count, int $trialsEnding): array
+    {
+        $conversion = GrowthReport::trialConversion();
+        $churn = GrowthReport::churn();
+        $percent = fn (?float $rate) => $rate === null ? '—' : round($rate * 100).'%';
+
+        return [
+            ['label' => 'Paying clinics', 'value' => $count(...SubscriptionStatus::paying()), 'hint' => Organization::where('created_at', '>=', now()->startOfMonth())->count().' joined this month'],
+            ['label' => 'On trial', 'value' => $count(SubscriptionStatus::Trialing), 'hint' => $trialsEnding.' end within '.self::TRIAL_WARNING_DAYS.' days'],
+            ['label' => 'Trial → paying', 'value' => $percent($conversion['rate']), 'hint' => "{$conversion['converted']} of {$conversion['ended']} trials ended in the last year"],
+            ['label' => 'Churn', 'value' => $percent($churn['rate']), 'hint' => "{$churn['left']} of {$churn['paying']} paying clinics left in ".GrowthReport::CHURN_DAYS.' days'],
+        ];
     }
 
     /** @return array{months: list<string>, series: array<string, array{name: string, values: list<int>}>} all clinics */

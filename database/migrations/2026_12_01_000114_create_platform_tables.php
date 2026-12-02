@@ -72,6 +72,21 @@ return new class extends Migration
             $table->auditColumns();
         });
 
+        // Every change to what a subscription is (status, plan, seats), kept by the database (subscriptionHistory):
+        // a month's recurring revenue, trials that became paying, clinics that left, all read from here.
+        Schema::create('subscription_changes', function (Blueprint $table) {
+            $table->id();
+            $table->tenant();
+            $table->tenantForeignId('subscription_id', 'subscriptions', 'cascade');
+            $table->foreignId('plan_id')->constrained()->restrictOnDelete();   // its prices never change once used (plans_lock_prices_in_use)
+            $table->string('status', 20);
+            $table->smallInteger('provider_seats');
+            $table->timestampTz('changed_at')->useCurrent();
+
+            $table->index(['subscription_id', 'changed_at']);
+            $table->index('changed_at');
+        });
+
         Schema::create('usage_records', function (Blueprint $table) {
             $table->id();
             $table->tenant();
@@ -86,6 +101,7 @@ return new class extends Migration
         Constraint::in('platform_staff', 'role', ['owner', 'billing', 'support']);
         Constraint::in('plan_features', 'feature', ['voice_agent', 'sms_agent', 'web_booking', 'data_import', 'api_access']);
         Constraint::in('subscriptions', 'status', ['trialing', 'active', 'past_due', 'paused', 'cancelled']);
+        Constraint::in('subscription_changes', 'status', ['trialing', 'active', 'past_due', 'paused', 'cancelled']);
         Constraint::in('usage_records', 'metric', ['ai_minutes', 'sms_segments']);
 
         Constraint::check('plans', 'valid_amounts', 'price_per_provider_cents >= 0 AND included_ai_minutes >= 0 AND included_sms_segments >= 0 AND ai_minute_overage_cents >= 0 AND sms_segment_overage_cents >= 0 AND trial_days >= 0');
@@ -98,6 +114,25 @@ return new class extends Migration
         Constraint::uniqueWhere('subscriptions', 'one_current', 'organization_id', "status <> 'cancelled'");
 
         $this->lockPricesInUse();
+        $this->subscriptionHistory();
+    }
+
+    /** A subscription's every state, written by the database itself on each insert and change: never forgotten, never edited. */
+    private function subscriptionHistory(): void
+    {
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION subscriptions_history() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                IF TG_OP = 'INSERT' OR (NEW.status, NEW.plan_id, NEW.provider_seats) IS DISTINCT FROM (OLD.status, OLD.plan_id, OLD.provider_seats) THEN
+                    INSERT INTO subscription_changes (organization_id, subscription_id, plan_id, status, provider_seats)
+                    VALUES (NEW.organization_id, NEW.id, NEW.plan_id, NEW.status, NEW.provider_seats);
+                END IF;
+                RETURN NEW;
+            END $$
+        SQL);
+
+        DB::statement('CREATE TRIGGER subscriptions_history AFTER INSERT OR UPDATE ON subscriptions FOR EACH ROW EXECUTE FUNCTION subscriptions_history()');
     }
 
     /**
@@ -129,10 +164,12 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('usage_records');
+        Schema::dropIfExists('subscription_changes');
         Schema::dropIfExists('subscriptions');
         Schema::dropIfExists('plan_features');
         Schema::dropIfExists('plans');
         Schema::dropIfExists('platform_staff');
         DB::statement('DROP FUNCTION IF EXISTS plans_lock_prices_in_use()');
+        DB::statement('DROP FUNCTION IF EXISTS subscriptions_history()');
     }
 };

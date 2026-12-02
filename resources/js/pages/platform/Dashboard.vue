@@ -15,6 +15,8 @@ defineProps({
     kpis: Array,
     attention: Array,
     usage: Object,
+    revenue_by_month: Object,
+    margins: Object,
 });
 
 const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -41,6 +43,10 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
                 </div>
             </div>
         </div>
+
+        <Card title="Recurring revenue at the end of each month" class="mb-3">
+            <ColumnChart :labels="revenue_by_month.months" :series="[{ name: 'Recurring revenue', values: revenue_by_month.values }]" title="Recurring revenue at the end of each month, this month to date" :format="wholeDollars" />
+        </Card>
 
         <Card title="Needs attention: trials ending this week, payments failing, imports stuck" flush>
             <div class="data-table-wrap">
@@ -70,6 +76,35 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
                                     <p>Nothing needs attention. No trial ends this week, every payment is up to date and no import is stuck.</p>
                                 </div>
                             </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </Card>
+
+        <Card title="This month: what each clinic pays, and what its use costs" class="mb-3" flush>
+            <p v-if="!margins.costs_known" class="form-note m-3">
+                <i class="ti ti-info-circle" aria-hidden="true"></i> Set what Vistora pays per AI minute and per text (COST_AI_MINUTE_CENTS, COST_SMS_SEGMENT_CENTS) to see the cost and what's left.
+            </p>
+            <div class="data-table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Clinic</th>
+                            <th class="num">Pays</th>
+                            <th class="num">Use costs</th>
+                            <th class="num">Left</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="row in margins.clinics" :key="row.ulid" class="is-clickable" tabindex="0" @click="open(row)" @keydown.enter="open(row)">
+                            <td>{{ row.name }}</td>
+                            <td class="num">{{ wholeDollars(row.revenue_cents) }}</td>
+                            <td class="num">{{ row.cost_cents === null ? '—' : money(row.cost_cents) }}</td>
+                            <td class="num" :class="{ 'text-danger': row.margin_cents < 0 }">{{ row.margin_cents === null ? '—' : money(row.margin_cents) }}</td>
+                        </tr>
+                        <tr v-if="!margins.clinics.length" class="index-empty-row">
+                            <td colspan="4"><div class="index-empty"><p>No clinic pays or uses anything yet this month.</p></div></td>
                         </tr>
                     </tbody>
                 </table>
