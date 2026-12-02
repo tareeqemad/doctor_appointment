@@ -20,6 +20,7 @@ const props = defineProps({
     pulseNotReady: String,
     pulseNeedsRules: Boolean,
     keywords: Object,
+    privacyLevels: Array,
 });
 
 const { form, save } = useSettingsForm(props, '/settings/texts');
@@ -29,9 +30,15 @@ const show = (field, value) => {
     if (field === 'reminder_hours') return value ? `${value} hours` : 'off';
     if (field === 'text_reply') return value || 'no reply';
     if (field === 'pulse_answers_texts') return value ? 'on' : 'off';
+    if (field === 'message_privacy') return props.privacyLevels.find((l) => l.value === value)?.label ?? value;
+    if (field === 'message_name') return value || clinic;
     return clock(value);
 };
-const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar 2 at 9:00 AM with Dana Hart. Confirm or cancel: [link]`);
+/** The examples come from the server with the saved name: shown with the name being typed. */
+const savedName = props.values.message_name || props.clinic;
+const named = (text) => `${form.message_name || props.clinic}${text.slice(savedName.length)}`;
+const chosen = computed(() => props.privacyLevels.find((l) => l.value === form.message_privacy));
+const example = computed(() => (chosen.value ? named(chosen.value.reminder) : ''));
 </script>
 
 <template>
@@ -39,6 +46,29 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
         <template #actions>
             <SettingsHistory :history="history" :format="show" @restore="(field, value) => (form[field] = value)" />
         </template>
+
+        <SettingsSection
+            title="What messages say"
+            :description="w('Someone else may see a :person\'s texts and emails: on a lock screen, a shared phone, a family calendar. That they see you is theirs to tell. A :person can ask for another level on their chart.')"
+            effect="Applies to every message from now on. The link always holds the details."
+        >
+            <div class="settings-choices" role="radiogroup" aria-label="What messages say">
+                <label v-for="level in privacyLevels" :key="level.value" class="settings-choice" :class="{ 'is-picked': form.message_privacy === level.value }">
+                    <input v-model="form.message_privacy" type="radio" name="messagePrivacy" :value="level.value" class="form-check-input" />
+                    <span>
+                        <b>{{ level.label }}</b>
+                        <small>{{ level.description }}</small>
+                        <span class="settings-bubble">{{ named(level.booked) }}</span>
+                    </span>
+                </label>
+            </div>
+            <div class="form-grid mt-3">
+                <FilterField label="Name messages start with" for="textsName" :error="form.errors.message_name">
+                    <input id="textsName" v-model="form.message_name" class="form-control" maxlength="30" :placeholder="clinic" :class="{ 'is-invalid': form.errors.message_name }" />
+                </FilterField>
+            </div>
+            <p class="settings-hint">A short, plain name (initials, say) keeps even the sender from telling much. Empty: {{ clinic }}.</p>
+        </SettingsSection>
 
         <SettingsSection
             title="Reminders"
@@ -68,7 +98,7 @@ const example = computed(() => `${props.clinic}: reminder of your visit Tue, Mar
         <SettingsSection
             title="Texting hours"
             :description="w('When texts the clinic sends on its own go out: reminders, and answers to :visit requests no one answered in time. Outside these hours they wait for the next morning. Texts your team or Pulse send while talking to a :person go at once.')"
-            effect="Clinic time. 8 AM to 9 PM is the usual rule for automated texts in the US."
+            effect="In each person's own time zone (from their address). 8 AM to 9 PM is the usual rule for automated texts in the US."
         >
             <div class="form-grid">
                 <FilterField label="From" for="textsFrom" :error="form.errors.texts_from">

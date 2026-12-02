@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\IdentityCheck;
+use App\Enums\MessagePrivacy;
 use App\Enums\NoteFormat;
 use App\Enums\PeopleTerm;
 use App\Enums\UnansweredRequest;
@@ -34,6 +35,8 @@ use RuntimeException;
  * @property bool $show_mrn
  * @property ?string $late_cancel_policy
  * @property int $reminder_hours
+ * @property MessagePrivacy $message_privacy
+ * @property ?string $message_name
  * @property ?string $urgent_alert_phone
  * @property IdentityCheck $identity_check
  * @property bool $show_caller_name
@@ -90,6 +93,12 @@ class ClinicSettings extends Model
     }
 
     /** The clinic the request works in. */
+    /** The name the clinic's messages to clients start with: its short message name, else its name. */
+    public function messageName(): string
+    {
+        return $this->message_name ?: Organization::findOrFail($this->organization_id)->name;
+    }
+
     public static function current(): self
     {
         return self::for(tenant_id() ?? throw new RuntimeException('No clinic: settings need a tenant.'));
@@ -118,6 +127,7 @@ class ClinicSettings extends Model
             'visit_term' => VisitTerm::class,
             'show_mrn' => 'boolean',
             'reminder_hours' => 'integer',
+            'message_privacy' => MessagePrivacy::class,
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',
             'approval_window_hours' => 'integer',

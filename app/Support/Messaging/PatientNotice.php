@@ -2,13 +2,15 @@
 
 namespace App\Support\Messaging;
 
+use App\Enums\MessagePrivacy;
 use App\Models\Appointment;
-use App\Models\Organization;
+use App\Models\ClinicSettings;
 use App\Models\PatientMessage;
 
 /**
  * One thing the clinic tells a client, said once and sent the way that reaches them (MessagePatient): its
- * words, a private link to act on it, and the session it is about. A text is the words, the link and (when
+ * words, a private link to act on it, the session it is about, and how much it may say (MessagePrivacy:
+ * the calendar entry says no more than the words). A text is the words, the link and (when
  * asked) how to opt out; an email adds a subject and, for a session, its calendar entry (CalendarEntry).
  * The words are the minimum (clinic, day, time, provider): nothing clinical, in either.
  */
@@ -22,6 +24,7 @@ final class PatientNotice
         public readonly ?string $actionUrl = null,
         public readonly ?Appointment $appointment = null,
         public readonly bool $withOptOut = false,
+        public readonly MessagePrivacy $privacy = MessagePrivacy::Discreet,
     ) {}
 
     /** As a text: "Clinic: … Confirm or cancel: https://… Reply STOP to opt out." */
@@ -50,12 +53,13 @@ final class PatientNotice
         $action = count($lines) > 1 && preg_match('/^(.+?): (https?:\/\/\S+)$/', (string) end($lines), $link) ? $link : null;
 
         return new self(
-            clinic: Organization::findOrFail($message->organization_id)->name,
+            clinic: ClinicSettings::for($message->organization_id)->messageName(),
             subject: $subject,
             body: trim(implode("\n", $action ? array_slice($lines, 0, -1) : $lines)),
             actionLabel: $action[1] ?? null,
             actionUrl: $action[2] ?? null,
             appointment: $message->appointment,
+            privacy: $message->patient->messagePrivacy(),
         );
     }
 }

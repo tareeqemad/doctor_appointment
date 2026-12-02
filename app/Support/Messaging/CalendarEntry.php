@@ -3,26 +3,30 @@
 namespace App\Support\Messaging;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\MessagePrivacy;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
-use App\Models\Organization;
+use App\Models\ClinicSettings;
 
 /**
  * A session as a calendar entry (.ics, RFC 5545), for an email to carry: the client's calendar adds it,
  * moves it when the session moves (the same UID, a higher SEQUENCE) and takes it out when it is called
- * off (METHOD:CANCEL). Built from the session as it is when the email goes out. The words are the
- * minimum: the clinic, and where (the video room, or the address); nothing clinical.
+ * off (METHOD:CANCEL). Built from the session as it is when the email goes out, saying no more than
+ * the client's MessagePrivacy allows (discreet: "Appointment", and nowhere); nothing clinical, ever.
  */
 final class CalendarEntry
 {
-    public static function for(Appointment $session): string
+    public static function for(Appointment $session, MessagePrivacy $privacy = MessagePrivacy::Discreet): string
     {
         $session->loadMissing('provider', 'location');
-        $clinic = Organization::findOrFail($session->organization_id);
+        $settings = ClinicSettings::for($session->organization_id);
         $isOff = ! in_array($session->status, AppointmentStatus::stillToCome(), true);
-        $where = $session->visit_mode === VisitMode::Telehealth
-            ? ($session->provider->telehealth_url ?? 'Video')
-            : collect([$session->location->address_line1, $session->location->city, $session->location->state])->filter()->implode(', ');
+        // a shared or synced calendar shows it to others: no more than the client's messages say
+        [$summary, $where] = match ($privacy) {
+            MessagePrivacy::Discreet => ['Appointment'.($settings->message_name ? " · {$settings->message_name}" : ''), ''],
+            MessagePrivacy::Standard => [clinic_words(':Visit with ').$settings->messageName(), self::place($session, withVideoLink: false)],
+            MessagePrivacy::Detailed => [clinic_words(':Visit with ').$session->provider->full_name, self::place($session, withVideoLink: true)],
+        };
         $utc = fn ($moment) => $moment->copy()->utc()->format('Ymd\THis\Z');
 
         $lines = [
@@ -33,7 +37,7 @@ final class CalendarEntry
             'DTSTAMP:'.$utc(now()),
             'DTSTART:'.$utc($session->starts_at),
             'DTEND:'.$utc($session->ends_at),
-            'SUMMARY:'.self::escape(clinic_words(":Visit with {$clinic->name}")),
+            'SUMMARY:'.self::escape($summary),
             ...($where !== '' ? ['LOCATION:'.self::escape($where)] : []),
             'STATUS:'.($isOff ? 'CANCELLED' : 'CONFIRMED'),
             'END:VEVENT',
@@ -41,6 +45,14 @@ final class CalendarEntry
         ];
 
         return implode("\r\n", array_map(self::fold(...), $lines))."\r\n";
+    }
+
+    /** Where it happens: the video room (its link only when the client's messages carry it), or the address. */
+    private static function place(Appointment $session, bool $withVideoLink): string
+    {
+        return $session->visit_mode === VisitMode::Telehealth
+            ? ($withVideoLink && $session->provider->telehealth_url ? $session->provider->telehealth_url : 'Video')
+            : collect([$session->location->address_line1, $session->location->city, $session->location->state])->filter()->implode(', ');
     }
 
     /** The session this one was first booked as, before any moves (rescheduled_from, followed back). */

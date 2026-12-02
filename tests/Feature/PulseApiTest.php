@@ -160,7 +160,7 @@ class PulseApiTest extends TestCase
         $visit = Appointment::sole();
         $this->assertSame(AgentConversation::sole()->id, $visit->agent_conversation_id);
         $this->assertSame(AgentConversation::sole()->patient_id, $visit->patient_id);
-        $this->assertStringContainsString("Calm Mind: you're booked for Tue, Mar 2 at 9:00 AM with Dana Hart.", PatientMessage::sole()->body);
+        $this->assertStringContainsString('Calm Mind: You have an appointment Tue, Mar 2 at 9:00 AM.', PatientMessage::sole()->body);
         $this->assertSame([ToolCallStatus::Ok], AgentToolCall::pluck('status')->unique()->values()->all());
         $this->assertSame(4, AgentToolCall::count());
     }
@@ -342,8 +342,8 @@ class PulseApiTest extends TestCase
         $this->assertSame($couple->id, $session->client_group_id);
         $this->assertEqualsCanonicalizing([$jordan->id, $sam->id], $session->attendees()->pluck('patient_id')->all());
         $texts = collect($sent)->keyBy('to');
-        $this->assertStringContainsString('Confirm or cancel: ', $texts['+18015550199']['body']);   // the main contact
-        $this->assertStringContainsString("you're booked for Tue, Mar 2 at 9:00 AM with Dana Hart. Confirm: ", $texts['+18015550177']['body']);   // the partner confirms only
+        $this->assertStringContainsString('Details or changes: ', $texts['+18015550199']['body']);   // the main contact
+        $this->assertStringContainsString('You have an appointment Tue, Mar 2 at 9:00 AM. Confirm: ', $texts['+18015550177']['body']);   // the partner confirms only
     }
 
     public function test_a_session_together_is_booked_only_by_its_main_contact_and_only_for_people_seen_together(): void
@@ -416,7 +416,7 @@ class PulseApiTest extends TestCase
         // declined: the first time stands, and the patient is told so
         $this->post("/inbox/requests/{$move}/decline")->assertSessionHas('success', 'Declined. Their first time stands, and they get a text saying so.');
         $this->assertSame(AppointmentStatus::Confirmed, Appointment::firstWhere('ulid', $sameProvider)->status);
-        $this->assertStringContainsString('we couldn\'t move your visit, so your time stays Tue, Mar 2 at 9:15 AM', PatientMessage::latest('id')->first()->body);
+        $this->assertStringContainsString('We couldn\'t change your appointment, so it stays Tue, Mar 2 at 9:15 AM', PatientMessage::latest('id')->first()->body);
     }
 
     public function test_a_write_needs_a_key_and_the_same_key_never_acts_twice(): void

@@ -12,6 +12,7 @@ use App\Enums\Channel;
 use App\Enums\ClientGroupKind;
 use App\Enums\Direction;
 use App\Enums\MessageAuthor;
+use App\Enums\MessagePrivacy;
 use App\Enums\MessageStatus;
 use App\Enums\PatientFormStatus;
 use App\Enums\PatientStatus;
@@ -136,10 +137,14 @@ class PatientController extends Controller
                 // each address, and whether they agreed to the clinic's emails there; how messages reach them
                 'emails' => $chart->emails->sortByDesc('is_primary')->values()->map(fn (PatientEmail $email) => ['email' => $email->email, 'takes_email' => $email->can_receive_email]),
                 'prefers_email' => $chart->preferred_contact_channel === Channel::Email,
+                // what their messages say: their own choice, or the clinic's way
+                'message_privacy' => $chart->message_privacy?->value,
+                'message_privacy_label' => $chart->messagePrivacy()->label().($chart->message_privacy ? '' : " (the clinic's way)"),
                 'referral_source' => $chart->referral_source,
                 'referral' => $chart->referral_source ? collect(constants('referral_sources'))->firstWhere('value', $chart->referral_source)['label'] ?? $chart->referral_source : null,
                 'referral_note' => $chart->referral_note,
             ],
+            'privacyLevels' => fn () => request()->user()->can('patients.edit') ? collect(MessagePrivacy::cases())->map(fn (MessagePrivacy $level) => ['value' => $level->value, 'label' => $level->label(), 'description' => $level->description()]) : null,
             'emailConsent' => fn () => request()->user()->can('patients.edit') ? ['disclosure' => ChangeEmailConsent::DISCLOSURE, 'takes_texts' => $chart->textablePhone() !== null] : null,
             'referralSources' => fn () => constants('referral_sources'),
             'endedCareReasons' => fn () => constants('ended_care_reasons'),

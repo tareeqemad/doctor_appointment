@@ -2,16 +2,20 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\MessagePrivacy;
 use App\Http\Controllers\Settings\PatientTextsController;
+use Illuminate\Validation\Rule;
 
 /** Settings → Patient texts. */
 class UpdatePatientTextsRequest extends SettingsPageRequest
 {
-    public const FIELDS = ['reminder_hours', 'texts_from', 'texts_until', 'pulse_answers_texts', 'text_reply'];
+    public const FIELDS = ['message_privacy', 'message_name', 'reminder_hours', 'texts_from', 'texts_until', 'pulse_answers_texts', 'text_reply'];
 
     protected function fieldRules(): array
     {
         return [
+            'message_privacy' => ['required', Rule::enum(MessagePrivacy::class)],
+            'message_name' => ['nullable', 'string', 'max:30', 'regex:/^[\pL\pN][\pL\pN .&\'-]*$/u'],   // a plain name, as carriers want it
             'reminder_hours' => ['required', 'integer', 'between:0,168'],
             'texts_from' => ['required', 'date_format:H:i:s'],
             'texts_until' => ['required', 'date_format:H:i:s', 'after:texts_from'],
@@ -26,7 +30,7 @@ class UpdatePatientTextsRequest extends SettingsPageRequest
 
     public function messages(): array
     {
-        return ['texts_until.after' => 'End after the start (the same day).'];
+        return ['texts_until.after' => 'End after the start (the same day).', 'message_name.regex' => 'Letters, numbers, spaces and . & \' - only.'];
     }
 
     /** A time field sends "08:00"; the database keeps "08:00:00": compared the same way, a time left alone isn't a change. */

@@ -35,7 +35,7 @@ class PatientEmail extends Mailable
         if ($this->notice->appointment?->confirmed_at === null) {
             return [];
         }
-        $calendar = CalendarEntry::for($this->notice->appointment);
+        $calendar = CalendarEntry::for($this->notice->appointment, $this->notice->privacy);
 
         return [Attachment::fromData(fn () => $calendar, 'session.ics')->withMime('text/calendar; charset=UTF-8; method='.(str_contains($calendar, 'METHOD:CANCEL') ? 'CANCEL' : 'PUBLISH'))];
     }

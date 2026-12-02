@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Attendance;
 use App\Enums\Channel;
+use App\Enums\MessagePrivacy;
 use App\Enums\PatientStatus;
 use App\Enums\SexAtBirth;
 use App\Enums\TaskType;
@@ -32,12 +33,13 @@ class Patient extends Model
     protected $guarded = ['id'];
 
     /** The database's default, on a new chart before it is read back: a chart made a moment ago is active. */
-    protected $attributes = ['status' => 'active'];
+    protected $attributes = ['status' => 'active', 'message_privacy' => null];
 
     protected function casts(): array
     {
         return [
             'preferred_contact_channel' => Channel::class,
+            'message_privacy' => MessagePrivacy::class,
             'date_of_birth' => 'date',
             'sex_at_birth' => SexAtBirth::class,
             'status' => PatientStatus::class,
@@ -61,6 +63,12 @@ class Patient extends Model
     }
 
     /** The number to text: one the patient allowed texts on, the primary one first. */
+    /** How much their messages say: what they asked for, else the clinic's way (MessagePrivacy). */
+    public function messagePrivacy(): MessagePrivacy
+    {
+        return $this->message_privacy ?? ClinicSettings::for($this->organization_id)->message_privacy;
+    }
+
     /** Their time zone, from the state of their main address (config ui.us_state_timezones); null when it isn't known. */
     public function timezone(): ?string
     {

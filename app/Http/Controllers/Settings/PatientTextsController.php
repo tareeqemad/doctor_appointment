@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\Appointments\MessageAboutAppointment;
 use App\Actions\Settings\SaveSettings;
+use App\Enums\MessagePrivacy;
 use App\Enums\TextKeyword;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdatePatientTextsRequest;
@@ -13,15 +15,21 @@ use App\Services\Pulse\PulseModel;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Response;
 
-/** Settings → Patient texts: when reminders go out, when the clinic texts on its own, and how it answers a patient's text. */
+/** Settings → Patient texts: what messages say (and in whose name), when reminders go out, when the clinic texts on its own, and how it answers a patient's text. */
 class PatientTextsController extends Controller
 {
     use RendersSettingsPage;
 
     public function show(): Response
     {
-        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a :person\'s text'], [
+        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['message_privacy' => 'What messages say', 'message_name' => 'Name messages start with', 'reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a :person\'s text'], [
             'clinic' => Organization::current()->name,
+            // each level as a client would read it, from the words the messages are made of
+            'privacyLevels' => collect(MessagePrivacy::cases())->map(fn (MessagePrivacy $level) => [
+                'value' => $level->value, 'label' => $level->label(), 'description' => $level->description(),
+                'booked' => MessageAboutAppointment::example(MessageAboutAppointment::BOOKED, $level, ClinicSettings::current()),
+                'reminder' => MessageAboutAppointment::example(MessageAboutAppointment::REMINDER, $level, ClinicSettings::current()),
+            ]),
             'suggestedReply' => ClinicSettings::DEFAULT_TEXT_REPLY,
             'pulseNotReady' => self::pulseNotReady(),
             'pulseNeedsRules' => ! AgentEscalationRule::crisisRulesApproved(),

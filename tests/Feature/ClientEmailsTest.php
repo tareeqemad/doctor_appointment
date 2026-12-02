@@ -106,8 +106,8 @@ class ClientEmailsTest extends TestCase
         $this->assertSame([Channel::Email, MessageStatus::Sent, $visit->id], [$email->channel, $email->status, $email->appointment_id]);
         Mail::assertSent(PatientEmail::class, function (PatientEmail $mail) use ($visit) {
             $mail->assertTo('jordan@example.com');
-            $mail->assertHasSubject("Calm Mind: You're booked");
-            $mail->assertSeeInHtml('Confirm or cancel');
+            $mail->assertHasSubject('Calm Mind: Appointment booked');
+            $mail->assertSeeInHtml('Details or changes');
             $calendar = CalendarEntry::for($visit);
 
             return count($mail->attachments()) === 1 && str_contains($calendar, 'METHOD:PUBLISH') && str_contains($calendar, "UID:{$visit->ulid}@vistora")
@@ -122,12 +122,12 @@ class ClientEmailsTest extends TestCase
         $this->patch("/appointments/{$first->ulid}/move", ['starts_at' => CarbonImmutable::parse('2027-03-03 11:00', 'America/Denver')->toIso8601String(), 'provider' => $this->provider->ulid]);
         $moved = Appointment::latest('id')->first();
 
-        $this->assertStringContainsString('Your visit moved to Wed, Mar 3 at 11:00 AM', PatientMessage::latest('id')->first()->body);
+        $this->assertStringContainsString('Your appointment is now Wed, Mar 3 at 11:00 AM', PatientMessage::latest('id')->first()->body);
         $this->assertStringContainsString("UID:{$first->ulid}@vistora", CalendarEntry::for($moved));   // the same entry, moved
 
         $this->patch("/appointments/{$moved->ulid}/status", ['status' => 'cancelled', 'cancelled_by' => 'clinic', 'cancellation_reason' => $this->reason()])->assertSessionHasNoErrors();
         $cancelled = PatientMessage::latest('id')->first();
-        $this->assertStringContainsString("We're sorry, we have to cancel your visit Wed, Mar 3 at 11:00 AM", $cancelled->body);
+        $this->assertStringContainsString("We're sorry, we need to cancel your appointment Wed, Mar 3 at 11:00 AM", $cancelled->body);
         $this->assertTrue($cancelled->must_reach);
         $this->assertStringContainsString('METHOD:CANCEL', CalendarEntry::for($moved->fresh()));
     }
@@ -190,6 +190,6 @@ class ClientEmailsTest extends TestCase
 
         $this->post("/patients/{$this->client->ulid}/forms", ['forms' => [$template->ulid]])->assertSessionHas('success', 'One form waits for Jordan: sent them the link.');
 
-        Mail::assertSent(PatientEmail::class, fn (PatientEmail $mail) => $mail->hasSubject('Calm Mind: Your forms') && $mail->attachments() === []);
+        Mail::assertSent(PatientEmail::class, fn (PatientEmail $mail) => $mail->hasSubject('Calm Mind: Forms to fill in') && $mail->attachments() === []);
     }
 }

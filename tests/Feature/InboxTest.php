@@ -357,7 +357,7 @@ class InboxTest extends TestCase
         $visit->refresh();
         $this->assertSame(AppointmentStatus::Confirmed, $visit->status);
         $this->assertSame(auth()->id(), $visit->approved_by_user_id);
-        $this->assertStringContainsString("Calm Mind: you're booked for", PatientMessage::sole()->body);
+        $this->assertStringContainsString('Calm Mind: You have an appointment', PatientMessage::sole()->body);
         $this->assertSame(1, $visit->reminders()->count());
     }
 
@@ -370,7 +370,7 @@ class InboxTest extends TestCase
         $visit->refresh();
         $this->assertSame(AppointmentStatus::Cancelled, $visit->status);
         $this->assertSame(CancellationParty::Clinic, $visit->cancelled_by_party);
-        $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::sole()->body);
+        $this->assertStringContainsString("We couldn't confirm the time you asked for", PatientMessage::sole()->body);
         $this->assertSame('Declined', $this->requestTask($visit)->resolution);
         $this->post("/inbox/requests/{$visit->ulid}/decline")->assertSessionHas('warning', 'Already answered: Declined.');   // answered twice at once: said, not done again
     }
@@ -399,7 +399,7 @@ class InboxTest extends TestCase
         $this->setClinicSettings($this->clinic, ['unanswered_request' => 'decline']);
         $this->requestTask($stillWaiting)->update(['due_at' => now()->subMinute()]);
         $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
-        $this->assertStringContainsString("we couldn't confirm your request", PatientMessage::where('patient_id', $stillWaiting->patient_id)->sole()->body);
+        $this->assertStringContainsString("We couldn't confirm the time you asked for", PatientMessage::where('patient_id', $stillWaiting->patient_id)->sole()->body);
         $this->assertSame('Declined: no one answered in time', $this->requestTask($stillWaiting)->resolution);
 
         // "approve": only a returning patient the calendar alone held back; a new one still gets times
@@ -443,7 +443,7 @@ class InboxTest extends TestCase
         // the patient who takes no texts: a person calls, with what the text would have said
         $call = Task::where('task_type', TaskType::Callback)->where('patient_id', $noTexts->patient_id)->sole();
         $this->assertSame(TaskPriority::High, $call->priority);
-        $this->assertStringContainsString("we couldn't confirm your request", $call->comments()->sole()->body);
+        $this->assertStringContainsString("We couldn't confirm the time you asked for", $call->comments()->sole()->body);
 
         // the other: kept, not sent, until the clinic's texting hours start (8 AM Denver)
         $waiting = PatientMessage::where('patient_id', $atNight->patient_id)->sole();
@@ -525,7 +525,7 @@ class InboxTest extends TestCase
     {
         $visit = $this->requested();
         $text = app(MessageAboutAppointment::class)->handle($visit, MessageAboutAppointment::BOOKED)->sole();
-        $this->assertStringContainsString("We'll let you know once it's confirmed. See or withdraw it:", $text->body);
+        $this->assertStringContainsString("We'll confirm it soon. See or withdraw it:", $text->body);
         preg_match('#/v/([A-Za-z0-9]{40})#', $text->body, $link);
 
         $this->get("/v/{$link[1]}")->assertInertia(fn (Assert $page) => $page->where('visit.status', 'requested')->where('visit.late_cancel', null));
@@ -585,7 +585,7 @@ class InboxTest extends TestCase
         $this->post("/inbox/requests/{$visit->ulid}/withdraw")->assertSessionHas('success');
         $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);
         $this->assertSame(CancellationParty::Clinic, $visit->fresh()->cancelled_by_party);
-        $this->assertStringContainsString('we have to cancel your visit', PatientMessage::sole()->body);
+        $this->assertStringContainsString('we need to cancel your appointment', PatientMessage::sole()->body);
         $this->post("/inbox/requests/{$visit->ulid}/withdraw")->assertStatus(409);
     }
 

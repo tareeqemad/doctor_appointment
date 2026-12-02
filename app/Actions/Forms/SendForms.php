@@ -4,11 +4,12 @@ namespace App\Actions\Forms;
 
 use App\Actions\Messages\MessagePatient;
 use App\Enums\Actor;
+use App\Enums\MessagePrivacy;
 use App\Enums\PatientFormStatus;
 use App\Enums\TokenPurpose;
 use App\Models\Appointment;
+use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
-use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\PatientForm;
@@ -54,15 +55,18 @@ class SendForms
     /** One message with their link, to fill in everything still open: a text, or an email for someone who agreed to them. */
     public function tell(Patient $person, ?Appointment $before = null): ?PatientMessage
     {
-        $when = $before ? ' before your '.clinic_words(':visit').' on '.ClientTime::say($before->starts_at, $person, $before->location->timezone, 'D, M j') : '';
+        $privacy = $person->messagePrivacy();
+        $visit = $privacy === MessagePrivacy::Discreet ? 'appointment' : clinic_words(':visit');   // discreet: whatever the clinic calls it
+        $when = $before ? " before your {$visit} on ".ClientTime::say($before->starts_at, $person, $before->location->timezone, 'D, M j') : '';
 
         return $this->messagePatient->handle($person, new PatientNotice(
-            clinic: Organization::findOrFail($person->organization_id)->name,
-            subject: 'Your forms',
-            body: "please fill in your forms{$when}.",
+            clinic: ClinicSettings::for($person->organization_id)->messageName(),
+            subject: 'Forms to fill in',
+            body: "You have forms to fill in{$when}.",
             actionLabel: 'Fill them in',
             actionUrl: $this->link($person),
             withOptOut: true,
+            privacy: $privacy,
         ));
     }
 

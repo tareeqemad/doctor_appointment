@@ -265,7 +265,7 @@ class ClientGroupsTest extends TestCase
         $this->post("{$alexLink}/cancel")->assertSessionHas('success');
         $this->assertSame(AppointmentStatus::Cancelled, $session->fresh()->status);
         $this->assertSame(['+12125550102'], $sent->pluck('to')->all());
-        $this->assertStringContainsString('your visit Tue, Mar 2 at 9:00 AM with', $sent->first()['body']);
+        $this->assertStringContainsString('Your appointment Tue, Mar 2 at 9:00 AM is cancelled', $sent->first()['body']);
     }
 
     public function test_the_database_reads_attendance_from_the_same_rule_as_the_code(): void

@@ -23,6 +23,7 @@ const props = defineProps({
     glance: Object,
     texts: Array,
     emailConsent: Object,
+    privacyLevels: Array,
     tasks: Array,
     consents: Array,
     mergedFrom: Array,
@@ -54,6 +55,15 @@ function recordEmailConsent(email) {
 const saveEmailConsent = () =>
     emailForm.post(`/patients/${props.patient.ulid}/email-consent`, { preserveScroll: true, onSuccess: () => (recordingEmail.value = false), onError: () => focus_first_error() });
 const stopEmails = () => confirm(`Stop the clinic's emails to ${props.patient.name}?`) && router.delete(`/patients/${props.patient.ulid}/email-consent`, { preserveScroll: true });
+
+// ── What their messages say: as they asked, else the clinic's way ──
+const editingPrivacy = ref(false);
+const privacyForm = useForm({ message_privacy: '' });
+function editPrivacy() {
+    privacyForm.defaults({ message_privacy: props.patient.message_privacy ?? '' }).reset();
+    editingPrivacy.value = true;
+}
+const savePrivacy = () => privacyForm.patch(`/patients/${props.patient.ulid}/message-privacy`, { preserveScroll: true, onSuccess: () => (editingPrivacy.value = false) });
 
 // ── How they found the clinic (Clients → Journey counts it) ──
 const editingReferral = ref(false);
@@ -145,6 +155,11 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
                                 <button type="button" class="chart-edit" @click="recordEmailConsent('')">Add, with their agreement</button>
                             </dd>
                         </template>
+                        <dt>Messages</dt>
+                        <dd>
+                            {{ patient.message_privacy_label }}
+                            <button v-if="privacyLevels" type="button" class="chart-edit" @click="editPrivacy">Change</button>
+                        </dd>
                         <dt>Provider</dt>
                         <dd>{{ patient.provider ?? 'None yet' }}</dd>
                         <dt>Found you via</dt>
@@ -286,6 +301,26 @@ const textAuthor = (text) => ({ patient: 'Patient', staff: 'Staff', clinic: 'Cli
         </Modal>
 
         <EndCareModal v-model="endingCare" :client="{ ulid: patient.ulid, name: patient.name }" :reasons="endedCareReasons" />
+
+        <Modal v-model="editingPrivacy" :title="`What ${patient.name}'s messages say`">
+            <form id="privacyForm" novalidate @submit.prevent="savePrivacy">
+                <p class="form-note"><i class="ti ti-lock" aria-hidden="true"></i> {{ w('A :person may ask for more, or less: someone else may read their texts, emails or calendar. Their link always has the details.') }}</p>
+                <div class="settings-choices" role="radiogroup" aria-label="What their messages say">
+                    <label class="settings-choice" :class="{ 'is-picked': privacyForm.message_privacy === '' }">
+                        <input v-model="privacyForm.message_privacy" type="radio" name="privacy" value="" class="form-check-input" />
+                        <span><b>The clinic's way</b><small>As set in Settings → Client texts.</small></span>
+                    </label>
+                    <label v-for="level in privacyLevels" :key="level.value" class="settings-choice" :class="{ 'is-picked': privacyForm.message_privacy === level.value }">
+                        <input v-model="privacyForm.message_privacy" type="radio" name="privacy" :value="level.value" class="form-check-input" />
+                        <span><b>{{ level.label }}</b><small>{{ level.description }}</small></span>
+                    </label>
+                </div>
+            </form>
+            <template #footer>
+                <ActionButton action="cancel" @click="editingPrivacy = false" />
+                <ActionButton action="save" type="submit" form="privacyForm" :disabled="privacyForm.processing || !privacyForm.isDirty" />
+            </template>
+        </Modal>
 
         <Modal v-model="recordingEmail" :title="`Emails to ${patient.name}`">
             <form id="emailConsentForm" class="form-grid" novalidate @submit.prevent="saveEmailConsent">
