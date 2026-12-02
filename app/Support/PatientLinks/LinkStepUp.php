@@ -7,8 +7,9 @@ use Illuminate\Http\Request;
 
 /**
  * A private link's second step: its person's date of birth, before it shows anything clinical (their
- * forms; for a discreet client, who their session is with and where). Given once per browser; a link
- * that guesses wrong MOST_TRIES times stops working (the clinic sends a new one).
+ * forms; for a discreet client, who their session is with and where). Given once per browser for that
+ * person, so a new link to them (their session moved) opens straight away; a link that guesses wrong
+ * MOST_TRIES times stops working (the clinic sends a new one).
  */
 final class LinkStepUp
 {
@@ -38,6 +39,6 @@ final class LinkStepUp
 
     private static function key(PatientAccessToken $link): string
     {
-        return "link-step-up.{$link->id}";
+        return "link-step-up.{$link->organization_id}.{$link->patient_id}";
     }
 }

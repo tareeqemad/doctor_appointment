@@ -35,30 +35,12 @@
     color: var(--accent);
     font-weight: 700;
 }
-.booking-steps {
-    display: flex;
-    gap: 0.4rem;
-    margin: 0 0 1.25rem;
-    padding: 0;
-    list-style: none;
-    counter-reset: step;
-    font-size: 0.75rem;
-}
-.booking-steps li {
-    flex: 1;
-    padding-top: 0.45rem;
-    border-top: 3px solid var(--field-border);
-    color: var(--muted);
-    counter-increment: step;
-}
-.booking-steps li::before {
-    content: counter(step) '. ';
-}
-.booking-steps li.is-current,
-.booking-steps li.is-done {
-    border-color: var(--accent);
-    color: var(--text);
-    font-weight: 600;
+.booking-progress {
+    --steps-line: var(--field-border);
+    --steps-fill: var(--accent);
+    --steps-muted: var(--muted);
+    --steps-text: var(--text);
+    margin-bottom: 1.25rem;
 }
 .booking-section {
     display: grid;

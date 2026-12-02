@@ -43,16 +43,16 @@ async function insert(token) {
     input.setSelectionRange(start + added.length, start + added.length);
 }
 
-/** Only the answer to the latest words counts (an earlier one may arrive after it). */
-let asked = 0;
+/** Only the latest words are previewed: new typing calls off the request still on its way. */
+let pending = null;
 let timer = null;
 async function load() {
-    const ask = ++asked;
+    pending?.abort();
+    const request = (pending = new AbortController());
     try {
-        const answer = await get_data(props.previewUrl, { kind: props.kind, subject: props.form.subject, body: props.form.body }, { loading: false });
-        if (ask === asked) preview.value = answer;
+        preview.value = await get_data(props.previewUrl, { kind: props.kind, subject: props.form.subject, body: props.form.body }, { loading: false, signal: request.signal });
     } catch {
-        // the toast said it; the last preview stays
+        // called off, or the toast said it; the last preview stays
     }
 }
 watch(
@@ -63,7 +63,10 @@ watch(
     },
     { immediate: true },
 );
-onBeforeUnmount(() => clearTimeout(timer));
+onBeforeUnmount(() => {
+    clearTimeout(timer);
+    pending?.abort();
+});
 
 const shown = computed(() => preview.value?.levels.find((l) => l.level === level.value));
 const problems = computed(() => preview.value?.problems ?? []);
@@ -140,7 +143,7 @@ const cost = computed(() => {
             </div>
 
             <template v-if="shown">
-                <p class="wording-bubble" aria-live="polite">
+                <p class="message-bubble" aria-live="polite">
                     <template v-for="(part, i) in parts" :key="i">
                         {{ part }}<span v-if="i < parts.length - 1" class="wording-link">link</span>
                     </template>

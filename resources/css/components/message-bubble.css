@@ -1,0 +1,13 @@
+/* A text or email as the client gets it: the phone's bubble, on settings, wording and previews */
+.message-bubble {
+    display: block;
+    max-width: 30rem;
+    margin: 0;
+    padding: 0.6rem 0.85rem;
+    border-radius: 1rem 1rem 1rem 0.25rem;
+    background: var(--app-surface-muted);
+    color: var(--app-heading);
+    font-size: 0.86rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}

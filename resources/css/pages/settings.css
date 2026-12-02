@@ -207,31 +207,11 @@
 }
 .settings-sms {
     margin: 0;
-    max-width: 26rem;
 }
 .settings-sms figcaption {
     margin-bottom: 0.3rem;
     color: var(--text-muted);
     font-size: 0.75rem;
-}
-.settings-sms p {
-    margin: 0;
-    padding: 0.6rem 0.85rem;
-    border-radius: 1rem 1rem 1rem 0.25rem;
-    background: var(--app-surface-muted);
-    font-size: 0.86rem;
-}
-/* a message as it would arrive, inside a choice (a label holds no paragraph) */
-.settings-bubble {
-    display: block;
-    max-width: 30rem;
-    margin-top: 0.45rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: 1rem 1rem 1rem 0.25rem;
-    background: var(--app-surface-muted);
-    color: var(--app-heading);
-    font-size: 0.82rem;
-    line-height: 1.45;
 }
 .settings-choices {
     display: grid;

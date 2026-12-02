@@ -21,7 +21,7 @@ const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.conte
  * Errors are shown as a message and re-thrown. A 422 has the Laravel validation
  * errors on error.errors, so the caller can show them next to the fields.
  */
-export async function get_data(url, data = {}, { method = 'POST', loading = true } = {}) {
+export async function get_data(url, data = {}, { method = 'POST', loading = true, signal } = {}) {
     if (loading) progress.start();
 
     try {
@@ -35,6 +35,7 @@ export async function get_data(url, data = {}, { method = 'POST', loading = true
             },
             credentials: 'same-origin',
             body: method === 'GET' ? undefined : JSON.stringify(data),
+            signal,
         });
 
         const body = await response.json().catch(() => null);
@@ -48,7 +49,7 @@ export async function get_data(url, data = {}, { method = 'POST', loading = true
 
         return body;
     } catch (error) {
-        danger_msg(errorMessage(error));
+        if (error.name !== 'AbortError') danger_msg(errorMessage(error));   // called off by the caller: nothing to tell
         throw error;
     } finally {
         if (loading) progress.finish();

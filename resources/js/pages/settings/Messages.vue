@@ -53,7 +53,7 @@ function keepMine() {
                             <i class="ti ti-chevron-right" aria-hidden="true"></i>
                         </span>
                         <small>{{ row.sent_when }}</small>
-                        <span class="settings-bubble">{{ row.example }}</span>
+                        <span class="message-bubble mt-2">{{ row.example }}</span>
                     </button>
                 </li>
             </ul>

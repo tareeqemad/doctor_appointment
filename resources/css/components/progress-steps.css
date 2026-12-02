@@ -1,0 +1,32 @@
+/* ProgressSteps: a numbered bar for each step; the ones done and the current one filled */
+.progress-steps {
+    --steps-line: var(--default-border);
+    --steps-fill: rgb(var(--primary-rgb));
+    --steps-muted: var(--text-muted);
+    --steps-text: var(--app-heading);
+    display: flex;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+    font-size: 0.75rem;
+}
+.progress-steps li {
+    flex: 1;
+    padding-top: 0.45rem;
+    border-top: 3px solid var(--steps-line);
+    color: var(--steps-muted);
+    counter-increment: step;
+}
+.progress-steps li::before {
+    content: counter(step) '. ';
+}
+.progress-steps .is-current,
+.progress-steps .is-done {
+    border-color: var(--steps-fill);
+    color: var(--steps-text);
+}
+.progress-steps .is-current {
+    font-weight: 600;
+}

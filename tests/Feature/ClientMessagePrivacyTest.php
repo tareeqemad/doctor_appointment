@@ -129,14 +129,15 @@ class ClientMessagePrivacyTest extends TestCase
     public function test_a_discreet_clients_link_shows_who_and_where_only_after_their_date_of_birth(): void
     {
         $this->book();
-        preg_match('#/v/([A-Za-z0-9]{40})#', PatientMessage::sole()->body, $token);
-        $link = "/v/{$token[1]}";
+        $this->book('2027-03-10 10:00');
+        [$link, $nextLink] = PatientMessage::orderBy('id')->pluck('body')->map(fn (string $body) => preg_match('#/v/[A-Za-z0-9]{40}#', $body, $found) ? $found[0] : null)->all();
         auth()->logout();
 
         $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.details_locked', true)->where('visit.with', null)->where('visit.video_url', null)->where('visit.when', 'Wednesday, March 3 at 10:00 AM'));
         $this->post("{$link}/unlock", ['date_of_birth' => '1900-01-01'])->assertSessionHasErrors('date_of_birth');
         $this->post("{$link}/unlock", ['date_of_birth' => $this->client->date_of_birth->toDateString()])->assertSessionHasNoErrors();
         $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.details_locked', false)->where('visit.with', fn ($with) => str_contains($with, 'Hart'))->where('visit.video_url', 'https://zoom.us/j/42'));
+        $this->get($nextLink)->assertInertia(fn (Assert $page) => $page->where('visit.details_locked', false));   // the same person, in the same browser
     }
 
     public function test_a_client_who_chose_more_sees_the_details_at_once(): void

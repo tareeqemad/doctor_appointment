@@ -58,7 +58,7 @@ const example = computed(() => (chosen.value ? named(chosen.value.reminder) : ''
                     <span>
                         <b>{{ level.label }}</b>
                         <small>{{ level.description }}</small>
-                        <span class="settings-bubble">{{ named(level.booked) }}</span>
+                        <span class="message-bubble mt-2">{{ named(level.booked) }}</span>
                     </span>
                 </label>
             </div>
@@ -92,7 +92,7 @@ const example = computed(() => (chosen.value ? named(chosen.value.reminder) : ''
             </div>
             <figure v-if="form.reminder_hours" class="settings-sms">
                 <figcaption>{{ w('What the :person gets') }}</figcaption>
-                <p>{{ example }}</p>
+                <p class="message-bubble">{{ example }}</p>
             </figure>
         </SettingsSection>
 
@@ -141,7 +141,7 @@ const example = computed(() => (chosen.value ? named(chosen.value.reminder) : ''
             </p>
             <figure v-if="form.text_reply" class="settings-sms">
                 <figcaption>{{ w('What the :person gets') }}</figcaption>
-                <p>{{ clinic }}: {{ form.text_reply }}</p>
+                <p class="message-bubble">{{ clinic }}: {{ form.text_reply }}</p>
             </figure>
             <p class="settings-hint">
                 {{ keywords.stop }}, {{ keywords.start }} and {{ keywords.help }} are answered for you, as US rules require: {{ keywords.stop }} ends texts to that number (recorded on every chart it's on), {{ keywords.start }} brings them back, {{ keywords.help }} says how to reach you.

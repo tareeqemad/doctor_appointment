@@ -61,16 +61,10 @@
     border-radius: var(--app-radius);
     background: var(--app-surface-muted);
 }
-.wording-bubble {
-    margin: 0.25rem 0 0;
-    padding: 0.65rem 0.9rem;
-    border-radius: 1.1rem 1.1rem 1.1rem 0.3rem;
-    background: var(--app-surface);
+.wording-preview .message-bubble {
+    margin-top: 0.25rem;
+    background: var(--app-surface);   /* on the preview's grey */
     box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08);
-    color: var(--app-heading);
-    font-size: 0.88rem;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
 }
 .wording-link {
     color: rgb(var(--primary-rgb));

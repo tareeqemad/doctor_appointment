@@ -2,6 +2,7 @@
 import ActionButton from '@/components/ActionButton.vue';
 import KpiTile from '@/components/KpiTile.vue';
 import Modal from '@/components/Modal.vue';
+import ProgressSteps from '@/components/ProgressSteps.vue';
 import SecretInput from '@/components/SecretInput.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
@@ -32,7 +33,6 @@ const steps = [
     { key: 'turn_on', label: 'Turn on' },
 ];
 const current = computed(() => (props.step === 'connect' && !ready.value ? 'before' : props.step));
-const position = (key) => steps.findIndex((s) => s.key === key);
 const isSettingUp = computed(() => !props.account || props.account.status.value === 'off');
 
 const options = { preserveScroll: true, onError: () => focus_first_error() };
@@ -79,12 +79,7 @@ const TWILIO = {
         </template>
 
         <!-- setting up -->
-        <ol v-if="isSettingUp" class="texting-steps" aria-label="Setting up">
-            <li v-for="(s, i) in steps" :key="s.key" :class="{ 'is-current': s.key === current, 'is-done': position(s.key) < position(current) }" :aria-current="s.key === current ? 'step' : null">
-                <span class="texting-step-dot"><i v-if="position(s.key) < position(current)" class="ti ti-check" aria-hidden="true"></i><template v-else>{{ i + 1 }}</template></span>
-                {{ s.label }}
-            </li>
-        </ol>
+        <ProgressSteps v-if="isSettingUp" :steps="steps.map((s) => s.label)" :current="steps.findIndex((s) => s.key === current)" label="Setting up texting" class="connect-progress" />
 
         <SettingsSection v-if="current === 'before'" title="Before you start" description="Five things in Twilio, once. Each opens the page in Twilio where it’s done.">
             <ul class="texting-checklist">

@@ -43,6 +43,8 @@
 @import './components/segmented.css';
 @import './components/transcript.css';
 @import './components/notice.css';
+@import './components/message-bubble.css';
+@import './components/progress-steps.css';
 @import './components/wording.css';
 @import './pages/account.css';
 @import './pages/auth.css';

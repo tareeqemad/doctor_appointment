@@ -4,6 +4,7 @@ import AuthSubmit from '@/components/auth/AuthSubmit.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
 import PulseBuddy from '@/components/auth/PulseBuddy.vue';
 import DateInput from '@/components/DateInput.vue';
+import ProgressSteps from '@/components/ProgressSteps.vue';
 import { danger_msg, get_data } from '@/helpers';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
@@ -165,11 +166,7 @@ const book = () =>
             <h1>Book a visit</h1>
             <p class="login-sub">{{ clinic.name }}</p>
 
-            <ol class="booking-steps" aria-label="Steps">
-                <li v-for="(name, index) in ['Visit', 'Time', 'Your details']" :key="name" :class="{ 'is-current': step === index + 1, 'is-done': step > index + 1 }">
-                    {{ name }}
-                </li>
-            </ol>
+            <ProgressSteps :steps="['Visit', 'Time', 'Your details']" :current="step - 1" label="Booking steps" class="booking-progress" />
 
             <p v-if="!types.length" class="booking-empty">Online booking isn't open yet. Please call the clinic.</p>
 
