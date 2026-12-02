@@ -44,7 +44,8 @@ class ClinicMailbox
         } catch (TransportExceptionInterface $failure) {
             $error = MailboxError::from($failure);
             if ($error->isAboutTheAccount()) {
-                app(CheckEmail::class)->handle($account);   // signs in again: pauses (and tells the admins) when that fails too
+                // a refused sign-in is tried again (it pauses when that fails too); a mailbox that signs in and still won't send pauses as it said
+                app(CheckEmail::class)->handle($account, because: $error->isSignInRefused() ? null : $error->getMessage());
             }
 
             throw $error;

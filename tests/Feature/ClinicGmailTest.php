@@ -110,7 +110,7 @@ class ClinicGmailTest extends TestCase
 
     public function test_a_sign_in_that_left_out_sending_or_did_not_start_here_connects_nothing(): void
     {
-        $this->signIn($this->googleSignsIn(scope: 'openid email'))->assertSessionHas('warning', 'Google didn’t allow Vistora to send email. Sign in again and leave “Send email on your behalf” ticked.');
+        $this->signIn($this->googleSignsIn(scope: 'openid email'))->assertSessionHas('warning', 'Google didn’t allow Vistora to send email. Sign in again and allow sending email on your behalf.');
         $this->assertSame(0, ClinicEmailAccount::count());
 
         $this->post('/settings/email/google', [], ['X-Inertia' => 'true']);

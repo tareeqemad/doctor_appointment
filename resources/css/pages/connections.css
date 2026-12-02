@@ -125,3 +125,8 @@
     font-size: 0.8rem;
     text-align: end;
 }
+.connect-consent {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}

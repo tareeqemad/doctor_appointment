@@ -85,7 +85,7 @@ class PlatformClinicHealthTest extends TestCase
 
     public function test_a_clinic_page_shows_its_setup_use_and_imports_never_a_client(): void
     {
-        $clinic = Organization::factory()->create();
+        $clinic = Organization::factory()->create(['name' => 'Calm Mind']);   // a random name could hold the client's
         Location::factory()->for($clinic)->create(['address_line1' => '1 Main St', 'phone' => '+18015550100']);
         $client = Patient::factory()->for($clinic)->create(['first_name' => 'Jordan', 'last_name' => 'Reyes']);
         Appointment::factory()->for($clinic)->create(['patient_id' => $client->id, 'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHour(), 'status' => 'confirmed']);

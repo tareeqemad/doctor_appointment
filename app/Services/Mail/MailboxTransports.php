@@ -6,14 +6,13 @@ use App\Enums\MailboxSignIn;
 use App\Enums\SmtpSecurity;
 use App\Models\ClinicEmailAccount;
 use Illuminate\Support\Facades\Mail;
-use LogicException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 
 /**
  * How a message reaches a clinic's mailbox to be sent from it: its mail server, signed in with its
- * password, or its Gmail, signed in with Google (Microsoft sign-in comes next). Swapped for a fake in tests.
+ * password, or through Google or Microsoft, signed in with them (OAuthMailbox). Swapped for a fake in tests.
  */
 class MailboxTransports
 {
@@ -21,8 +20,7 @@ class MailboxTransports
     {
         return match ($account->sign_in) {
             MailboxSignIn::Password => $this->smtp($account->smtp_host, $account->smtp_port, $account->smtp_security, $account->username, $account->secret),
-            MailboxSignIn::Google => new GmailApiTransport($account, app(GmailApi::class)),
-            default => throw new LogicException("Sending with {$account->sign_in->value} sign-in isn't here yet."),
+            MailboxSignIn::Google, MailboxSignIn::Microsoft => new MailApiTransport($account, OAuthMailbox::for($account->sign_in)),
         };
     }
 
@@ -41,7 +39,7 @@ class MailboxTransports
     }
 
     /**
-     * Signs in and out again, sending nothing: to the mail server, or to Google for a new token.
+     * Signs in and out again, sending nothing: to the mail server, or to Google / Microsoft for a new token.
      *
      * @throws MailboxError
      */
@@ -51,7 +49,7 @@ class MailboxTransports
             if ($transport instanceof SmtpTransport) {
                 $transport->start();
                 $transport->stop();
-            } elseif ($transport instanceof GmailApiTransport) {
+            } elseif ($transport instanceof MailApiTransport) {
                 $transport->checkSignIn();
             }
         } catch (TransportExceptionInterface $error) {

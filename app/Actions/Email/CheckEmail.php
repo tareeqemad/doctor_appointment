@@ -23,20 +23,25 @@ class CheckEmail
 {
     public function __construct(private MailboxTransports $transports) {}
 
-    /** @return ?string why it can't send, or null */
-    public function handle(ClinicEmailAccount $account): ?string
+    /**
+     * @param  ?string  $because  why it can't send, already known (a mailbox that signs in and still won't send): no sign-in to ask
+     * @return ?string why it can't send, or null
+     */
+    public function handle(ClinicEmailAccount $account, ?string $because = null): ?string
     {
         $wasOn = $account->status === ConnectionStatus::On;
-        try {
-            $this->transports->check($this->transports->for($account));
-            $why = null;
-        } catch (MailboxError $error) {
-            if (! $error->isAboutTheAccount()) {
-                $account->update(['checked_at' => now()]);
+        $why = $because;
+        if ($because === null) {
+            try {
+                $this->transports->check($this->transports->for($account));
+            } catch (MailboxError $error) {
+                if (! $error->isAboutTheAccount()) {
+                    $account->update(['checked_at' => now()]);
 
-                return $error->getMessage();
+                    return $error->getMessage();
+                }
+                $why = $error->getMessage();
             }
-            $why = $error->getMessage();
         }
 
         $account->checked_at = now();

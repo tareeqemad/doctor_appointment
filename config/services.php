@@ -64,6 +64,14 @@ return [
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
     ],
 
+    // Vistora's app at Microsoft (Microsoft Entra → App registrations: any organization's accounts and personal
+    // ones): a clinic on Microsoft 365 or Outlook.com signs in with Microsoft (Settings → Email), the only way
+    // Microsoft lets email be sent for it now. Redirect URI: {APP_URL}/settings/email/microsoft/callback.
+    'microsoft' => [
+        'client_id' => env('MICROSOFT_CLIENT_ID'),
+        'client_secret' => env('MICROSOFT_CLIENT_SECRET'),
+    ],
+
     'stripe' => [
         'enabled' => (bool) env('STRIPE_ENABLED', false),
         'key' => env('STRIPE_KEY'),

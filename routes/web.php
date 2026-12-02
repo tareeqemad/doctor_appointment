@@ -272,8 +272,8 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::get('email', [EmailController::class, 'show'])->name('email');
             Route::post('email/address', [EmailController::class, 'address'])->name('email.address');
             Route::post('email/connect', [EmailController::class, 'connect'])->middleware('throttle:mailbox-connect')->name('email.connect');
-            Route::post('email/google', [EmailController::class, 'google'])->name('email.google');
-            Route::get('email/google/callback', [EmailController::class, 'googleCallback'])->name('email.google.callback');
+            Route::post('email/{provider}', [EmailController::class, 'startSignIn'])->whereIn('provider', ['google', 'microsoft'])->name('email.sign-in');
+            Route::get('email/{provider}/callback', [EmailController::class, 'finishSignIn'])->whereIn('provider', ['google', 'microsoft'])->name('email.sign-in.callback');
             Route::post('email/test', [EmailController::class, 'test'])->middleware('throttle:email-test')->name('email.test');
             Route::post('email/on', [EmailController::class, 'turnOn'])->name('email.on');
             Route::post('email/check', [EmailController::class, 'check'])->middleware('throttle:mailbox-connect')->name('email.check');
