@@ -10,18 +10,24 @@ use App\Mail\PatientEmail;
 use App\Models\ClinicSettings;
 use App\Models\Patient;
 use App\Models\PatientMessage;
+use App\Services\Mail\ClinicMailbox;
+use App\Services\Mail\EmailUnavailable;
+use App\Services\Mail\MailboxError;
 use App\Support\Messaging\PatientNotice;
-use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
  * Emails a client at the address they agreed to (ChangeEmailConsent), and keeps the email (encrypted)
  * in their file, like a text: one the clinic sends on its own waits for its hours (`$politely`), one
  * that fails and had to reach them becomes a call (MarkMessageFailed). Only for someone who agreed.
+ * It goes from the clinic's own mailbox once that is on (ClinicMailbox); one the mailbox puts off
+ * (busy, out of reach) is tried again, TRIES times in all, a few minutes apart.
  */
 class EmailPatient
 {
-    public function __construct(private MarkMessageFailed $markFailed) {}
+    public const TRIES = 3;
+
+    public function __construct(private ClinicMailbox $mailbox, private MarkMessageFailed $markFailed) {}
 
     public function handle(Patient $patient, PatientNotice $notice, bool $politely = false, bool $mustReach = false, ?string $timezone = null): PatientMessage
     {
@@ -58,8 +64,17 @@ class EmailPatient
         }
 
         try {
-            $sent = Mail::to($address->email)->send(new PatientEmail($notice ?? PatientNotice::fromKept($message)));
-            $message->update(['external_message_id' => $sent?->getMessageId(), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
+            $id = $this->mailbox->send($message->organization_id, $address->email, new PatientEmail($notice ?? PatientNotice::fromKept($message)));
+            $message->update(['external_message_id' => $id, 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
+        } catch (EmailUnavailable $paused) {
+            $this->markFailed->handle($message, $paused->getMessage());
+        } catch (MailboxError $error) {
+            if ($error->isForLater() && $message->send_tries + 1 < self::TRIES) {
+                $message->update(['send_tries' => $message->send_tries + 1, 'send_after' => now()->addMinutes(5 * ($message->send_tries + 1))]);   // messages:send-queued tries again
+
+                return;
+            }
+            $this->markFailed->handle($message, "the email failed: {$error->getMessage()}");
         } catch (Throwable $failure) {
             report($failure);
             $this->markFailed->handle($message, 'the email failed to send');

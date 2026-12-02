@@ -10,7 +10,7 @@ use App\Models\Organization;
 use App\Services\Sms\TextingUnavailable;
 use App\Services\SmsService;
 use App\Support\BlindIndex;
-use App\Support\Settings\TestText;
+use App\Support\Settings\TestCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -38,7 +38,7 @@ class CrisisAlertsController extends Controller
         if (! preg_match('/^\+1\d{10}$/', $phone)) {
             throw ValidationException::withMessages(['urgent_alert_phone' => 'Enter a 10-digit US mobile number.']);
         }
-        $code = TestText::issue($request, 'crisis-alert', $phone, 'urgent_alert_phone');
+        $code = TestCode::issue($request, 'crisis-alert', $phone, 'urgent_alert_phone');
         try {
             $sms->send(tenant_id(), $phone, Organization::current()->name.": test of Vistora crisis alerts. Your code is {$code}. In a crisis, this phone gets the number to call back.");
         } catch (TextingUnavailable) {
@@ -54,13 +54,13 @@ class CrisisAlertsController extends Controller
         $phone = $request->values()['urgent_alert_phone'];
 
         if ($phone !== null && $phone !== $settings->urgent_alert_phone) {
-            if (! TestText::proves($request, 'crisis-alert', $request->input('code'), $phone)) {
+            if (! TestCode::proves($request, 'crisis-alert', $request->input('code'), $phone)) {
                 throw ValidationException::withMessages(['code' => 'Send a test text to this number and type the code it shows.']);
             }
         }
 
         $save->handle($settings, $request->values(), $request->input('version'));
-        TestText::forget($request, 'crisis-alert');
+        TestCode::forget($request, 'crisis-alert');
 
         return back()->with($phone ? 'success' : 'warning', $phone ? 'Crisis alerts go to '.phone_format($phone).'.' : 'No one is texted in a crisis now. Pulse will not take live calls until someone is.');
     }

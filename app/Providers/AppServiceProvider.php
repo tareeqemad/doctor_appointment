@@ -67,6 +67,8 @@ class AppServiceProvider extends ServiceProvider
         'pulse-connections' => 10,
         'crisis-alert-test' => 10,
         'texting-test' => 10,
+        'email-test' => 10,
+        'mailbox-connect' => 10,   // each signs in to the clinic's mail server: never so often it locks the mailbox
         'note-drafts' => 10,   // a model call each
         'sms-webhook' => 600,   // a provider posts from a few addresses, for every clinic
     ];
@@ -155,6 +157,7 @@ class AppServiceProvider extends ServiceProvider
             'clinic_settings' => Models\ClinicSettings::class,
             'client_payment' => Models\ClientPayment::class,
             'clinic_messaging_account' => Models\ClinicMessagingAccount::class,
+            'clinic_email_account' => Models\ClinicEmailAccount::class,
             'clinic_payment_account' => Models\ClinicPaymentAccount::class,
             'clinic_phone_number' => Models\ClinicPhoneNumber::class,
             'constant' => Models\Constant::class,

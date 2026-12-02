@@ -1,0 +1,225 @@
+<?php
+
+namespace App\Http\Controllers\Settings;
+
+use App\Actions\Email\CheckEmail;
+use App\Enums\Channel;
+use App\Enums\ConnectionStatus;
+use App\Enums\Direction;
+use App\Enums\MailboxSignIn;
+use App\Enums\MessageStatus;
+use App\Enums\SmtpSecurity;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\ChooseMailboxAddressRequest;
+use App\Http\Requests\Settings\ConnectMailboxRequest;
+use App\Http\Requests\Settings\SendEmailTestRequest;
+use App\Http\Requests\Settings\TurnOnEmailRequest;
+use App\Mail\MailboxTest;
+use App\Models\ClinicEmailAccount;
+use App\Models\ClinicSettings;
+use App\Models\Organization;
+use App\Models\PatientMessage;
+use App\Services\Mail\ClinicMailbox;
+use App\Services\Mail\MailboxError;
+use App\Services\Mail\MailboxProviders;
+use App\Services\Mail\MailboxTransports;
+use App\Support\Settings\TestCode;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+
+/**
+ * Settings → Email: the clinic's own mailbox, which its emails to clients go from. Set up in steps:
+ * the address (its provider found from the domain), its password and server (filled in for the
+ * provider, and kept only once the server takes the sign-in), a test email and the BAA, on. Then
+ * watched: on, or paused with why. Until it's on, emails go from Vistora.
+ */
+class EmailController extends Controller
+{
+    /** The address chosen and the provider found for it, until the mailbox is connected (this session only). */
+    private const DRAFT = 'settings.email.draft';
+
+    public function __construct(private MailboxProviders $providers, private MailboxTransports $transports) {}
+
+    public function show(Request $request): Response
+    {
+        $account = ClinicEmailAccount::with('baaConfirmedBy:id,name')->first();
+        $draft = $request->session()->get(self::DRAFT);
+        $step = match (true) {
+            $request->query('change') === 'address' || ($account === null && $draft === null) => 'address',
+            $draft !== null => 'connect',
+            $account->status === ConnectionStatus::Off => 'turn_on',
+            default => 'on',
+        };
+        $address = $draft['address'] ?? $account?->address;
+
+        return Inertia::render('settings/Email', [
+            'step' => $step,
+            'draft' => [
+                'address' => $address ?? '',
+                'sender_name' => $draft['sender_name'] ?? $account?->sender_name ?? ClinicSettings::current()->messageName(),
+            ],
+            'provider' => match (true) {
+                $draft !== null => $draft['provider'],
+                $account !== null => $this->providers->byKey($account->provider, $account->address),
+                default => null,
+            },
+            'account' => $account ? [
+                'address' => $account->address,
+                'from' => $account->from(),
+                'server' => $account->sign_in === MailboxSignIn::Password ? "{$account->smtp_host}:{$account->smtp_port} · {$account->smtp_security->label()}" : null,
+                'smtp' => $account->sign_in === MailboxSignIn::Password ? ['host' => $account->smtp_host, 'port' => $account->smtp_port, 'security' => $account->smtp_security->value, 'username' => $account->username] : null,
+                'status' => badge($account->status),
+                'paused_reason' => $account->paused_reason,
+                'checked' => $account->checked_at?->diffForHumans(),
+                'baa' => $account->baa_confirmed_at ? collect([$account->baaConfirmedBy?->name, $account->baa_confirmed_at->setTimezone(Organization::current()->timezone)->format('M j, Y')])->filter()->join(', ') : null,
+            ] : null,
+            'securities' => SmtpSecurity::options(),
+            'month' => $account === null || $account->status === ConnectionStatus::Off ? null : $this->thisMonth(),
+            'testSentTo' => TestCode::pendingFor($request, 'email'),
+        ]);
+    }
+
+    /** The address and name: the provider is found from the domain, so the next step asks only for what it needs. */
+    public function address(ChooseMailboxAddressRequest $request): RedirectResponse
+    {
+        $request->session()->put(self::DRAFT, [
+            ...$request->only('address', 'sender_name'),
+            'provider' => $this->providers->forAddress($request->input('address')),
+        ]);
+
+        return to_route('settings.email');
+    }
+
+    /**
+     * Signs in to the mail server before anything is kept: on a server out of reach, the other usual
+     * port and encryption are tried too. A new address starts over (a test and the BAA again); a new
+     * password for the same one keeps it as it was, and a paused one comes back on.
+     */
+    public function connect(ConnectMailboxRequest $request, CheckEmail $check): RedirectResponse
+    {
+        $account = ClinicEmailAccount::first();
+        $draft = $request->session()->get(self::DRAFT) ?? ($account ? ['address' => $account->address, 'sender_name' => $account->sender_name, 'provider' => $this->providers->byKey($account->provider, $account->address)] : null);
+        abort_if($draft === null, 409, 'Choose the address first.');
+
+        $server = $this->signIn($request->input('smtp_host'), (int) $request->input('smtp_port'), SmtpSecurity::from($request->input('smtp_security')), $request->input('username'), $request->input('password'));
+
+        $account ??= new ClinicEmailAccount;
+        if ($account->exists && $account->address !== $draft['address']) {
+            $account->fill(['status' => ConnectionStatus::Off, 'paused_reason' => null, 'baa_confirmed_at' => null, 'baa_confirmed_by_user_id' => null]);
+        }
+        $account->fill([
+            'sign_in' => MailboxSignIn::Password,
+            'provider' => $draft['provider']['key'],
+            'address' => $draft['address'],
+            'sender_name' => $draft['sender_name'],
+            'smtp_host' => $request->input('smtp_host'),
+            ...$server,
+            'username' => $request->input('username'),
+            'secret' => $request->input('password'),
+            'checked_at' => now(),
+        ])->save();
+        $request->session()->forget(self::DRAFT);
+        if ($account->status === ConnectionStatus::Paused) {
+            $check->handle($account);
+        }
+
+        return to_route('settings.email')->with('success', "Connected to {$account->address}.");
+    }
+
+    /** A code by email, from the mailbox itself: email goes on only once it arrived. */
+    public function test(SendEmailTestRequest $request, ClinicMailbox $mailbox): RedirectResponse
+    {
+        $account = ClinicEmailAccount::firstOrFail();
+        $code = TestCode::issue($request, 'email', $request->input('to'), 'to');
+        try {
+            $mailbox->mailerFor($account)->to($request->input('to'))->send((new MailboxTest(Organization::current()->name, $code))->from($account->address, $account->sender_name));
+        } catch (TransportExceptionInterface $failure) {
+            throw ValidationException::withMessages(['to' => 'The test didn’t go: '.MailboxError::from($failure)->getMessage()]);
+        }
+
+        return back()->with('success', "Test email sent to {$request->input('to')}. Type the code it shows (look in spam too).");
+    }
+
+    public function turnOn(TurnOnEmailRequest $request): RedirectResponse
+    {
+        if (! TestCode::proves($request, 'email', $request->input('code'))) {
+            throw ValidationException::withMessages(['code' => "That isn't the code from the test email (or it's over 10 minutes old)."]);
+        }
+        $account = ClinicEmailAccount::firstOrFail();
+        $isFree = $this->providers->byKey($account->provider, $account->address)['free'];
+        if (! $isFree && ! $request->boolean('has_baa')) {
+            throw ValidationException::withMessages(['has_baa' => "Emails carry clients' appointments: confirm your BAA with your email provider first."]);
+        }
+
+        $account->update(['status' => ConnectionStatus::On, 'paused_reason' => null, 'baa_confirmed_at' => $isFree ? null : now(), 'baa_confirmed_by_user_id' => $isFree ? null : $request->user()->id]);
+        TestCode::forget($request, 'email');
+
+        return to_route('settings.email')->with('success', "Email is on: clients’ emails go from {$account->address} from now on.");
+    }
+
+    /** Signs in again now: on again once it can. */
+    public function check(CheckEmail $check): RedirectResponse
+    {
+        $why = $check->handle(ClinicEmailAccount::firstOrFail());
+
+        return back()->with($why ? 'warning' : 'success', $why ?? 'Your mailbox signs in: all good.');
+    }
+
+    /** Forgets the mailbox and its password: emails go from Vistora again. Nothing changes in the mailbox. */
+    public function destroy(Request $request): RedirectResponse
+    {
+        ClinicEmailAccount::query()->delete();
+        $request->session()->forget(self::DRAFT);
+
+        return to_route('settings.email')->with('success', 'Your mailbox is disconnected: emails go from Vistora until one is on again.');
+    }
+
+    /**
+     * The server takes this sign-in, as given or on the other usual port and encryption when it can't
+     * be reached as given.
+     *
+     * @return array{smtp_port: int, smtp_security: SmtpSecurity} where it signed in
+     *
+     * @throws ValidationException why it didn't, on the field to change
+     */
+    private function signIn(string $host, int $port, SmtpSecurity $security, string $username, string $password): array
+    {
+        $other = $security === SmtpSecurity::Ssl ? SmtpSecurity::Tls : SmtpSecurity::Ssl;
+        $tries = [[$port, $security], ...($port === $security->port() ? [[$other->port(), $other]] : [])];
+
+        foreach ($tries as $i => [$tryPort, $trySecurity]) {
+            try {
+                $this->transports->check($this->transports->smtp($host, $tryPort, $trySecurity, $username, $password));
+
+                return ['smtp_port' => $tryPort, 'smtp_security' => $trySecurity];
+            } catch (MailboxError $error) {
+                if ($error->isSignInRefused()) {
+                    throw ValidationException::withMessages(['password' => $error->getMessage()]);
+                }
+                if (! $error->isForLater()) {
+                    throw ValidationException::withMessages(['smtp_host' => $error->getMessage()]);
+                }
+                if ($i === count($tries) - 1) {
+                    throw ValidationException::withMessages(['smtp_host' => count($tries) > 1
+                        ? "Couldn’t reach {$host} on port {$port} or {$tryPort}: check the server name with your email provider, or try again in a few minutes."
+                        : $error->getMessage()]);
+                }
+            }
+        }
+
+        throw ValidationException::withMessages(['smtp_host' => 'The mail server didn’t answer.']);   // never reached: the last try throws
+    }
+
+    /** @return array{sent: int, failed: int} this month's emails to clients */
+    private function thisMonth(): array
+    {
+        $counts = PatientMessage::query()->where('channel', Channel::Email)->where('direction', Direction::Outbound)->where('created_at', '>=', now()->startOfMonth())
+            ->toBase()->selectRaw('status, count(*) AS n')->groupBy('status')->pluck('n', 'status');
+
+        return ['sent' => (int) $counts->sum(), 'failed' => (int) ($counts[MessageStatus::Failed->value] ?? 0)];
+    }
+}

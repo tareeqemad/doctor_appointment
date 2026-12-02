@@ -1,7 +1,7 @@
 <!--
     Every page starts with this: browser title, then either a full header or a slim trail.
     Flash messages from the server (redirect()->with('success', '…')) are shown as toasts. A clinic
-    admin sees a notice above every page while the clinic's texting is paused (textingPaused).
+    admin sees a notice above every page while one of the clinic's own accounts is paused (connectionsPaused).
 
     Full header (dashboards, detail pages): title, one line of context, actions on the right.
         <AppPage title="Overview" subtitle="Tuesday, December 1">
@@ -32,18 +32,18 @@ defineProps({
 
 useFlashToasts();
 
-/** The clinic's texting paused: its admins see why on every page, until it's back on. */
+/** The clinic's own accounts that paused (texting, email): its admins see why on every page, until they're back on. */
 const page = usePage();
-const textingPaused = computed(() => page.props.textingPaused);
+const connectionsPaused = computed(() => page.props.connectionsPaused ?? []);
 </script>
 
 <template>
     <Head :title="title" />
 
-    <div v-if="textingPaused" class="notice is-inline tone-danger mb-3" role="alert">
-        <i class="ti ti-message-off" aria-hidden="true"></i>
-        <span><b>Texting is paused.</b> {{ textingPaused }} Clients get email or a call meanwhile.</span>
-        <Link href="/settings/texting" class="plain-link">Fix it</Link>
+    <div v-for="paused in connectionsPaused" :key="paused.href" class="notice is-inline tone-danger mb-3" role="alert">
+        <i :class="['ti', paused.icon]" aria-hidden="true"></i>
+        <span><b>{{ paused.what }}</b> {{ paused.why }} {{ paused.meanwhile }}</span>
+        <Link :href="paused.href" class="plain-link">Fix it</Link>
     </div>
 
     <div v-if="trail" class="page-bar">

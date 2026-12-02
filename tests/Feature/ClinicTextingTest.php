@@ -4,18 +4,18 @@ namespace Tests\Feature;
 
 use App\Actions\Agent\AlertClinician;
 use App\Actions\Messages\TextPatient;
+use App\Enums\ConnectionStatus;
 use App\Enums\MessageStatus;
 use App\Enums\NumberRegistration;
 use App\Enums\TaskType;
-use App\Enums\TextingStatus;
 use App\Models\ClinicMessagingAccount;
 use App\Models\ClinicPhoneNumber;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\Task;
+use App\Notifications\ConnectionNeedsAttention;
 use App\Notifications\CrisisAlert;
-use App\Notifications\TextingNeedsAttention;
 use App\Services\Sms\TwilioWebhooks;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -76,11 +76,11 @@ class ClinicTextingTest extends TestCase
         ], $overrides));
     }
 
-    private function connected(TextingStatus $status = TextingStatus::On): ClinicMessagingAccount
+    private function connected(ConnectionStatus $status = ConnectionStatus::On): ClinicMessagingAccount
     {
         $number = ClinicPhoneNumber::create(['organization_id' => $this->clinic->id, 'number' => '+18015550100', 'provider_sid' => self::NUMBER_SID]);
 
-        return ClinicMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN, 'phone_number_id' => $number->id, 'status' => $status, 'paused_reason' => $status === TextingStatus::Paused ? 'Balance' : null, 'baa_confirmed_at' => now()]);
+        return ClinicMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN, 'phone_number_id' => $number->id, 'status' => $status, 'paused_reason' => $status === ConnectionStatus::Paused ? 'Balance' : null, 'baa_confirmed_at' => now()]);
     }
 
     public function test_until_texting_is_on_no_one_is_texted_and_what_must_reach_them_becomes_a_call(): void
@@ -113,7 +113,7 @@ class ClinicTextingTest extends TestCase
         $this->post('/settings/texting/on', ['code' => $code[1]])->assertSessionHasErrors('has_baa');
         $this->post('/settings/texting/on', ['code' => '000000', 'has_baa' => true])->assertSessionHasErrors('code');
         $this->post('/settings/texting/on', ['code' => $code[1], 'has_baa' => true])->assertSessionHas('success');
-        $this->assertSame(TextingStatus::On, ClinicMessagingAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::On, ClinicMessagingAccount::sole()->status);
         $this->assertNotNull($this->client->reachablePhone());
     }
 
@@ -131,12 +131,12 @@ class ClinicTextingTest extends TestCase
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/Messages.json') && $request['From'] === '+18015550100' && $request['StatusCallback'] === 'https://app.vistora.test/api/sms/twilio/status');
 
         $this->assertSame(MessageStatus::Failed, app(TextPatient::class)->handle($this->client, 'Calm Mind: another.')->status);
-        $this->assertSame([TextingStatus::Paused, "Twilio didn't accept the Account SID and Auth Token."], [ClinicMessagingAccount::sole()->status, ClinicMessagingAccount::sole()->paused_reason]);
+        $this->assertSame([ConnectionStatus::Paused, "Twilio didn't accept the Account SID and Auth Token."], [ClinicMessagingAccount::sole()->status, ClinicMessagingAccount::sole()->paused_reason]);
         $this->assertNull($this->client->reachablePhone());   // email or a call meanwhile
-        Notification::assertSentTo(auth()->user(), TextingNeedsAttention::class, fn (TextingNeedsAttention $mail) => $mail->headline === 'texting is paused');
+        Notification::assertSentTo(auth()->user(), ConnectionNeedsAttention::class, fn (ConnectionNeedsAttention $mail) => $mail->headline === 'texting is paused');
 
         $this->post('/settings/texting/check')->assertSessionHas('success');
-        $this->assertSame(TextingStatus::On, ClinicMessagingAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::On, ClinicMessagingAccount::sole()->status);
         $this->assertSame(4218, ClinicMessagingAccount::sole()->balance_cents);
         $this->assertSame(NumberRegistration::Registered, ClinicPhoneNumber::sole()->registration);
     }
@@ -150,8 +150,8 @@ class ClinicTextingTest extends TestCase
         $this->artisan('texting:check')->assertSuccessful();
         $this->artisan('texting:check')->assertSuccessful();   // still low: not told again
 
-        Notification::assertSentToTimes(auth()->user(), TextingNeedsAttention::class, 1);
-        $this->assertSame(TextingStatus::On, ClinicMessagingAccount::sole()->status);
+        Notification::assertSentToTimes(auth()->user(), ConnectionNeedsAttention::class, 1);
+        $this->assertSame(ConnectionStatus::On, ClinicMessagingAccount::sole()->status);
     }
 
     public function test_a_number_not_registered_for_business_texting_says_so(): void
@@ -183,7 +183,7 @@ class ClinicTextingTest extends TestCase
         $this->twilio([self::API.'/Balance.json' => Http::response(['balance' => '0.00', 'currency' => 'USD'])]);
 
         $this->post('/settings/texting/check')->assertSessionHas('warning', 'The Twilio balance ran out: add funds in Twilio.');
-        $this->assertSame(TextingStatus::Paused, ClinicMessagingAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::Paused, ClinicMessagingAccount::sole()->status);
     }
 
     public function test_twilio_posts_are_signed_with_the_clinics_own_token(): void
@@ -227,7 +227,7 @@ class ClinicTextingTest extends TestCase
         $this->client->phones()->sole()->update(['can_receive_sms' => true]);   // a STOP Twilio heard and we didn't
         $this->assertSame(MessageStatus::Failed, app(TextPatient::class)->handle($this->client, 'Calm Mind: a reminder.')->status);
         $this->assertFalse($this->client->phones()->sole()->fresh()->can_receive_sms);   // never tried again
-        $this->assertSame(TextingStatus::On, $account->fresh()->status);   // one person's choice, not the account
+        $this->assertSame(ConnectionStatus::On, $account->fresh()->status);   // one person's choice, not the account
     }
 
     public function test_a_number_another_clinic_uses_cant_be_chosen(): void

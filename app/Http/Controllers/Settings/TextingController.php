@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Settings;
 
 use App\Actions\Texting\CheckTexting;
 use App\Enums\Channel;
+use App\Enums\ConnectionStatus;
 use App\Enums\Direction;
 use App\Enums\MessageStatus;
-use App\Enums\TextingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ChooseTextingNumberRequest;
 use App\Http\Requests\Settings\ConnectTextingRequest;
@@ -18,7 +18,7 @@ use App\Models\Organization;
 use App\Models\PatientMessage;
 use App\Services\Sms\TwilioClient;
 use App\Services\Sms\TwilioError;
-use App\Support\Settings\TestText;
+use App\Support\Settings\TestCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -38,7 +38,7 @@ class TextingController extends Controller
         $step = match (true) {
             $account === null => 'connect',
             $request->query('change') === 'number' || $account->phone_number_id === null => 'number',
-            $account->status === TextingStatus::Off => 'turn_on',
+            $account->status === ConnectionStatus::Off => 'turn_on',
             default => 'on',
         };
 
@@ -58,8 +58,8 @@ class TextingController extends Controller
                 'baa' => $account->baa_confirmed_at ? "{$account->baaConfirmedBy?->name}, {$account->baa_confirmed_at->setTimezone(Organization::current()->timezone)->format('M j, Y')}" : null,
             ] : null,
             'numbers' => $step === 'number' ? $this->numbers($account) : null,
-            'month' => $account?->status === TextingStatus::Off ? null : $this->thisMonth(),
-            'testSentTo' => ($phone = TestText::pendingFor($request, 'texting')) ? phone_format($phone) : null,
+            'month' => $account?->status === ConnectionStatus::Off ? null : $this->thisMonth(),
+            'testSentTo' => ($phone = TestCode::pendingFor($request, 'texting')) ? phone_format($phone) : null,
         ]);
     }
 
@@ -74,7 +74,7 @@ class TextingController extends Controller
 
         $account = ClinicMessagingAccount::firstOrNew();
         if ($account->exists && $account->account_sid !== $request->input('account_sid')) {
-            $account->fill(['phone_number_id' => null, 'status' => TextingStatus::Off, 'paused_reason' => null, 'baa_confirmed_at' => null, 'baa_confirmed_by_user_id' => null]);
+            $account->fill(['phone_number_id' => null, 'status' => ConnectionStatus::Off, 'paused_reason' => null, 'baa_confirmed_at' => null, 'baa_confirmed_by_user_id' => null]);
         }
         $account->fill([...$request->only('account_sid', 'auth_token'), 'account_name' => $twilio['name']])->save();
         $check->handle($account);   // a paused account whose token was the trouble comes back on
@@ -111,7 +111,7 @@ class TextingController extends Controller
     {
         $account = ClinicMessagingAccount::with('phoneNumber')->firstOrFail();
         abort_if($account->phoneNumber === null, 409, 'Choose a number first.');
-        $code = TestText::issue($request, 'texting', $request->input('phone'), 'phone');
+        $code = TestCode::issue($request, 'texting', $request->input('phone'), 'phone');
         try {
             TwilioClient::for($account)->send($account->phoneNumber->number, $request->input('phone'), Organization::current()->name.": your Vistora texting test code is {$code}.");
         } catch (TwilioError $error) {
@@ -123,14 +123,14 @@ class TextingController extends Controller
 
     public function turnOn(TurnOnTextingRequest $request): RedirectResponse
     {
-        if (! TestText::proves($request, 'texting', $request->input('code'))) {
+        if (! TestCode::proves($request, 'texting', $request->input('code'))) {
             throw ValidationException::withMessages(['code' => "That isn't the code from the test text (or it's over 10 minutes old)."]);
         }
 
         $account = ClinicMessagingAccount::firstOrFail();
         abort_if($account->phone_number_id === null, 409, 'Choose a number first.');
-        $account->update(['status' => TextingStatus::On, 'paused_reason' => null, 'baa_confirmed_at' => now(), 'baa_confirmed_by_user_id' => $request->user()->id]);
-        TestText::forget($request, 'texting');
+        $account->update(['status' => ConnectionStatus::On, 'paused_reason' => null, 'baa_confirmed_at' => now(), 'baa_confirmed_by_user_id' => $request->user()->id]);
+        TestCode::forget($request, 'texting');
 
         return to_route('settings.texting')->with('success', 'Texting is on: messages go by text from now on.');
     }

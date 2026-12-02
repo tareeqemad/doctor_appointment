@@ -16,9 +16,8 @@
     margin: 0;
 }
 .notice.is-inline {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.6rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;   /* icon, what to read, the link: one row however long the words */
+    gap: 0.6rem;
     align-items: center;
     padding: 0.6rem 0.9rem;
 }

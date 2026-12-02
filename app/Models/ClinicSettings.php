@@ -92,13 +92,13 @@ class ClinicSettings extends Model
         return now()->subDays($this->note_due_days + 1);
     }
 
-    /** The clinic the request works in. */
     /** The name the clinic's messages to clients start with: its short message name, else its name. */
     public function messageName(): string
     {
         return $this->message_name ?: Organization::findOrFail($this->organization_id)->name;
     }
 
+    /** The clinic the request works in. */
     public static function current(): self
     {
         return self::for(tenant_id() ?? throw new RuntimeException('No clinic: settings need a tenant.'));

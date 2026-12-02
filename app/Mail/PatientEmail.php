@@ -11,8 +11,8 @@ use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * A clinic's email to a client who agreed to its emails (MessagePatient): its words, a button for the
- * private link, and for a session, its calendar entry as it is now. From the platform's address, in the
- * clinic's name.
+ * private link, and for a session, its calendar entry as it is now. From the clinic's own mailbox once
+ * that is on (ClinicMailbox), with nothing of Vistora's; until then from Vistora's address.
  */
 class PatientEmail extends Mailable
 {
@@ -25,7 +25,14 @@ class PatientEmail extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'mail.patient-notice', with: ['notice' => $this->notice]);
+        // from the clinic's own mailbox (ClinicMailbox set its address): the clinic's, with nothing of Vistora's
+        $fromClinic = $this->from !== [];
+
+        return new Content(markdown: 'mail.patient-notice', with: [
+            'notice' => $this->notice,
+            'brand' => $fromClinic ? $this->notice->clinic : config('app.name'),
+            'brandUrl' => $fromClinic ? null : config('app.url'),
+        ]);
     }
 
     /** @return list<Attachment> */

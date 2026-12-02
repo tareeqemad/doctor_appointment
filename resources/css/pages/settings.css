@@ -182,6 +182,7 @@
 }
 .settings-section-body {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);   /* as wide as the section gives it: a form's own columns never push it wider */
     gap: 0.8rem;
     align-content: start;
 }

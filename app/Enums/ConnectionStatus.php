@@ -4,15 +4,15 @@ namespace App\Enums;
 
 use App\Contracts\HasBadge;
 
-/** Whether a clinic's texts go out (Settings → Texting): from its own provider account. */
-enum TextingStatus: string implements HasBadge
+/** Whether a clinic's own account at a provider sends for it (Settings → Connected accounts: texting, email). */
+enum ConnectionStatus: string implements HasBadge
 {
-    /** Connected, not turned on yet: a number, the BAA and a test text first. */
+    /** Connected, not turned on yet: a test and the BAA first. */
     case Off = 'off';
 
     case On = 'on';
 
-    /** The provider stopped sending (balance, suspended, a changed token): messages go by email or a call meanwhile. */
+    /** The provider stopped sending (balance, suspended, a changed password or token): nothing goes from it meanwhile. */
     case Paused = 'paused';
 
     public function label(): string

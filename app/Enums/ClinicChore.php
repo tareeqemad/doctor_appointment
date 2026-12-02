@@ -8,6 +8,7 @@ use App\Actions\Appointments\EscalateRequests;
 use App\Actions\Appointments\ExpireHolds;
 use App\Actions\Appointments\SendDueReminders;
 use App\Actions\Clients\QueueClientFollowUps;
+use App\Actions\Email\WatchEmail;
 use App\Actions\Messages\SendQueuedMessages;
 use App\Actions\Texting\WatchTexting;
 use Illuminate\Console\Scheduling\Event;
@@ -26,6 +27,7 @@ enum ClinicChore: string
     case PruneIdempotencyKeys = 'prune_idempotency_keys';
     case QueueClientFollowUps = 'queue_client_follow_ups';
     case CheckTexting = 'check_texting';
+    case CheckEmail = 'check_email';
 
     /** The artisan command that queues it for every clinic. */
     public function command(): string
@@ -39,6 +41,7 @@ enum ClinicChore: string
             self::PruneIdempotencyKeys => 'api:prune-idempotency-keys',
             self::QueueClientFollowUps => 'clients:queue-follow-ups',
             self::CheckTexting => 'texting:check',
+            self::CheckEmail => 'email:check',
         };
     }
 
@@ -53,6 +56,7 @@ enum ClinicChore: string
             self::PruneIdempotencyKeys => 'Delete idempotency keys (and their stored answers) that have expired',
             self::QueueClientFollowUps => 'Put the clients due a follow-up in each clinic\'s inbox',
             self::CheckTexting => "Check each clinic's Twilio account: balance, registration, paused or back on",
+            self::CheckEmail => "Sign in to each clinic's own mailbox: paused or back on",
         };
     }
 
@@ -65,6 +69,7 @@ enum ClinicChore: string
             self::PruneIdempotencyKeys => $event->dailyAt('03:17'),
             self::QueueClientFollowUps => $event->dailyAt('12:43'),   // UTC: early morning across the US, waiting when the desk opens
             self::CheckTexting => $event->hourlyAt(23),
+            self::CheckEmail => $event->dailyAt('11:37'),   // UTC: before the desk opens across the US
         };
     }
 
@@ -86,6 +91,7 @@ enum ClinicChore: string
             self::PruneIdempotencyKeys => PruneIdempotencyKeys::class,
             self::QueueClientFollowUps => QueueClientFollowUps::class,
             self::CheckTexting => WatchTexting::class,
+            self::CheckEmail => WatchEmail::class,
         })->handle();
     }
 }

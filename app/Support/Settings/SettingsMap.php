@@ -34,6 +34,7 @@ final class SettingsMap
                 self::page('visit-types', clinic_words(':Visit types'), 'ti-list-details', 'settings.visit-types.index', 'What can be booked, how long it takes, who offers it, who waits for approval.', ['appointment type', 'duration', 'length', 'telehealth', 'approval', 'new patients'], []),
             ]],
             ['key' => 'connections', 'label' => 'Connected accounts', 'icon' => 'ti-plug-connected', 'pages' => [
+                self::page('email', 'Email (your mailbox)', 'ti-mail', 'settings.email', clinic_words('Your own email address: emails to :people go from your mailbox, and replies come back to it.'), ['email', 'mailbox', 'gmail', 'outlook', 'smtp', 'sender', 'from address', 'reply', 'connect'], []),
                 self::page('texting', 'Texting (Twilio)', 'ti-message-circle', 'settings.texting', clinic_words('Your own Twilio account and number: texts to :people go from it, billed to it.'), ['twilio', 'sms', 'number', 'balance', 'baa', '10dlc', 'connect', 'texting'], []),
                 self::page('payments', 'Payments (Stripe)', 'ti-credit-card', 'settings.payments', clinic_words('Your own Stripe account: :people pay you directly, on the cards they already saved there.'), ['stripe', 'card', 'payment', 'charge', 'billing', 'invoice', 'pay'], []),
             ]],

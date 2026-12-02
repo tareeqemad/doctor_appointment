@@ -3,8 +3,8 @@
 namespace App\Support\Platform;
 
 use App\Enums\CheckState;
+use App\Enums\ConnectionStatus;
 use App\Enums\MessageStatus;
-use App\Enums\TextingStatus;
 use App\Models\ClinicMessagingAccount;
 use App\Models\DataImport;
 use App\Models\Organization;
@@ -45,7 +45,7 @@ final class SystemHealth
         $failedToday = DB::table('failed_jobs')->where('failed_at', '>=', now()->subDay())->count();
         $texts = self::failedTexts();
         $imports = self::stuckImports();
-        $pausedTexting = ClinicMessagingAccount::where('status', TextingStatus::Paused)->count();
+        $pausedTexting = ClinicMessagingAccount::where('status', ConnectionStatus::Paused)->count();
 
         $checks = [
             $scheduler, $worker, $queue,

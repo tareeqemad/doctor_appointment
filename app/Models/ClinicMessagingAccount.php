@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Enums\TextingStatus;
+use App\Enums\ConnectionStatus;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
@@ -25,7 +25,7 @@ class ClinicMessagingAccount extends Model
     {
         return [
             'auth_token' => 'encrypted',
-            'status' => TextingStatus::class,
+            'status' => ConnectionStatus::class,
             'checked_at' => 'datetime',
             'baa_confirmed_at' => 'datetime',
         ];

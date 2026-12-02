@@ -154,7 +154,7 @@ const TWILIO = {
         </SettingsSection>
 
         <SettingsSection v-if="step === 'turn_on'" title="Turn texting on" :description="`Texts go from ${account.number}. A test text first: a wrong setup should fail now, not on a reminder.`">
-            <div class="texting-turn-on">
+            <div class="connect-turn-on">
                 <form class="form-grid" novalidate @submit.prevent="sendTest">
                     <FilterField label="Your mobile, for the test" for="textingTestPhone" :error="testForm.errors.phone">
                         <input id="textingTestPhone" v-model="testForm.phone" v-autofocus class="form-control" :class="{ 'is-invalid': testForm.errors.phone }" inputmode="tel" autocomplete="tel" placeholder="(801) 555-0123" />
@@ -168,7 +168,7 @@ const TWILIO = {
                     <FilterField label="Code from the test text" for="textingCode" :error="onForm.errors.code">
                         <input id="textingCode" v-model="onForm.code" class="form-control" :class="{ 'is-invalid': onForm.errors.code }" inputmode="numeric" maxlength="6" autocomplete="one-time-code" :disabled="!testSentTo" :placeholder="testSentTo ? `Sent to ${testSentTo}` : 'Send the test first'" />
                     </FilterField>
-                    <label class="form-check is-wide texting-baa">
+                    <label class="form-check is-wide connect-baa">
                         <input v-model="onForm.has_baa" type="checkbox" class="form-check-input" />
                         <span>
                             We have a signed BAA with Twilio for this account, and its project is marked HIPAA.
