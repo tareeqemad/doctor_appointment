@@ -7,6 +7,7 @@ use App\Actions\Clients\QueueClientFollowUps;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\AppointmentStatus;
 use App\Enums\PatientStatus;
+use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Appointment;
@@ -224,6 +225,8 @@ class ClientJourneyTest extends TestCase
         $someoneElses = Task::factory()->create(['organization_id' => $this->clinic->id, 'work_queue_id' => WorkQueue::frontDesk($this->clinic->id)->id, 'patient_id' => $this->client()->id, 'task_type' => TaskType::Callback, 'title' => 'Other', 'status' => TaskStatus::Open]);
 
         $this->postJson("/inbox/tasks/{$call->ulid}")->assertJsonPath('can_end_care', true);
+        $crisis = Task::factory()->create(['organization_id' => $this->clinic->id, 'patient_id' => $client->id, 'title' => 'In crisis', 'priority' => TaskPriority::Stat]);
+        $this->postJson("/inbox/tasks/{$crisis->ulid}")->assertJsonPath('can_end_care', false);   // a call for help is never answered by ending care
         $this->delete("/patients/{$client->ulid}/care", ['reason' => 'cost', 'task' => $someoneElses->ulid])->assertSessionHas('success');
         $this->assertTrue($someoneElses->fresh()->isOpen());   // only an item of theirs closes
 

@@ -125,7 +125,7 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                             <td v-if="canNudge" class="journey-outreach">
                                 <span v-if="row.outreach?.open" class="journey-in-inbox"><i class="ti ti-inbox" aria-hidden="true"></i> {{ row.outreach.text }}</span>
                                 <template v-else>
-                                    <ActionButton action="send" size="sm" :disabled="sending === row.ulid" @click="reachOut(row)">Reach out</ActionButton>
+                                    <ActionButton action="send" size="sm" :disabled="sending === row.ulid" @click="reachOut(row)">Add to call list</ActionButton>
                                     <small v-if="row.outreach" class="text-muted">Last: {{ row.outreach.text }}</small>
                                 </template>
                                 <template v-if="stage === 'follow_up' && canEndCare">

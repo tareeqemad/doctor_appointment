@@ -436,6 +436,12 @@ watch(
                                 </div>
                             </header>
 
+                            <!-- someone in crisis: the call comes first, one tap on a phone -->
+                            <a v-if="detail.priority === 'stat' && !detail.done && (detail.callback_tel || detail.patient?.phone)" :href="`tel:${detail.callback_tel ?? detail.patient.phone}`" class="inbox-crisis-call">
+                                <i class="ti ti-phone-call" aria-hidden="true"></i>
+                                <span>Call {{ detail.patient?.name ?? 'them' }} now<small>{{ detail.callback_phone ?? detail.patient.phone }}</small></span>
+                            </a>
+
                             <dl v-if="detail.patient || detail.callback_phone" class="visit-facts inbox-facts">
                                 <template v-if="detail.patient">
                                     <dt>Patient</dt>

@@ -702,3 +702,29 @@
     color: var(--text-muted);
     font-size: 0.82rem;
 }
+
+/* a crisis: one big call button above everything else in the item */
+.inbox-crisis-call {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding: 0.8rem 1rem;
+    border-radius: var(--app-radius);
+    background: rgb(var(--danger-rgb));
+    color: #fff;
+    font-weight: 600;
+}
+.inbox-crisis-call:hover {
+    background: color-mix(in srgb, rgb(var(--danger-rgb)) 88%, #000);
+    color: #fff;
+    text-decoration: none;
+}
+.inbox-crisis-call .ti {
+    font-size: 1.4rem;
+}
+.inbox-crisis-call small {
+    display: block;
+    font-weight: 400;
+    opacity: 0.9;
+}
