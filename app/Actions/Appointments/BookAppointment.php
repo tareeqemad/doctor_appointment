@@ -20,6 +20,7 @@ use App\Models\Location;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Services\AvailabilityService;
+use App\Support\Messaging\ClientTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -155,7 +156,8 @@ class BookAppointment
     {
         $settings = ClinicSettings::for($appointment->organization_id);
         $hours = $settings->reminder_hours;
-        $at = $hours > 0 ? $settings->lastTextingMoment($appointment->starts_at->copy()->subHours($hours), $appointment->location->timezone) : null;
+        // within the clinic's hours where its contact is (a client in another state isn't woken an hour early)
+        $at = $hours > 0 ? $settings->lastTextingMoment($appointment->starts_at->copy()->subHours($hours), ClientTime::zone($appointment->patient, $appointment->location->timezone)) : null;
 
         if ($at?->isFuture() && ! $appointment->reminders()->where('status', ReminderStatus::Scheduled)->exists()) {   // one at a time (the database holds it)
             $appointment->reminders()->create(['scheduled_at' => $at, 'status' => ReminderStatus::Scheduled]);

@@ -12,6 +12,7 @@ use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\PatientMessage;
+use App\Support\Messaging\ClientTime;
 use App\Support\Messaging\PatientNotice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -84,14 +85,15 @@ class MessageAboutAppointment
         $isContact = $person->id === $appointment->patient_id;
         $mustReach = $isContact && (in_array($kind, self::MUST_REACH, true) || ($kind === self::BOOKED && $appointment->approved_at !== null));
 
-        return $this->messagePatient->handle($person, $this->notice($appointment, $person, $kind), politely: $politely, mustReach: $mustReach, timezone: $appointment->location->timezone);
+        // waiting, if it must, for the clinic's hours where they are
+        return $this->messagePatient->handle($person, $this->notice($appointment, $person, $kind), politely: $politely, mustReach: $mustReach, timezone: ClientTime::zone($person, $appointment->location->timezone));
     }
 
     /** What this person is told, once: a text and an email are both made from it. */
     private function notice(Appointment $appointment, Patient $person, string $kind): PatientNotice
     {
         $clinic = Organization::findOrFail($appointment->organization_id)->name;
-        $when = $appointment->localStart()->format('D, M j \a\t g:i A');
+        $when = ClientTime::say($appointment->starts_at, $person, $appointment->location->timezone);   // their time, not the clinic's
         $with = $appointment->provider->full_name;
         $video = $appointment->visit_mode === VisitMode::Telehealth && $appointment->provider->telehealth_url ? " Video room: {$appointment->provider->telehealth_url}" : '';
         // the contact confirms, cancels or moves; a partner or family member confirms they're coming

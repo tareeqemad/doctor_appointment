@@ -189,4 +189,23 @@ class VisitTextsTest extends TestCase
         $this->get($link)->assertNotFound();
         $this->get('/v/'.str_repeat('x', 40))->assertNotFound();
     }
+
+    public function test_a_client_in_another_state_reads_their_own_time_and_is_texted_in_their_hours(): void
+    {
+        $this->patient->addresses()->create(['organization_id' => $this->clinic->id, 'address_type' => 'home', 'state' => 'CA', 'is_primary' => true]);
+        $this->setClinicSettings($this->clinic, ['texts_from' => '09:00']);
+
+        $visit = $this->book('2027-03-03 10:00');   // 10 AM in Utah
+
+        $this->assertStringContainsString('Wed, Mar 3 at 9:00 AM PST', PatientMessage::sole()->body);   // their time, the zone named
+        // the reminder a day before: 10 AM Utah is 9 AM in California, the first moment of the clinic's hours there
+        $this->assertTrue($visit->reminders()->sole()->scheduled_at->equalTo(CarbonImmutable::parse('2027-03-02 09:00', 'America/Los_Angeles')));
+    }
+
+    public function test_a_client_with_no_address_reads_the_clinics_time_unlabelled(): void
+    {
+        $this->book('2027-03-03 10:00');
+
+        $this->assertStringContainsString('Wed, Mar 3 at 10:00 AM with', PatientMessage::sole()->body);
+    }
 }

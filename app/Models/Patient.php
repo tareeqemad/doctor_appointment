@@ -61,6 +61,14 @@ class Patient extends Model
     }
 
     /** The number to text: one the patient allowed texts on, the primary one first. */
+    /** Their time zone, from the state of their main address (config ui.us_state_timezones); null when it isn't known. */
+    public function timezone(): ?string
+    {
+        $state = $this->addresses()->orderByDesc('is_primary')->value('state');
+
+        return $state ? config("ui.us_state_timezones.{$state}") : null;
+    }
+
     /** The address the patient agreed to get the clinic's emails at (their main one first), or null. */
     public function emailableAddress(): ?PatientEmail
     {

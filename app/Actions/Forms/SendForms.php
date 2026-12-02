@@ -13,6 +13,7 @@ use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\PatientForm;
 use App\Models\PatientMessage;
+use App\Support\Messaging\ClientTime;
 use App\Support\Messaging\PatientNotice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,7 @@ class SendForms
     /** One message with their link, to fill in everything still open: a text, or an email for someone who agreed to them. */
     public function tell(Patient $person, ?Appointment $before = null): ?PatientMessage
     {
-        $when = $before ? ' before your '.clinic_words(':visit').' on '.$before->localStart()->format('D, M j') : '';
+        $when = $before ? ' before your '.clinic_words(':visit').' on '.ClientTime::say($before->starts_at, $person, $before->location->timezone, 'D, M j') : '';
 
         return $this->messagePatient->handle($person, new PatientNotice(
             clinic: Organization::findOrFail($person->organization_id)->name,

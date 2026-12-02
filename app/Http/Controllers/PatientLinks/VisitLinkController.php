@@ -15,6 +15,7 @@ use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\PatientAccessToken;
 use App\Services\AvailabilityService;
+use App\Support\Messaging\ClientTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -39,7 +40,7 @@ class VisitLinkController extends Controller
             'clinic' => $clinic->name,
             'visit' => [
                 'first_name' => $link->patient->preferred_name ?: $link->patient->first_name,
-                'when' => $visit->localStart()->format('l, F j \a\t g:i A'),
+                'when' => ClientTime::say($visit->starts_at, $link->patient, $visit->location->timezone, 'l, F j \a\t g:i A'),   // their time
                 'with' => $visit->provider->display_name,
                 'where' => $visit->visit_mode->placeForPatients($visit->location),
                 'video_url' => $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,
@@ -93,7 +94,7 @@ class VisitLinkController extends Controller
 
         return response()->json($availability->slots($visit->appointmentType, $day, $day->addDay(), Actor::PatientLink, collect([$visit->provider]), $visit->location)
             ->reject(fn (array $slot) => $slot['starts_at']->equalTo($visit->starts_at))
-            ->map(fn (array $slot) => ['starts_at' => $slot['starts_at']->toIso8601String(), 'time' => $slot['starts_at']->setTimezone($visit->location->timezone)->format('g:i A')])
+            ->map(fn (array $slot) => ['starts_at' => $slot['starts_at']->toIso8601String(), 'time' => ClientTime::say($slot['starts_at'], $link->patient, $visit->location->timezone, 'g:i A')])
             ->values());
     }
 

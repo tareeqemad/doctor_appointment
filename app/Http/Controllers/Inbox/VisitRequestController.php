@@ -83,7 +83,7 @@ class VisitRequestController extends Controller
                 'when' => $time['starts_at']->setTimezone($time['location']->timezone)->format('D, M j g:i A'),
                 'with' => $time['provider']->full_name,
             ])->values(),
-            'message' => $times->isEmpty() ? null : TextOpenTimes::message(Organization::current()->name, $times, '[link]'),
+            'message' => $times->isEmpty() ? null : TextOpenTimes::message(Organization::current()->name, $times, '[link]', for: $appointment->patient),   // as they'll read it
         ]);
     }
 

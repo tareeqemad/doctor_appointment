@@ -42,7 +42,7 @@ class TextTimesController extends Controller
                 'when' => $time['starts_at']->setTimezone($time['location']->timezone)->format('D, M j g:i A'),
                 'with' => $time['provider']->full_name,
             ])->values(),
-            'message' => $times->isEmpty() ? null : TextOpenTimes::message(Organization::current()->name, $times, '[link]', $request->boolean('tried_calling')),
+            'message' => $times->isEmpty() ? null : TextOpenTimes::message(Organization::current()->name, $times, '[link]', $request->boolean('tried_calling'), $task->patient),   // as they'll read it
         ]);
     }
 

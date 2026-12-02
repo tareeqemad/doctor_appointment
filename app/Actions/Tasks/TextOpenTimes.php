@@ -12,11 +12,13 @@ use App\Models\AppointmentType;
 use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\Provider;
 use App\Models\SlotOffer;
 use App\Models\Task;
 use App\Services\TimesToOffer;
+use App\Support\Messaging\ClientTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -56,7 +58,7 @@ class TextOpenTimes
 
         $token = Str::random(40);
         // the patient gets the whole time to pick: counted from when the text goes (after the night, when it waits)
-        $zone = $times->first()['location']->timezone;   // where the patient would come: their night
+        $zone = ClientTime::zone($task->patient, $times->first()['location']->timezone);   // where the patient is: their night
         $sentAt = $politely ? ClinicSettings::current()->nextTextingMoment(now(), $zone) : now();
         $offers = DB::transaction(function () use ($task, $type, $visitMode, $times, $triedCalling, $token, $sentAt) {
             DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['slot-offers:'.tenant_id()]);
@@ -95,7 +97,7 @@ class TextOpenTimes
         });
 
         $times = $offers->map(fn (SlotOffer $offer) => ['starts_at' => $offer->starts_at, 'location' => $offer->location]);
-        DB::afterCommit(fn () => $this->textPatient->handle($task->patient, self::message(Organization::current()->name, $times, route('times-link.show', $token), $triedCalling), politely: $politely, timezone: $zone));
+        DB::afterCommit(fn () => $this->textPatient->handle($task->patient, self::message(Organization::current()->name, $times, route('times-link.show', $token), $triedCalling, $task->patient), politely: $politely, timezone: $zone));
 
         return $offers;
     }
@@ -135,9 +137,9 @@ class TextOpenTimes
      *
      * @param  Collection<int, array{starts_at: CarbonImmutable, location: Location}>  $times
      */
-    public static function message(string $clinic, Collection $times, string $url, bool $missedThem = false): string
+    public static function message(string $clinic, Collection $times, string $url, bool $missedThem = false, ?Patient $for = null): string
     {
-        $list = $times->map(fn (array $time) => self::when($time['starts_at'], $time['location']))->implode(', ');
+        $list = $times->map(fn (array $time) => self::when($time['starts_at'], $time['location'], $for))->implode(', ');
 
         $opening = $missedThem ? "sorry we missed you. We can see you {$list}." : "we can see you {$list}.";
 
@@ -158,8 +160,9 @@ class TextOpenTimes
         return $slots->map(fn (array $slot) => ['provider' => $providers[$slot['provider_id']], 'location' => $locations[$slot['location_id']], 'starts_at' => $slot['starts_at']]);
     }
 
-    private static function when(CarbonImmutable $startsAt, Location $location): string
+    /** In the patient's time when it's for them (ClientTime), else the clinic's. */
+    private static function when(CarbonImmutable $startsAt, Location $location, ?Patient $for = null): string
     {
-        return $startsAt->setTimezone($location->timezone)->format('D M j g:i A');
+        return $for ? ClientTime::say($startsAt, $for, $location->timezone, 'D M j g:i A') : $startsAt->setTimezone($location->timezone)->format('D M j g:i A');
     }
 }
