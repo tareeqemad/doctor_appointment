@@ -124,6 +124,29 @@ class Patient extends Model
         return $this->hasMany(Appointment::class)->orderByDesc('starts_at');
     }
 
+    /** @return HasOne<Appointment, $this> their latest visit, whatever its status (the visit they usually book) */
+    public function latestVisit(): HasOne
+    {
+        return $this->hasOne(Appointment::class)->latestOfMany('starts_at');
+    }
+
+    /**
+     * The patient as the booking form shows them: who, enough to tell them apart, and what they
+     * usually book with whom (load latestVisit.appointmentType and primaryProvider first).
+     *
+     * @return array{ulid: string, name: string, detail: string, provider: ?string, type: ?string}
+     */
+    public function forBooking(): array
+    {
+        return [
+            'ulid' => $this->ulid,
+            'name' => $this->full_name,
+            'detail' => "DOB {$this->date_of_birth->format('m/d/Y')} · MRN {$this->mrn}",
+            'provider' => $this->primaryProvider?->ulid,
+            'type' => $this->latestVisit?->appointmentType?->code,
+        ];
+    }
+
     /** @return HasMany<FollowUpRequest, $this> */
     public function followUpRequests(): HasMany
     {

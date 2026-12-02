@@ -26,12 +26,9 @@ class LookUpPatientsController extends Controller
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->limit(self::MAX_MATCHES)
+            ->with('primaryProvider', 'latestVisit.appointmentType')
             ->get();
 
-        return response()->json($patients->map(fn (Patient $patient) => [
-            'ulid' => $patient->ulid,
-            'name' => $patient->full_name,
-            'detail' => "DOB {$patient->date_of_birth->format('m/d/Y')} · MRN {$patient->mrn}",
-        ]));
+        return response()->json($patients->map(fn (Patient $patient) => $patient->forBooking()));
     }
 }

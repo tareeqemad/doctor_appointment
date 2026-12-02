@@ -144,7 +144,6 @@ onMounted(() => {
     if (props.bookFor && props.canBook) {
         openBooking(props.bookFor.provider);
         pickPatient(props.bookFor);
-        if (props.bookFor.type && props.types.some((t) => t.value === props.bookFor.type)) form.type = props.bookFor.type; // their usual visit
     }
     tick();
     clock = setInterval(tick, 60_000);
@@ -181,6 +180,7 @@ const patientSearch = ref('');
 const patientMatches = ref([]);
 const pickedPatient = ref(null);
 const slots = ref(null); // null = not loaded
+const whyNoSlots = ref('');
 
 const type = computed(() => props.types.find((t) => t.value === form.type));
 
@@ -297,17 +297,21 @@ watch(patientSearch, (search) => {
     if (search.trim().length < 2) return (patientMatches.value = []);
     searchTimer = setTimeout(async () => (patientMatches.value = await get_data('/patients/lookup', { search }, { loading: false })), 300);
 });
+/** Picking someone sets what they usually book (their last visit's type) and, if none chosen yet, their provider. */
 function pickPatient(patient) {
     pickedPatient.value = patient;
     form.patient = patient.ulid;
     patientMatches.value = [];
+    if (moving.value) return;
+    if (patient.type && props.types.some((t) => t.value === patient.type)) form.type = patient.type;
+    if (patient.provider && !form.provider && !form.starts_at) form.provider = patient.provider;
 }
 
 async function loadSlots() {
     form.starts_at = '';
     slots.value = null;
     if (!form.type || !bookingDate.value) return;
-    slots.value = await get_data(
+    ({ slots: slots.value, why_none: whyNoSlots.value } = await get_data(
         '/appointments/slots',
         {
             type: form.type,
@@ -316,7 +320,7 @@ async function loadSlots() {
             date: bookingDate.value,
         },
         { loading: false },
-    );
+    ));
 
     if (wantedTime.value !== null) {
         const wanted = slots.value.find((s) => s.provider === form.provider && s.minute === wantedTime.value);
@@ -571,7 +575,7 @@ function setStatus(status) {
                         >
                             <strong><i v-if="appointment.series" class="ti ti-repeat" aria-label="Repeats"></i> {{ shownName(appointment) }}</strong>
                             <span>
-                                <i v-if="appointment.is_telehealth" class="ti ti-video" aria-label="Video"></i>
+                                <i v-if="appointment.is_telehealth" class="ti ti-video" aria-label="Telehealth" title="Telehealth"></i>
                                 {{ appointment.time }} · {{ appointment.type }}
                             </span>
                             <em v-if="['requested', 'pending'].includes(appointment.status.value)" class="calendar-tag">{{ appointment.status.label }}</em>
@@ -683,7 +687,7 @@ function setStatus(status) {
                 <FilterField label="Open times" for="bookingSlots" :error="form.errors.starts_at" class="is-wide">
                     <div id="bookingSlots" class="slot-picker">
                         <p v-if="slots === null" class="text-muted mb-0">Looking for open times…</p>
-                        <p v-else-if="!slots.length" class="text-muted mb-0">No open time this day. Try another date or provider.</p>
+                        <p v-else-if="!slots.length" class="text-muted mb-0"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ whyNoSlots }}</p>
                         <div v-for="[name, group] in slotGroups" v-else :key="name" class="slot-group">
                             <small v-if="!form.provider || slotGroups.length > 1">{{ name }}</small>
                             <div class="slot-chips" role="radiogroup" :aria-label="`Times with ${name}`">

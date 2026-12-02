@@ -119,12 +119,15 @@ class CalendarTest extends TestCase
     public function test_booking_from_a_chart_opens_with_the_client_and_their_provider(): void
     {
         $this->patient->update(['primary_provider_id' => $this->provider->id]);
+        $this->post('/appointments', $this->booking());   // their usual visit: the type of their latest
 
+        $this->postJson('/patients/lookup', ['search' => 'jane d'])->assertJsonPath('0.type', 'FU')->assertJsonPath('0.provider', $this->provider->ulid);
         $this->get("/appointments/calendar?view=week&location={$this->location->ulid}&book={$this->patient->ulid}")
             ->assertInertia(fn (Assert $page) => $page
                 ->where('bookFor.ulid', $this->patient->ulid)
                 ->where('bookFor.name', 'Jane Doe')
-                ->where('bookFor.provider', $this->provider->ulid));
+                ->where('bookFor.provider', $this->provider->ulid)
+                ->where('bookFor.type', 'FU'));
         $this->get('/appointments/calendar?book=01h00000000000000000000000')->assertInertia(fn (Assert $page) => $page->where('bookFor', null));
     }
 
@@ -132,10 +135,20 @@ class CalendarTest extends TestCase
     {
         $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-02'])
             ->assertOk()
-            ->assertJsonCount(15)
-            ->assertJsonPath('0.time', '8:00 AM')
-            ->assertJsonPath('0.minute', 480)
-            ->assertJsonPath('0.provider', $this->provider->ulid);
+            ->assertJsonCount(15, 'slots')
+            ->assertJsonPath('slots.0.time', '8:00 AM')
+            ->assertJsonPath('slots.0.minute', 480)
+            ->assertJsonPath('slots.0.provider', $this->provider->ulid);
+    }
+
+    public function test_a_day_without_open_time_says_why(): void
+    {
+        $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-06', 'provider' => $this->provider->ulid])
+            ->assertJsonCount(0, 'slots')
+            ->assertJsonPath('why_none', "{$this->provider->full_name} doesn't work on Saturdays here. Try another day or provider.");
+        $this->travelTo(CarbonImmutable::parse('2027-03-03 09:00', 'America/New_York'));
+        $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-02'])
+            ->assertJsonPath('why_none', 'That day has passed. Pick today or a later day.');
     }
 
     public function test_staff_are_never_offered_a_time_that_has_passed(): void
@@ -144,7 +157,7 @@ class CalendarTest extends TestCase
 
         $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-02'])
             ->assertOk()
-            ->assertJsonPath('0.time', '10:15 AM');   // the day's 8:00 to 10:00 are gone
+            ->assertJsonPath('slots.0.time', '10:15 AM');   // the day's 8:00 to 10:00 are gone
     }
 
     public function test_a_booked_time_is_confirmed_and_cannot_be_taken_twice(): void
@@ -245,7 +258,7 @@ class CalendarTest extends TestCase
         $this->setClinicSettings($this->clinic, ['slot_step_minutes' => 60, 'late_cancel_hours' => 0, 'reminder_hours' => 24]);
 
         $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-02'])
-            ->assertJsonCount(4); // 8, 9, 10 and 11 o'clock
+            ->assertJsonCount(4, 'slots'); // 8, 9, 10 and 11 o'clock
     }
 
     public function test_the_patient_lookup_finds_by_name_and_is_audited(): void

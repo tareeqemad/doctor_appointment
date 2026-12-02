@@ -149,7 +149,7 @@ class InboxItemController extends Controller
             'appointment' => $visit->ulid,
             'title' => "{$visit->appointmentType->name} with {$visit->provider->full_name}",
             'when' => $when($visit),
-            'where' => $visit->visit_mode->value === 'telehealth' ? 'Video visit' : $visit->location->name,
+            'where' => $visit->visit_mode->place($visit->location),
             'booked_by' => $visit->booked_by_type->label(),
             'note' => $visit->patient_note,
             'answer_by' => $task->status !== TaskStatus::Done ? $task->due_at?->diffForHumans() : null,

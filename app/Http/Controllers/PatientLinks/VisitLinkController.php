@@ -41,7 +41,7 @@ class VisitLinkController extends Controller
                 'first_name' => $link->patient->preferred_name ?: $link->patient->first_name,
                 'when' => $visit->starts_at->setTimezone($visit->location->timezone)->format('l, F j \a\t g:i A'),
                 'with' => $visit->provider->display_name,
-                'where' => $visit->visit_mode->value === 'telehealth' ? 'Video visit' : $visit->location->name,
+                'where' => $visit->visit_mode->placeForPatients($visit->location),
                 'video_url' => $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,
                 'status' => $visit->status->value,
                 'is_confirmed_by_patient' => $visit->confirmation_method === ConfirmationMethod::Link,

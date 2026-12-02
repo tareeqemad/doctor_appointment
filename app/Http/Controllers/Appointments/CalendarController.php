@@ -245,15 +245,9 @@ class CalendarController extends Controller
     private function bookFor(Request $request): ?array
     {
         $client = $request->user()->can('appointments.book') && $request->filled('book')
-            ? Patient::with('primaryProvider')->where('ulid', (string) $request->query('book'))->first()
+            ? Patient::with('primaryProvider', 'latestVisit.appointmentType')->where('ulid', (string) $request->query('book'))->first()
             : null;
 
-        return $client ? [
-            'ulid' => $client->ulid,
-            'name' => $client->full_name,
-            'detail' => "DOB {$client->date_of_birth->format('m/d/Y')} · MRN {$client->mrn}",
-            'provider' => $client->primaryProvider?->ulid,
-            'type' => $client->appointments()->reorder()->latest('starts_at')->first()?->appointmentType()->value('code'),
-        ] : null;
+        return $client?->forBooking();
     }
 }

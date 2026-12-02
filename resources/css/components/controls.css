@@ -88,9 +88,11 @@
     --bs-btn-active-color: #fff;
     --bs-btn-active-bg: var(--btn-tone-hover);
     --bs-btn-active-border-color: var(--btn-tone-hover);
-    --bs-btn-disabled-color: #fff;
-    --bs-btn-disabled-bg: var(--btn-tone);
-    --bs-btn-disabled-border-color: var(--btn-tone);
+    /* disabled: a pale tint with the tone in the text, readable rather than a faded solid */
+    --bs-btn-disabled-opacity: 1;
+    --bs-btn-disabled-color: color-mix(in srgb, var(--btn-tone) 75%, var(--app-surface));
+    --bs-btn-disabled-bg: color-mix(in srgb, var(--btn-tone) 12%, var(--app-surface));
+    --bs-btn-disabled-border-color: transparent;
 }
 /* subtle: a remove-or-switch-off action that sits next to the main ones without shouting
    (<ActionButton action="no-show" subtle>): neutral face, its tone in the text */
