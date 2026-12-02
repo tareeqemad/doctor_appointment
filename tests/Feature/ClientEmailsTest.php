@@ -122,12 +122,12 @@ class ClientEmailsTest extends TestCase
         $this->patch("/appointments/{$first->ulid}/move", ['starts_at' => CarbonImmutable::parse('2027-03-03 11:00', 'America/Denver')->toIso8601String(), 'provider' => $this->provider->ulid]);
         $moved = Appointment::latest('id')->first();
 
-        $this->assertStringContainsString('your visit moved to Wed, Mar 3 at 11:00 AM', PatientMessage::latest('id')->first()->body);
+        $this->assertStringContainsString('Your visit moved to Wed, Mar 3 at 11:00 AM', PatientMessage::latest('id')->first()->body);
         $this->assertStringContainsString("UID:{$first->ulid}@vistora", CalendarEntry::for($moved));   // the same entry, moved
 
         $this->patch("/appointments/{$moved->ulid}/status", ['status' => 'cancelled', 'cancelled_by' => 'clinic', 'cancellation_reason' => $this->reason()])->assertSessionHasNoErrors();
         $cancelled = PatientMessage::latest('id')->first();
-        $this->assertStringContainsString("we're sorry, we have to cancel your visit Wed, Mar 3 at 11:00 AM", $cancelled->body);
+        $this->assertStringContainsString("We're sorry, we have to cancel your visit Wed, Mar 3 at 11:00 AM", $cancelled->body);
         $this->assertTrue($cancelled->must_reach);
         $this->assertStringContainsString('METHOD:CANCEL', CalendarEntry::for($moved->fresh()));
     }
