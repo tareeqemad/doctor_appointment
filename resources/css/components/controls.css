@@ -92,6 +92,19 @@
     --bs-btn-disabled-bg: var(--btn-tone);
     --bs-btn-disabled-border-color: var(--btn-tone);
 }
+/* subtle: a remove-or-switch-off action that sits next to the main ones without shouting
+   (<ActionButton action="no-show" subtle>): neutral face, its tone in the text */
+.btn-subtle.btn-danger,
+.btn-subtle.btn-primary {
+    --bs-btn-color: var(--btn-tone);
+    --bs-btn-bg: var(--app-surface);
+    --bs-btn-border-color: var(--default-border);
+    --bs-btn-hover-color: var(--btn-tone);
+    --bs-btn-hover-bg: color-mix(in srgb, var(--btn-tone) 8%, var(--app-surface));
+    --bs-btn-hover-border-color: color-mix(in srgb, var(--btn-tone) 40%, var(--default-border));
+    --bs-btn-active-color: var(--btn-tone);
+    --bs-btn-active-bg: color-mix(in srgb, var(--btn-tone) 12%, var(--app-surface));
+}
 .btn-neutral {
     --bs-btn-color: var(--app-heading);
     --bs-btn-bg: var(--app-surface);

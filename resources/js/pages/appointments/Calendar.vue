@@ -7,8 +7,9 @@ import DateInput from '@/components/DateInput.vue';
 import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import FilterField from '@/components/index/FilterField.vue';
-import { get_data } from '@/helpers';
+import { danger_msg, get_data } from '@/helpers';
 import { Link, router, useForm } from '@inertiajs/vue3';
+import { clockLabel, zonedIso } from '@/composables/useZonedTime';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
@@ -29,26 +30,30 @@ const props = defineProps({
 });
 
 // ── The grid: a column per provider (day) or per day (one provider's week) ──
-/** Pixels per minute: an hour is 84px, a 15-minute visit still fits its name. */
-const PX = 1.4;
 const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const label = (m) => `${Math.floor(m / 60) % 12 || 12} ${m < 720 ? 'AM' : 'PM'}`;
 
-/** The hours shown: at least 7 AM to 6 PM, wider when someone works or is booked outside them. */
+/** The hours shown: from the first working hour (or visit) to the last; 8 to 6 when nothing is on. */
 const range = computed(() => {
     const times = [
         ...props.columns.flatMap((c) => c.blocks.flatMap((b) => [minutes(b.start), minutes(b.end)])),
-        ...props.appointments.flatMap((a) => [minutes(a.start), minutes(a.end)]),
+        ...props.appointments.filter((a) => a.is_active).flatMap((a) => [minutes(a.start), minutes(a.end)]),
     ];
-    return {
-        from: Math.floor(Math.min(7 * 60, ...times) / 60) * 60,
-        to: Math.ceil(Math.max(18 * 60, ...times) / 60) * 60,
-    };
+    return times.length ? { from: Math.floor(Math.min(...times) / 60) * 60, to: Math.ceil(Math.max(...times) / 60) * 60 } : { from: 8 * 60, to: 18 * 60 };
 });
 const hours = computed(() => Array.from({ length: (range.value.to - range.value.from) / 60 }, (_, i) => range.value.from + i * 60));
+
+/** Pixels per minute: as much as lets the whole day fit the screen, between 54 and 96 px an hour. */
+const px = ref(1.4);
+const scroller = ref(null);
+function fitDay() {
+    if (!scroller.value) return;
+    const room = window.innerHeight - scroller.value.getBoundingClientRect().top - 72; // under the column heads, above the page's end
+    px.value = Math.min(1.6, Math.max(0.9, room / (range.value.to - range.value.from)));
+}
 const place = (start, end) => ({
-    top: `${(minutes(start) - range.value.from) * PX}px`,
-    height: `${Math.max(minutes(end) - minutes(start), 10) * PX}px`,
+    top: `${(minutes(start) - range.value.from) * px.value}px`,
+    height: `${Math.max(minutes(end) - minutes(start), 10) * px.value}px`,
 });
 
 const visitsOf = (column) => props.appointments.filter((a) => a.column === column.key && a.is_active);
@@ -78,7 +83,9 @@ const shownName = (appointment) => (privacy.value ? appointment.initials : appoi
 /** The location's time zone, by name ("Mountain Time"): the times on the grid are its own. */
 const zoneName = computed(() => {
     try {
-        const part = new Intl.DateTimeFormat('en-US', { timeZone: props.location.timezone, timeZoneName: 'longGeneric' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName');
+        const part = new Intl.DateTimeFormat('en-US', { timeZone: props.location.timezone, timeZoneName: 'longGeneric' })
+            .formatToParts(new Date())
+            .find((p) => p.type === 'timeZoneName');
         return part?.value ?? props.location.timezone;
     } catch {
         return props.location.timezone;
@@ -115,12 +122,29 @@ const tick = () => {
         .split(':');
     nowMinute.value = props.day.is_today ? Number(h) * 60 + Number(m) : null; // day.is_today: today is on screen
 };
+/** The day fits the screen, and opens at the time that matters: now on today, else the first visit. */
+function openAtTheDay() {
+    fitDay();
+    if (!scroller.value) return;
+    const first = props.appointments
+        .filter((a) => a.is_active)
+        .map((a) => minutes(a.start))
+        .sort((a, b) => a - b)[0];
+    const at = nowMinute.value !== null && nowMinute.value >= range.value.from && nowMinute.value <= range.value.to ? nowMinute.value - 60 : first;
+    if (at !== undefined) scroller.value.scrollTop = Math.max(0, (at - range.value.from) * px.value - 16);
+}
+onMounted(() => {
+    window.addEventListener('resize', fitDay);
+    nextTick(openAtTheDay);
+});
+onBeforeUnmount(() => window.removeEventListener('resize', fitDay));
+
 onMounted(() => {
     // arrived from a chart or the inbox to book this client: the booking opens with them picked
     if (props.bookFor && props.canBook) {
         openBooking(props.bookFor.provider);
         pickPatient(props.bookFor);
-        if (props.bookFor.type && props.types.some((t) => t.value === props.bookFor.type)) form.type = props.bookFor.type;   // their usual visit
+        if (props.bookFor.type && props.types.some((t) => t.value === props.bookFor.type)) form.type = props.bookFor.type; // their usual visit
     }
     tick();
     clock = setInterval(tick, 60_000);
@@ -178,11 +202,94 @@ function openBooking(provider = null, minute = null, date = null) {
     loadSlots();
 }
 
+/** The 15-minute mark under the pointer in a column. */
+const minuteAt = (event, columnEl) => range.value.from + Math.floor((event.clientY - columnEl.getBoundingClientRect().top) / px.value / 15) * 15;
+
 function clickColumn(event, column) {
-    if (!props.canBook) return;
-    const y = event.clientY - event.currentTarget.getBoundingClientRect().top;
-    openBooking(column.provider, range.value.from + Math.floor(y / PX / 15) * 15, column.date);
+    if (!props.canBook || justDragged) return;
+    openBooking(column.provider, minuteAt(event, event.currentTarget), column.date);
 }
+
+// ── Pointing at an open spot shows the time a click books ──
+const hover = ref(null); // { column, minute }
+/** Inside the column's working time (open, reserved or same-day hours; not "not bookable"). */
+const isWorking = (column, from, to) => column.blocks.some((b) => b.type !== 'non_bookable' && minutes(b.start) <= from && minutes(b.end) >= to);
+function hoverColumn(event, column) {
+    const minute = minuteAt(event, event.currentTarget);
+    if (!props.canBook || drag.value || event.target.closest('.calendar-visit') || !isWorking(column, minute, minute + 15)) return (hover.value = null);
+    hover.value = { column: column.key, minute };
+}
+
+// ── Dragging a visit to another time (or, in the day view, another provider) moves it ──
+const DRAG_THRESHOLD = 6; // px before a press becomes a drag, so a click still opens the visit
+const drag = ref(null); // { visit, from: {column, minute}, column, minute, grab, x, y, moved }
+const pendingMove = ref(null); // the drop to confirm
+let justDragged = false;
+function startDrag(event, visit, column) {
+    if (!props.canBook || !visit.can_move || event.button !== 0) return;
+    const card = event.currentTarget.getBoundingClientRect();
+    drag.value = {
+        visit,
+        from: { column: column.key, minute: minutes(visit.start) },
+        column: column.key,
+        minute: minutes(visit.start),
+        grab: (event.clientY - card.top) / px.value,
+        x: event.clientX,
+        y: event.clientY,
+        moved: false,
+    };
+    window.addEventListener('pointermove', moveDrag);
+    window.addEventListener('pointerup', endDrag, { once: true });
+}
+function moveDrag(event) {
+    const d = drag.value;
+    if (!d || (!d.moved && Math.hypot(event.clientX - d.x, event.clientY - d.y) < DRAG_THRESHOLD)) return;
+    d.moved = true;
+    hover.value = null;
+    const columnEl = document.elementsFromPoint(event.clientX, event.clientY).find((el) => el.classList?.contains('calendar-column'));
+    if (!columnEl) return;
+    const length = minutes(d.visit.end) - minutes(d.visit.start);
+    const top = (event.clientY - columnEl.getBoundingClientRect().top) / px.value - d.grab;
+    d.column = columnEl.dataset.column;
+    d.minute = Math.min(Math.max(range.value.from + Math.round(top / 15) * 15, range.value.from), range.value.to - length);
+}
+function endDrag() {
+    window.removeEventListener('pointermove', moveDrag);
+    const d = drag.value;
+    drag.value = null;
+    if (!d?.moved) return;
+    justDragged = true; // the click that follows a drop isn't a click
+    setTimeout(() => (justDragged = false));
+    if (d.column === d.from.column && d.minute === d.from.minute) return;
+    const column = props.columns.find((c) => c.key === d.column);
+    pendingMove.value = {
+        visit: d.visit,
+        column,
+        minute: d.minute,
+        when: `${new Date(`${column.date}T12:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} at ${clockLabel(d.minute)}`,
+        with: props.providers.find((p) => p.ulid === column.provider)?.name,
+    };
+}
+onBeforeUnmount(() => window.removeEventListener('pointermove', moveDrag));
+const isMoving = computed({ get: () => pendingMove.value !== null, set: (open) => open || (pendingMove.value = null) });
+const moveForm = useForm({});
+const confirmMove = () =>
+    moveForm
+        .transform(() => ({ starts_at: zonedIso(pendingMove.value.column.date, pendingMove.value.minute, props.location.timezone), provider: pendingMove.value.column.provider }))
+        .patch(`/appointments/${pendingMove.value.visit.ulid}/move`, {
+            preserveScroll: true,
+            // refused (taken meanwhile, not bookable then): say why; the visit stays where it was
+            onError: (errors) => danger_msg(Object.values(errors)[0] ?? "That visit couldn't be moved there."),
+            onFinish: () => (pendingMove.value = null),
+        });
+
+/** Is the dragged visit's new time inside the column's open working time? (The server has the last word.) */
+const dropFits = computed(() => {
+    const d = drag.value;
+    if (!d?.moved) return true;
+    const column = props.columns.find((c) => c.key === d.column);
+    return Boolean(column && isWorking(column, d.minute, d.minute + minutes(d.visit.end) - minutes(d.visit.start)));
+});
 
 let searchTimer;
 watch(patientSearch, (search) => {
@@ -241,7 +348,13 @@ const moving = ref(null); // the visit being moved
 function openMove(visitToMove) {
     form.reset();
     form.clearErrors();
-    Object.assign(form, { type: visitToMove.type_code, provider: visitToMove.provider, location: props.location.ulid, visit_mode: visitToMove.visit_mode_value, patient: 'moving' });
+    Object.assign(form, {
+        type: visitToMove.type_code,
+        provider: visitToMove.provider,
+        location: props.location.ulid,
+        visit_mode: visitToMove.visit_mode_value,
+        patient: 'moving',
+    });
     pickedPatient.value = { name: visitToMove.patient, detail: visitToMove.patient_detail };
     bookingDate.value = visitToMove.date;
     wantedTime.value = null;
@@ -366,10 +479,19 @@ function setStatus(status) {
 
             <!-- Phone: the same visits as a list -->
             <div v-else-if="isPhone" class="calendar-agenda">
-                <section v-for="column in columns" :key="column.key" :ref="(el) => isWeek && column.is_today && (todaySection = el)" class="agenda-day" :class="{ 'is-today': isWeek && column.is_today }">
+                <section
+                    v-for="column in columns"
+                    :key="column.key"
+                    :ref="(el) => isWeek && column.is_today && (todaySection = el)"
+                    class="agenda-day"
+                    :class="{ 'is-today': isWeek && column.is_today }"
+                >
                     <h3>
                         {{ column.title }}
-                        <small>{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? 'visit' : 'visits' }}<template v-if="!column.blocks.length"> · not working</template></small>
+                        <small
+                            >{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? 'visit' : 'visits'
+                            }}<template v-if="!column.blocks.length"> · not working</template></small
+                        >
                     </h3>
                     <button
                         v-for="appointment in visitsOf(column)"
@@ -391,7 +513,7 @@ function setStatus(status) {
                 </section>
             </div>
 
-            <div v-else class="calendar-scroll">
+            <div v-else ref="scroller" class="calendar-scroll" :class="{ 'is-dragging': drag?.moved }">
                 <div class="calendar-grid" :class="{ 'is-week': isWeek }" :style="{ '--columns': columns.length }">
                     <div class="calendar-corner"></div>
                     <div v-for="column in columns" :key="column.key" class="calendar-head" :class="{ 'is-today': isWeek && column.is_today }">
@@ -399,25 +521,29 @@ function setStatus(status) {
                         <div>
                             <strong>{{ column.title }}</strong>
                             <small
-                                >{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? 'visit' : 'visits' }}<template v-if="!column.blocks.length"> · not working</template></small
+                                >{{ visitsOf(column).length }} {{ visitsOf(column).length === 1 ? 'visit' : 'visits'
+                                }}<template v-if="!column.blocks.length"> · not working</template></small
                             >
                         </div>
                     </div>
 
-                    <div class="calendar-times" :style="{ height: `${(range.to - range.from) * PX}px` }" aria-hidden="true">
-                        <span v-for="hour in hours" :key="hour" :style="{ top: `${(hour - range.from) * PX}px` }">{{ label(hour) }}</span>
+                    <div class="calendar-times" :style="{ height: `${(range.to - range.from) * px}px` }" aria-hidden="true">
+                        <span v-for="hour in hours" :key="hour" :style="{ top: `${(hour - range.from) * px}px` }">{{ label(hour) }}</span>
                     </div>
 
                     <div
                         v-for="column in columns"
                         :key="column.key"
                         class="calendar-column"
+                        :data-column="column.key"
                         :class="{ 'can-book': canBook, 'is-today': isWeek && column.is_today }"
                         :style="{
-                            height: `${(range.to - range.from) * PX}px`,
-                            '--hour': `${60 * PX}px`,
+                            height: `${(range.to - range.from) * px}px`,
+                            '--hour': `${60 * px}px`,
                         }"
                         @click="clickColumn($event, column)"
+                        @mousemove="hoverColumn($event, column)"
+                        @mouseleave="hover = null"
                     >
                         <span v-for="block in column.blocks" :key="block.start" class="calendar-block" :class="`is-${block.type}`" :style="place(block.start, block.end)">
                             <small v-if="block.label">{{ block.label }}</small>
@@ -428,24 +554,56 @@ function setStatus(status) {
                             :key="appointment.ulid"
                             type="button"
                             class="calendar-visit"
-                            :class="`is-${appointment.status.value}`"
+                            :class="[
+                                `is-${appointment.status.value}`,
+                                { 'can-move': canBook && appointment.can_move, 'is-lifted': drag?.moved && drag.visit.ulid === appointment.ulid },
+                            ]"
                             :style="{
                                 ...place(appointment.start, appointment.end),
                                 '--type-color': appointment.color,
                             }"
                             :title="privacy ? appointment.initials : `${appointment.patient} · ${appointment.time}`"
-                            @click.stop="openVisit(appointment)"
+                            @pointerdown="startDrag($event, appointment, column)"
+                            @click.stop="!justDragged && openVisit(appointment)"
                         >
                             <strong><i v-if="appointment.series" class="ti ti-repeat" aria-label="Repeats"></i> {{ shownName(appointment) }}</strong>
-                            <span>{{ appointment.time }} · {{ appointment.type }}</span>
-                            <i v-if="appointment.note" class="ti calendar-note" :class="[NOTE_MARKS[appointment.note].icon, `is-${appointment.note}`]" :title="NOTE_MARKS[appointment.note].label"></i>
+                            <span>
+                                <i v-if="appointment.is_telehealth" class="ti ti-video" aria-label="Video"></i>
+                                {{ appointment.time }} · {{ appointment.type }}
+                            </span>
+                            <em v-if="['requested', 'pending'].includes(appointment.status.value)" class="calendar-tag">{{ appointment.status.label }}</em>
+                            <i
+                                v-if="appointment.note"
+                                class="ti calendar-note"
+                                :class="[NOTE_MARKS[appointment.note].icon, `is-${appointment.note}`]"
+                                :title="NOTE_MARKS[appointment.note].label"
+                            ></i>
                         </button>
+
+                        <!-- where a click books -->
+                        <span
+                            v-if="hover?.column === column.key"
+                            class="calendar-hover"
+                            :style="{ top: `${(hover.minute - range.from) * px}px`, height: `${30 * px}px` }"
+                            aria-hidden="true"
+                            >+ {{ clockLabel(hover.minute) }}</span
+                        >
+                        <!-- where a dragged visit lands -->
+                        <span
+                            v-if="drag?.moved && drag.column === column.key"
+                            class="calendar-drop"
+                            :class="{ 'is-off': !dropFits }"
+                            :style="{ top: `${(drag.minute - range.from) * px}px`, height: `${(minutes(drag.visit.end) - minutes(drag.visit.start)) * px}px` }"
+                            aria-hidden="true"
+                        >
+                            <b>{{ clockLabel(drag.minute) }}</b> {{ dropFits ? shownName(drag.visit) : 'Not working then' }}
+                        </span>
 
                         <span
                             v-if="nowMinute !== null && isNowColumn(column) && nowMinute >= range.from && nowMinute <= range.to"
                             class="calendar-now"
                             :style="{
-                                top: `${(nowMinute - range.from) * PX}px`,
+                                top: `${(nowMinute - range.from) * px}px`,
                             }"
                         ></span>
                     </div>
@@ -458,7 +616,9 @@ function setStatus(status) {
         <!-- Book a visit -->
         <Modal v-model="isBooking" :title="moving ? `Move ${moving.patient}'s visit` : 'Book a visit'" size="lg">
             <form id="bookingForm" class="form-grid" novalidate @submit.prevent="moving ? move() : book()">
-                <p v-if="moving" class="form-note is-wide">Now {{ moving.date_label }}, {{ moving.time }}. Pick the new time: the patient gets a text with it, and the old time frees up.</p>
+                <p v-if="moving" class="form-note is-wide">
+                    Now {{ moving.date_label }}, {{ moving.time }}. Pick the new time: the patient gets a text with it, and the old time frees up.
+                </p>
                 <FilterField label="Patient" for="bookingPatient" :error="form.errors.patient" class="is-wide">
                     <div v-if="pickedPatient" class="picked-patient">
                         <div>
@@ -595,6 +755,12 @@ function setStatus(status) {
                     <dd>
                         {{ providers.find((p) => p.ulid === visit.provider)?.name }}
                     </dd>
+                    <template v-if="visit.phone">
+                        <dt>Phone</dt>
+                        <dd>
+                            <a :href="`tel:${visit.phone}`" class="plain-link">{{ visit.phone }}</a>
+                        </dd>
+                    </template>
                     <dt>Patient</dt>
                     <dd>
                         {{ visit.patient_detail }}
@@ -649,20 +815,56 @@ function setStatus(status) {
             </template>
 
             <template #footer>
-                <ActionButton action="close" @click="isVisitOpen = false" />
-                <ActionButton v-if="visit?.note" :action="visit.note === 'signed' ? 'open' : 'write'" @click="router.get(`/visits/${visit.ulid}/note`)">
-                    {{ { signed: 'Open note', draft: 'Finish note', due: 'Write note' }[visit.note] }}
-                </ActionButton>
-                <ActionButton v-if="canBook && visit?.can_move" action="edit" @click="openMove(visit)">Move</ActionButton>
-                <template v-if="canBook && visit">
-                    <ActionButton
-                        v-for="next in visit.next"
-                        :key="next.value"
-                        :action="STATUS_ACTIONS[next.value]"
-                        :disabled="statusForm.processing"
-                        @click="setStatus(next.value)"
-                    />
-                </template>
+                <div class="visit-footer">
+                    <div class="visit-actions">
+                        <!-- the session itself: join it, write its note -->
+                        <a v-if="visit?.telehealth_url && visit.is_active" :href="visit.telehealth_url" target="_blank" rel="noopener" class="btn btn-primary"
+                            ><i class="ti ti-video" aria-hidden="true"></i> Start video</a
+                        >
+                        <ActionButton v-if="visit?.note" :action="visit.note === 'signed' ? 'open' : 'write'" @click="router.get(`/visits/${visit.ulid}/note`)">
+                            {{ { signed: 'Open note', draft: 'Finish note', due: 'Write note' }[visit.note] }}
+                        </ActionButton>
+                        <template v-if="canBook && visit">
+                            <ActionButton
+                                v-for="next in visit.next.filter((n) => ['confirmed', 'completed'].includes(n.value) || (n.value === 'checked_in' && !visit.is_telehealth))"
+                                :key="next.value"
+                                :action="STATUS_ACTIONS[next.value]"
+                                :disabled="statusForm.processing"
+                                @click="setStatus(next.value)"
+                            />
+                        </template>
+                        <ActionButton v-if="canBook && visit?.can_move" action="edit" @click="openMove(visit)">Move</ActionButton>
+                    </div>
+                    <div v-if="canBook && visit" class="visit-actions is-quiet">
+                        <!-- less common, and harder to undo: quieter, apart -->
+                        <ActionButton
+                            v-for="next in visit.next.filter((n) => ['no_show', 'cancelled'].includes(n.value) || (n.value === 'checked_in' && visit.is_telehealth))"
+                            :key="next.value"
+                            :action="STATUS_ACTIONS[next.value]"
+                            size="sm"
+                            :subtle="!(next.value === 'cancelled' && isCancelling)"
+                            :disabled="statusForm.processing"
+                            @click="setStatus(next.value)"
+                        />
+                        <ActionButton action="close" size="sm" @click="isVisitOpen = false" />
+                    </div>
+                </div>
+            </template>
+        </Modal>
+
+        <!-- A visit dropped on another time -->
+        <Modal v-model="isMoving" title="Move this visit?" size="sm">
+            <p v-if="pendingMove" class="mb-2">
+                <b>{{ shownName(pendingMove.visit) }}</b
+                >: from {{ pendingMove.visit.date_label }}, {{ pendingMove.visit.time }}<br />
+                to <b>{{ pendingMove.when }}</b
+                ><template v-if="!isWeek && pendingMove.with"> with {{ pendingMove.with }}</template
+                >.
+            </p>
+            <p class="form-note mb-0"><i class="ti ti-message" aria-hidden="true"></i> They get a text with the new time; the old time frees up.</p>
+            <template #footer>
+                <ActionButton action="cancel" @click="pendingMove = null" />
+                <ActionButton action="save" :disabled="moveForm.processing" @click="confirmMove">Move</ActionButton>
             </template>
         </Modal>
     </AppPage>

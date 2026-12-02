@@ -130,7 +130,7 @@
     /* hour lines over a hatch: the hatch shows where nobody works */
     background:
         repeating-linear-gradient(to bottom, var(--default-border) 0 1px, transparent 1px var(--hour)),
-        repeating-linear-gradient(135deg, var(--app-surface-muted) 0 6px, transparent 6px 12px);
+        repeating-linear-gradient(135deg, color-mix(in srgb, var(--app-surface-muted) 70%, transparent) 0 5px, transparent 5px 14px);
 }
 .calendar-column.can-book {
     cursor: copy;
@@ -221,12 +221,88 @@
 .calendar-visit.is-requested,
 .calendar-visit.is-pending {
     border-style: dashed;
+    border-left-style: solid;
+    background: color-mix(in srgb, rgb(var(--warning-rgb)) 7%, var(--app-surface));
+}
+.calendar-visit span .ti {
+    font-size: 0.75rem;
+    vertical-align: -1px;
+}
+/* a request waiting for the clinic: said in words, not only by the dashes */
+.calendar-tag {
+    align-self: flex-start;
+    margin-top: 0.15rem;
+    padding: 0 0.35rem;
+    border-radius: 99px;
+    background: rgba(var(--warning-rgb), 0.15);
+    color: rgb(var(--warning-rgb));
+    font-size: 0.62rem;
+    font-style: normal;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+/* a visit that can be moved is picked up by dragging */
+.calendar-visit.can-move {
+    cursor: grab;
+    touch-action: none;
+}
+.calendar-visit.is-lifted {
+    opacity: 0.35;
+}
+.calendar-scroll.is-dragging,
+.calendar-scroll.is-dragging * {
+    cursor: grabbing !important;
+    user-select: none;
+}
+/* where a click books, and where a dragged visit lands */
+.calendar-hover,
+.calendar-drop {
+    position: absolute;
+    right: 0.3rem;
+    left: 0.3rem;
+    z-index: 1;
+    padding: 0.15rem 0.45rem;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    pointer-events: none;
+}
+.calendar-hover {
+    border: 1px dashed rgba(var(--primary-rgb), 0.45);
+    background: rgba(var(--primary-rgb), 0.06);
+    color: rgb(var(--primary-rgb));
+    font-weight: 600;
+}
+.calendar-drop {
+    z-index: 3;
+    overflow: hidden;
+    border: 2px solid rgb(var(--primary-rgb));
+    background: color-mix(in srgb, rgb(var(--primary-rgb)) 14%, var(--app-surface));
+    box-shadow: var(--app-shadow-pop);
+    color: var(--app-heading);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.calendar-drop b {
+    color: rgb(var(--primary-rgb));
+}
+.calendar-drop.is-off {
+    border-color: rgb(var(--danger-rgb));
+    background: color-mix(in srgb, rgb(var(--danger-rgb)) 10%, var(--app-surface));
+}
+.calendar-drop.is-off b {
+    color: rgb(var(--danger-rgb));
 }
 .calendar-visit.is-checked_in {
     box-shadow: inset 0 0 0 1px rgb(var(--info-rgb));
 }
 .calendar-visit.is-completed {
-    opacity: 0.6;
+    border-color: var(--default-border);
+    border-left-color: color-mix(in srgb, var(--type-color, rgb(var(--primary-rgb))) 45%, var(--default-border));
+    background: var(--app-surface-muted);
+}
+.calendar-visit.is-completed strong {
+    color: var(--default-text-color);
 }
 .calendar-visit.is-completed strong::after {
     content: ' ✓';
@@ -351,6 +427,29 @@
 .form-note.is-warning {
     background: rgba(var(--warning-rgb), 0.1);
     color: rgb(var(--warning-rgb));
+}
+/* the visit window's actions: the session's own first; the rarer, harder-to-undo ones quieter below */
+.visit-footer {
+    display: grid;
+    gap: 0.6rem;
+    width: 100%;
+}
+.visit-actions:empty {
+    display: none;
+}
+.visit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    width: 100%;
+}
+.visit-actions.is-quiet {
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+    border-top: 1px dashed var(--default-border);
+}
+.visit-actions.is-quiet > :last-child {
+    margin-left: auto;
 }
 .visit-facts {
     display: grid;

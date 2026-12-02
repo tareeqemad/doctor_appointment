@@ -59,7 +59,7 @@ class CalendarController extends Controller
         $shown = $view === 'week' ? collect([$provider])->filter() : $providers;
 
         $appointments = Appointment::query()
-            ->with('patient', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
+            ->with('patient.primaryPhone', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
             ->where('location_id', $location->id)
             ->whereIn('provider_id', $shown->pluck('id'))
             ->where('starts_at', '>=', $days->first()->utc())
@@ -120,6 +120,8 @@ class CalendarController extends Controller
                 'type' => $appointment->appointmentType->name,
                 'color' => $appointment->appointmentType->color,
                 'visit_mode' => $appointment->visit_mode->label(),
+                'is_telehealth' => $appointment->visit_mode === VisitMode::Telehealth,
+                'phone' => $appointment->patient->primaryPhone?->formatted,
                 'starts_at' => $appointment->starts_at->toIso8601String(),
                 'telehealth_url' => $appointment->visit_mode === VisitMode::Telehealth ? $providers->firstWhere('id', $appointment->provider_id)->telehealth_url : null,
                 'is_new_patient' => $appointment->is_new_patient,

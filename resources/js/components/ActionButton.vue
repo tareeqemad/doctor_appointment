@@ -52,6 +52,7 @@ const ACTIONS = {
     disable: { label: 'Turn off', icon: 'ti-shield-off', tone: 'danger' },
     'no-show': { label: 'No-show', icon: 'ti-user-x', tone: 'danger' },
     'cancel-visit': { label: 'Cancel visit', icon: 'ti-calendar-minus', tone: 'danger' },
+    video: { label: 'Start video', icon: 'ti-video', tone: 'primary' },
 };
 </script>
 
@@ -64,6 +65,7 @@ const props = defineProps({
     size: { type: String, default: '' },
     iconOnly: Boolean,
     label: String,
+    subtle: Boolean, // neutral face, the tone only in the text: a secondary action beside the main ones
 });
 
 const config = computed(() => ACTIONS[props.action]);
@@ -74,7 +76,7 @@ const text = computed(() => props.label ?? config.value.label);
     <button
         :type="type"
         class="btn"
-        :class="[`btn-${config.tone}`, size && `btn-${size}`, { 'btn-icon': iconOnly }]"
+        :class="[`btn-${config.tone}`, size && `btn-${size}`, { 'btn-icon': iconOnly, 'btn-subtle': subtle }]"
         :aria-label="iconOnly ? text : null"
         :title="iconOnly ? text : null"
     >
