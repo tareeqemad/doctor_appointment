@@ -15,13 +15,10 @@ class ClientPaymentController extends Controller
 {
     public function store(ChargeClientRequest $request, Patient $patient, ChargeClient $charge): RedirectResponse
     {
-        $customer = $patient->chargeableCustomer();
-        if ($customer === null) {
-            throw ValidationException::withMessages(['amount' => 'No card is saved for them in your Stripe account.']);
-        }
+        $customer = $patient->cardOnFile() ?? throw ValidationException::withMessages(['amount' => 'No card is saved for them in your Stripe account.']);
 
-        $payment = $charge->handle($patient, $customer, $request->amountCents(), $request->session());
-        $amount = '$'.number_format($payment->amount_cents / 100, 2);
+        $payment = $charge->handle($patient, $customer, $request->amountCents(), $request->appointment());
+        $amount = money($payment->amount_cents);
 
         return match ($payment->status) {
             ClientPaymentStatus::Succeeded => back()->with('success', "Charged {$amount} to {$customer->card()}."),

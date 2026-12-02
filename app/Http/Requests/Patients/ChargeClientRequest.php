@@ -30,11 +30,11 @@ class ChargeClientRequest extends FormRequest
 
     public function amountCents(): int
     {
-        return (int) round((float) $this->input('amount') * 100);
+        return to_cents($this->input('amount'));
     }
 
     /** The session it pays for: one this client is in, or none. */
-    public function session(): ?Appointment
+    public function appointment(): ?Appointment
     {
         return $this->filled('session')
             ? $this->route('patient')->sessions()->where('appointments.ulid', $this->input('session'))->firstOrFail()

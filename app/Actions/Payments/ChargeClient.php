@@ -10,6 +10,7 @@ use App\Models\Patient;
 use App\Models\PaymentCustomer;
 use App\Services\Payments\StripeClient;
 use App\Services\Payments\StripeError;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Charges a client's saved card in the clinic's Stripe account, now, the client not present, and keeps
@@ -20,6 +21,7 @@ class ChargeClient
 {
     public function handle(Patient $client, PaymentCustomer $customer, int $amountCents, ?Appointment $session = null): ClientPayment
     {
+        $account = ClinicPaymentAccount::first() ?? throw ValidationException::withMessages(['amount' => "Stripe isn't connected (Settings → Payments)."]);
         $payment = ClientPayment::create([
             'patient_id' => $client->id,
             'appointment_id' => $session?->id,
@@ -31,11 +33,11 @@ class ChargeClient
         ]);
 
         try {
-            $intent = StripeClient::for(ClinicPaymentAccount::firstOrFail())->charge(
+            $intent = StripeClient::for($account)->charge(
                 $customer->provider_customer_id,
                 $customer->payment_method_id,
                 $amountCents,
-                $session ? 'Session '.$session->starts_at->setTimezone($session->location->timezone)->format('M j, Y') : 'Session',
+                $session ? 'Session '.$session->localStart()->format('M j, Y') : 'Session',
                 ['vistora_payment' => $payment->ulid],
                 "vistora-{$payment->ulid}",
             );

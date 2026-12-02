@@ -42,7 +42,13 @@ class PaymentCustomer extends Model
     public function card(): ?string
     {
         return $this->card_last4 === null ? null
-            : ucfirst($this->card_brand ?? 'Card')." ···· {$this->card_last4}".($this->card_exp_month ? sprintf(', expires %02d/%02d', $this->card_exp_month, $this->card_exp_year % 100) : '');
+            : self::cardLabel($this->card_brand, $this->card_last4).($this->card_exp_month ? sprintf(', expires %02d/%02d', $this->card_exp_month, $this->card_exp_year % 100) : '');
+    }
+
+    /** "Visa ···· 4242": a card as every screen names it. */
+    public static function cardLabel(?string $brand, string $last4): string
+    {
+        return ucfirst($brand ?? 'card')." ···· {$last4}";
     }
 
     public function hasExpiredCard(): bool

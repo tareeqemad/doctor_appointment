@@ -5,7 +5,9 @@ namespace App\Services\Payments;
 use App\Models\ClinicPaymentAccount;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -15,6 +17,9 @@ use Illuminate\Support\Facades\Http;
 final class StripeClient
 {
     private const API = 'https://api.stripe.com/v1';
+
+    /** Stripe calls made side by side, at most. */
+    private const AT_ONCE = 20;
 
     public function __construct(#[\SensitiveParameter] private string $secretKey) {}
 
@@ -54,13 +59,15 @@ final class StripeClient
             'expand' => ['data.invoice_settings.default_payment_method', 'data.default_source'],
         ])));
 
-        $customers = collect($page['data'] ?? [])->map(fn (array $customer) => [
+        $data = collect($page['data'] ?? []);
+        $saved = $this->savedCards($data->filter(fn (array $customer) => self::defaultCard($customer) === null)->pluck('id'));
+        $customers = $data->map(fn (array $customer) => [
             'id' => $customer['id'],
             'name' => $customer['name'] ?? null,
             'email' => $customer['email'] ?? null,
             'phone' => $customer['phone'] ?? null,
-            'card' => self::defaultCard($customer) ?? $this->firstSavedCard($customer['id']),
-        ])->all();
+            'card' => self::defaultCard($customer) ?? $saved[$customer['id']] ?? null,
+        ])->values()->all();
 
         return ['customers' => $customers, 'next' => ($page['has_more'] ?? false) ? end($customers)['id'] : null];
     }
@@ -100,12 +107,27 @@ final class StripeClient
         return is_array($source) && ($source['object'] ?? null) === 'card' ? self::card($source['id'], $source) : null;
     }
 
-    /** A customer with no default: the card they saved most recently, if any. */
-    private function firstSavedCard(string $customerId): ?array
+    /**
+     * Customers with no default card: the card each saved most recently, if any. Asked side by side,
+     * twenty at a time (within Stripe's rate limit), not one after another.
+     *
+     * @param  Collection<int, string>  $customerIds
+     * @return array<string, array{id: string, brand: ?string, last4: string, exp_month: ?int, exp_year: ?int}>
+     */
+    private function savedCards(Collection $customerIds): array
     {
-        $method = $this->call(fn () => $this->http()->get(self::API.'/payment_methods', ['customer' => $customerId, 'type' => 'card', 'limit' => 1]))['data'][0] ?? null;
+        $cards = [];
+        foreach ($customerIds->chunk(self::AT_ONCE) as $ids) {
+            $responses = Http::pool(fn (Pool $pool) => $ids->map(fn (string $id) => $this->http($pool->as($id))->get(self::API.'/payment_methods', ['customer' => $id, 'type' => 'card', 'limit' => 1]))->all());
+            foreach ($responses as $id => $response) {
+                $method = $this->call(fn () => $response instanceof ConnectionException ? throw $response : $response)['data'][0] ?? null;
+                if ($method) {
+                    $cards[$id] = self::card($method['id'], $method['card']);
+                }
+            }
+        }
 
-        return $method ? self::card($method['id'], $method['card']) : null;
+        return $cards;
     }
 
     private static function card(string $id, array $card): array
@@ -113,9 +135,9 @@ final class StripeClient
         return ['id' => $id, 'brand' => $card['brand'] ?? null, 'last4' => (string) $card['last4'], 'exp_month' => $card['exp_month'] ?? null, 'exp_year' => $card['exp_year'] ?? null];
     }
 
-    private function http(): PendingRequest
+    private function http(?PendingRequest $request = null): PendingRequest
     {
-        return Http::withToken($this->secretKey)->acceptJson()->timeout(30)->connectTimeout(5);
+        return ($request ?? Http::createPendingRequest())->withToken($this->secretKey)->acceptJson()->timeout(30)->connectTimeout(5);
     }
 
     /**

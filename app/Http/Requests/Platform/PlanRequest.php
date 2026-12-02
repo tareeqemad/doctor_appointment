@@ -76,9 +76,9 @@ class PlanRequest extends FormRequest
         return [
             ...$this->safe()->only(['code', 'name', 'description', 'included_ai_minutes', 'included_sms_segments', 'trial_days', 'sort_order']),
             'is_active' => $this->boolean('is_active'),
-            'price_per_provider_cents' => self::cents($this->input('price_per_provider')),
-            'ai_minute_overage_cents' => self::cents($this->input('ai_minute_overage')),
-            'sms_segment_overage_cents' => self::cents($this->input('sms_segment_overage')),
+            'price_per_provider_cents' => to_cents($this->input('price_per_provider')),
+            'ai_minute_overage_cents' => to_cents($this->input('ai_minute_overage')),
+            'sms_segment_overage_cents' => to_cents($this->input('sms_segment_overage')),
         ];
     }
 
@@ -86,10 +86,5 @@ class PlanRequest extends FormRequest
     public function features(): array
     {
         return array_values(array_unique($this->input('features', [])));
-    }
-
-    private static function cents(string|int|float $dollars): int
-    {
-        return (int) round(((float) $dollars) * 100);
     }
 }

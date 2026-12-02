@@ -238,13 +238,9 @@ class Patient extends Model
         return $this->hasMany(PaymentCustomer::class);
     }
 
-    /** Their card on file in the clinic's Stripe account (the most recently read, of the customers that are them); null: none, or Stripe isn't connected. */
-    public function chargeableCustomer(): ?PaymentCustomer
+    /** Who they are in the clinic's Stripe account with a card saved (the most recently read); null: no card. */
+    public function cardOnFile(): ?PaymentCustomer
     {
-        if (! ClinicPaymentAccount::where('organization_id', $this->organization_id)->exists()) {
-            return null;
-        }
-
         return $this->paymentCustomers()->whereNotNull('payment_method_id')->latest('synced_at')->first();
     }
 

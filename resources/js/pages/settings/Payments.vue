@@ -26,13 +26,14 @@ const connect = () => connectForm.post('/settings/payments/connect', { preserveS
 
 const sync = () => router.post('/settings/payments/sync', {}, { preserveScroll: true });
 
-/** While Stripe's customers are being read: the counts and the list follow along. */
+/** While Stripe's customers are being read: ask only whether it's done, then show what came in. */
 let timer = null;
 watch(
     () => props.account?.is_syncing,
-    (syncing) => {
+    (syncing, wasSyncing) => {
         clearInterval(timer);
-        if (syncing) timer = setInterval(() => router.reload({ only: ['account', 'counts', 'unmatched'] }), 3000);
+        if (syncing) timer = setInterval(() => router.reload({ only: ['account'] }), 5000);
+        else if (wasSyncing) router.reload({ only: ['counts', 'unmatched'] });
     },
     { immediate: true },
 );

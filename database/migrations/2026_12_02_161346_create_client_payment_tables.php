@@ -32,7 +32,6 @@ return new class extends Migration
             $table->string('account_id', 40)->nullable();            // acct_…
             $table->string('account_name', 100)->nullable();
             $table->boolean('is_live');                              // a test key charges nothing real
-            $table->timestampTz('checked_at')->nullable();
             $table->timestampTz('sync_started_at')->nullable();      // reading its customers from Stripe (a job)
             $table->timestampTz('synced_at')->nullable();
             $table->auditColumns();
@@ -66,8 +65,7 @@ return new class extends Migration
             $table->tenantForeignId('patient_id', 'patients');
             $table->tenantForeignId('appointment_id', 'appointments')->nullable();   // the session it pays for
             $table->tenantForeignId('payment_customer_id', 'payment_customers');
-            $table->integer('amount_cents');
-            $table->char('currency', 3)->default('usd');
+            $table->integer('amount_cents');                         // US dollars
             $table->string('status', 20);                            // ClientPaymentStatus
             $table->string('provider_payment_id', 255)->nullable();  // pi_…
             $table->string('failure_reason', 300)->nullable();

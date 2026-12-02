@@ -85,7 +85,7 @@ class CheckTexting
         if ($wasOn && $account->status === TextingStatus::Paused) {
             Notification::send($admins(), new TextingNeedsAttention($clinic, 'texting is paused', $why ?? '', 'Meanwhile clients get their messages by email where they agreed to it, and the ones that must reach them become calls in your inbox. Texting comes back on by itself once Twilio sends again.'));
         } elseif ($account->status === TextingStatus::On && $account->balance_cents !== null && $account->balance_cents > 0 && $account->balance_cents < $low && ($balanceBefore === null || $balanceBefore >= $low)) {
-            Notification::send($admins(), new TextingNeedsAttention($clinic, 'your Twilio balance is low', 'Your Twilio balance is $'.number_format($account->balance_cents / 100, 2).'.', 'Texts stop when it runs out. Add funds in Twilio, or turn on auto-recharge there.'));
+            Notification::send($admins(), new TextingNeedsAttention($clinic, 'your Twilio balance is low', 'Your Twilio balance is '.money($account->balance_cents).'.', 'Texts stop when it runs out. Add funds in Twilio, or turn on auto-recharge there.'));
         }
 
         return $why;

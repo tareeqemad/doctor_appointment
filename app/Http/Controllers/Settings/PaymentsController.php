@@ -37,13 +37,7 @@ class PaymentsController extends Controller
                 'is_syncing' => $account->isSyncing(),
                 'synced' => $account->synced_at?->diffForHumans(),
             ] : null,
-            'counts' => $account ? [
-                'customers' => PaymentCustomer::count(),
-                'matched' => PaymentCustomer::whereNotNull('patient_id')->count(),
-                'with_card' => PaymentCustomer::whereNotNull('patient_id')->whereNotNull('payment_method_id')->count(),
-                'unmatched' => PaymentCustomer::unmatched()->count(),
-                'ignored' => PaymentCustomer::where('is_ignored', true)->count(),
-            ] : null,
+            'counts' => $account ? $this->counts() : null,
             'unmatched' => $account ? PaymentCustomer::unmatched()->orderByDesc('payment_method_id')->orderBy('id')->limit(self::UNMATCHED_SHOWN)->get()
                 ->map(fn (PaymentCustomer $customer) => ['id' => $customer->id, 'name' => $customer->name ?: 'No name in Stripe', 'email' => $customer->email, 'card' => $customer->card()]) : [],
         ]);
@@ -59,7 +53,7 @@ class PaymentsController extends Controller
         }
 
         $account = ClinicPaymentAccount::firstOrNew();
-        $account->fill(['secret_key' => $request->input('secret_key'), 'account_id' => $stripe['id'], 'account_name' => $stripe['name'], 'is_live' => $stripe['is_live'], 'checked_at' => now()])->save();
+        $account->fill(['secret_key' => $request->input('secret_key'), 'account_id' => $stripe['id'], 'account_name' => $stripe['name'], 'is_live' => $stripe['is_live']])->save();
         $this->readCustomers($account);
 
         return back()->with('success', 'Stripe is connected. Reading your customers and their saved cards…');
@@ -88,6 +82,20 @@ class PaymentsController extends Controller
         ClinicPaymentAccount::firstOrFail()->delete();
 
         return back()->with('success', 'Stripe disconnected: no one can charge cards from Vistora until it is connected again.');
+    }
+
+    /** @return array{customers: int, matched: int, with_card: int, unmatched: int, ignored: int} one pass over the clinic's Stripe customers */
+    private function counts(): array
+    {
+        $counts = PaymentCustomer::toBase()->selectRaw('count(*) AS customers, count(patient_id) AS matched, count(*) FILTER (WHERE patient_id IS NOT NULL AND payment_method_id IS NOT NULL) AS with_card, count(*) FILTER (WHERE is_ignored) AS ignored')->first();
+
+        return [
+            'customers' => (int) $counts->customers,
+            'matched' => (int) $counts->matched,
+            'with_card' => (int) $counts->with_card,
+            'unmatched' => $counts->customers - $counts->matched - $counts->ignored,   // set aside is never linked
+            'ignored' => (int) $counts->ignored,
+        ];
     }
 
     private function readCustomers(ClinicPaymentAccount $account): void

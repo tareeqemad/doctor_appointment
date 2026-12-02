@@ -24,7 +24,6 @@ class ClinicPaymentAccount extends Model
         return [
             'secret_key' => 'encrypted',
             'is_live' => 'boolean',
-            'checked_at' => 'datetime',
             'sync_started_at' => 'datetime',
             'synced_at' => 'datetime',
         ];

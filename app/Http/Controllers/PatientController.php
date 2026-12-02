@@ -294,19 +294,20 @@ class PatientController extends Controller
      */
     private function payments(Patient $chart): array
     {
-        $customer = $chart->chargeableCustomer();
-        $paid = $chart->payments()->where('status', ClientPaymentStatus::Succeeded)->whereNotNull('appointment_id')->pluck('appointment_id');
+        $connected = ClinicPaymentAccount::exists();
+        $customer = $connected ? $chart->cardOnFile() : null;
         $sessions = $chart->sessions()->with('location')->where('appointments.starts_at', '>', now()->subDays(60))->where('appointments.starts_at', '<', now()->addDay())
             ->orderByDesc('appointments.starts_at')->limit(12)->get();
+        $paid = $chart->payments()->where('status', ClientPaymentStatus::Succeeded)->whereIn('appointment_id', $sessions->modelKeys())->pluck('appointment_id');
 
         return [
-            'connected' => ClinicPaymentAccount::exists(),
+            'connected' => $connected,
             'card' => $customer?->card(),
             'card_expired' => $customer?->hasExpiredCard() ?? false,
             'can_charge' => $customer !== null && request()->user()->can('billing.charge'),
             'sessions' => $sessions->map(fn (Appointment $session) => [
                 'ulid' => $session->ulid,
-                'label' => $session->starts_at->setTimezone($session->location->timezone)->format('D, M j · g:i A').($paid->contains($session->id) ? ' · paid' : ''),
+                'label' => $session->localStart()->format('D, M j · g:i A').($paid->contains($session->id) ? ' · paid' : ''),
                 'is_paid' => $paid->contains($session->id),
             ]),
             'history' => $chart->payments()->with('appointment.location', 'createdBy:id,name')->latest('id')->limit(self::PAYMENTS_SHOWN)->get()->map(fn (ClientPayment $payment) => [
@@ -314,8 +315,8 @@ class PatientController extends Controller
                 'amount_cents' => $payment->amount_cents,
                 'status' => badge($payment->status),
                 'when' => $payment->created_at->diffForHumans(),
-                'session' => $payment->appointment?->starts_at->setTimezone($payment->appointment->location->timezone)->format('M j'),
-                'card' => $payment->card_last4 ? '···· '.$payment->card_last4 : null,
+                'session' => $payment->appointment?->localStart()->format('M j'),
+                'card' => $payment->card(),
                 'by' => $payment->createdBy?->name,
                 'reason' => $payment->failure_reason,
             ]),

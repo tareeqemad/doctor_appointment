@@ -24,6 +24,12 @@ class ClientPayment extends Model
         ];
     }
 
+    /** The card it was charged on, as it was ("Visa ···· 4242"). */
+    public function card(): ?string
+    {
+        return $this->card_last4 === null ? null : PaymentCustomer::cardLabel($this->card_brand, $this->card_last4);
+    }
+
     /** @return BelongsTo<Patient, $this> */
     public function patient(): BelongsTo
     {

@@ -11,6 +11,7 @@ use App\Contracts\HasBadge;
 use App\Models\ConstantDetail;
 use App\Models\Patient;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Number;
 
 if (! function_exists('badge')) {
     /**
@@ -68,6 +69,22 @@ if (! function_exists('clinic_words')) {
     function clinic_words(string $text): string
     {
         return __($text, app('clinic.display')['words']);
+    }
+}
+
+if (! function_exists('money')) {
+    /** Cents as dollars, the way screens and messages show them: "$1,250.00". */
+    function money(int $cents): string
+    {
+        return Number::currency($cents / 100, 'USD');
+    }
+}
+
+if (! function_exists('to_cents')) {
+    /** Dollars as typed or as a provider sends them ("150", "42.18") in whole cents. */
+    function to_cents(string|int|float $dollars): int
+    {
+        return (int) round(((float) $dollars) * 100);
     }
 }
 

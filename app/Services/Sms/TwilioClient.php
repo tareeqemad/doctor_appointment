@@ -41,7 +41,7 @@ final class TwilioClient
             'name' => (string) $account['friendly_name'],
             'is_active' => $account['status'] === 'active',
             'status' => (string) $account['status'],
-            'balance_cents' => $balance ? (int) round((float) $balance['balance'] * 100) : null,
+            'balance_cents' => $balance ? to_cents($balance['balance']) : null,
             'currency' => $balance['currency'] ?? null,
         ];
     }
