@@ -7,7 +7,6 @@ use App\Support\BlindIndex;
 use App\Support\UsPhone;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
-use Throwable;
 
 /**
  * What a row of a client list can fill on a chart, how a column is recognised by its header, and how
@@ -111,8 +110,8 @@ final class PatientImportFields
         $email = Str::lower($value('email'));
 
         return ['person' => [
-            'first_name' => Str::title(Str::squish($first)),
-            'last_name' => Str::title(Str::squish($last)),
+            'first_name' => self::name($first),
+            'last_name' => self::name($last),
             'date_of_birth' => $born,
             'phone' => $phone,
             'phone_is_mobile' => $phone !== null && UsPhone::canBePersonal($phone),
@@ -144,23 +143,35 @@ final class PatientImportFields
         return count($parts) < 2 ? [$name, ''] : [implode(' ', array_slice($parts, 0, -1)), end($parts)];
     }
 
-    /** A past date in the US formats exports use (03/21/1987, 3/21/87, 1987-03-21), as Y-m-d. */
+    /**
+     * A past date in the formats exports use, padded or not (03/21/1987, 3/1/1987, 3/21/87, 1987-03-21,
+     * 1987-3-1), as Y-m-d. Two digits of year are this century's when that's not ahead, else the last;
+     * four digits are as written (a date ahead is a typo, not read).
+     */
     private static function date(string $text): ?string
     {
-        foreach (['m/d/Y', 'n/j/Y', 'm/d/y', 'n/j/y', 'Y-m-d', 'm-d-Y'] as $format) {
-            try {
-                $date = CarbonImmutable::createFromFormat("!{$format}", $text);
-            } catch (Throwable) {
-                continue;
-            }
-            if ($date !== false && $date->format($format) === $text) {
-                $date = $date->year > now()->year ? $date->subCentury() : $date;   // 3/21/87, not 2087
-
-                return $date->isPast() && $date->year >= 1900 ? $date->toDateString() : null;
-            }
+        [$year, $month, $day] = match (true) {
+            (bool) preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$#', $text, $us) => [$us[3], $us[1], $us[2]],
+            (bool) preg_match('#^(\d{4})-(\d{1,2})-(\d{1,2})$#', $text, $iso) => [$iso[1], $iso[2], $iso[3]],
+            default => [null, null, null],
+        };
+        if ($year === null || ! checkdate((int) $month, (int) $day, (int) $year)) {
+            return null;
         }
+        if (strlen($year) === 2) {
+            $year = (int) $year <= (int) now()->format('y') ? 2000 + (int) $year : 1900 + (int) $year;
+        }
+        $date = CarbonImmutable::create((int) $year, (int) $month, (int) $day);
 
-        return null;
+        return $date->isPast() && $date->year >= 1900 ? $date->toDateString() : null;
+    }
+
+    /** A name as written ("McDonald", "O'Brien", "DeShawn" kept); only one all in capitals or all in small letters is put in title case. */
+    private static function name(string $text): string
+    {
+        $name = Str::squish($text);
+
+        return in_array($name, [mb_strtoupper($name), mb_strtolower($name)], true) ? Str::title($name) : $name;
     }
 
     private static function state(string $text): ?string

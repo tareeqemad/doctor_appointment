@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\Provider;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /** An old calendar to bring the sessions ahead from: its link or file, whose calendar it is, and how its sessions are booked. */
 class UploadCalendarRequest extends FormRequest
@@ -30,6 +31,7 @@ class UploadCalendarRequest extends FormRequest
             'type' => ['required', 'string', Rule::exists('appointment_types', 'code')->where('organization_id', tenant_id())->where('is_active', true)->where('audience', TypeAudience::Individual->value)],
             'visit_mode' => ['required', Rule::enum(VisitMode::class)],
             'remind' => ['boolean'],
+            'source_system' => ['required', 'string', 'max:100'],   // whose IDs the entries carry: the client list imported from it
         ];
     }
 
@@ -42,7 +44,18 @@ class UploadCalendarRequest extends FormRequest
         ];
     }
 
-    /** @return array{provider_id: int, location_id: int, appointment_type_id: int, visit_mode: string, remind: bool} */
+    /** @return array<int, callable(Validator): void> the default type is one the provider offers */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $offered = AppointmentType::where('code', $this->input('type'))->whereHas('providers', fn ($q) => $q->where('ulid', $this->input('provider')))->exists();
+            if ($validator->errors()->isEmpty() && ! $offered) {
+                $validator->errors()->add('type', 'That provider doesn\'t offer this type.');
+            }
+        }];
+    }
+
+    /** @return array{provider_id: int, location_id: int, appointment_type_id: int, visit_mode: string, remind: bool, source_system: string} */
     public function settings(): array
     {
         return [
@@ -51,6 +64,7 @@ class UploadCalendarRequest extends FormRequest
             'appointment_type_id' => AppointmentType::where('code', $this->input('type'))->value('id'),
             'visit_mode' => $this->input('visit_mode'),
             'remind' => $this->boolean('remind'),
+            'source_system' => trim($this->input('source_system')),
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AppointmentStatus;
 use App\Enums\IdentifierType;
 use App\Enums\ImportStatus;
 use App\Models\Appointment;
@@ -15,6 +16,7 @@ use App\Models\Provider;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -38,8 +40,20 @@ class CalendarImportTest extends TestCase
         $this->signInToClinic($this->clinic);
         $this->online = Location::factory()->for($this->clinic)->create(['name' => 'Online', 'timezone' => 'America/Denver']);
         $this->danielle = Provider::factory()->for($this->clinic)->create(['first_name' => 'Danielle', 'last_name' => 'Szasz']);
-        AppointmentType::factory()->for($this->clinic)->create(['code' => 'THERAPY', 'name' => 'Therapy session', 'default_duration_minutes' => 60]);
-        AppointmentType::factory()->for($this->clinic)->create(['code' => 'INTENSIVE', 'name' => 'Intensive', 'default_duration_minutes' => 120]);
+        foreach ([['THERAPY', 'Therapy session', 60], ['INTENSIVE', 'Intensive', 120]] as [$code, $name, $minutes]) {
+            AppointmentType::factory()->for($this->clinic)->create(['code' => $code, 'name' => $name, 'default_duration_minutes' => $minutes, 'buffer_after_minutes' => 10])
+                ->providers()->attach($this->danielle->id, ['organization_id' => $this->clinic->id]);
+        }
+    }
+
+    private function client(string $first, string $last, array $more = []): Patient
+    {
+        return Patient::factory()->for($this->clinic)->create(['first_name' => $first, 'last_name' => $last, 'status' => 'active', ...$more]);
+    }
+
+    private function oldId(Patient $client, string $id, string $system = 'SessionsHealth'): void
+    {
+        PatientIdentifier::create(['organization_id' => $this->clinic->id, 'patient_id' => $client->id, 'identifier_type' => IdentifierType::ExternalSystemId, 'source_system' => $system, 'value' => $id]);
     }
 
     /** One calendar entry as a feed writes it. */
@@ -48,71 +62,184 @@ class CalendarImportTest extends TestCase
         return "BEGIN:VEVENT\r\nUID:{$uid}\r\nDTSTART{$start}\r\n".($end ? "DTEND{$end}\r\n" : '')."SUMMARY:{$summary}\r\n{$extra}END:VEVENT\r\n";
     }
 
+    private function calendar(string $events): string
+    {
+        return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Old system//EN\r\n{$events}END:VCALENDAR\r\n";
+    }
+
+    private function settings(array $overrides = []): array
+    {
+        return ['provider' => $this->danielle->ulid, 'location' => $this->online->ulid, 'type' => 'THERAPY', 'visit_mode' => 'telehealth', 'source_system' => 'SessionsHealth', ...$overrides];
+    }
+
     private function upload(string $events, array $overrides = []): DataImport
     {
-        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Old system//EN\r\n{$events}END:VCALENDAR\r\n";
-        $this->post('/settings/import/calendar', [
-            'file' => UploadedFile::fake()->createWithContent('calendar.ics', $ics), 'provider' => $this->danielle->ulid, 'location' => $this->online->ulid,
-            'type' => 'THERAPY', 'visit_mode' => 'telehealth', ...$overrides,
-        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->post('/settings/import/calendar', ['file' => UploadedFile::fake()->createWithContent('calendar.ics', $this->calendar($events)), ...$this->settings($overrides)])
+            ->assertSessionHasNoErrors()->assertRedirect();
 
         return DataImport::latest('id')->firstOrFail();
     }
 
-    public function test_the_sessions_ahead_are_found_by_id_or_name_shown_then_booked_on_the_same_day_and_time(): void
+    private function page(DataImport $import): Assert
     {
-        $jordan = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jordan', 'last_name' => 'Reyes', 'status' => 'active']);
-        PatientIdentifier::create(['organization_id' => $this->clinic->id, 'patient_id' => $jordan->id, 'identifier_type' => IdentifierType::ExternalSystemId, 'source_system' => 'SessionsHealth', 'value' => 'SH00011']);
-        Patient::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'last_name' => 'Lee', 'status' => 'active']);
+        $page = null;
+        $this->get("/settings/import/calendar/{$import->id}")->assertInertia(function (Assert $inertia) use (&$page) {
+            $page = $inertia;
+        });
+
+        return $page;
+    }
+
+    public function test_the_sessions_ahead_are_found_by_their_id_or_whole_name_shown_then_booked_as_they_were(): void
+    {
+        $jordan = $this->client('Jordan', 'Reyes');
+        $this->oldId($jordan, 'SH00011');
+        $this->client('Sam', 'Lee');
         Appointment::factory()->for($this->clinic)->create(['provider_id' => $this->danielle->id, 'location_id' => $this->online->id, 'starts_at' => CarbonImmutable::parse('2027-03-04 16:00', 'UTC'), 'ends_at' => CarbonImmutable::parse('2027-03-04 17:00', 'UTC')]);
 
         $import = $this->upload(implode('', [
             $this->event('a1', ';TZID=America/Denver:20270302T090000', ';TZID=America/Denver:20270302T100000', 'SH00011'),
-            $this->event('a2', ':20270303T220000Z', '', "Sam Lee \u{2013} Intensive", "DURATION:PT2H\r\nDESCRIPTION:Bring the work\\, from last time\r\n"),
+            $this->event('a2', ':20270303T220000Z', '', 'Sam Lee - Intensive', "DURATION:PT2H\r\nDESCRIPTION:Zoom meeting ID 845 1234 SH00011\r\n"),   // what the description says never picks the client
             $this->event('a3', ';TZID=America/Denver:20270305T090000', ';TZID=America/Denver:20270305T100000', 'SH00011', "STATUS:CANCELLED\r\n"),
-            $this->event('a4', ':20270201T160000Z', ':20270201T170000Z', 'SH00011'),   // already happened: not even read
+            $this->event('a4', ':20270201T160000Z', ':20270201T170000Z', 'SH00011'),   // already happened: left out, counted
             $this->event('a5', ':20270308T160000Z', ':20270308T170000Z', 'Riley Nobody'),
-            $this->event('a6', ':20270309T160000Z', ':20270309T170000Z', 'Jordan Reyes & Sam Lee'),
+            $this->event('a6', ':20270309T160000Z', ':20270309T170000Z', 'Jordan & Sam'),
             $this->event('a7', ':20270304T163000Z', ':20270304T173000Z', "Sam\r\n  Lee"),   // a folded line; and the time is taken
         ]));
 
         $this->get("/settings/import/calendar/{$import->id}")->assertInertia(fn (Assert $page) => $page
             ->component('settings/ImportCalendar')
             ->where('upload.counts', ['failed' => 3, 'pending' => 2, 'skipped' => 1])
-            ->where('sessions.0.when', 'Tue, Mar 2, 2027 9:00 AM')->where('sessions.0.client', 'Jordan Reyes')->where('sessions.0.type', 'Therapy session')
-            ->where('sessions.1.client', 'Sam Lee')->where('sessions.1.type', 'Intensive')->where('sessions.1.minutes', 120)   // the entry names its type
-            ->where('sessions.2.why', 'Something else is booked then')->where('sessions.2.client', 'Sam Lee')   // who it was with, to book at another time
+            ->where('upload.already_happened', 1)
+            ->where('sessions.0.when', 'Tue, Mar 2, 2027 9:00 AM')->where('sessions.0.client', 'Jordan Reyes')->where('sessions.0.by', 'id')->where('sessions.0.type', 'Therapy session')
+            ->where('sessions.1.client', 'Sam Lee')->where('sessions.1.by', 'name')->where('sessions.1.type', 'Intensive')->where('sessions.1.minutes', 120)
+            ->where('sessions.2.client', 'Sam Lee')->where('sessions.2.why', 'Something else is booked then')
             ->where('sessions.3.why', 'Cancelled in the old calendar')
-            ->where('sessions.4.why', 'No patient by this name or ID')
-            ->where('sessions.5.why', 'More than one patient in it: a session together is booked from their page'));
+            ->where('sessions.4.why', 'No patient by this name or ID (import them, then check again)')
+            ->where('sessions.5.why', 'Two patients in one entry: a session together is booked from their couple\'s or family\'s page'));
 
-        $this->post("/settings/import/calendar/{$import->id}/run")->assertSessionHas('success', '2 visits booked on the calendar.');
+        $this->post("/settings/import/calendar/{$import->id}/run")->assertSessionHas('success');
         $this->assertSame(ImportStatus::Done, $import->fresh()->status);
         $booked = Appointment::where('patient_id', $jordan->id)->sole();
         $this->assertTrue($booked->starts_at->equalTo(CarbonImmutable::parse('2027-03-02 09:00', 'America/Denver')));
-        $this->assertSame([$this->danielle->id, 'telehealth', 'confirmed'], [$booked->provider_id, $booked->visit_mode->value, $booked->status->value]);
+        $this->assertSame([$this->danielle->id, 'telehealth', 'confirmed', 10], [$booked->provider_id, $booked->visit_mode->value, $booked->status->value, $booked->buffer_after_minutes]);
         $this->assertSame(0, $booked->reminders()->count());   // reminders only when asked (the old system may still send its own)
-
-        // the same calendar again: nothing twice
-        $again = $this->upload($this->event('a1', ';TZID=America/Denver:20270302T090000', ';TZID=America/Denver:20270302T100000', 'SH00011'), ['remind' => true]);
-        $this->get("/settings/import/calendar/{$again->id}")->assertInertia(fn (Assert $page) => $page->where('sessions.0.why', 'Already imported'));
     }
 
-    public function test_vistora_reminds_them_when_asked(): void
+    public function test_a_client_is_never_guessed(): void
     {
-        Patient::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'last_name' => 'Lee', 'status' => 'active']);
-        $import = $this->upload($this->event('b1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee'), ['remind' => true]);
+        $ann = $this->client('Ann', 'Lee');
+        $this->oldId($this->client('Old', 'Client', ['status' => 'inactive']), '204');
+        $this->oldId($this->client('Pat', 'Other'), 'SH00077', 'TherapyNotes');   // another system's ID
+        $this->oldId($ann, 'SH00012');
+        $this->client('Chris', 'Taylor');
+        $this->client('Chris', 'Taylor');
+        $this->client('Gone', 'Away', ['status' => 'inactive']);
+
+        $import = $this->upload(implode('', [
+            $this->event('b1', ':20270310T160000Z', ':20270310T170000Z', 'Ann Lee', "DESCRIPTION:Room 204\r\n"),
+            $this->event('b2', ':20270311T160000Z', ':20270311T170000Z', 'Mary Ann Lee'),   // a whole name, not a part of one
+            $this->event('b3', ':20270312T160000Z', ':20270312T170000Z', 'SH00077'),
+            $this->event('b4', ':20270315T160000Z', ':20270315T170000Z', 'SH00012 Chris Taylor'),
+            $this->event('b5', ':20270316T160000Z', ':20270316T170000Z', 'Chris Taylor'),
+            $this->event('b6', ':20270317T160000Z', ':20270317T170000Z', 'Gone Away'),
+            $this->event('b7', ':20270318T160000Z', ':20270318T170000Z', 'lee, ann - therapy session'),
+        ]));
+
+        $this->page($import)
+            ->where('sessions.0.client', 'Ann Lee')
+            ->where('sessions.1.why', 'No patient by this name or ID (import them, then check again)')
+            ->where('sessions.2.why', 'No patient by this name or ID (import them, then check again)')
+            ->where('sessions.3.why', 'Its ID is another patient\'s than its name: check it by hand')
+            ->where('sessions.4.why', '2 patients have this name: book it from the right chart')
+            ->where('sessions.5.why', 'Their care has ended here: resume it on their chart to book')
+            ->where('sessions.6.client', 'Ann Lee')->where('sessions.6.status.value', 'pending');
+    }
+
+    public function test_importing_the_calendar_again_follows_what_moved_or_was_cancelled_there(): void
+    {
+        $this->client('Sam', 'Lee');
+        $first = $this->upload($this->event('c1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee').$this->event('c2', ':20270311T160000Z', ':20270311T170000Z', 'Sam Lee'), ['remind' => true]);
+        $this->post("/settings/import/calendar/{$first->id}/run");
+        $this->assertSame(2, Appointment::count());
+
+        $again = $this->upload($this->event('c1', ':20270312T180000Z', ':20270312T190000Z', 'Sam Lee').$this->event('c2', ':20270311T160000Z', ':20270311T170000Z', 'Sam Lee', "STATUS:CANCELLED\r\n"));
+        $this->page($again)
+            ->where('sessions.0.note', 'Cancelled in the old calendar: cancels it here')
+            ->where('sessions.1.note', 'Moved in the old calendar: from Wed, Mar 10 9:00 AM');
+        $this->post("/settings/import/calendar/{$again->id}/run");
+
+        $moved = Appointment::where('idempotency_key', 'like', 'calendar:%')->orderBy('starts_at')->get();
+        $this->assertSame(2, $moved->count());   // nothing twice
+        $this->assertSame(AppointmentStatus::Cancelled, $moved->firstWhere('status', AppointmentStatus::Cancelled)?->status);
+        $this->assertTrue($moved->firstWhere('status', AppointmentStatus::Confirmed)->starts_at->equalTo(CarbonImmutable::parse('2027-03-12 18:00', 'UTC')));
+        $this->assertSame(1, $moved->firstWhere('status', AppointmentStatus::Confirmed)->reminders()->count());   // its reminder followed it
+
+        $third = $this->upload($this->event('c1', ':20270312T180000Z', ':20270312T190000Z', 'Sam Lee'));
+        $this->page($third)->where('sessions.0.why', 'Already booked');
+    }
+
+    public function test_a_weekly_client_comes_over_week_by_week_and_a_missing_one_after_a_check_again(): void
+    {
+        $import = $this->upload(implode('', [
+            $this->event('w1', ';TZID=America/Denver:20270104T090000', ';TZID=America/Denver:20270104T100000', 'Sam Lee', "RRULE:FREQ=WEEKLY;COUNT=12\r\nEXDATE;TZID=America/Denver:20270308T090000\r\n"),
+            $this->event('w1', ';TZID=America/Denver:20270316T110000', ';TZID=America/Denver:20270316T120000', 'Sam Lee', "RECURRENCE-ID;TZID=America/Denver:20270315T090000\r\n"),
+        ]));
+        // weeks 9–12 of 12 are ahead (Mar 8 taken out, Mar 15 moved to Tuesday 11:00); none can be booked before Sam is a client here
+        $this->page($import)->where('upload.counts', ['failed' => 3])->where('upload.already_happened', 8)
+            ->where('sessions.0.when', 'Mon, Mar 1, 2027 9:00 AM')->where('sessions.1.when', 'Tue, Mar 16, 2027 11:00 AM')->where('sessions.2.when', 'Mon, Mar 22, 2027 9:00 AM');
+
+        $this->client('Sam', 'Lee');
+        $this->post("/settings/import/calendar/{$import->id}/check")->assertSessionHas('success');
         $this->post("/settings/import/calendar/{$import->id}/run");
-
-        $this->assertSame(1, Appointment::sole()->reminders()->count());
+        $this->assertSame(3, Appointment::count());
+        $this->assertTrue(Appointment::orderBy('starts_at')->skip(1)->first()->starts_at->equalTo(CarbonImmutable::parse('2027-03-16 11:00', 'America/Denver')));
     }
 
-    public function test_a_link_must_be_a_public_https_calendar(): void
+    public function test_telehealth_across_state_lines_needs_a_license_there(): void
     {
-        $base = ['provider' => $this->danielle->ulid, 'location' => $this->online->ulid, 'type' => 'THERAPY', 'visit_mode' => 'telehealth'];
-        $this->post('/settings/import/calendar', ['link' => 'http://example.com/feed.ics', ...$base])->assertSessionHasErrors('link');
-        $this->post('/settings/import/calendar', ['link' => 'https://localhost/feed.ics', ...$base])->assertSessionHasErrors('link');   // never the server's own network
-        $this->post('/settings/import/calendar', ['link' => 'https://127.0.0.1/feed.ics', ...$base])->assertSessionHasErrors('link');
+        $this->danielle->licenses()->create(['organization_id' => $this->clinic->id, 'state' => 'UT', 'license_number' => 'X1']);
+        $this->client('Cal', 'Ifornia')->addresses()->create(['organization_id' => $this->clinic->id, 'address_type' => 'home', 'state' => 'CA', 'is_primary' => true]);
+
+        $import = $this->upload($this->event('d1', ':20270310T160000Z', ':20270310T170000Z', 'Cal Ifornia'));
+        $this->page($import)->where('sessions.0.why', fn (string $why) => str_contains($why, "isn't licensed in CA"));
+    }
+
+    public function test_reminders_are_said_to_reach_only_those_who_take_texts(): void
+    {
+        $this->client('Sam', 'Lee')->phones()->update(['can_receive_sms' => false]);
+        $import = $this->upload($this->event('e1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee'), ['remind' => true]);
+
+        $this->page($import)->where('upload.cannot_text', 1)->where('upload.clients', 1);
+    }
+
+    public function test_booking_runs_once_at_a_time(): void
+    {
+        $this->client('Sam', 'Lee');
+        $import = $this->upload($this->event('f1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee'));
+        $import->update(['status' => ImportStatus::Importing]);   // another request is booking it
+
+        $this->post("/settings/import/calendar/{$import->id}/run")->assertStatus(409);
+        $this->assertSame(0, Appointment::count());
+    }
+
+    public function test_a_link_is_fetched_only_from_the_public_internet_over_https(): void
+    {
+        foreach (['http://example.com/feed.ics', 'https://localhost/feed.ics', 'https://127.0.0.1/feed.ics', 'https://[::1]/feed.ics', 'https://100.100.100.200/feed.ics',
+            'https://169.254.169.254/latest', 'https://10.0.0.5/feed.ics', 'https://8.8.8.8:8443/feed.ics', 'https://user:pw@8.8.8.8/feed.ics'] as $link) {
+            $this->post('/settings/import/calendar', ['link' => $link, ...$this->settings()])->assertSessionHasErrors('link');
+        }
         $this->assertSame(0, DataImport::count());
+        $this->post('/settings/import/calendar', ['link' => 'https://8.8.8.8/feed.ics', ...$this->settings()]);
+        $this->post('/settings/import/calendar', ['link' => 'https://8.8.8.8/feed.ics', ...$this->settings()])->assertStatus(429);   // ten a minute
+        $this->travel(1)->minutes();
+
+        Http::fake([
+            'https://8.8.8.8/moved' => Http::response('', 302, ['Location' => 'https://10.0.0.5/feed.ics']),   // a redirect is checked like the link
+            'https://8.8.8.8/feed.ics' => Http::response($this->calendar($this->event('g1', ':20270310T160000Z', ':20270310T170000Z', 'Sam Lee'))),
+        ]);
+        $this->post('/settings/import/calendar', ['link' => 'https://8.8.8.8/moved', ...$this->settings()])->assertSessionHasErrors('link');
+        $this->post('/settings/import/calendar', ['link' => 'webcal://8.8.8.8/feed.ics', ...$this->settings()])->assertSessionHasNoErrors();
+        $this->assertSame(1, DataImport::sole()->rows()->count());
     }
 }

@@ -34,6 +34,7 @@ const sessions = useForm({
     type: props.calendar?.types[0]?.value ?? '',
     visit_mode: props.calendar?.modes.at(-1)?.value ?? '',
     remind: false,
+    source_system: props.sources?.[0] ?? 'SessionsHealth',   // whose Internal IDs the entries carry: the client list imported from it
 });
 /** The types the chosen provider offers; their regular session picked to start with. */
 const providerTypes = computed(() => props.calendar?.types.filter((t) => t.providers.includes(sessions.provider)) ?? []);
@@ -114,6 +115,9 @@ onBeforeUnmount(() => clearInterval(timer));
                     </FilterField>
                     <FilterField label="Or its .ics file" for="calendarFile" :error="sessions.errors.file">
                         <input id="calendarFile" type="file" accept=".ics,text/calendar" class="form-control" :class="{ 'is-invalid': sessions.errors.file }" @input="sessions.file = $event.target.files[0]" />
+                    </FilterField>
+                    <FilterField :label="w('Its :people were imported from')" for="calendarSource" :error="sessions.errors.source_system">
+                        <input id="calendarSource" v-model="sessions.source_system" class="form-control" list="importSources" maxlength="100" />
                     </FilterField>
                     <FilterField label="Whose calendar" for="calendarProvider" :error="sessions.errors.provider">
                         <select id="calendarProvider" v-model="sessions.provider" class="form-select">

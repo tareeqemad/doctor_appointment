@@ -17,7 +17,7 @@ return new class extends Migration
             $table->tenant();
             $table->string('source_system_name', 100);
             $table->string('entity', 30);                            // patients | appointments | insurance_policies | providers
-            $table->text('file_path');
+            $table->text('file_path');                                 // encrypted: the file's name (it can be a client's)
             $table->string('status', 15);                            // uploaded | mapping | validating | importing | done | failed
             $table->jsonb('settings')->nullable();                   // what the import was told: a calendar's provider, location, default type, how, whether to remind
             $table->timestampTz('started_at')->nullable();
@@ -32,7 +32,7 @@ return new class extends Migration
             $table->integer('source_row_number');                    // line in the uploaded file
             $table->text('raw_data');                                // encrypted JSON
             $table->string('status', 15);                            // pending | imported | skipped | failed | needs_review
-            $table->text('error_message')->nullable();
+            $table->text('error_message')->nullable();               // encrypted: why the row wasn't imported (it can quote the row)
             $table->string('record_type', 50)->nullable();
             $table->unsignedBigInteger('record_id')->nullable();
             $table->auditColumns();

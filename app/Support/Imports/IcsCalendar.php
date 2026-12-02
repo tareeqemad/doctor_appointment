@@ -5,126 +5,301 @@ namespace App\Support\Imports;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterval;
 use DateTimeZone;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Reads an iCalendar file (.ics, RFC 5545), as a practice system's calendar feed sends it: its events
- * with when they start and end (in their own time zone, or UTC), what they say, and whether they
- * were cancelled. Only what a booked session needs; anything it can't place in time is left out.
+ * Reads an iCalendar file (.ics, RFC 5545) as a practice system's calendar feed writes it, into the
+ * sessions it holds: each with its own key (the entry's UID, and for a repeating entry which week),
+ * when it starts and ends, what it says, and whether it was cancelled. A repeating entry gives each of
+ * its sessions (weekly, every other week, daily; a week taken out or moved is honoured). Nothing is
+ * dropped without a word: an entry this can't place in time (all day, an unknown time zone, a pattern
+ * it can't read) is still a session, with the reason it can't be booked.
  */
 final class IcsCalendar
 {
+    /** Time zones some systems write by their Windows or display name, as the IANA zone they mean. */
+    private const NAMED_ZONES = [
+        'eastern' => 'America/New_York',
+        'central' => 'America/Chicago',
+        'us mountain' => 'America/Phoenix',
+        'arizona' => 'America/Phoenix',
+        'east-indiana' => 'America/Indiana/Indianapolis',
+        'mountain' => 'America/Denver',
+        'pacific' => 'America/Los_Angeles',
+        'alaska' => 'America/Anchorage',
+        'alaskan' => 'America/Anchorage',
+        'hawaii' => 'Pacific/Honolulu',
+        'hawaiian' => 'Pacific/Honolulu',
+        'atlantic' => 'America/Halifax',
+    ];
+
+    /** BYDAY's days, ISO-numbered. */
+    private const WEEKDAYS = ['MO' => 1, 'TU' => 2, 'WE' => 3, 'TH' => 4, 'FR' => 5, 'SA' => 6, 'SU' => 7];
+
+    /** The most sessions one repeating entry gives (a weekly session for a year and more). */
+    private const MOST_REPEATS = 400;
+
     /**
-     * @return list<array{uid: string, starts_at: CarbonImmutable, ends_at: CarbonImmutable, summary: string, description: string, location: string, is_cancelled: bool, repeats: bool}>
+     * @param  string  $timezone  the clinic's: for a time written with no zone at all (a "floating" time)
+     * @param  CarbonImmutable  $until  repeating entries give their sessions up to here
+     * @return list<array{key: string, starts_at: ?CarbonImmutable, ends_at: ?CarbonImmutable, summary: string, description: string, is_cancelled: bool, problem: ?string}>
      */
-    public static function events(string $ics, string $timezone): array
+    public static function sessions(string $ics, string $timezone, CarbonImmutable $until): array
     {
-        // a long line goes on on the next one, after a space or tab (RFC 5545 §3.1)
-        $lines = explode("\n", preg_replace("/\r?\n[ \t]/", '', str_replace("\r\n", "\n", $ics)));
+        $events = self::events($ics);
+        $zones = self::zoneNames($ics);
+        $read = fn (array $event) => self::read($event, $timezone, $zones);
+
+        // a week of a repeating entry moved or cancelled on its own: the same UID, with the week it replaces
+        $overrides = collect($events)->filter(fn (array $event) => isset($event['RECURRENCE-ID']))
+            ->mapWithKeys(fn (array $event) => [self::occurrenceKey($event['UID'][0]['value'] ?? '', self::moment($event['RECURRENCE-ID'][0], $timezone, $zones)['at']) => $read($event)]);
+
+        $sessions = [];
+        foreach ($events as $event) {
+            if (isset($event['RECURRENCE-ID'])) {
+                continue;   // placed where its week was, below (or on its own if that week isn't found)
+            }
+            $session = $read($event);
+            if (! isset($event['RRULE']) || $session['problem'] !== null) {
+                $sessions[] = $session;
+
+                continue;
+            }
+            foreach (self::repeats($event, $session, $until, $timezone, $zones) as $week) {
+                $sessions[] = $overrides->pull($week['key']) ?? $week;
+            }
+        }
+
+        return collect([...$sessions, ...$overrides->values()])->unique('key')->values()->all();
+    }
+
+    /**
+     * The VEVENTs of the calendar with their own properties (each name → its values in order), never those
+     * of what they hold (an alarm's DESCRIPTION or DURATION is the alarm's).
+     *
+     * @return list<array<string, list<array{value: string, params: array<string, string>}>>>
+     */
+    private static function events(string $ics): array
+    {
+        $text = preg_replace("/\n[ \t]/", '', str_replace(["\r\n", "\r"], "\n", $ics));   // a long line goes on after a space or tab (§3.1)
         $events = [];
-        $event = null;
+        $stack = [];
 
-        foreach ($lines as $line) {
-            $line = rtrim($line, "\r");
-            if ($line === 'BEGIN:VEVENT') {
-                $event = [];
+        foreach (explode("\n", $text) as $line) {
+            $line = rtrim($line);
+            if (preg_match('/^BEGIN:(\S+)$/i', $line, $begin)) {
+                $stack[] = ['name' => strtoupper($begin[1]), 'properties' => []];
 
                 continue;
             }
-            if ($line === 'END:VEVENT') {
-                if (($read = self::event($event ?? [], $timezone)) !== null) {
-                    $events[] = $read;
+            if (preg_match('/^END:(\S+)$/i', $line)) {
+                $done = array_pop($stack);
+                if (($done['name'] ?? null) === 'VEVENT') {
+                    $events[] = $done['properties'];
                 }
-                $event = null;
 
                 continue;
             }
-            if ($event === null || ! str_contains($line, ':')) {
+            if ($stack === [] || ($property = self::property($line)) === null) {
                 continue;
             }
-            [$name, $value] = explode(':', $line, 2);
-            [$property, $params] = array_pad(explode(';', $name, 2), 2, '');
-            $event[strtoupper($property)] ??= ['value' => $value, 'params' => self::params($params)];   // the first of a property counts
+            $stack[array_key_last($stack)]['properties'][$property['name']][] = ['value' => $property['value'], 'params' => $property['params']];
         }
 
         return $events;
     }
 
-    /** @param  array<string, array{value: string, params: array<string, string>}>  $event */
-    private static function event(array $event, string $timezone): ?array
+    /** NAME;PARAM=a;PARAM="b:c":value: the value starts at the first colon outside quotes. */
+    private static function property(string $line): ?array
     {
-        if (! isset($event['DTSTART'])) {
-            return null;
-        }
-        $starts = self::moment($event['DTSTART'], $timezone);
-        $ends = isset($event['DTEND']) ? self::moment($event['DTEND'], $timezone) : self::after($starts, $event['DURATION']['value'] ?? null);
-        if ($starts === null || $ends === null || $ends->lessThanOrEqualTo($starts)) {
-            return null;   // an all-day entry or a time it can't read: no session to place
+        $quoted = false;
+        for ($i = 0, $length = strlen($line); $i < $length; $i++) {
+            if ($line[$i] === '"') {
+                $quoted = ! $quoted;
+            } elseif ($line[$i] === ':' && ! $quoted) {
+                $parts = str_getcsv(substr($line, 0, $i), ';', '"', '');
+                $params = [];
+                foreach (array_slice($parts, 1) as $param) {
+                    [$key, $value] = array_pad(explode('=', $param, 2), 2, '');
+                    $params[strtoupper($key)] = trim($value, '"');
+                }
+
+                return ['name' => strtoupper($parts[0]), 'params' => $params, 'value' => substr($line, $i + 1)];
+            }
         }
 
+        return null;
+    }
+
+    /** @return array<string, string> each VTIMEZONE's TZID → the place it names (X-LIC-LOCATION), when it does */
+    private static function zoneNames(string $ics): array
+    {
+        preg_match_all('/BEGIN:VTIMEZONE(.*?)END:VTIMEZONE/s', str_replace("\r", '', $ics), $blocks);
+
+        return collect($blocks[1])->mapWithKeys(fn (string $block) => preg_match('/^TZID[^:]*:(.+)$/m', $block, $id) && preg_match('/^X-LIC-LOCATION[^:]*:(.+)$/m', $block, $place)
+            ? [trim($id[1], " \"\n") => trim($place[1])] : [])->all();
+    }
+
+    /** One entry as a session: when, what it says, and why it can't be booked (if it can't). */
+    private static function read(array $event, string $timezone, array $zones): array
+    {
+        $uid = $event['UID'][0]['value'] ?? '';
+        $starts = isset($event['DTSTART']) ? self::moment($event['DTSTART'][0], $timezone, $zones) : ['at' => null, 'problem' => 'It has no start time'];
+        $ends = match (true) {
+            $starts['at'] === null => ['at' => null, 'problem' => null],
+            isset($event['DTEND']) => self::moment($event['DTEND'][0], $timezone, $zones),
+            isset($event['DURATION']) => self::after($starts['at'], $event['DURATION'][0]['value']),
+            default => ['at' => null, 'problem' => 'It has no end time'],
+        };
+        $problem = $starts['problem'] ?? $ends['problem'] ?? match (true) {
+            $ends['at'] !== null && $ends['at']->lessThanOrEqualTo($starts['at']) => 'It ends before it starts',
+            default => null,
+        };
+
         return [
-            'uid' => $event['UID']['value'] ?? hash('sha256', $starts->toIso8601String().($event['SUMMARY']['value'] ?? '')),
-            'starts_at' => $starts->utc(),
-            'ends_at' => $ends->utc(),
-            'summary' => self::text($event['SUMMARY']['value'] ?? ''),
-            'description' => self::text($event['DESCRIPTION']['value'] ?? ''),
-            'location' => self::text($event['LOCATION']['value'] ?? ''),
-            'is_cancelled' => strtoupper($event['STATUS']['value'] ?? '') === 'CANCELLED',
-            'repeats' => isset($event['RRULE']),
+            'key' => self::occurrenceKey($uid !== '' ? $uid : hash('sha256', json_encode($event)), isset($event['RECURRENCE-ID']) ? self::moment($event['RECURRENCE-ID'][0], $timezone, $zones)['at'] : null),
+            'starts_at' => $starts['at']?->utc(),
+            'ends_at' => $ends['at']?->utc(),
+            'summary' => self::text($event['SUMMARY'][0]['value'] ?? ''),
+            'description' => self::text($event['DESCRIPTION'][0]['value'] ?? ''),
+            'is_cancelled' => strtoupper(trim($event['STATUS'][0]['value'] ?? '')) === 'CANCELLED',
+            'problem' => $problem,
         ];
     }
 
-    /** A date-time: in UTC ("…Z"), in its TZID, or floating (read in the clinic's time zone). A date alone is no time. */
-    private static function moment(array $property, string $timezone): ?CarbonImmutable
+    /** An entry's own key: its UID, and for one week of a repeating entry, which week (its original start). */
+    private static function occurrenceKey(string $uid, ?CarbonImmutable $week): string
     {
-        $value = $property['value'];
-        if (! preg_match('/^\d{8}T\d{6}Z?$/', $value)) {
-            return null;
-        }
-        $zone = str_ends_with($value, 'Z') ? 'UTC' : self::zone($property['params']['TZID'] ?? null, $timezone);
-
-        try {
-            return CarbonImmutable::createFromFormat('Ymd\THis', rtrim($value, 'Z'), $zone);
-        } catch (Throwable) {
-            return null;
-        }
+        return $uid.'|'.($week?->utc()->format('Ymd\THis\Z') ?? '');
     }
 
-    /** A TZID a system wrote: an IANA name ("America/Denver"), maybe quoted or with a prefix; else the clinic's. */
-    private static function zone(?string $tzid, string $fallback): string
+    /**
+     * A DTSTART/DTEND/RECURRENCE-ID: in UTC ("…Z"), in its TZID, or floating (the clinic's zone). A date
+     * alone is an all-day entry, and a time the clocks skip doesn't exist: neither is a session to place.
+     *
+     * @return array{at: ?CarbonImmutable, problem: ?string}
+     */
+    private static function moment(array $property, string $timezone, array $zones): array
     {
-        $tzid = trim((string) $tzid, '"');
-        foreach ([$tzid, preg_replace('#^.*?([A-Za-z]+/[A-Za-z_]+(?:/[A-Za-z_]+)?)$#', '$1', $tzid)] as $candidate) {
-            if ($candidate !== '' && in_array($candidate, DateTimeZone::listIdentifiers(), true)) {
+        $value = trim($property['value']);
+        if (($property['params']['VALUE'] ?? '') === 'DATE' || preg_match('/^\d{8}$/', $value)) {
+            $day = CarbonImmutable::createFromFormat('!Ymd', substr($value, 0, 8), $timezone);
+
+            return ['at' => $day ?: null, 'problem' => 'An all-day entry: no time to book'];
+        }
+        if (! preg_match('/^\d{8}T\d{6}Z?$/', $value)) {
+            return ['at' => null, 'problem' => 'Its time can\'t be read'];
+        }
+        $zone = match (true) {
+            str_ends_with($value, 'Z') => 'UTC',
+            isset($property['params']['TZID']) => self::zone($property['params']['TZID'], $zones),
+            default => $timezone,
+        };
+        if ($zone === null) {
+            return ['at' => null, 'problem' => "Its time zone (\"{$property['params']['TZID']}\") isn't one this import knows: book it by hand"];
+        }
+        $at = CarbonImmutable::createFromFormat('Ymd\THis', rtrim($value, 'Z'), $zone);
+        if ($at === false || $at->format('Ymd\THis') !== rtrim($value, 'Z')) {
+            return ['at' => null, 'problem' => 'Its time doesn\'t exist (the clocks change then)'];
+        }
+
+        return ['at' => $at, 'problem' => null];
+    }
+
+    /** The IANA zone a TZID means: as written, after a vendor's prefix, an older name, or a Windows/display name. */
+    private static function zone(string $tzid, array $zones): ?string
+    {
+        $parts = explode('/', trim($tzid, '/ "'));
+        $candidates = [trim($tzid, ' "'), $zones[trim($tzid, ' "')] ?? null];
+        for ($take = min(3, count($parts)); $take >= 1; $take--) {
+            $candidates[] = implode('/', array_slice($parts, -$take));   // "/mozilla.org/20070129_1/America/New_York" → "America/New_York"
+        }
+        foreach (array_filter($candidates) as $candidate) {
+            if (preg_match('#^[A-Za-z]+(/[A-Za-z0-9_+-]+){0,2}$#', $candidate) && self::isZone($candidate)) {   // an IANA name, older ones too ("US/Eastern")
                 return $candidate;
             }
         }
 
-        return $fallback;
+        $words = Str::lower($tzid);
+        foreach (self::NAMED_ZONES as $name => $zone) {
+            if (str_contains($words, "{$name} standard time") || str_contains($words, "{$name} time") || str_contains($words, "({$name})") || $words === 'us/'.str_replace(' ', '-', $name)) {   // "US/Eastern", where the zone data has no older names
+                return $zone;
+            }
+        }
+
+        return null;
     }
 
-    private static function after(?CarbonImmutable $starts, ?string $duration): ?CarbonImmutable
+    private static function isZone(string $name): bool
     {
-        if ($starts === null || $duration === null) {
-            return null;
-        }
         try {
-            return $starts->add(CarbonInterval::make($duration));
+            return (new DateTimeZone($name))->getName() !== '' && ! in_array(strtoupper($name), ['EST', 'MST', 'HST', 'UTC'], true) || $name === 'UTC';
         } catch (Throwable) {
-            return null;
+            return false;
         }
     }
 
-    /** @return array<string, string> */
-    private static function params(string $params): array
+    private static function after(CarbonImmutable $starts, string $duration): array
     {
-        $read = [];
-        foreach (array_filter(explode(';', $params)) as $param) {
-            [$key, $value] = array_pad(explode('=', $param, 2), 2, '');
-            $read[strtoupper($key)] = $value;
+        try {
+            return ['at' => $starts->add(CarbonInterval::make(trim($duration))), 'problem' => null];
+        } catch (Throwable) {
+            return ['at' => null, 'problem' => 'Its length can\'t be read'];
+        }
+    }
+
+    /**
+     * The sessions of a repeating entry up to $until: daily or weekly (on the days it names), every n,
+     * for a number of times or until a date; each at the same local time (9 AM stays 9 AM across a clock
+     * change); the weeks it takes out (EXDATE) left out. A pattern beyond that is one session with why.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function repeats(array $event, array $first, CarbonImmutable $until, string $timezone, array $zones): array
+    {
+        $rule = collect(explode(';', strtoupper($event['RRULE'][0]['value'])))->mapWithKeys(fn (string $part) => [Str::before($part, '=') => Str::after($part, '=')]);
+        $unsupported = array_diff($rule->keys()->all(), ['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'BYDAY', 'WKST']);
+        $byDay = collect(explode(',', (string) $rule->get('BYDAY')))->filter();
+        if (! in_array($rule->get('FREQ'), ['DAILY', 'WEEKLY'], true) || $unsupported !== [] || $byDay->contains(fn (string $day) => ! isset(self::WEEKDAYS[$day]))) {
+            return [[...$first, 'problem' => 'It repeats in a way this import can\'t read ('.$event['RRULE'][0]['value'].'): book it as a series by hand']];
         }
 
-        return $read;
+        $start = $event['DTSTART'][0];
+        $local = $first['starts_at']->setTimezone(match (true) {   // the entry's own zone: its wall time is what repeats
+            str_ends_with(trim($start['value']), 'Z') => 'UTC',
+            isset($start['params']['TZID']) => self::zone($start['params']['TZID'], $zones),
+            default => $timezone,
+        });
+        $length = $first['starts_at']->diffInSeconds($first['ends_at'], true);
+        $every = max(1, (int) $rule->get('INTERVAL', 1));
+        $count = $rule->has('COUNT') ? (int) $rule->get('COUNT') : null;
+        $last = $rule->has('UNTIL') ? (self::moment(['value' => $rule->get('UNTIL'), 'params' => []], $local->tzName, $zones)['at'] ?? $until) : $until;
+        $skipped = collect($event['EXDATE'] ?? [])->flatMap(fn (array $exdate) => collect(explode(',', $exdate['value']))
+            ->map(fn (string $value) => self::moment(['value' => $value, 'params' => $exdate['params']], $local->tzName, $zones)['at']?->utc()->format('Ymd\THis\Z')))->filter()->all();
+        $days = $byDay->isEmpty() ? [$local->dayOfWeekIso] : $byDay->map(fn (string $day) => self::WEEKDAYS[$day])->sort()->values()->all();
+
+        $sessions = [];
+        $made = 0;
+        for ($step = 0; $made < self::MOST_REPEATS; $step++) {
+            $period = $rule->get('FREQ') === 'DAILY' ? [$local->addDays($step * $every)] : collect($days)
+                ->map(fn (int $day) => $local->startOfWeek(CarbonImmutable::MONDAY)->addWeeks($step * $every)->addDays($day - 1)->setTimeFrom($local))->all();
+            foreach ($period as $at) {
+                if ($at->lessThan($local)) {
+                    continue;   // a day of the first week before the entry starts
+                }
+                if ($at->greaterThan($last) || $at->greaterThan($until) || ($count !== null && $made >= $count)) {
+                    return $sessions;
+                }
+                $made++;
+                $key = self::occurrenceKey(Str::before($first['key'], '|'), $at);
+                if (! in_array($at->utc()->format('Ymd\THis\Z'), $skipped, true)) {
+                    $sessions[] = [...$first, 'key' => $key, 'starts_at' => $at->utc(), 'ends_at' => $at->addSeconds($length)->utc()];
+                }
+            }
+        }
+
+        return $sessions;
     }
 
     /** Text as written, its escapes undone (\n, \, \; \\). */

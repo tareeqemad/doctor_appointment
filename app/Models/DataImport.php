@@ -22,6 +22,7 @@ class DataImport extends Model
             'entity' => ImportEntity::class,
             'status' => ImportStatus::class,
             'settings' => 'array',
+            'file_path' => 'encrypted',   // a file's name can be a client's
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
         ];

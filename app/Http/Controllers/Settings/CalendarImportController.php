@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Actions\Audit\RecordAuditEvent;
-use App\Actions\Imports\BookImportedSessions;
+use App\Actions\Imports\CheckCalendarImport;
 use App\Actions\Imports\CheckPatientImport;
 use App\Actions\Imports\ReadCalendarFeed;
 use App\Enums\AuditAction;
@@ -12,23 +12,23 @@ use App\Enums\ImportRowStatus;
 use App\Enums\ImportStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UploadCalendarRequest;
-use App\Models\Appointment;
+use App\Jobs\RunCalendarImport;
 use App\Models\AppointmentType;
 use App\Models\DataImport;
 use App\Models\DataImportRow;
 use App\Models\Location;
 use App\Models\Patient;
 use App\Models\Provider;
-use App\Support\Imports\CalendarSessions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Settings → Import → sessions ahead from an old calendar: read its feed or file, show each session
- * with who it's with (or why it can't come over), then book the ones that can. Showing it shows
- * clients' names, so it is audited.
+ * Settings → Import → the sessions ahead from an old calendar: read its feed or file, show each session
+ * as its check left it (who it's with and how that was found, what booking will do, or why it can't),
+ * check again after fixing something, then book in the background. Showing it shows clients' names,
+ * so it is audited.
  */
 class CalendarImportController extends Controller
 {
@@ -44,14 +44,12 @@ class CalendarImportController extends Controller
         abort_unless($import->entity === ImportEntity::Appointments, 404);
         $audit->handle(AuditAction::View, $import);
         $timezone = Location::findOrFail($import->settings['location_id'])->timezone;
-        $sessions = new CalendarSessions($import);
         $rows = $import->rows()->get();
-        $reads = $rows->mapWithKeys(fn (DataImportRow $row) => [$row->id => in_array($row->status, [ImportRowStatus::Pending, ImportRowStatus::Failed], true) ? $sessions->read($row->raw_data) : null]);
-        // who each is with: as found now for those still to book, as booked for the rest
-        $booked = Appointment::whereIn('id', $rows->where('record_type', 'appointment')->pluck('record_id'))->get(['id', 'patient_id', 'appointment_type_id'])->keyBy('id');
-        $whoAndWhat = fn (DataImportRow $row) => $reads[$row->id] ?? ($booked[$row->record_id] ?? null)?->only('patient_id', 'appointment_type_id');
-        $clients = Patient::whereIn('id', $rows->map($whoAndWhat)->filter()->pluck('patient_id'))->get()->keyBy('id');
+        $checked = $rows->mapWithKeys(fn (DataImportRow $row) => [$row->id => $row->raw_data['checked'] ?? []]);
+        $clients = Patient::withTrashed()->with('phones')->whereIn('id', $checked->pluck('patient_id')->filter()->unique())->get()->keyBy('id');
         $types = AppointmentType::all()->keyBy('id');
+        $ready = $rows->where('status', ImportRowStatus::Pending);
+        $readyClients = $ready->map(fn (DataImportRow $row) => $checked[$row->id]['patient_id'] ?? null)->filter()->unique();
 
         return Inertia::render('settings/ImportCalendar', [
             'upload' => [
@@ -61,18 +59,26 @@ class CalendarImportController extends Controller
                 'provider' => Provider::find($import->settings['provider_id'])?->display_name,
                 'remind' => $import->settings['remind'],
                 'counts' => CheckPatientImport::counts($import),
+                'already_happened' => $import->settings['already_happened'] ?? 0,
+                // reminders reach only those with a number that takes texts (a list from another system says none agreed)
+                'cannot_text' => $readyClients->reject(fn (int $id) => $clients[$id]->phones->contains('can_receive_sms', true))->count(),
+                'clients' => $readyClients->count(),
             ],
-            'sessions' => $rows->map(function (DataImportRow $row) use ($whoAndWhat, $clients, $types, $timezone) {
-                $read = $whoAndWhat($row);
-                $starts = CarbonImmutable::parse($row->raw_data['starts_at'])->setTimezone($timezone);
+            'sessions' => $rows->map(function (DataImportRow $row) use ($checked, $clients, $types, $timezone) {
+                $found = $checked[$row->id];
+                $starts = isset($row->raw_data['starts_at']) ? CarbonImmutable::parse($row->raw_data['starts_at'])->setTimezone($timezone) : null;
+                $client = isset($found['patient_id']) ? $clients[$found['patient_id']]?->full_name : null;
 
                 return [
                     'line' => $row->source_row_number,
-                    'when' => $starts->format('D, M j, Y g:i A'),
-                    'minutes' => (int) $starts->diffInMinutes(CarbonImmutable::parse($row->raw_data['ends_at']), true),
+                    'when' => isset($row->raw_data['ends_at']) ? $starts?->format('D, M j, Y g:i A') : $starts?->format('D, M j, Y'),   // an entry with no time: its day only
+                    'minutes' => $starts && isset($row->raw_data['ends_at']) ? (int) $starts->diffInMinutes(CarbonImmutable::parse($row->raw_data['ends_at']), true) : null,
                     'entry' => $row->raw_data['summary'],
-                    'client' => ($read['patient_id'] ?? null) ? $clients[$read['patient_id']]->full_name : null,
-                    'type' => ($read['appointment_type_id'] ?? null) ? $types[$read['appointment_type_id']]->name : null,
+                    'client' => $client,
+                    'by' => $found['by'] ?? null,   // id | name: how the client was found
+                    'type' => isset($found['appointment_type_id']) ? $types[$found['appointment_type_id']]?->name : null,
+                    'action' => $found['action'] ?? null,
+                    'note' => $found['note'] ?? null,
                     'status' => badge($row->status),
                     'why' => $row->error_message,
                 ];
@@ -80,11 +86,25 @@ class CalendarImportController extends Controller
         ]);
     }
 
-    public function run(DataImport $import, BookImportedSessions $book): RedirectResponse
+    /** Decide every session again: after a missing client was imported, a clash cleared, care resumed. */
+    public function check(DataImport $import, CheckCalendarImport $check): RedirectResponse
     {
-        abort_unless($import->entity === ImportEntity::Appointments && $import->status === ImportStatus::Mapping, 409, 'These sessions were already booked.');
-        $booked = $book->handle($import);
+        abort_unless($import->entity === ImportEntity::Appointments, 404);
+        abort_if($import->status === ImportStatus::Importing, 409, 'It is booking: wait until it is done.');
+        $check->handle($import);
 
-        return back()->with('success', clinic_words("{$booked} :visits booked on the calendar.").($import->settings['remind'] ? ' Their reminders go out from Vistora.' : ''));
+        return back()->with('success', 'Checked again.');
+    }
+
+    public function run(DataImport $import): RedirectResponse
+    {
+        abort_unless($import->entity === ImportEntity::Appointments, 404);
+        abort_unless($import->rows()->where('status', ImportRowStatus::Pending)->exists(), 422, 'Nothing is ready to book.');
+        // one booking at a time: only the request that moves it to "importing" goes on
+        $started = DataImport::whereKey($import->id)->where('status', '<>', ImportStatus::Importing)->update(['status' => ImportStatus::Importing, 'started_at' => now()]);
+        abort_unless($started === 1, 409, 'It is already booking.');
+        RunCalendarImport::dispatch(tenant_id(), $import->id);
+
+        return back()->with('success', clinic_words('Booking the :visits: it runs in the background, and this page shows when it is done.'));
     }
 }

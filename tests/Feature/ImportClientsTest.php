@@ -140,6 +140,31 @@ class ImportClientsTest extends TestCase
         $this->assertSame('SH00011', $jordan->identifiers()->sole()->value);
     }
 
+    public function test_a_list_is_imported_with_its_own_matching_names_as_written_and_dates_as_they_come(): void
+    {
+        Provider::factory()->for($this->clinic)->create(['first_name' => 'Danielle', 'last_name' => 'Szasz', 'credential_suffix' => 'LMFT']);
+        $first = $this->upload("First Name,Last Name,Birth Date,Active\nOld,Client,1/1/1980,TRUE");
+        $this->post("/settings/import/{$first->id}/check", ['mapping' => ['First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth', 'Active' => 'status']]);
+
+        // the next list from the same system: other columns, and "Active" left out this time
+        $next = $this->upload(implode("\n", [
+            'First,Last,DOB,Active,Clinician',
+            'Sean,McDonald,3/1/1987,FALSE,Dr. Danielle Szasz',
+            "MARY,O'BRIEN,1987-3-21,TRUE,\"Szasz, Danielle, LMFT\"",
+            'Leann,Typo,03/21/2087,TRUE,Danielle Szasz LMFT',
+        ]));
+        $this->post("/settings/import/{$next->id}/check", ['mapping' => ['First' => 'first_name', 'Last' => 'last_name', 'DOB' => 'date_of_birth', 'Clinician' => 'provider']])
+            ->assertSessionHas('success', '2 ready to import, 1 left out (see why below).');   // a birth date ahead is a typo, not 1987
+        $this->post("/settings/import/{$next->id}/run")->assertSessionHas('success');
+
+        $sean = Patient::firstWhere('last_name', 'McDonald');   // as written, not "Mcdonald"
+        $this->assertSame(['1987-03-01', PatientStatus::Active], [$sean->date_of_birth->toDateString(), $sean->status]);   // "Active" wasn't part of this list's matching
+        $this->assertNotNull($sean->primary_provider_id);
+        $mary = Patient::firstWhere('first_name', 'Mary');   // all in capitals: put in title case
+        $this->assertSame(["O'brien", '1987-03-21'], [$mary->last_name, $mary->date_of_birth->toDateString()]);
+        $this->assertNotNull($mary->primary_provider_id);
+    }
+
     public function test_a_list_needs_a_name_and_a_date_of_birth(): void
     {
         $import = $this->upload("Name,Phone\nJordan Reyes,8015550177");

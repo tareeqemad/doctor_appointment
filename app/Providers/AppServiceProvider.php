@@ -59,7 +59,8 @@ class AppServiceProvider extends ServiceProvider
         'booking-code-check' => 10,
         'visit-link' => 30,
         'times-link' => 30,
-        'forms-link' => 60,   // a form saved on the way, page by page
+        'forms-link' => 60,
+        'calendar-import' => 10,   // each reads a calendar from outside, or books hundreds of sessions   // a form saved on the way, page by page
         'password-email' => 6,
         'password-reset' => 6,
         'two-factor' => 6,

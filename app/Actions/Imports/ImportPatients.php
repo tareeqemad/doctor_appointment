@@ -8,13 +8,11 @@ use App\Enums\ConsentPurpose;
 use App\Enums\ConsentSource;
 use App\Enums\ConsentType;
 use App\Enums\IdentifierType;
-use App\Enums\ImportEntity;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportStatus;
 use App\Enums\PatientStatus;
 use App\Models\DataImport;
 use App\Models\DataImportRow;
-use App\Models\ImportColumnMapping;
 use App\Models\Patient;
 use App\Models\PatientIdentifier;
 use App\Models\Provider;
@@ -40,7 +38,7 @@ class ImportPatients
     /** The consent wording an imported "agreed to texts" stands for: the clinic's earlier system. */
     public const CONSENT_VERSION = 'import';
 
-    /** @var Collection<string, int>|null the clinic's providers, by the lower-case ways a list may name them */
+    /** @var Collection<int, list<string>>|null the clinic's providers' names, as lower-case words, by id */
     private ?Collection $providers = null;
 
     /** @var Collection<string, string>|null the clinic's referral sources, by lower-case name and by code */
@@ -50,8 +48,7 @@ class ImportPatients
 
     public function handle(DataImport $import): int
     {
-        $mapping = ImportColumnMapping::query()->where('source_system_name', $import->source_system_name)->where('entity', ImportEntity::Patients)
-            ->pluck('target_field', 'source_column')->all();
+        $mapping = $import->settings['mapping'];   // the matching this list was checked with, nothing else
         $import->update(['status' => ImportStatus::Importing, 'started_at' => $import->started_at ?? now()]);
 
         $imported = 0;
@@ -123,19 +120,21 @@ class ImportPatients
     }
 
     /**
-     * The clinic's provider an old system's name means: "Danielle Szasz", "Danielle Szasz, LMFT" or "Szasz, Danielle"
-     * (none when no provider is called that: the chart is left without one, to set by hand).
+     * The clinic's provider an old system's name means: whatever surrounds it ("Dr. Danielle Szasz", "Szasz,
+     * Danielle, LMFT", "Danielle Szasz LMFT"), the one provider whose first and last names are both in it;
+     * none, or two, and the chart is left without one, to set by hand.
      */
     private function providerNamed(?string $name): ?int
     {
         if ($name === null) {
             return null;
         }
-        $this->providers ??= Provider::all()->flatMap(fn (Provider $provider) => collect([
-            "{$provider->first_name} {$provider->last_name}", "{$provider->last_name}, {$provider->first_name}", $provider->display_name,
-        ])->mapWithKeys(fn (string $known) => [Str::lower($known) => $provider->id]));
+        $words = fn (string $text) => array_filter(explode(' ', Str::squish(preg_replace('/[^a-z]+/', ' ', Str::lower(Str::ascii($text))))));
+        $this->providers ??= Provider::all(['id', 'first_name', 'last_name'])->mapWithKeys(fn (Provider $provider) => [$provider->id => [...$words($provider->first_name), ...$words($provider->last_name)]]);
+        $given = $words($name);
+        $matches = $this->providers->filter(fn (array $names) => array_diff($names, $given) === []);
 
-        return $this->providers->get(Str::lower(Str::squish($name)));
+        return $matches->count() === 1 ? $matches->keys()->first() : null;
     }
 
     /**

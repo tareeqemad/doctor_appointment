@@ -166,13 +166,22 @@ class BookAppointment
     /** @throws ValidationException when the provider has licenses on file and none for the patient's home state */
     private function ensureLicensedFor(Provider $provider, Patient $patient): void
     {
+        if (($problem = self::licenseProblem($provider, $patient)) !== null) {
+            throw ValidationException::withMessages(['visit_mode' => $problem]);
+        }
+    }
+
+    /**
+     * Why this provider can't see this patient by video (null: they can): across state lines, without a license
+     * there, it would be practising without one. Only when both are on file.
+     */
+    public static function licenseProblem(Provider $provider, Patient $patient): ?string
+    {
         $states = $provider->licensedStates();
         $home = $patient->addresses()->whereNotNull('state')->orderByDesc('is_primary')->orderByRaw("address_type = 'home' DESC")->value('state');
 
-        if ($states !== [] && $home !== null && ! in_array($home, $states, true)) {
-            throw ValidationException::withMessages([
-                'visit_mode' => "{$provider->full_name} isn't licensed in {$home}, where the patient lives. Book in person, or with a provider licensed there.",
-            ]);
-        }
+        return $states !== [] && $home !== null && ! in_array($home, $states, true)
+            ? clinic_words("{$provider->full_name} isn't licensed in {$home}, where the :person lives. Book in person, or with a provider licensed there.")
+            : null;
     }
 }

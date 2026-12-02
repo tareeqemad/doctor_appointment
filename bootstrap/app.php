@@ -54,6 +54,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // an old calendar's feed link opens its clients' sessions: never kept in the session for a form's retry
+        $exceptions->dontFlash(['link']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

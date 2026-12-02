@@ -5,7 +5,7 @@ import Card from '@/components/Card.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import SettingsLayout from '@/components/settings/SettingsLayout.vue';
 import { Link, router } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const { w } = useWords();
 
@@ -15,14 +15,30 @@ const props = defineProps({
 });
 
 const ready = computed(() => props.upload.counts.pending ?? 0);
-const notBooked = computed(() => props.upload.counts.failed ?? 0);
+const notImported = computed(() => props.upload.counts.failed ?? 0);
+const isBooking = computed(() => props.upload.status === 'importing');
 
 /** The list starts on what needs a look; all of it is one tap away. */
-const showing = ref(notBooked.value && props.upload.status === 'done' ? 'failed' : 'all');
+const showing = ref(notImported.value ? 'failed' : 'all');
 const shown = computed(() => (showing.value === 'all' ? props.sessions : props.sessions.filter((s) => s.status.value === showing.value)));
 
-const booking = ref(false);
-const book = () => router.post(`/settings/import/calendar/${props.upload.id}/run`, {}, { preserveScroll: true, onStart: () => (booking.value = true), onFinish: () => (booking.value = false) });
+/** The old calendar's words, when they say more than the client's name. */
+const differs = (session) => session.client && session.entry.trim().toLowerCase() !== session.client.toLowerCase();
+
+const busy = ref(false);
+const post = (step) => router.post(`/settings/import/calendar/${props.upload.id}/${step}`, {}, { preserveScroll: true, onStart: () => (busy.value = true), onFinish: () => (busy.value = false) });
+
+// while it books in the background, the page looks again every few seconds
+let timer = null;
+watch(
+    isBooking,
+    (booking) => {
+        clearInterval(timer);
+        if (booking) timer = setInterval(() => router.reload({ only: ['upload', 'sessions'] }), 3000);
+    },
+    { immediate: true },
+);
+onBeforeUnmount(() => clearInterval(timer));
 </script>
 
 <template>
@@ -31,18 +47,26 @@ const book = () => router.post(`/settings/import/calendar/${props.upload.id}/run
             <p class="form-note">
                 <i class="ti ti-calendar-event" aria-hidden="true"></i>
                 {{ upload.provider }}'s calendar · {{ upload.remind ? 'Vistora texts their reminders' : 'no reminders from Vistora' }}
+                <template v-if="upload.already_happened"> · {{ upload.already_happened }} {{ w('past :visits left out') }}</template>
             </p>
 
-            <template v-if="upload.status === 'mapping'">
+            <p v-if="isBooking" class="import-progress"><i class="ti ti-loader" aria-hidden="true"></i> {{ w('Booking the :visits… you can leave this page.') }}</p>
+            <template v-else>
                 <p>
-                    <b>{{ ready }}</b> {{ w(ready === 1 ? ':visit ready to book' : ':visits ready to book') }}<template v-if="notBooked">, <b>{{ notBooked }}</b> not (see why below)</template>. Each is booked on
-                    the same day and time, as in the old calendar.
+                    <b>{{ ready }}</b> {{ w('ready') }}<template v-if="upload.counts.imported">, <b>{{ upload.counts.imported }}</b> {{ w('brought over') }}</template
+                    ><template v-if="notImported">, <b>{{ notImported }}</b> not (why is below each)</template>.
+                    <template v-if="ready">{{ w('Each new :visit is booked on the same day and time as in the old calendar; one moved or cancelled there since an earlier import is moved or cancelled here.') }}</template>
                 </p>
-                <ActionButton v-if="ready" action="import" :disabled="booking" @click="book">{{ w(`Book ${ready} :visits`) }}</ActionButton>
+                <p v-if="upload.remind && upload.cannot_text" class="form-note is-warning">
+                    <i class="ti ti-message-off" aria-hidden="true"></i>
+                    {{ w(`${upload.cannot_text} of these ${upload.clients} :people have no number that takes texts: Vistora can't remind them. Keep the old system's reminders on for them, or ask them to agree to texts.`) }}
+                </p>
+                <div class="import-actions">
+                    <ActionButton v-if="ready" action="import" :disabled="busy" @click="post('run')">{{ w(`Book ${ready} :visits`) }}</ActionButton>
+                    <ActionButton action="check" subtle :disabled="busy" @click="post('check')">Check again</ActionButton>
+                </div>
+                <p v-if="notImported" class="form-note mt-2">{{ w('Imported a missing :person, resumed care or freed a time? Check again, then book what became ready.') }}</p>
             </template>
-            <p v-else-if="upload.status === 'done'">
-                <b>{{ upload.counts.imported ?? 0 }}</b> {{ w(':visits booked') }}<template v-if="notBooked">; <b>{{ notBooked }}</b> to book by hand (below)</template>.
-            </p>
         </Card>
 
         <Card :title="w(':Visits')" class="mt-3" flush>
@@ -66,13 +90,17 @@ const book = () => router.post(`/settings/import/calendar/${props.upload.id}/run
                     <tbody>
                         <tr v-for="session in shown" :key="session.line">
                             <td class="text-nowrap" data-label="When">
-                                <span class="cell-main">{{ session.when }}</span>
-                                <span class="cell-sub">{{ session.minutes }} min</span>
+                                <span class="cell-main">{{ session.when ?? '—' }}</span>
+                                <span v-if="session.minutes" class="cell-sub">{{ session.minutes }} min</span>
                             </td>
-                            <!-- who it's with, as found; else the old calendar's words, and why it isn't booked -->
+                            <!-- who it's with and how that was found; the old calendar's words when they say more; why, or what booking does -->
                             <td :data-label="w(':Person')">
                                 <span class="cell-main">{{ session.client ?? session.entry }}</span>
+                                <span v-if="session.client" class="cell-sub">
+                                    {{ session.by === 'id' ? 'by their ID' : 'by name' }}<template v-if="differs(session)"> · “{{ session.entry }}”</template>
+                                </span>
                                 <span v-if="session.why" class="cell-sub">{{ session.why }}</span>
+                                <span v-else-if="session.note" class="cell-sub" :class="{ 'text-warning': session.action !== 'book' }">{{ session.note }}</span>
                             </td>
                             <td :data-label="w(':Visit')">{{ session.type }}</td>
                             <td><StatusBadge :status="session.status" /></td>

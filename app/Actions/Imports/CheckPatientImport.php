@@ -11,8 +11,8 @@ use App\Models\Patient;
 use App\Support\Imports\PatientImportFields;
 
 /**
- * Before anything is created, every row is read through the column matching (kept for the next list
- * from the same system) and marked: ready, failed (what is wrong with it), or skipped (already on
+ * Before anything is created, every row is read through the column matching (kept on the import, so the
+ * import reads exactly what was checked, and suggested for the next list from the same system) and marked: ready, failed (what is wrong with it), or skipped (already on
  * file: the same name and date of birth; or twice in the list). Running it again re-checks all rows.
  */
 class CheckPatientImport
@@ -21,7 +21,8 @@ class CheckPatientImport
     public function handle(DataImport $import, array $mapping): void
     {
         $mapping = array_filter($mapping);
-        foreach ($mapping as $column => $field) {
+        $import->update(['settings' => [...($import->settings ?? []), 'mapping' => $mapping]]);   // this list's matching: what's checked is what's imported
+        foreach ($mapping as $column => $field) {   // and remembered, to suggest for the next list from the same system
             ImportColumnMapping::updateOrCreate(
                 ['source_system_name' => $import->source_system_name, 'entity' => ImportEntity::Patients, 'source_column' => $column],
                 ['target_field' => $field],

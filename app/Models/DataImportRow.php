@@ -19,6 +19,7 @@ class DataImportRow extends Model
     {
         return [
             'raw_data' => 'encrypted:array',
+            'error_message' => 'encrypted',   // a row's why can quote it (a name, a date of birth)
             'status' => ImportRowStatus::class,
         ];
     }

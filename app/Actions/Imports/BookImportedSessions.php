@@ -3,12 +3,15 @@
 namespace App\Actions\Imports;
 
 use App\Actions\Appointments\BookAppointment;
+use App\Actions\Appointments\ChangeAppointmentStatus;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\AuditAction;
+use App\Enums\CancellationParty;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportStatus;
+use App\Enums\ReminderStatus;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
@@ -20,69 +23,92 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The sessions a calendar import found, booked as they were in the old system: the same day, time and
- * length, confirmed, with the provider and place the import was given. Each is checked again first (the
- * calendar may have filled since), and the database refuses a time already taken. Reminders follow only
- * when the import says so (the old system may still be sending its own).
+ * Does what a calendar import's check decided, for each session still ready, after deciding it once more
+ * (the calendar here may have filled since): books a new session as it was in the old calendar (the same
+ * day, time and length, confirmed), moves one an earlier import booked to where the old calendar has it
+ * now, or cancels one cancelled there. The database refuses a time already taken and a session twice.
+ * Each session is its own transaction: a stop halfway keeps what was done, and running it again goes on.
+ * Reminders follow only when the import says so (the old system may still be sending its own).
  */
 class BookImportedSessions
 {
-    public function __construct(private BookAppointment $bookAppointment, private RecordAuditEvent $audit) {}
+    public function __construct(private BookAppointment $bookAppointment, private ChangeAppointmentStatus $changeStatus, private RecordAuditEvent $audit) {}
 
     public function handle(DataImport $import): int
     {
-        $import->update(['status' => ImportStatus::Importing, 'started_at' => now()]);
         $sessions = new CalendarSessions($import);
-        $settings = $import->settings;
-        $booked = 0;
+        $done = 0;
 
-        $import->rows()->where('status', ImportRowStatus::Pending)->get()->each(function (DataImportRow $row) use ($sessions, $settings, &$booked) {
+        $import->rows()->reorder()->where('status', ImportRowStatus::Pending)->chunkById(100, fn ($rows) => $rows->each(function (DataImportRow $row) use ($sessions, $import, &$done) {
             $read = $sessions->read($row->raw_data);
+            $checked = [...$row->raw_data, 'checked' => collect($read)->except('status', 'why')->all()];
             if ($read['status'] !== ImportRowStatus::Pending) {
-                $row->update(['status' => $read['status'], 'error_message' => $read['why']]);
+                $row->update(['status' => $read['status'], 'error_message' => $read['why'], 'raw_data' => $checked]);
 
                 return;
             }
 
             try {
-                $session = DB::transaction(function () use ($row, $read, $settings) {
-                    $type = AppointmentType::findOrFail($read['appointment_type_id']);
-                    $session = Appointment::create([
-                        'patient_id' => $read['patient_id'],
-                        'provider_id' => $settings['provider_id'],
-                        'location_id' => $settings['location_id'],
-                        'appointment_type_id' => $type->id,
-                        'status' => AppointmentStatus::Confirmed,
-                        'visit_mode' => VisitMode::from($settings['visit_mode']),
-                        'starts_at' => CarbonImmutable::parse($row->raw_data['starts_at']),
-                        'ends_at' => CarbonImmutable::parse($row->raw_data['ends_at']),
-                        'booked_by_type' => Actor::System,
-                        'confirmed_at' => now(),
-                        'idempotency_key' => CalendarSessions::key($row->raw_data),
-                    ]);
-                    if ($settings['remind']) {
-                        $this->bookAppointment->scheduleReminder($session->load('location'));
-                    }
-
-                    return $session;
+                $session = DB::transaction(fn () => match ($read['action']) {
+                    'book' => $this->book($row->raw_data, $read, $import->settings),
+                    'move' => $this->move(Appointment::lockForUpdate()->findOrFail($read['appointment_id']), $row->raw_data, $import->settings),
+                    'cancel' => $this->changeStatus->handle(Appointment::lockForUpdate()->findOrFail($read['appointment_id']), AppointmentStatus::Cancelled, cancelledBy: CancellationParty::Clinic),
                 });
             } catch (QueryException $refused) {
-                $row->update(['status' => ImportRowStatus::Failed, 'error_message' => match ($refused->getCode()) {
+                $row->update(['status' => ImportRowStatus::Failed, 'raw_data' => $checked, 'error_message' => match ($refused->getCode()) {
                     '23P01' => 'Something else is booked then',
-                    '23505' => 'Already imported',
+                    '23505' => 'Already booked',
                     default => throw $refused,
                 }]);
 
                 return;
             }
 
-            $row->update(['status' => ImportRowStatus::Imported, 'record_type' => 'appointment', 'record_id' => $session->id]);
-            $booked++;
-        });
+            $row->update(['status' => ImportRowStatus::Imported, 'error_message' => null, 'raw_data' => $checked, 'record_type' => 'appointment', 'record_id' => $session->id]);
+            $done++;
+        }));
 
         $import->update(['status' => ImportStatus::Done, 'finished_at' => now()]);
-        $this->audit->handle(AuditAction::Create, $import, changes: ['sessions' => $booked]);
+        $this->audit->handle(AuditAction::Update, $import, changes: ['sessions' => $done]);   // each session is in the audit trail too (Appointment records its own)
 
-        return $booked;
+        return $done;
+    }
+
+    private function book(array $entry, array $read, array $settings): Appointment
+    {
+        $type = AppointmentType::findOrFail($read['appointment_type_id']);
+        $session = Appointment::create([
+            'patient_id' => $read['patient_id'],
+            'provider_id' => $settings['provider_id'],
+            'location_id' => $settings['location_id'],
+            'appointment_type_id' => $type->id,
+            'status' => AppointmentStatus::Confirmed,
+            'visit_mode' => VisitMode::from($settings['visit_mode']),
+            'starts_at' => CarbonImmutable::parse($entry['starts_at']),
+            'ends_at' => CarbonImmutable::parse($entry['ends_at']),
+            'buffer_before_minutes' => $type->buffer_before_minutes,
+            'buffer_after_minutes' => $type->buffer_after_minutes,
+            'booked_by_type' => Actor::System,
+            'confirmed_at' => now(),
+            'idempotency_key' => CalendarSessions::key($entry['key']),
+        ]);
+        if ($settings['remind']) {
+            $this->bookAppointment->scheduleReminder($session->load('location'));
+        }
+
+        return $session;
+    }
+
+    /** Where the old calendar has it now; its reminder follows (when it had one, or the import sends them). */
+    private function move(Appointment $session, array $entry, array $settings): Appointment
+    {
+        $hadReminder = $session->reminders()->where('status', ReminderStatus::Scheduled)->exists();
+        $session->update(['starts_at' => CarbonImmutable::parse($entry['starts_at']), 'ends_at' => CarbonImmutable::parse($entry['ends_at'])]);
+        $session->reminders()->where('status', ReminderStatus::Scheduled)->delete();
+        if ($hadReminder || $settings['remind']) {
+            $this->bookAppointment->scheduleReminder($session->load('location'));
+        }
+
+        return $session;
     }
 }
