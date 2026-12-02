@@ -1,9 +1,148 @@
-/* One patient's chart (patients/Show). */
+/* One client's chart (patients/Show): sessions and messages first, how to reach them beside. */
+.chart-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    gap: 1rem;
+    align-items: start;
+}
+.chart-main,
+.chart-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+.chart-main > .card,
+.chart-side > .card {
+    margin: 0;   /* the column's gap spaces them */
+}
+@media (max-width: 1199.98px) {
+    .chart-layout {
+        grid-template-columns: minmax(0, 1fr);   /* one column: sessions first, as on a phone */
+    }
+}
+
+/* under the name: what they've been through with the clinic, in a line */
+.chart-glance {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1.25rem;
+    margin: -0.25rem 0 1rem;
+    padding: 0;
+    list-style: none;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+.chart-glance b {
+    color: var(--app-heading);
+    font-variant-numeric: tabular-nums;
+}
+.chart-glance .is-flag,
+.chart-glance .is-flag b {
+    color: rgb(var(--warning-rgb));
+}
+.chart-attention {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+.chart-attention .notice {
+    margin: 0;
+}
+
+/* the next session, set apart above the rest */
+.chart-next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.9rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid rgba(var(--primary-rgb), 0.25);
+    border-radius: var(--app-radius-sm);
+    background: rgba(var(--primary-rgb), 0.05);
+}
+.chart-next-when {
+    display: grid;
+    gap: 0.1rem;
+    min-width: 0;
+}
+.chart-next-when small {
+    color: rgb(var(--primary-rgb));
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+.chart-next-when b {
+    color: var(--app-heading);
+    font-size: 1rem;
+    font-weight: 600;
+}
+.chart-next-aside {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+/* every other session: when (to the calendar), what, then its marks: note, late, status */
+.chart-sessions {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.chart-sessions li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.75rem;
+    align-items: center;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--default-border);
+}
+.chart-sessions li:first-child {
+    border-top: 0;
+}
+.chart-session-what {
+    display: grid;
+    min-width: 0;
+}
+.chart-session-what small {
+    color: var(--text-muted);
+}
+.chart-session-when {
+    color: var(--app-heading);
+    font-weight: 600;
+}
+.chart-session-when:hover {
+    color: rgb(var(--primary-rgb));
+}
+.chart-session-marks {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    justify-content: flex-end;
+}
+.chart-note:hover {
+    text-decoration: none;
+    filter: brightness(0.95);
+}
+@media (max-width: 575.98px) {
+    .chart-sessions li {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .chart-session-marks {
+        justify-content: flex-start;
+    }
+}
+
 .chart-facts {
     display: grid;
-    grid-template-columns: 8rem 1fr;
-    gap: 0.5rem 1rem;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: 0.6rem 1rem;
     margin: 0;
+    font-size: 0.875rem;
 }
 .chart-facts dt {
     color: var(--text-muted);
@@ -11,6 +150,31 @@
 }
 .chart-facts dd {
     margin: 0;
+    min-width: 0;
+}
+.chart-wrap {
+    overflow-wrap: anywhere;
+}
+.chart-consents {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.chart-consents li {
+    display: flex;
+    gap: 0.35rem;
+    align-items: baseline;
+}
+.chart-consents .ti {
+    color: rgb(var(--success-rgb));
+}
+.chart-consents .is-no .ti {
+    color: var(--text-muted);
+}
+.chart-consents small {
+    color: var(--text-muted);
 }
 .chart-list {
     display: grid;
@@ -33,9 +197,19 @@
     color: var(--text-muted);
     font-size: 0.8rem;
 }
+/* nothing yet: one quiet line, and the button that starts it when there is one */
 .chart-empty {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    align-items: center;
+    justify-content: space-between;
     margin: 0;
     color: var(--text-muted);
+    font-size: 0.875rem;
+}
+.chart-empty p {
+    margin: 0;
 }
 .chart-edit {
     margin-left: 0.4rem;
@@ -52,75 +226,9 @@
 .chart-texts-no {
     color: rgb(var(--danger-rgb));
 }
-
-.chart-visit-status {
-    display: inline-flex;
-    gap: 0.4rem;
-    align-items: center;
-}
 .chart-late {
     color: rgb(var(--warning-rgb));
     font-weight: 600;
-}
-
-/* At a glance: four facts above the visits, then a follow-up note when one is due */
-.chart-glance {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-}
-.chart-glance > div {
-    padding: 0.75rem 0.9rem;
-    border: 1px solid var(--default-border);
-    border-radius: var(--app-radius-sm);
-    background: var(--app-surface);
-}
-.chart-glance b {
-    display: block;
-    color: var(--app-heading);
-    font-size: 1.05rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-}
-.chart-glance small {
-    color: var(--text-muted);
-    font-size: 0.75rem;
-}
-.chart-glance .is-flag b {
-    color: rgb(var(--warning-rgb));
-}
-.chart-ended {
-    display: flex;
-    gap: 0.6rem;
-    align-items: center;
-    margin: 0 0 0.75rem;
-    padding: 0.65rem 0.9rem;
-    border-radius: var(--app-radius-sm);
-    background: var(--app-surface-muted);
-}
-.chart-ended .ti {
-    color: var(--text-muted);
-    font-size: 1.15rem;
-}
-.chart-follow-up {
-    display: flex;
-    gap: 0.6rem;
-    align-items: flex-start;
-    margin: 0 0 0.75rem;
-    padding: 0.65rem 0.9rem;
-    border-radius: var(--app-radius-sm);
-    background: rgba(var(--warning-rgb), 0.1);
-    color: var(--default-text-color);
-}
-.chart-follow-up .ti {
-    color: rgb(var(--warning-rgb));
-    font-size: 1.15rem;
-}
-@media (max-width: 575.98px) {
-    .chart-glance {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 /* Seen together (components/SeenTogether): one line per couple or family, to its page */

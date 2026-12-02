@@ -1,0 +1,324 @@
+<?php
+
+namespace App\Support\Patients;
+
+use App\Actions\Messages\ChangeEmailConsent;
+use App\Actions\Messages\ChangeTextConsent;
+use App\Enums\AppointmentStatus;
+use App\Enums\Attendance;
+use App\Enums\Channel;
+use App\Enums\ClientGroupKind;
+use App\Enums\ClientPaymentStatus;
+use App\Enums\Direction;
+use App\Enums\MessageAuthor;
+use App\Enums\MessagePrivacy;
+use App\Enums\MessageStatus;
+use App\Enums\NoteState;
+use App\Enums\PatientFormStatus;
+use App\Enums\PatientStatus;
+use App\Enums\VisitMode;
+use App\Models\Appointment;
+use App\Models\ClientGroup;
+use App\Models\ClientPayment;
+use App\Models\ClinicPaymentAccount;
+use App\Models\ClinicSettings;
+use App\Models\FormTemplate;
+use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\PatientConsent;
+use App\Models\PatientEmail;
+use App\Models\PatientForm;
+use App\Models\PatientMessage;
+use App\Models\PatientPhone;
+use App\Models\Task;
+use App\Models\User;
+use App\Services\SmsService;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+
+/**
+ * What a client's chart shows, section by section, for the person looking (what they may see and do):
+ * who the client is, their sessions (the next one first, each past one with its note), how to reach
+ * them and what they agreed to, the texts and emails with them, their forms, couples or families,
+ * payments, and what's open for them in the inbox.
+ */
+final class PatientChart
+{
+    /** Sessions listed each way (ahead, past); the counts say how many in all. */
+    private const SESSIONS_SHOWN = 10;
+
+    /** "Show all": every session, up to this many each way (years of weekly sessions). */
+    private const SESSIONS_ALL = 500;
+
+    private const FORMS_SHOWN = 20;
+
+    private const MESSAGES_SHOWN = 30;
+
+    private const PAYMENTS_SHOWN = 10;
+
+    private bool $clinicTexts;
+
+    private string $timezone;
+
+    public function __construct(private Patient $chart, private User $viewer, private bool $allSessions = false)
+    {
+        $chart->loadMissing('primaryProvider', 'phones', 'emails');
+        $this->clinicTexts = SmsService::canText($chart->organization_id);
+        $this->timezone = Organization::current()->timezone;
+    }
+
+    /** @return array<string, mixed> the page's props: the lighter sections at once, the rest as Inertia loads them */
+    public function props(): array
+    {
+        $canEdit = $this->viewer->can('patients.edit');
+
+        return [
+            'patient' => $this->patient(),
+            'glance' => $this->glance(),
+            ...$this->sessions(),
+            'phones' => $this->phones(),
+            'consents' => $this->consents(),
+            'tasks' => $this->tasks(),
+            'forms' => $this->forms(),
+            'groups' => fn () => $this->groups(),
+            'texts' => $this->messages(),
+            'payments' => fn () => $this->viewer->can('billing.view') ? $this->payments() : null,
+            'mergedFrom' => Patient::onlyTrashed()->where('merged_into_patient_id', $this->chart->id)->orderBy('merged_at')->get()
+                ->map(fn (Patient $merged) => ['mrn' => $merged->mrn, 'when' => $merged->merged_at?->format('M j, Y')]),
+            'endedCare' => $this->chart->ended_care_on ? [
+                'on' => $this->chart->ended_care_on->format('M j, Y'),
+                'why' => collect(constants('ended_care_reasons'))->firstWhere('value', $this->chart->ended_care_reason)['label'] ?? $this->chart->ended_care_reason,
+            ] : null,
+            'canEdit' => $canEdit,
+            'canBook' => $this->viewer->can('appointments.book') && $this->chart->status === PatientStatus::Active,
+            'canReadForms' => $this->viewer->can('notes.write'),
+            // what the chart's own dialogs offer, for whoever may change it
+            'privacyLevels' => fn () => $canEdit ? MessagePrivacy::options() : null,
+            'emailConsent' => fn () => $canEdit ? ['disclosure' => ChangeEmailConsent::DISCLOSURE, 'takes_texts' => $this->clinicTexts && $this->chart->phones->contains('can_receive_sms', true)] : null,
+            'referralSources' => fn () => constants('referral_sources'),
+            'endedCareReasons' => fn () => constants('ended_care_reasons'),
+            'groupKinds' => fn () => ClientGroupKind::options(),
+            'formTemplates' => fn () => $canEdit
+                ? FormTemplate::offered()->whereHas('versions')->orderBy('name')->get(['ulid', 'name'])->map(fn (FormTemplate $template) => ['value' => $template->ulid, 'label' => $template->name])
+                : [],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function patient(): array
+    {
+        $chart = $this->chart;
+
+        return [
+            'ulid' => $chart->ulid,
+            'name' => $chart->full_name,
+            'mrn' => $chart->mrn,
+            'age' => $chart->age,
+            'born' => $chart->date_of_birth->format('m/d/Y'),
+            'sex' => $chart->sex_at_birth->label(),
+            'status' => badge($chart->status),
+            'provider' => $chart->primaryProvider?->display_name,
+            'since' => $chart->created_at->format('M j, Y'),
+            // each address, and whether they agreed to the clinic's emails there; how messages reach them
+            'emails' => $chart->emails->sortByDesc('is_primary')->values()->map(fn (PatientEmail $email) => ['email' => $email->email, 'takes_email' => $email->can_receive_email]),
+            'prefers_email' => $chart->preferred_contact_channel === Channel::Email,
+            // what their messages say: their own choice, or the clinic's way
+            'message_privacy' => $chart->message_privacy?->value,
+            'message_privacy_label' => $chart->messagePrivacy()->label().($chart->message_privacy ? '' : " (the clinic's way)"),
+            'referral_source' => $chart->referral_source,
+            'referral' => $chart->referral_source ? collect(constants('referral_sources'))->firstWhere('value', $chart->referral_source)['label'] ?? $chart->referral_source : null,
+            'referral_note' => $chart->referral_note,
+        ];
+    }
+
+    /**
+     * What the session list doesn't say on its own: how many held, missed and cancelled late, and whether
+     * they're due a follow-up (the same rule as the follow-up list).
+     *
+     * @return array{completed: int, no_shows: int, late_cancels: int, follow_up: ?string}
+     */
+    private function glance(): array
+    {
+        $row = $this->chart->sessions()->toBase()->selectRaw("
+            count(*) filter (where attendance = 'attended') as completed,
+            count(*) filter (where attendance = 'absent') as no_shows,
+            count(*) filter (where is_late_cancellation) as late_cancels,
+            max(starts_at) filter (where attendance = 'attended') as last_at
+        ")->first();
+
+        $days = ClinicSettings::current()->follow_up_after_days;
+        $isDue = $row->last_at !== null && $days > 0 && Patient::whereKey($this->chart->id)->dueFollowUp($days)->exists();
+
+        return [
+            'completed' => (int) $row->completed,
+            'no_shows' => (int) $row->no_shows,
+            'late_cancels' => (int) $row->late_cancels,
+            'follow_up' => $isDue ? clinic_words('Nothing booked since the last :visit '.CarbonImmutable::parse($row->last_at)->diffForHumans().'.') : null,
+        ];
+    }
+
+    /**
+     * Every session they're in (theirs alone, and those with a partner or family, marked), ahead and past;
+     * each past one of their own with where its note stands, for whoever writes notes (the front desk
+     * never sees notes). The next one says when, and opens in the calendar.
+     *
+     * @return array{upcoming: Collection, past: Collection, visitCounts: array{upcoming: int, past: int}}
+     */
+    private function sessions(): array
+    {
+        $notesFrom = $this->viewer->can('notes.write') ? ClinicSettings::current()->notes_from : null;
+        $list = fn (bool $ahead) => $this->chart->sessions()
+            ->with('appointmentType', 'provider', 'location', 'clientGroup.members', 'note:id,appointment_id,signed_at')
+            ->when($ahead, fn ($q) => $q->expectedAhead(), fn ($q) => $q->where('appointments.starts_at', '<', now()))
+            ->orderBy('appointments.starts_at', $ahead ? 'asc' : 'desc')
+            ->limit($this->allSessions ? self::SESSIONS_ALL : self::SESSIONS_SHOWN)
+            ->get()
+            ->map(fn (Appointment $session) => [
+                'ulid' => $session->ulid,
+                'date' => $session->localStart()->format('D, M j, Y'),
+                'time' => $session->localStart()->format('g:i A'),
+                'what' => $session->appointmentType->name,
+                'with' => $session->provider_id === $this->chart->primary_provider_id ? null : $session->provider->display_name,   // their own provider goes without saying (the header shows it)
+                'where' => $session->visit_mode === VisitMode::Telehealth ? 'Video' : $session->location->name,
+                'status' => badge($session->status),
+                'is_late' => $session->is_late_cancellation,
+                // a session with others: who else ("with Jordan"), as this person's chart says it; its note is on their shared page
+                'together' => $session->clientGroup ? 'with '.$session->clientGroup->othersThan($this->chart) : null,
+                'group' => $session->clientGroup?->ulid,
+                // held with others, and this person didn't come
+                'missed' => $session->clientGroup && $session->pivot->attendance === Attendance::Absent->value && $session->status !== AppointmentStatus::NoShow,
+                'note' => ! $ahead && $notesFrom && ! $session->clientGroup && ($state = NoteState::of($session, $notesFrom)) ? badge($state) : null,
+                'starts_in' => $ahead ? $session->starts_at->diffForHumans(['parts' => 1]) : null,
+                'calendar' => route('appointments.calendar', ['view' => 'day', 'date' => $session->localStart()->toDateString(), 'provider' => $session->provider->ulid]),
+            ]);
+
+        return [
+            'upcoming' => $list(true),
+            'past' => $list(false),
+            'visitCounts' => [
+                'upcoming' => $this->chart->sessions()->expectedAhead()->count(),
+                'past' => $this->chart->sessions()->where('appointments.starts_at', '<', now())->count(),
+            ],
+        ];
+    }
+
+    /** @return Collection<int, array<string, mixed>> each number, the main one first, and whether texts reach it */
+    private function phones(): Collection
+    {
+        return $this->chart->phones->sortByDesc('is_primary')->values()->map(fn (PatientPhone $phone) => [
+            'number' => $phone->formatted,
+            'type' => ucfirst($phone->phone_type),
+            'is_primary' => $phone->is_primary,
+            ...match (true) {
+                ChangeTextConsent::stoppedByText($phone->number_hash) => ['texts' => 'Texted STOP', 'texts_blocked' => true],
+                $phone->can_receive_sms && ! $this->clinicTexts => ['texts' => 'Agreed to texts · clinic texting is off', 'texts_blocked' => true],   // none go until Settings → Texting is on
+                $phone->can_receive_sms => ['texts' => 'Takes texts', 'texts_blocked' => false],
+                default => ['texts' => 'No texts', 'texts_blocked' => false],
+            },
+        ]);
+    }
+
+    /** @return Collection<int, array<string, mixed>> the latest word on each kind of consent */
+    private function consents(): Collection
+    {
+        return $this->chart->consents()->orderByDesc('decided_at')->orderByDesc('id')->get()
+            ->unique(fn (PatientConsent $consent) => $consent->consent_type->value)->values()
+            ->map(fn (PatientConsent $consent) => [
+                'what' => $consent->consent_type->label(),
+                'granted' => $consent->is_granted,
+                'how' => $consent->source->label(),
+                'when' => $consent->decided_at->format('M j, Y'),
+            ]);
+    }
+
+    /** @return Collection<int, array<string, mixed>> */
+    private function tasks(): Collection
+    {
+        return $this->chart->tasks()->open()->orderBy('due_at')->get()->map(fn (Task $task) => [
+            'title' => $task->title,
+            'type' => $task->task_type->label(),
+            'priority' => $task->priority->label(),
+            'due' => $task->due_at?->diffForHumans(),
+        ]);
+    }
+
+    /** @return Collection<int, array<string, mixed>> their forms: what waits, what's done, latest first */
+    private function forms(): Collection
+    {
+        return $this->chart->forms()->with('template')->where('status', '<>', PatientFormStatus::Withdrawn)->latest('id')->limit(self::FORMS_SHOWN)->get()
+            ->map(fn (PatientForm $form) => [
+                'ulid' => $form->ulid,
+                'name' => $form->template->name,
+                'status' => badge($form->status),
+                'is_open' => $form->status->isOpen(),
+                'when' => ($form->completed_at ?? $form->created_at)->setTimezone($this->timezone)->format('M j, Y'),
+            ]);
+    }
+
+    /** @return Collection<int, array<string, mixed>> the couples and families they're seen in */
+    private function groups(): Collection
+    {
+        return $this->chart->clientGroups()->with('members')
+            ->when($this->viewer->can('notes.write'), fn ($q) => $q->withCount('notes'))
+            ->get()->map(fn (ClientGroup $group) => [
+                'ulid' => $group->ulid,
+                'kind' => $group->kind->label(),
+                'name' => $group->name,
+                'ended' => $group->ended_on?->format('M j, Y'),
+                'notes' => $group->notes_count ?? null,   // only for whoever writes notes
+            ]);
+    }
+
+    /** @return Collection<int, array<string, mixed>> what passed between them and the clinic, texts and emails, in order */
+    private function messages(): Collection
+    {
+        return $this->chart->messages()->whereIn('channel', [Channel::Sms, Channel::Email])->latest('id')->limit(self::MESSAGES_SHOWN)->get()->reverse()->values()
+            ->map(fn (PatientMessage $text) => [
+                'is_email' => $text->channel === Channel::Email,
+                'from' => $text->direction === Direction::Inbound ? 'patient' : ($text->author_type === MessageAuthor::Staff ? 'staff' : 'clinic'),
+                'by' => $text->direction === Direction::Inbound ? clinic_words(':Person') : ($text->author_type === MessageAuthor::Staff ? 'Staff' : 'Clinic'),
+                'body' => $text->body,
+                'at' => $text->created_at->diffForHumans(),
+                'failed' => $text->status === MessageStatus::Failed,
+            ]);
+    }
+
+    /**
+     * Their card on file in the clinic's own Stripe, what was charged lately, and the recent sessions a
+     * charge can be for (the latest past one not yet paid, first). Null while Stripe isn't connected:
+     * Settings says how, the chart has nothing to show.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function payments(): ?array
+    {
+        if (! ClinicPaymentAccount::exists()) {
+            return null;
+        }
+        $customer = $this->chart->cardOnFile();
+        $sessions = $this->chart->sessions()->with('location')->where('appointments.starts_at', '>', now()->subDays(60))->where('appointments.starts_at', '<', now()->addDay())
+            ->orderByDesc('appointments.starts_at')->limit(12)->get();
+        $paid = $this->chart->payments()->where('status', ClientPaymentStatus::Succeeded)->whereIn('appointment_id', $sessions->modelKeys())->pluck('appointment_id');
+
+        return [
+            'card' => $customer?->card(),
+            'card_expired' => $customer?->hasExpiredCard() ?? false,
+            'can_charge' => $customer !== null && $this->viewer->can('billing.charge'),
+            'sessions' => $sessions->map(fn (Appointment $session) => [
+                'ulid' => $session->ulid,
+                'label' => $session->localStart()->format('D, M j · g:i A').($paid->contains($session->id) ? ' · paid' : ''),
+                'is_paid' => $paid->contains($session->id),
+            ]),
+            'history' => $this->chart->payments()->with('appointment.location', 'createdBy:id,name')->latest('id')->limit(self::PAYMENTS_SHOWN)->get()->map(fn (ClientPayment $payment) => [
+                'ulid' => $payment->ulid,
+                'amount_cents' => $payment->amount_cents,
+                'status' => badge($payment->status),
+                'when' => $payment->created_at->diffForHumans(),
+                'session' => $payment->appointment?->localStart()->format('M j'),
+                'card' => $payment->card(),
+                'by' => $payment->createdBy?->name,
+                'reason' => $payment->failure_reason,
+            ]),
+        ];
+    }
+}

@@ -5,16 +5,17 @@ namespace App\Http\Controllers\Patients;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Clients\SeeTogether;
 use App\Actions\Clients\StopSeeingTogether;
-use App\Enums\AppointmentStatus;
 use App\Enums\Attendance;
 use App\Enums\AuditAction;
 use App\Enums\ClientGroupKind;
+use App\Enums\NoteState;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Patients\AddClientGroupMemberRequest;
 use App\Http\Requests\Patients\StoreClientGroupRequest;
 use App\Models\Appointment;
 use App\Models\AppointmentAttendee;
 use App\Models\ClientGroup;
+use App\Models\ClinicSettings;
 use App\Models\Patient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class ClientGroupController extends Controller
     {
         $clientGroup->load('members.primaryPhone');
         $recordAuditEvent->handle(AuditAction::View, $clientGroup);
-        $canWriteNotes = $request->user()->can('notes.write');
+        $notesFrom = $request->user()->can('notes.write') ? ClinicSettings::current()->notes_from : null;   // notes only for whoever writes them
 
         $sessions = fn (bool $ahead) => $clientGroup->appointments()
             ->with('appointmentType', 'provider', 'location', 'attendees.patient', 'note:id,appointment_id,signed_at')
@@ -47,7 +48,7 @@ class ClientGroupController extends Controller
                 'with' => $session->provider->display_name,
                 'status' => badge($session->status),
                 'absent' => $session->attendees->where('attendance', Attendance::Absent)->map(fn (AppointmentAttendee $a) => $a->patient->first_name)->values(),
-                'note' => $canWriteNotes && $session->status === AppointmentStatus::Completed ? ($session->note?->signed_at ? 'signed' : ($session->note ? 'draft' : 'due')) : null,
+                'note' => $notesFrom && ($state = NoteState::of($session, $notesFrom)) ? badge($state) : null,
             ]);
 
         return Inertia::render('patients/Together', [

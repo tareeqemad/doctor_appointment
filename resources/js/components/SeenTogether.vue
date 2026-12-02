@@ -42,7 +42,7 @@ const save = () =>
 </script>
 
 <template>
-    <Card title="Seen together" class="mt-3">
+    <Card title="Seen together">
         <template v-if="canEdit" #actions>
             <ActionButton action="add" size="sm" subtle @click="start">Couple or family</ActionButton>
         </template>

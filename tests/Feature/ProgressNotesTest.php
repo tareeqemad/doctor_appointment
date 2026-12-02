@@ -138,7 +138,7 @@ class ProgressNotesTest extends TestCase
         $this->signInToClinic($this->clinic, 'front_desk');
         $this->get('/notes')->assertForbidden();
         $this->get("/visits/{$theirs->ulid}/note")->assertForbidden();
-        $this->get("/patients/{$this->client->ulid}")->assertInertia(fn (Assert $page) => $page->where('notes', null));
+        $this->get("/patients/{$this->client->ulid}")->assertInertia(fn (Assert $page) => $page->where('past.0.ulid', $theirs->ulid)->where('past.0.note', null));
     }
 
     public function test_the_calendar_marks_each_held_visit_by_its_note(): void

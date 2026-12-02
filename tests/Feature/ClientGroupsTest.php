@@ -139,12 +139,13 @@ class ClientGroupsTest extends TestCase
 
         $alone = $this->visit($this->alex, -1);
         $this->get("/visits/{$alone->ulid}/note")->assertInertia(fn (Assert $page) => $page->has('earlier', 1)->where('earlier.0.content.data', 'Alex on their own'));
-        // the chart lists their own notes; the couple's page, its sessions (never Sam's own)
+        // the chart shows the notes of their own sessions; one together has its note on the couple's page (never Sam's own)
         $this->get("/patients/{$this->alex->ulid}")->assertInertia(fn (Assert $page) => $page
-            ->where('notes', fn ($notes) => collect($notes)->pluck('visit')->all() === [$alexAlone->appointment->ulid]));
+            ->where('past', fn ($past) => collect($past)->mapWithKeys(fn ($session) => [$session['ulid'] => $session['note']['value'] ?? null])->filter()->all() === [$alone->ulid => 'due', $alexAlone->appointment->ulid => 'signed'])
+            ->where('past', fn ($past) => collect($past)->firstWhere('ulid', $together->appointment->ulid)['group'] === $couple->ulid));
         $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
             ->where('past', fn ($past) => collect($past)->pluck('ulid')->sort()->values()->all() === collect([$together->appointment->ulid, $next->ulid])->sort()->values()->all())
-            ->where('past', fn ($past) => collect($past)->firstWhere('ulid', $together->appointment->ulid)['note'] === 'signed'));
+            ->where('past', fn ($past) => collect($past)->firstWhere('ulid', $together->appointment->ulid)['note']['value'] === 'signed'));
         $this->assertNotNull($samAlone);
     }
 

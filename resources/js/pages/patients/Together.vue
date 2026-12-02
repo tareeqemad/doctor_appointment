@@ -33,7 +33,6 @@ const add = (person) => addForm.transform(() => ({ person: person.ulid })).post(
 const stopping = ref(false);
 const stopForm = useForm({});
 const stop = () => stopForm.delete(`/client-groups/${props.group.ulid}`, { preserveScroll: true, onFinish: () => (stopping.value = false) });
-const noteLabel = { signed: 'Note signed', draft: 'Note in draft', due: 'Note due' };
 
 /**
  * What every session of theirs has in common (type, provider) is said once, in the header; rows say only what
@@ -93,8 +92,8 @@ const sessionLine = (session) => [!sameWhat.value && session.what, !sameWith.val
                                 {{ session.when }}<template v-if="sessionLine(session)"> · {{ sessionLine(session) }}</template>
                                 <small v-if="session.absent.length" class="chart-late">{{ session.absent.join(' & ') }} didn't come</small>
                             </span>
-                            <span class="chart-visit-status">
-                                <Link v-if="session.note" :href="`/visits/${session.ulid}/note`" class="plain-link" :class="{ 'notes-late': session.note === 'due' }">{{ noteLabel[session.note] }}</Link>
+                            <span class="chart-session-marks">
+                                <Link v-if="session.note" :href="`/visits/${session.ulid}/note`" class="plain-link" :class="{ 'notes-late': session.note.value === 'due' }">{{ session.note.label }}</Link>
                                 <StatusBadge :status="session.status" />
                             </span>
                         </li>
