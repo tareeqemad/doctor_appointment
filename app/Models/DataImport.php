@@ -28,6 +28,12 @@ class DataImport extends Model
         ];
     }
 
+    /** A client list is checked once its column matching is kept: what's imported is what was checked. */
+    public function isChecked(): bool
+    {
+        return isset($this->settings['mapping']);
+    }
+
     /** @return HasMany<DataImportRow, $this> */
     public function rows(): HasMany
     {

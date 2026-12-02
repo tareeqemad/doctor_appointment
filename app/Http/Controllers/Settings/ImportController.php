@@ -94,7 +94,7 @@ class ImportController extends Controller
                     'field' => $saved[$header] ?? PatientImportFields::guess($header),
                 ]),
                 'counts' => CheckPatientImport::counts($import),
-                'checked' => $import->rows()->where(fn ($q) => $q->whereNotNull('error_message')->orWhereNotNull('record_id'))->exists() || $import->status !== ImportStatus::Mapping,
+                'checked' => $import->isChecked(),
                 'problems' => $import->rows()->whereIn('status', [ImportRowStatus::Failed, ImportRowStatus::Skipped])->limit(self::PROBLEMS_SHOWN)->get()
                     ->map(fn (DataImportRow $row) => ['line' => $row->source_row_number, 'status' => $row->status->value, 'why' => $row->error_message]),
             ],
@@ -115,7 +115,7 @@ class ImportController extends Controller
     public function run(DataImport $import): RedirectResponse
     {
         abort_unless($import->status === ImportStatus::Mapping, 409, 'This list was already imported.');
-        abort_unless($import->rows()->where('status', ImportRowStatus::Pending)->exists(), 422, 'Nothing is ready to import.');
+        abort_unless($import->isChecked() && $import->rows()->where('status', ImportRowStatus::Pending)->exists(), 422, 'Check the list first: nothing is ready to import.');
 
         $import->update(['status' => ImportStatus::Importing, 'started_at' => now()]);   // at once: the page follows it, and a second click can't run it twice
         RunPatientImport::dispatch(tenant_id(), $import->id);

@@ -202,7 +202,7 @@ onBeforeUnmount(() => clearInterval(timer));
                         <p>
                             <b>{{ ready }}</b> {{ w(':people ready to import') }}<template v-if="leftOut">, <b>{{ leftOut }}</b> left out (below)</template>.
                         </p>
-                        <ActionButton action="import" :disabled="!ready" @click="run">Import {{ ready }} {{ w(':people') }}</ActionButton>
+                        <ActionButton action="import" :disabled="!ready" @click="run">Import {{ ready }} {{ w(ready === 1 ? ':person' : ':people') }}</ActionButton>
                     </template>
                 </template>
 

@@ -86,6 +86,19 @@ class ImportClientsTest extends TestCase
         $this->get("/settings/import/{$next->id}")->assertInertia(fn (Assert $page) => $page->where('current.columns.0.field', 'external_id'));
     }
 
+    public function test_a_list_with_nothing_wrong_is_checked_before_it_can_be_imported(): void
+    {
+        $import = $this->upload("Internal ID,First Name,Last Name,Birth Date\nSH00019,Riley,Stone,2/2/1990");
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.checked', false));
+        $this->post("/settings/import/{$import->id}/run")->assertStatus(422);   // not checked yet: nothing starts
+
+        $this->post("/settings/import/{$import->id}/check", ['mapping' => ['Internal ID' => 'external_id', 'First Name' => 'first_name', 'Last Name' => 'last_name', 'Birth Date' => 'date_of_birth']]);
+
+        $this->get("/settings/import/{$import->id}")->assertInertia(fn (Assert $page) => $page->where('current.checked', true)->where('current.counts.pending', 1));
+        $this->post("/settings/import/{$import->id}/run")->assertSessionHas('success');
+        $this->assertSame('Stone', Patient::sole()->last_name);
+    }
+
     public function test_how_a_client_found_the_clinic_is_read_from_the_list(): void
     {
         (new InstallDefaultConstants)->handle($this->clinic);

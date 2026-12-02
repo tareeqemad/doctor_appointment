@@ -62,7 +62,7 @@ onBeforeUnmount(() => clearInterval(timer));
                     {{ w(`${upload.cannot_text} of these ${upload.clients} :people have no number that takes texts: Vistora can't remind them. Keep the old system's reminders on for them, or ask them to agree to texts.`) }}
                 </p>
                 <div class="import-actions">
-                    <ActionButton v-if="ready" action="import" :disabled="busy" @click="post('run')">{{ w(`Book ${ready} :visits`) }}</ActionButton>
+                    <ActionButton v-if="ready" action="import" :disabled="busy" @click="post('run')">{{ w(`Book ${ready} ${ready === 1 ? ':visit' : ':visits'}`) }}</ActionButton>
                     <ActionButton action="check" subtle :disabled="busy" @click="post('check')">Check again</ActionButton>
                 </div>
                 <p v-if="notImported" class="form-note mt-2">{{ w('Imported a missing :person, resumed care or freed a time? Check again, then book what became ready.') }}</p>
@@ -96,8 +96,10 @@ onBeforeUnmount(() => clearInterval(timer));
                             <!-- who it's with and how that was found; the old calendar's words when they say more; why, or what booking does -->
                             <td :data-label="w(':Person')">
                                 <span class="cell-main">{{ session.client ?? session.entry }}</span>
-                                <span v-if="session.client" class="cell-sub">
-                                    {{ session.by === 'id' ? 'by their ID' : 'by name' }}<template v-if="differs(session)"> · “{{ session.entry }}”</template>
+                                <span v-if="session.by || differs(session)" class="cell-sub">
+                                    <template v-if="session.by">{{ session.by === 'id' ? 'by their ID' : 'by name' }}</template
+                                    ><template v-if="session.by && differs(session)"> · </template
+                                    ><template v-if="differs(session)">“{{ session.entry }}”</template>
                                 </span>
                                 <span v-if="session.why" class="cell-sub">{{ session.why }}</span>
                                 <span v-else-if="session.note" class="cell-sub" :class="{ 'text-warning': session.action !== 'book' }">{{ session.note }}</span>
