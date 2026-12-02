@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\Settings\SaveSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateCrisisAlertsRequest;
-use App\Models\ClinicMessagingAccount;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Services\Sms\TextingUnavailable;
 use App\Services\SmsService;
 use App\Support\BlindIndex;
 use Illuminate\Http\RedirectResponse;
@@ -45,9 +45,6 @@ class CrisisAlertsController extends Controller
         if (! preg_match('/^\+1\d{10}$/', $phone)) {
             throw ValidationException::withMessages(['urgent_alert_phone' => 'Enter a 10-digit US mobile number.']);
         }
-        if (! ClinicMessagingAccount::canText(tenant_id())) {
-            throw ValidationException::withMessages(['urgent_alert_phone' => 'Turn texting on first (Settings → Texting): alerts go from your own number.']);
-        }
         if (RateLimiter::tooManyAttempts($limit = 'crisis-alert-test:'.tenant_id(), self::TESTS_PER_HOUR)) {
             throw ValidationException::withMessages(['urgent_alert_phone' => 'Too many test texts. Try again in an hour.']);
         }
@@ -55,7 +52,11 @@ class CrisisAlertsController extends Controller
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $request->session()->put(self::SESSION_KEY, ['phone' => $phone, 'hash' => hash_hmac('sha256', $code, (string) config('app.key')), 'expires_at' => now()->addMinutes(self::TEST_VALID_MINUTES)->timestamp]);
-        $sms->send($phone, Organization::current()->name.": test of Vistora crisis alerts. Your code is {$code}. In a crisis, this phone gets the number to call back.");
+        try {
+            $sms->send($phone, Organization::current()->name.": test of Vistora crisis alerts. Your code is {$code}. In a crisis, this phone gets the number to call back.");
+        } catch (TextingUnavailable) {
+            throw ValidationException::withMessages(['urgent_alert_phone' => 'Turn texting on first (Settings → Texting): alerts go from your own number.']);
+        }
 
         return back()->with('success', 'Test text sent to '.phone_format($phone).'. Type the code it shows.');
     }

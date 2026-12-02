@@ -14,6 +14,7 @@ use App\Models\Concerns\Filterable;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
+use App\Services\SmsService;
 use Database\Factories\PatientFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -84,14 +85,16 @@ class Patient extends Model
         return $this->emails()->where('can_receive_email', true)->orderByDesc('is_primary')->first();
     }
 
-    /** The number to text: one the patient allowed texts on, the primary one first; none while the clinic's texting isn't on. */
+    /** The number they agreed to texts on, the primary one first: their consent, whether or not the clinic texts now. */
     public function textablePhone(): ?PatientPhone
     {
-        if (! ClinicMessagingAccount::canText($this->organization_id)) {
-            return null;
-        }
-
         return $this->phones()->where('can_receive_sms', true)->orderByDesc('is_primary')->first();
+    }
+
+    /** The number a text reaches them on now: one they agreed to, while the clinic's texting is on (SmsService). */
+    public function reachablePhone(): ?PatientPhone
+    {
+        return SmsService::canText($this->organization_id) ? $this->textablePhone() : null;
     }
 
     /** @return HasOne<PatientPhone, $this> */

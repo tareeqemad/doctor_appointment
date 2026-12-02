@@ -31,7 +31,7 @@ class TextPatient
     /** @return PatientMessage|null null when the patient has no number to text */
     public function handle(Patient $patient, string $body, ?string $keptAs = null, bool $politely = false, bool $mustReach = false, ?string $timezone = null, ?Appointment $about = null): ?PatientMessage
     {
-        if ($patient->textablePhone() === null) {
+        if ($patient->reachablePhone() === null) {
             if ($mustReach) {
                 $this->callInstead->handle($patient, $body, 'no number that takes texts');
             }
@@ -66,7 +66,7 @@ class TextPatient
      */
     public function deliver(PatientMessage $message, ?string $body = null): void
     {
-        $phone = $message->patient->textablePhone();
+        $phone = $message->patient->reachablePhone();
         if ($phone === null) {
             $this->markFailed->handle($message, 'no number that takes texts');
 

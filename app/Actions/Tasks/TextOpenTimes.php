@@ -17,6 +17,7 @@ use App\Models\PatientAccessToken;
 use App\Models\Provider;
 use App\Models\SlotOffer;
 use App\Models\Task;
+use App\Services\SmsService;
 use App\Services\TimesToOffer;
 use App\Support\Messaging\ClientTime;
 use Carbon\CarbonImmutable;
@@ -128,6 +129,7 @@ class TextOpenTimes
             $task->status === TaskStatus::Done => throw ValidationException::withMessages(['times' => 'already done']),
             $task->patient === null => throw ValidationException::withMessages(['times' => 'not linked to a chart yet']),
             $task->patient->textablePhone() === null => throw ValidationException::withMessages(['times' => "the patient hasn't agreed to texts"]),
+            ! SmsService::canText($task->organization_id) => throw ValidationException::withMessages(['times' => "the clinic's texting isn't on (Settings → Texting)"]),
             default => null,
         };
     }

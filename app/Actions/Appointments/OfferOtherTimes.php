@@ -60,7 +60,7 @@ class OfferOtherTimes
     {
         $visit->loadMissing('patient', 'appointmentType', 'provider', 'location', 'rescheduledFrom');
         $isMove = $visit->rescheduledFrom?->status === AppointmentStatus::Confirmed;
-        if ($isMove || $visit->patient->textablePhone() === null) {
+        if ($isMove || $visit->patient->reachablePhone() === null) {
             $this->answer->decline($visit, $unanswered);
 
             return false;

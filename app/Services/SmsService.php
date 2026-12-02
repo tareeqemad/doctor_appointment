@@ -22,6 +22,13 @@ use Illuminate\Support\Str;
  */
 class SmsService
 {
+    /** Whether a clinic's texts go out now: always into the log in development and tests; otherwise only from its own account, while it is on. */
+    public static function canText(int $organizationId): bool
+    {
+        return config('services.sms.driver') === 'log'
+            || ClinicMessagingAccount::where('organization_id', $organizationId)->where('status', TextingStatus::On)->exists();
+    }
+
     /**
      * @return string the provider's message id
      *

@@ -87,7 +87,7 @@ class ClinicTextingTest extends TestCase
 
     public function test_until_texting_is_on_no_one_is_texted_and_what_must_reach_them_becomes_a_call(): void
     {
-        $this->assertNull($this->client->textablePhone());
+        $this->assertNull($this->client->reachablePhone());
 
         $this->assertNull(app(TextPatient::class)->handle($this->client, 'Calm Mind: we need to cancel.', mustReach: true));
         $this->assertTrue(Task::where('task_type', TaskType::Callback)->where('patient_id', $this->client->id)->exists());
@@ -116,7 +116,7 @@ class ClinicTextingTest extends TestCase
         $this->post('/settings/texting/on', ['code' => '000000', 'has_baa' => true])->assertSessionHasErrors('code');
         $this->post('/settings/texting/on', ['code' => $code[1], 'has_baa' => true])->assertSessionHas('success');
         $this->assertSame(TextingStatus::On, ClinicMessagingAccount::sole()->status);
-        $this->assertNotNull($this->client->textablePhone());
+        $this->assertNotNull($this->client->reachablePhone());
     }
 
     public function test_texts_go_from_the_clinics_number_and_a_refused_account_pauses_texting_until_twilio_sends_again(): void
@@ -134,7 +134,7 @@ class ClinicTextingTest extends TestCase
 
         $this->assertSame(MessageStatus::Failed, app(TextPatient::class)->handle($this->client, 'Calm Mind: another.')->status);
         $this->assertSame([TextingStatus::Paused, "Twilio didn't accept the Account SID and Auth Token."], [ClinicMessagingAccount::sole()->status, ClinicMessagingAccount::sole()->paused_reason]);
-        $this->assertNull($this->client->textablePhone());   // email or a call meanwhile
+        $this->assertNull($this->client->reachablePhone());   // email or a call meanwhile
         Notification::assertSentTo(auth()->user(), TextingNeedsAttention::class, fn (TextingNeedsAttention $mail) => $mail->headline === 'texting is paused');
 
         $this->post('/settings/texting/check')->assertSessionHas('success');

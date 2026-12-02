@@ -23,7 +23,6 @@ use App\Http\Resources\PatientResource;
 use App\Models\Appointment;
 use App\Models\ClientGroup;
 use App\Models\ClientPayment;
-use App\Models\ClinicMessagingAccount;
 use App\Models\ClinicPaymentAccount;
 use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
@@ -36,6 +35,7 @@ use App\Models\PatientMessage;
 use App\Models\PatientPhone;
 use App\Models\ProgressNote;
 use App\Models\Task;
+use App\Services\SmsService;
 use App\Support\Patients\PossibleDuplicates;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -108,7 +108,7 @@ class PatientController extends Controller
         }
         $chart->load('primaryProvider', 'phones', 'emails');
         $recordAuditEvent->handle(AuditAction::View, $chart);
-        $clinicTexts = ClinicMessagingAccount::canText($chart->organization_id);
+        $clinicTexts = SmsService::canText($chart->organization_id);
 
         // every session they're in: theirs alone, and those with a partner or family (marked)
         $visits = fn (bool $ahead) => $chart->sessions()

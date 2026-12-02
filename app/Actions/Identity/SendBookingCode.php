@@ -2,7 +2,6 @@
 
 namespace App\Actions\Identity;
 
-use App\Models\ClinicMessagingAccount;
 use App\Models\Organization;
 use App\Models\VerificationCode;
 use App\Services\SmsService;
@@ -34,7 +33,7 @@ class SendBookingCode
     /** @param  string  $phone  E.164 */
     public function handle(string $phone): void
     {
-        if (! ClinicMessagingAccount::canText(tenant_id())) {
+        if (! SmsService::canText(tenant_id())) {
             throw new CannotVerify('no_texting', "We can't text a code right now. Please call ".Organization::current()->name.' to book.');
         }
         if (! UsPhone::canBePersonal($phone)) {

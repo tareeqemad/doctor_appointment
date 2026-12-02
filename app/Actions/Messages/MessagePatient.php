@@ -36,7 +36,7 @@ class MessagePatient
     /** How the clinic's messages reach this client: texts, email, or (neither allowed) not at all. */
     public static function channelFor(Patient $patient): ?Channel
     {
-        $texts = $patient->textablePhone() !== null;
+        $texts = $patient->reachablePhone() !== null;
         $emails = $patient->emailableAddress() !== null;
 
         return match (true) {

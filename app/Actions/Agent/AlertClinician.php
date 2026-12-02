@@ -4,11 +4,11 @@ namespace App\Actions\Agent;
 
 use App\Enums\Permission;
 use App\Models\AgentEscalationRule;
-use App\Models\ClinicMessagingAccount;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\User;
 use App\Notifications\CrisisAlert;
+use App\Services\Sms\TextingUnavailable;
 use App\Services\SmsService;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
@@ -34,19 +34,11 @@ class AlertClinician
         $callBack = $callbackPhone ? phone_format($callbackPhone) : null;
         $at = now($timezone)->format('g:i A');
 
-        $whyNotTexted = match (true) {
-            ! $to => 'no on-call mobile is set (Settings → Crisis alerts).',
-            ! ClinicMessagingAccount::canText($clinic->id) => "the clinic's texting isn't on (Settings → Texting).",
-            default => $this->text($to, "URGENT · {$clinic->name}: Pulse took a call about {$what} at {$at}. It read the 988/911 script.".($callBack ? " Call back: {$callBack}." : '').' Details in your Vistora inbox.'),
-        };
-        if ($whyNotTexted === null) {
-            return true;
-        }
+        $whyNotTexted = $to
+            ? $this->text($to, "URGENT · {$clinic->name}: Pulse took a call about {$what} at {$at}. It read the 988/911 script.".($callBack ? " Call back: {$callBack}." : '').' Details in your Vistora inbox.')
+            : 'no on-call mobile is set (Settings → Crisis alerts).';
 
-        $admins = User::withPermissionIn(Permission::SettingsManage, $clinic->id)->get();
-
-        // now, not queued: it can't wait behind other work; a mail server down never stops the handover itself
-        return $admins->isNotEmpty() && rescue(fn () => Notification::sendNow($admins, new CrisisAlert($clinic->name, $what, $at, $callBack, $whyNotTexted)) ?? true, false);
+        return $whyNotTexted === null || $this->email($clinic, new CrisisAlert($clinic->name, $what, $at, $callBack, $whyNotTexted));
     }
 
     /** @return ?string why the text didn't go, or null */
@@ -56,10 +48,31 @@ class AlertClinician
             $this->sms->send($to, $body);
 
             return null;
+        } catch (TextingUnavailable) {
+            return "the clinic's texting isn't on (Settings → Texting).";
         } catch (Throwable $failure) {
             report($failure);
 
             return 'the text failed to send.';
+        }
+    }
+
+    /** To the clinic's admins, now, not queued (it can't wait behind other work); a mail server down never stops the handover itself. */
+    private function email(Organization $clinic, CrisisAlert $alert): bool
+    {
+        $admins = User::withPermissionIn(Permission::SettingsManage, $clinic->id)->get();
+        if ($admins->isEmpty()) {
+            return false;
+        }
+
+        try {
+            Notification::sendNow($admins, $alert);
+
+            return true;
+        } catch (Throwable $failure) {
+            report($failure);
+
+            return false;
         }
     }
 }

@@ -31,16 +31,6 @@ class ClinicMessagingAccount extends Model
         ];
     }
 
-    /**
-     * Whether this clinic's texts go out now. With the 'log' driver (development, tests) every clinic
-     * "texts" (into the log); otherwise only one whose own account is on.
-     */
-    public static function canText(int $organizationId): bool
-    {
-        return config('services.sms.driver') === 'log'
-            || self::where('organization_id', $organizationId)->where('status', TextingStatus::On)->exists();
-    }
-
     /** @return BelongsTo<ClinicPhoneNumber, $this> the number texts go from */
     public function phoneNumber(): BelongsTo
     {

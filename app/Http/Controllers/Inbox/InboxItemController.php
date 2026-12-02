@@ -77,7 +77,7 @@ class InboxItemController extends Controller
             // what says "check before discussing anything", and whether a texted code already did
             'risk' => $task->status === TaskStatus::Done ? [] : collect($callerRisk->forCallback($task))->map->label()->all(),
             'identity_confirmed' => $confirmed ? ['by' => $confirmed->createdBy?->name, 'at' => $confirmed->created_at->diffForHumans()] : null,
-            'can_send_code' => $task->status !== TaskStatus::Done && $confirmed === null && $task->patient?->textablePhone() !== null,
+            'can_send_code' => $task->status !== TaskStatus::Done && $confirmed === null && $task->patient?->reachablePhone() !== null,
             // a linked chart without the number we'd call: worth asking whether it's new
             'callback_not_on_chart' => $task->patient !== null && $task->callback_phone_hash !== null
                 && ! $task->patient->phones->contains('number_hash', $task->callback_phone_hash),
@@ -92,7 +92,7 @@ class InboxItemController extends Controller
             'retry_at' => $task->status === TaskStatus::Waiting ? $task->due_at?->diffForHumans() : null,
             'outcomes' => enum_options(TaskOutcome::class),
             'max_tries' => RecordCallbackOutcome::MAX_TRIES,
-            'can_text_times' => $canTextTimes = $task->status !== TaskStatus::Done && ! $isRequest && $task->patient?->textablePhone() !== null,
+            'can_text_times' => $canTextTimes = $task->status !== TaskStatus::Done && ! $isRequest && $task->patient?->reachablePhone() !== null,
             // what "Text times" starts from: the patient's usual visit (they can change it)
             'offer_defaults' => $canTextTimes && ($usual = $timesToOffer->usualVisit($task->patient)) ? [
                 'appointment_type' => $usual['type']->code,

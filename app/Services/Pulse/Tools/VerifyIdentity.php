@@ -75,7 +75,7 @@ class VerifyIdentity extends Tool
             'first_name' => $patient->preferred_name ?: $patient->first_name,
             // before their visits can be read or changed: send_code, then check_code (no textable phone on the chart: offer a callback)
             'code_required' => $codeRequired,
-            'can_text_code' => $codeRequired ? $patient->textablePhone() !== null : null,
+            'can_text_code' => $codeRequired ? $patient->reachablePhone() !== null : null,
         ];
     }
 }

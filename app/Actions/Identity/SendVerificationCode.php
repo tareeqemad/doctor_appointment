@@ -30,7 +30,7 @@ class SendVerificationCode
     /** @return string the phone it went to, as "ending in 0142" */
     public function handle(Patient $patient, AgentConversation|Task $for): string
     {
-        $phone = $patient->textablePhone() ?? throw new CannotVerify('no_phone', 'No phone on the chart takes texts. Offer a callback instead.');
+        $phone = $patient->reachablePhone() ?? throw new CannotVerify('no_phone', 'No phone on the chart takes texts. Offer a callback instead.');
         $column = $for instanceof Task ? 'task_id' : 'agent_conversation_id';
 
         $code = str_pad((string) random_int(0, 10 ** self::DIGITS - 1), self::DIGITS, '0', STR_PAD_LEFT);

@@ -4,10 +4,10 @@ namespace App\Actions\Appointments;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskType;
-use App\Models\ClinicMessagingAccount;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
 use App\Models\Task;
+use App\Services\Sms\TextingUnavailable;
 use App\Services\SmsService;
 
 /**
@@ -35,7 +35,7 @@ class EscalateRequests
             ->update(['priority' => TaskPriority::High, 'escalated_at' => now(), 'updated_at' => now(), 'updated_by_user_id' => null]);
 
         $isTextingTime = $settings->nextTextingMoment(now())->lte(now());
-        if ($settings->request_alert_phone !== null && $isTextingTime && ClinicMessagingAccount::canText(tenant_id())) {   // texting off: the inbox still shows them, raised
+        if ($settings->request_alert_phone !== null && $isTextingTime) {
             $this->textTheClinic($settings);
         }
 
@@ -65,7 +65,11 @@ class EscalateRequests
             default => "soon: {$pastDue} past due",
         };
 
-        $this->sms->send($settings->request_alert_phone, Organization::current()->name.": {$what} an answer {$when}. Open the inbox (Approvals).");
+        try {
+            $this->sms->send($settings->request_alert_phone, Organization::current()->name.": {$what} an answer {$when}. Open the inbox (Approvals).");
+        } catch (TextingUnavailable) {
+            return;   // texting off: the inbox still shows them, raised
+        }
         $untold->update(['escalation_texted_at' => now(), 'updated_at' => now(), 'updated_by_user_id' => null]);
     }
 }
