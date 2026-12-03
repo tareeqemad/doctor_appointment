@@ -96,12 +96,21 @@ class VisitTextsTest extends TestCase
         $this->assertTrue($visit->starts_at->isAfter(AppointmentReminder::sole()->scheduled_at));
     }
 
+    public function test_while_the_clinics_texting_is_off_staff_are_told_to_let_them_know_themselves(): void
+    {
+        $visit = $this->book();
+        config(['services.sms.driver' => 'clinic']);   // no Twilio account connected yet
+
+        $this->patch("/appointments/{$visit->ulid}/move", ['starts_at' => CarbonImmutable::parse('2027-03-03 11:00', 'America/Denver')->toIso8601String(), 'provider' => $this->provider->ulid])
+            ->assertSessionHas('success', "Moved to Wed, Mar 3 at 11:00 AM. The clinic's texting isn't on yet: let them know yourself.");
+    }
+
     public function test_the_front_desk_moves_a_visit_and_the_patient_gets_the_new_time(): void
     {
         $visit = $this->book();
 
         $this->patch("/appointments/{$visit->ulid}/move", ['starts_at' => CarbonImmutable::parse('2027-03-03 11:00', 'America/Denver')->toIso8601String(), 'provider' => $this->provider->ulid])
-            ->assertSessionHas('success', 'Moved to Wed, Mar 3 at 11:00 AM. The patient gets a text with the new time.');
+            ->assertSessionHas('success', 'Moved to Wed, Mar 3 at 11:00 AM. They get a text with the new time.');
 
         $moved = Appointment::latest('id')->first();
         $this->assertSame(AppointmentStatus::Cancelled, $visit->fresh()->status);

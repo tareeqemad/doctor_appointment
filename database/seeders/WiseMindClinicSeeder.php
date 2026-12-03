@@ -99,7 +99,7 @@ class WiseMindClinicSeeder extends Seeder
         $this->startingForms();
 
         Subscription::create([
-            'plan_id' => Plan::where('code', 'starter')->value('id'), 'status' => SubscriptionStatus::Trialing, 'provider_seats' => 2,
+            'plan_id' => Plan::where('code', 'practice')->value('id'), 'status' => SubscriptionStatus::Trialing, 'provider_seats' => 2,
             'trial_ends_on' => today()->addDays(30), 'current_period_starts_on' => today(), 'current_period_ends_on' => today()->addDays(30),
         ]);
         app(TenantContext::class)->organizationId = null;

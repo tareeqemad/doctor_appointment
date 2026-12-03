@@ -208,11 +208,13 @@ const typesForPeople = computed(() =>
         : props.types.filter((t) => t.audience === (comingGroup.value?.audience ?? 'individual') && (!form.provider || t.providers.includes(form.provider))),
 );
 /** A regular session (follow-up) is what most bookings are; else the first that fits. */
-const usualType = () => (typesForPeople.value.find((t) => t.category === 'follow_up') ?? typesForPeople.value[0])?.value ?? '';
-/** What they usually book, alone or together; else the type already chosen if it still fits; else a regular session. */
+const usualType = (category = 'follow_up') =>
+    (typesForPeople.value.find((t) => t.category === category) ?? typesForPeople.value.find((t) => t.category === 'follow_up') ?? typesForPeople.value[0])?.value ?? '';
+/** What they usually book, alone or together; a new client's first session; else the type already chosen if it still fits; else a regular session. */
 function fitType() {
     const usual = comingGroup.value ? comingGroup.value.type : pickedPatient.value?.type;
     if (typesForPeople.value.some((t) => t.value === usual)) form.type = usual;
+    else if (!comingGroup.value && pickedPatient.value?.is_new) form.type = usualType('new_patient');
     else if (!typesForPeople.value.some((t) => t.value === form.type)) form.type = usualType();
 }
 watch(() => form.group, () => moving.value || fitType());
@@ -659,7 +661,7 @@ function setStatus(status) {
         <Modal v-model="isBooking" :title="bookingTitle" size="lg" :unsaved="bookingTouched">
             <form id="bookingForm" class="form-grid" novalidate @submit.prevent="moving ? move() : book()">
                 <p v-if="moving" class="form-note is-wide">
-                    Now {{ moving.date_label }}, {{ moving.time }}{{ w('. Pick the new time: the :person gets a text with it, and the old time frees up.') }}
+                    Now {{ moving.date_label }}, {{ moving.time }}. Pick the new time; the old time frees up.
                 </p>
                 <FilterField :label="w(':Person')" for="bookingPatient" :error="form.errors.patient" class="is-wide">
                     <div v-if="pickedPatient" class="picked-patient">
@@ -944,7 +946,7 @@ function setStatus(status) {
                 ><template v-if="!isWeek && pendingMove.with"> with {{ pendingMove.with }}</template
                 >.
             </p>
-            <p class="form-note mb-0"><i class="ti ti-message" aria-hidden="true"></i> They get a text with the new time; the old time frees up.</p>
+            <p class="form-note mb-0"><i class="ti ti-message" aria-hidden="true"></i> The old time frees up. Once moved, you'll see whether a text or email tells them.</p>
             <template #footer>
                 <ActionButton action="cancel" @click="pendingMove = null" />
                 <ActionButton action="save" :disabled="moveForm.processing" @click="confirmMove">Move</ActionButton>

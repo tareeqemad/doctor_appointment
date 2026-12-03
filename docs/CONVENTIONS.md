@@ -192,6 +192,7 @@ Use `get_data` for small JSON calls inside a page (a look-up, options for a sele
 - Every list screen has filters (search + the fields that matter), even short ones.
 - Cards: always `<Card>` (Noor np-card pattern: tinted header, icon chip, title, subtitle, actions). Never hand-write `.card` markup.
 - Font: Plus Jakarta Sans, self-hosted via `@fontsource-variable/plus-jakarta-sans` (no external font requests: HIPAA).
+- Required fields: `<FilterField required>` puts a red * after the label (read out as "required"); match the request's `required` rules. Leave "(optional)" off a field in a form that marks its required ones.
 - Dates: always `<DateInput v-model="form.date_of_birth" max-date="today" />` (flatpickr), never `<input type="date">`. Staff see `MM/DD/YYYY`, the model holds `YYYY-MM-DD`. `FrontendConventionsTest` fails on a native date field.
 - Status pills: the server sends `badge($enum)` for any enum implementing `App\Contracts\HasBadge`, the page renders `<StatusBadge :status="row.status" />`.
 - Avatars (shell): `<x-avatar :user="$user" />`.

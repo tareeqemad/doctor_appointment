@@ -67,3 +67,103 @@
 .needs-clear .ti {
     color: rgb(var(--success-rgb));
 }
+
+/* A new clinic's first steps (DashboardController::welcome): Pulse, a progress bar and steps that tick themselves off */
+.welcome-card {
+    border-color: rgba(var(--primary-rgb), 0.25);
+    background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.07), transparent 60%), var(--app-surface);
+}
+.welcome-count {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+.welcome-body {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+.welcome-mascot {
+    flex: none;
+    width: 4.5rem;
+}
+.welcome-text {
+    flex: 1;
+    min-width: 0;
+}
+.welcome-lead {
+    margin: 0 0 0.2rem;
+    color: var(--app-heading);
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+.welcome-sub {
+    margin: 0 0 0.6rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+.welcome-progress {
+    overflow: hidden;
+    height: 0.4rem;
+    max-width: 22rem;
+    border-radius: 999px;
+    background: rgba(var(--primary-rgb), 0.12);
+}
+.welcome-progress span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: rgb(var(--success-rgb));
+    transition: width 0.4s ease;
+}
+.welcome-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.welcome-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    height: 100%;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--default-border);
+    border-radius: var(--app-radius);
+    background: var(--app-surface);
+    color: var(--default-text-color);
+}
+.welcome-step:hover {
+    border-color: rgba(var(--primary-rgb), 0.45);
+    text-decoration: none;
+}
+.welcome-step b {
+    display: block;
+    color: var(--app-heading);
+    font-size: 0.88rem;
+}
+.welcome-step small {
+    color: var(--text-muted);
+    font-size: 0.76rem;
+}
+.welcome-check {
+    display: grid;
+    flex: none;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: rgba(var(--primary-rgb), 0.12);
+    color: rgb(var(--primary-rgb));
+    place-items: center;
+}
+.welcome-step.is-done .welcome-check {
+    background: rgb(var(--success-rgb));
+    color: #fff;
+}
+.welcome-step.is-done b {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}

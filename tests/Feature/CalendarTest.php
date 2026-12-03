@@ -119,6 +119,7 @@ class CalendarTest extends TestCase
     public function test_booking_from_a_chart_opens_with_the_client_and_their_provider(): void
     {
         $this->patient->update(['primary_provider_id' => $this->provider->id]);
+        $this->postJson('/patients/lookup', ['search' => 'jane d'])->assertJsonPath('0.is_new', true);   // never booked: a new client's first session
         $this->post('/appointments', $this->booking());   // their usual visit: the type of their latest
 
         $this->postJson('/patients/lookup', ['search' => 'jane d'])->assertJsonPath('0.type', 'FU')->assertJsonPath('0.provider', $this->provider->ulid);
@@ -127,7 +128,8 @@ class CalendarTest extends TestCase
                 ->where('bookFor.ulid', $this->patient->ulid)
                 ->where('bookFor.name', 'Jane Doe')
                 ->where('bookFor.provider', $this->provider->ulid)
-                ->where('bookFor.type', 'FU'));
+                ->where('bookFor.type', 'FU')
+                ->where('bookFor.is_new', false));
         $this->get('/appointments/calendar?book=01h00000000000000000000000')->assertInertia(fn (Assert $page) => $page->where('bookFor', null));
     }
 

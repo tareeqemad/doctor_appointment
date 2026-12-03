@@ -55,6 +55,29 @@ class MessagePatient
         return $reached->first();
     }
 
+    /**
+     * How a message sent now would reach them, as handle() sends it: the client's own channel, else the
+     * first guardian's that works (under 18); null when nothing would.
+     *
+     * @return array{channel: Channel, guardian: bool}|null
+     */
+    public static function reaches(Patient $patient): ?array
+    {
+        $who = $patient->messagesGoTo();
+        if (($who === null || $who->reachesClient()) && ($channel = self::channelFor($patient))) {
+            return ['channel' => $channel, 'guardian' => false];
+        }
+        if ($who?->reachesGuardian()) {
+            foreach ($patient->guardians()->get() as $guardian) {
+                if ($channel = self::channelForGuardian($guardian, $patient->organization_id)) {
+                    return ['channel' => $channel, 'guardian' => true];
+                }
+            }
+        }
+
+        return null;
+    }
+
     /** How the clinic's messages reach this client: texts, email, or (neither allowed) not at all. */
     public static function channelFor(Patient $patient): ?Channel
     {

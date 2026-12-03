@@ -69,6 +69,22 @@ class ClientDetailsTest extends TestCase
             ->where('patient.emergency', ['name' => 'Sam Reyes', 'relationship' => 'Spouse', 'phone' => '(801) 555-0199']));
     }
 
+    public function test_create_and_book_goes_on_to_their_first_session_with_them_picked(): void
+    {
+        $this->post('/patients', $this->details(['then' => 'book']))
+            ->assertRedirect(route('appointments.calendar', ['view' => 'week', 'book' => Patient::sole()->ulid]));
+    }
+
+    public function test_a_therapist_adding_a_client_has_themselves_as_the_provider_to_start(): void
+    {
+        $mine = Provider::factory()->for($this->clinic)->create(['user_id' => auth()->id()]);
+        Provider::factory()->for($this->clinic)->create();
+
+        $this->get('/patients')->assertInertia(fn (Assert $page) => $page->reloadOnly('clientForm', fn (Assert $reload) => $reload
+            ->where('clientForm.me', $mine->ulid)
+            ->where('clientForm.canBook', true)));
+    }
+
     public function test_someone_who_may_already_have_a_chart_is_shown_it_before_another_is_made(): void
     {
         $existing = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jordan', 'last_name' => 'Reyes', 'date_of_birth' => '1990-05-04']);

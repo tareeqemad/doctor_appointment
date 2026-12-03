@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inbox;
 
 use App\Actions\Appointments\AnswerVisitRequest;
 use App\Actions\Appointments\OfferOtherTimes;
+use App\Actions\Messages\MessagePatient;
 use App\Actions\Tasks\TextOpenTimes;
 use App\Enums\AppointmentStatus;
 use App\Enums\TaskType;
@@ -11,9 +12,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Models\Provider;
 use App\Models\Task;
 use App\Services\TimesToOffer;
+use App\Support\Messaging\HowTheyHear;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -39,8 +42,9 @@ class VisitRequestController extends Controller
         $approved = 0;
         $alreadyAnswered = [];
         $cantKeep = [];
+        $told = [];
         foreach (Appointment::whereIn('ulid', $request->input('appointments'))->pluck('id') as $id) {
-            DB::transaction(function () use ($id, $answer, &$approved, &$alreadyAnswered, &$cantKeep) {
+            DB::transaction(function () use ($id, $answer, &$approved, &$alreadyAnswered, &$cantKeep, &$told) {
                 $visit = Appointment::with('patient')->whereKey($id)->lockForUpdate()->first();
                 if ($visit->status !== AppointmentStatus::Requested) {
                     $alreadyAnswered[] = "{$visit->patient->full_name} ({$this->whatHappened($visit)})";
@@ -50,6 +54,7 @@ class VisitRequestController extends Controller
                 try {
                     $answer->approve($visit);
                     $approved++;
+                    $told[] = $visit->patient;
                 } catch (ValidationException $refused) {
                     $cantKeep[] = "{$visit->patient->full_name}: ".collect($refused->errors())->flatten()->first();
                 }
@@ -59,8 +64,8 @@ class VisitRequestController extends Controller
         $message = collect([
             match ($approved) {
                 0 => null,
-                1 => clinic_words('Approved. The :person gets a text with the time.'),
-                default => $approved.clinic_words(' approved. Each :person gets a text.'),
+                1 => 'Approved. '.HowTheyHear::about($told[0], 'with the time', mustReach: true),
+                default => $approved.' approved. '.$this->eachTold($told),
             },
             $cantKeep ? 'Not approved: '.implode(' ', $cantKeep) : null,
             $alreadyAnswered ? 'Already answered: '.implode(', ', $alreadyAnswered).'.' : null,
@@ -122,7 +127,7 @@ class VisitRequestController extends Controller
         });
 
         return $declined
-            ? back()->with('success', $declined->rescheduled_from_appointment_id ? 'Declined. Their first time stands, and they get a text saying so.' : clinic_words('Declined. The :person gets a text asking them to call.'))
+            ? back()->with('success', $declined->rescheduled_from_appointment_id ? 'Declined. Their first time stands. '.HowTheyHear::about($declined->loadMissing('patient')->patient, 'saying so', mustReach: true) : 'Declined. '.HowTheyHear::about($declined->loadMissing('patient')->patient, 'asking them to call', mustReach: true))
             : back()->with('warning', 'Already answered: '.$this->whatHappened($appointment->refresh()).'.');
     }
 
@@ -132,7 +137,23 @@ class VisitRequestController extends Controller
         abort_unless($appointment->auto_approved_because !== null && $appointment->status === AppointmentStatus::Confirmed && $appointment->starts_at->isFuture(), 409);
         $answer->withdraw($appointment);
 
-        return back()->with('success', clinic_words('Cancelled. The :person gets a text asking them to call.'));
+        return back()->with('success', 'Cancelled. '.HowTheyHear::about($appointment->loadMissing('patient')->patient, 'asking them to call', mustReach: true));
+    }
+
+    /**
+     * Several approved: how many could be told, and that calls wait for the rest.
+     *
+     * @param  list<Patient>  $told
+     */
+    private function eachTold(array $told): string
+    {
+        $unreached = collect($told)->reject(fn (Patient $patient) => MessagePatient::reaches($patient))->count();
+
+        return match ($unreached) {
+            0 => clinic_words('Each :person gets a text or email with the time.'),
+            count($told) => 'No text or email reaches them, so calls to them wait in the inbox.',
+            default => "{$unreached} can't be reached by text or email: calls to them wait in the inbox. The others get the time.",
+        };
     }
 
     /** What answered it: the request task's resolution ("Declined: no one answered in time"), else the visit's status. */

@@ -255,6 +255,8 @@ class Patient extends Model
             'detail' => patient_id_line($this),
             'provider' => $this->primaryProvider?->ulid,
             'type' => $this->latestVisit?->appointmentType?->code,
+            // never booked: their first session is a new client's (a consultation or intake), not a regular one
+            'is_new' => $this->latestVisit === null,
         ];
     }
 

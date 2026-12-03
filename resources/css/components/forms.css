@@ -170,3 +170,8 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.82rem;
 }
+/* a field the form can't be saved without (FilterField required) */
+.required-mark {
+    color: rgb(var(--danger-rgb));
+    font-weight: 700;
+}

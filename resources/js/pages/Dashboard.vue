@@ -3,6 +3,7 @@ import { useWords } from '@/composables/useWords';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import KpiTile from '@/components/KpiTile.vue';
+import Mascot from '@/components/Mascot.vue';
 import PatientCell from '@/components/PatientCell.vue';
 import SearchSelect from '@/components/SearchSelect.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -14,6 +15,7 @@ const { w, oneProvider } = useWords();
 
 const props = defineProps({
     today: String,
+    welcome: { type: Object, default: null }, // a new clinic's first steps, for whoever runs it (null once all are done)
     needs: Array,
     canOpenCharts: Boolean,
     kpis: Array,
@@ -28,10 +30,40 @@ const providers = computed(() => [...new Set(props.schedule.map((row) => row.pro
 /** With one provider picked above (or only one in the practice), a provider column would repeat it on every row. */
 const showProvider = computed(() => !provider.value && !oneProvider());
 const rows = computed(() => (provider.value ? props.schedule.filter((row) => row.provider === provider.value) : props.schedule));
+
+const stepsDone = computed(() => props.welcome?.steps.filter((step) => step.done).length ?? 0);
 </script>
 
 <template>
     <AppPage title="Dashboard" :subtitle="today">
+        <!-- A new clinic's first steps: each ticks itself off, and the card goes once all are done -->
+        <Card v-if="welcome" :title="`Welcome, ${welcome.name}`" class="welcome-card">
+            <template #actions>
+                <span class="welcome-count">{{ stepsDone }} of {{ welcome.steps.length }} done</span>
+            </template>
+            <div class="welcome-body">
+                <Mascot class="welcome-mascot" mood="happy" />
+                <div class="welcome-text">
+                    <p class="welcome-lead">Your clinic is ready, and every feature is yours.</p>
+                    <p class="welcome-sub">A few quick steps and you're all set. Each one ticks itself off.</p>
+                    <div class="welcome-progress" role="progressbar" :aria-valuenow="stepsDone" aria-valuemin="0" :aria-valuemax="welcome.steps.length" aria-label="Steps done">
+                        <span :style="{ width: `${(stepsDone / welcome.steps.length) * 100}%` }"></span>
+                    </div>
+                </div>
+            </div>
+            <ol class="welcome-steps">
+                <li v-for="step in welcome.steps" :key="step.key">
+                    <Link :href="step.url" class="welcome-step" :class="{ 'is-done': step.done }">
+                        <span class="welcome-check"><i class="ti" :class="step.done ? 'ti-check' : 'ti-arrow-right'" aria-hidden="true"></i></span>
+                        <span>
+                            <b>{{ step.label }}</b>
+                            <small>{{ step.done ? 'Done' : step.detail }}</small>
+                        </span>
+                    </Link>
+                </li>
+            </ol>
+        </Card>
+
         <!-- Needs you: what's waiting for this person, each a way straight to it -->
         <section class="needs-you" aria-label="Needs you">
             <Link v-for="item in needs" :key="item.key" :href="item.url" class="needs-item" :class="`tone-${item.tone}`">

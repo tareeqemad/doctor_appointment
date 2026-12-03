@@ -414,7 +414,7 @@ class PulseApiTest extends TestCase
         $this->assertSame(AppointmentStatus::Confirmed, Appointment::firstWhere('ulid', $sameProvider)->status);
 
         // declined: the first time stands, and the patient is told so
-        $this->post("/inbox/requests/{$move}/decline")->assertSessionHas('success', 'Declined. Their first time stands, and they get a text saying so.');
+        $this->post("/inbox/requests/{$move}/decline")->assertSessionHas('success', 'Declined. Their first time stands. They get a text saying so.');
         $this->assertSame(AppointmentStatus::Confirmed, Appointment::firstWhere('ulid', $sameProvider)->status);
         $this->assertStringContainsString('We couldn\'t change your appointment, so it stays Tue, Mar 2 at 9:15 AM', PatientMessage::latest('id')->first()->body);
     }

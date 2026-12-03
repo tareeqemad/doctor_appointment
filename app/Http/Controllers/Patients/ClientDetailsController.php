@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Patients;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Patients\SaveClient;
 use App\Enums\AuditAction;
+use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Patients\SaveClientRequest;
 use App\Models\Patient;
@@ -31,6 +32,11 @@ class ClientDetailsController extends Controller
         }
 
         $patient = $save->handle(null, $request->validated());
+
+        // "Create and book": straight on to their first session, with them picked
+        if ($request->input('then') === 'book' && $request->user()->can(Permission::AppointmentsBook->value)) {
+            return to_route('appointments.calendar', ['view' => 'week', 'book' => $patient->ulid])->with('success', "{$patient->full_name}'s chart is ready. Pick a time for their first session.");
+        }
 
         return to_route('patients.show', $patient->ulid)->with('success', "{$patient->full_name}'s chart is ready.");
     }

@@ -5,6 +5,7 @@ namespace App\Support\Patients;
 use App\Actions\Messages\ChangeEmailConsent;
 use App\Actions\Messages\ChangeTextConsent;
 use App\Enums\MinorMessages;
+use App\Enums\Permission;
 use App\Enums\SexAtBirth;
 use App\Models\OrganizationSettings;
 use App\Models\Patient;
@@ -52,6 +53,10 @@ final class ClientForm
             'relationships' => constants('contact_relationships'),
             'states' => collect(config('ui.us_states'))->map(fn (string $name, string $code) => ['value' => $code, 'label' => $name])->values()->all(),
             'providers' => Provider::options(),
+            // a therapist adding a client: theirs by default (the front desk picks)
+            'me' => auth()->user()?->provider?->ulid,
+            // "Create and book": the booking opens with the new client picked
+            'canBook' => (bool) auth()->user()?->can(Permission::AppointmentsBook->value),
             'pronouns' => ['she/her', 'he/him', 'they/them'],   // suggestions; they say their own
             // a client under 18: who their messages go to, as the clinic sets it for their age (the form shows it as the default)
             'minorChoices' => MinorMessages::options(),

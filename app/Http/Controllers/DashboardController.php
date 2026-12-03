@@ -4,13 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
+use App\Enums\Permission;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\ScheduleTemplate;
+use App\Models\User;
+use App\Services\SmsService;
 use App\Support\WaitingWork;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -43,6 +49,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'today' => $now->format('l, F j'),
+            'welcome' => $this->welcome(request()->user()),
             'needs' => $this->needs($waiting),
             'kpis' => [
                 [
@@ -72,6 +79,46 @@ class DashboardController extends Controller
             'canOpenCharts' => request()->user()->can('patients.view'),
             'pulse_bookings' => $this->latestPulseBookings($timezone),
         ]);
+    }
+
+    /**
+     * A new clinic's first steps, for whoever runs it: each ticks itself off once it is done, and the
+     * card goes away when all are. A step about their own sessions (the video room) is there only when
+     * they see clients themselves.
+     *
+     * @return array{name: string, steps: list<array{key: string, label: string, detail: string, url: string, done: bool}>}|null
+     */
+    private function welcome(User $user): ?array
+    {
+        if (! $user->can(Permission::SettingsManage->value)) {
+            return null;
+        }
+
+        $provider = $user->provider;
+        $steps = collect([
+            $provider ? [
+                'key' => 'video', 'label' => 'Add your video room link', 'detail' => clinic_words(':People join their online :visits from it (Doxy.me, Zoom…).'),
+                'url' => route('providers.index'), 'done' => filled($provider->telehealth_url),
+            ] : null,
+            [
+                'key' => 'hours', 'label' => $provider ? 'Check your working hours' : 'Set the working hours', 'detail' => clinic_words('The times :people and Pulse can book.'),
+                'url' => route('schedules.index'), 'done' => ScheduleTemplate::query()->when($provider, fn (Builder $query) => $query->where('provider_id', $provider->id))->exists(),
+            ],
+            [
+                'key' => 'client', 'label' => clinic_words('Add your first :person'), 'detail' => 'Their details and how to reach them.',
+                'url' => route('patients.index'), 'done' => Patient::query()->exists(),
+            ],
+            [
+                'key' => 'session', 'label' => clinic_words('Book your first :visit'), 'detail' => SmsService::canText(tenant_id()) ? 'From the calendar: they get a text with the time and the link.' : "From the calendar. Texting isn't on yet, so you tell them the time.",
+                'url' => route('appointments.calendar'), 'done' => Appointment::query()->exists(),
+            ],
+        ])->filter()->values();
+
+        if ($steps->every(fn (array $step) => $step['done'])) {
+            return null;
+        }
+
+        return ['name' => $provider?->first_name ?? Str::before($user->name, ' '), 'steps' => $steps->all()];
     }
 
     /**

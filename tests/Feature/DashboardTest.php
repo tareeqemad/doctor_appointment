@@ -10,6 +10,7 @@ use App\Enums\TaskType;
 use App\Models\AgentConversation;
 use App\Models\Appointment;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Models\Task;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -100,5 +101,24 @@ class DashboardTest extends TestCase
             'status' => $status,
             ...$attributes,
         ]);
+    }
+
+    public function test_an_admin_gets_a_welcome_whose_steps_tick_themselves_off(): void
+    {
+        $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->has('welcome.steps', 3)
+            ->where('welcome.steps.1.key', 'client')
+            ->where('welcome.steps.1.done', false));
+
+        Patient::factory()->create(['organization_id' => $this->clinic->id]);
+
+        $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('welcome.steps.1.done', true));
+    }
+
+    public function test_staff_who_cannot_change_settings_get_no_welcome(): void
+    {
+        $this->signInToClinic($this->clinic, 'front_desk');
+
+        $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('welcome', null));
     }
 }
