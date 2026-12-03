@@ -134,3 +134,5 @@ Before relying on a package's API, confirm its installed version:
 # Project conventions
 
 Follow docs/CONVENTIONS.md for naming, folder structure and front-end rules. Theme overrides go in resources/css/app.css; never edit public/theme.
+
+Database work follows docs/CONVENTIONS.md §3a-db and docs/DATABASE.md §2–3: one migration per table, patient/organization names, functions in `{area}_pkg` packages called through their wrapper class (`CorePkg`), the session (`CorePkg::enterOrganization` / `actAs`) says who and where, and the database stamps authors and times. `DatabaseDesignRulesTest` and `BackendConventionsTest` enforce it: keep them green, and extend them when a new rule is agreed.

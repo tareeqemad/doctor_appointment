@@ -40,7 +40,7 @@ Table organizations {
   Note: 'P1. The tenant: one clinic or clinic group.'
 }
 
-Table clinic_settings {
+Table organization_settings {
   Note: 'How the clinic works (Settings): one row per clinic, a typed column per setting with its default and rules. A setting that differs per visit type or location becomes a nullable column there, never a generic override.'
   id bigint [pk]
   organization_id bigint [not null, unique, ref: - organizations.id, note: 'cascade']
@@ -868,7 +868,7 @@ Table task_comments {
 
 // ───────────────────────────── AI agent (built in-house)
 
-Table clinic_phone_numbers {
+Table organization_phone_numbers {
   id bigint [pk]
   organization_id bigint [not null, ref: > organizations.id]
   location_id bigint [ref: > locations.id, note: 'NULL = the whole clinic']
@@ -885,7 +885,7 @@ Table agent_conversations {
   ulid char(26) [not null, unique]
   patient_id bigint [ref: > patients.id, note: 'null until identified']
   location_id bigint [ref: > locations.id]
-  clinic_phone_number_id bigint [ref: > clinic_phone_numbers.id, note: 'the number dialled or texted']
+  organization_phone_number_id bigint [ref: > organization_phone_numbers.id, note: 'the number dialled or texted']
   channel varchar(10) [not null, note: 'voice | sms | web']
   direction varchar(10) [not null, note: 'inbound | outbound']
   caller_phone_hash char(64)
@@ -1006,7 +1006,6 @@ Table patient_access_tokens {
   patient_id bigint [not null, ref: > patients.id]
   appointment_id bigint [ref: > appointments.id]
   follow_up_request_id bigint [ref: > follow_up_requests.id]
-  patient_account_id bigint [ref: > patient_accounts.id, note: 'P3']
   scopes jsonb [not null]
   is_step_up_required boolean [not null, default: false]
   stepped_up_at timestamptz

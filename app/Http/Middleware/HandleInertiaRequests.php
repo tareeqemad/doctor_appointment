@@ -5,8 +5,8 @@ namespace App\Http\Middleware;
 use App\Enums\ConnectionStatus;
 use App\Enums\Permission;
 use App\Enums\PlatformAbility;
-use App\Models\ClinicEmailAccount;
-use App\Models\ClinicMessagingAccount;
+use App\Models\OrganizationEmailAccount;
+use App\Models\OrganizationMessagingAccount;
 use App\Support\Settings\SettingsMap;
 use App\Support\WaitingWork;
 use Illuminate\Http\Request;
@@ -66,10 +66,10 @@ class HandleInertiaRequests extends Middleware
     private function connectionsPaused(Request $request): array
     {
         $paused = [];
-        if (! $request->routeIs('settings.texting*') && ($why = ClinicMessagingAccount::where('status', ConnectionStatus::Paused)->value('paused_reason'))) {
+        if (! $request->routeIs('settings.texting*') && ($why = OrganizationMessagingAccount::where('status', ConnectionStatus::Paused)->value('paused_reason'))) {
             $paused[] = ['what' => 'Texting is paused.', 'icon' => 'ti-message-off', 'why' => $why, 'meanwhile' => clinic_words(':People get email or a call meanwhile.'), 'href' => route('settings.texting')];
         }
-        if (! $request->routeIs('settings.email*') && ($why = ClinicEmailAccount::where('status', ConnectionStatus::Paused)->value('paused_reason'))) {
+        if (! $request->routeIs('settings.email*') && ($why = OrganizationEmailAccount::where('status', ConnectionStatus::Paused)->value('paused_reason'))) {
             $paused[] = ['what' => 'Email is paused.', 'icon' => 'ti-mail-off', 'why' => $why, 'meanwhile' => clinic_words(':People get texts or a call meanwhile.'), 'href' => route('settings.email')];
         }
 

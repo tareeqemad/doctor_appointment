@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Messages;
 use App\Enums\MessageKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Messages\PreviewMessageWordingRequest;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Support\Messaging\MessageWords;
 use Illuminate\Http\JsonResponse;
 
@@ -18,7 +18,7 @@ class PreviewMessageWordingController extends Controller
         $words = ['subject' => (string) $request->input('subject'), 'body' => (string) $request->input('body')];
 
         return response()->json([
-            'levels' => MessageWords::preview($kind, $words, tenant_id() !== null ? ClinicSettings::current()->messageName() : MessageWords::SAMPLE_CLINIC),
+            'levels' => MessageWords::preview($kind, $words, tenant_id() !== null ? OrganizationSettings::current()->messageName() : MessageWords::SAMPLE_CLINIC),
             'problems' => MessageWords::problems($kind, $words['subject'], $words['body']),
         ]);
     }

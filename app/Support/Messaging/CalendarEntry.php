@@ -6,7 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\MessagePrivacy;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 
 /**
  * A session as a calendar entry (.ics, RFC 5545), for an email to carry: the client's calendar adds it,
@@ -19,7 +19,7 @@ final class CalendarEntry
     public static function for(Appointment $session, MessagePrivacy $privacy = MessagePrivacy::Discreet): string
     {
         $session->loadMissing('provider', 'location');
-        $settings = ClinicSettings::for($session->organization_id);
+        $settings = OrganizationSettings::for($session->organization_id);
         $isOff = ! in_array($session->status, AppointmentStatus::stillToCome(), true);
         // a shared or synced calendar shows it to others: no more than the client's messages say
         [$summary, $where] = match ($privacy) {

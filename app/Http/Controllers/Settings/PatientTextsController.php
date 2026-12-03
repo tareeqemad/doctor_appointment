@@ -10,8 +10,8 @@ use App\Enums\TextKeyword;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdatePatientTextsRequest;
 use App\Models\AgentEscalationRule;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Services\Pulse\PulseModel;
 use App\Support\Messaging\MessageWords;
 use Illuminate\Http\RedirectResponse;
@@ -25,9 +25,9 @@ class PatientTextsController extends Controller
     public function show(): Response
     {
         // each level as a client would read it, from the words the messages are made of
-        [$booked, $reminder, $name] = [MessageWords::for(MessageKind::Booked, tenant_id()), MessageWords::for(MessageKind::Reminder, tenant_id()), ClinicSettings::current()->messageName()];
+        [$booked, $reminder, $name] = [MessageWords::for(MessageKind::Booked, tenant_id()), MessageWords::for(MessageKind::Reminder, tenant_id()), OrganizationSettings::current()->messageName()];
 
-        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['message_privacy' => 'What messages say', 'message_name' => 'Name messages start with', 'reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a :person\'s text', 'minor_messages_child' => 'Messages about a child', 'minor_messages_teen' => 'Messages about a teen', 'teen_from_age' => 'A teen from age'], [
+        return $this->settingsPage('settings/Texts', OrganizationSettings::current(), UpdatePatientTextsRequest::FIELDS, ['message_privacy' => 'What messages say', 'message_name' => 'Name messages start with', 'reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a :person\'s text', 'minor_messages_child' => 'Messages about a child', 'minor_messages_teen' => 'Messages about a teen', 'teen_from_age' => 'A teen from age'], [
             'minorChoices' => MinorMessages::options(),
             'clinic' => Organization::current()->name,
             'privacyLevels' => collect(MessagePrivacy::options())->map(fn (array $level) => [
@@ -35,7 +35,7 @@ class PatientTextsController extends Controller
                 'booked' => MessageWords::sample(MessageKind::Booked, MessagePrivacy::from($level['value']), $booked, $name),
                 'reminder' => MessageWords::sample(MessageKind::Reminder, MessagePrivacy::from($level['value']), $reminder, $name),
             ]),
-            'suggestedReply' => ClinicSettings::DEFAULT_TEXT_REPLY,
+            'suggestedReply' => OrganizationSettings::DEFAULT_TEXT_REPLY,
             'pulseNotReady' => self::pulseNotReady(),
             'pulseNeedsRules' => ! AgentEscalationRule::crisisRulesApproved(),
             'keywords' => collect(TextKeyword::cases())->mapWithKeys(fn (TextKeyword $keyword) => [$keyword->value => $keyword->words()[0]]),
@@ -44,7 +44,7 @@ class PatientTextsController extends Controller
 
     public function update(UpdatePatientTextsRequest $request, SaveSettings $save): RedirectResponse
     {
-        $save->handle(ClinicSettings::current(), $request->values(), $request->input('version'));
+        $save->handle(OrganizationSettings::current(), $request->values(), $request->input('version'));
 
         return back()->with('success', 'Saved. Visits booked from now on get reminders this way.');
     }

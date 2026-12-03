@@ -8,7 +8,6 @@ use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\CancellationParty;
 use App\Enums\Channel;
-use App\Enums\ClientGroupKind;
 use App\Enums\ConfirmationMethod;
 use App\Enums\Direction;
 use App\Enums\HandoffMode;
@@ -16,6 +15,7 @@ use App\Enums\HandoffReason;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
 use App\Enums\PatientFormStatus;
+use App\Enums\PatientGroupKind;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
@@ -25,13 +25,13 @@ use App\Models\AgentEscalationRule;
 use App\Models\AgentHandoff;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClientGroup;
-use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientForm;
+use App\Models\PatientGroup;
 use App\Models\PatientMessage;
 use App\Models\ProgressNote;
 use App\Models\Provider;
@@ -84,7 +84,7 @@ class WiseMindSampleSeeder extends Seeder
         $online = Location::firstOrFail();
         $types = AppointmentType::all()->keyBy('code')->all();
         AgentEscalationRule::query()->update(['approved_at' => now(), 'approved_by_user_id' => $danielleUser->id]);   // so Pulse's screens show as they will once she approves
-        ClinicSettings::current()->update(['notes_from' => now()->subWeeks(4)->toDateString()]);
+        OrganizationSettings::current()->update(['notes_from' => now()->subWeeks(4)->toDateString()]);
 
         $clients = Patient::factory(24)->for($clinic)->create(['status' => 'active', 'date_of_birth' => fn () => fake()->dateTimeBetween('-60 years', '-25 years')]);   // adults, working professionals
         $clients->each(fn (Patient $client, int $index) => $client->addresses()->create(['address_type' => 'home', 'state' => $index % 3 === 0 ? 'CA' : 'UT', 'is_primary' => true]));
@@ -220,14 +220,14 @@ class WiseMindSampleSeeder extends Seeder
         ]))->all();
 
         DB::transaction(function () use ($jordan, $taylor, $danielle, $online, $couples, $bookedBy) {
-            $group = ClientGroup::create(['kind' => ClientGroupKind::Couple, 'primary_patient_id' => $jordan->id]);
+            $group = PatientGroup::create(['kind' => PatientGroupKind::Couple, 'primary_patient_id' => $jordan->id]);
             $group->addPeople([$jordan->id, $taylor->id]);
 
             foreach ([-4, -2, 0, 2] as $weekOffset) {
                 $startsAt = $this->firstFreeHour($danielle, CarbonImmutable::now(self::TIMEZONE)->startOfWeek()->addWeeks($weekOffset)->addDays(2));
                 $held = $startsAt->isPast();
                 Appointment::create([
-                    'patient_id' => $jordan->id, 'client_group_id' => $group->id, 'provider_id' => $danielle->id, 'location_id' => $online->id,
+                    'patient_id' => $jordan->id, 'patient_group_id' => $group->id, 'provider_id' => $danielle->id, 'location_id' => $online->id,
                     'appointment_type_id' => $couples->id, 'visit_mode' => VisitMode::Telehealth,
                     'starts_at' => $startsAt->utc(), 'ends_at' => $startsAt->addMinutes(self::SESSION_MINUTES)->utc(),
                     'booked_by_type' => Actor::Staff, 'created_by_user_id' => $bookedBy->id,

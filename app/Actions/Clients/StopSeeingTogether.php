@@ -2,8 +2,8 @@
 
 namespace App\Actions\Clients;
 
-use App\Models\ClientGroup;
 use App\Models\Organization;
+use App\Models\PatientGroup;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -15,10 +15,10 @@ use Illuminate\Validation\ValidationException;
 class StopSeeingTogether
 {
     /** @throws ValidationException when it has ended already or has sessions ahead */
-    public function handle(ClientGroup $group): ClientGroup
+    public function handle(PatientGroup $group): PatientGroup
     {
         return DB::transaction(function () use ($group) {
-            $group = ClientGroup::whereKey($group->id)->lockForUpdate()->firstOrFail();
+            $group = PatientGroup::whereKey($group->id)->lockForUpdate()->firstOrFail();
             if ($group->ended_on !== null) {
                 throw ValidationException::withMessages(['group' => 'They are no longer seen together already.']);
             }

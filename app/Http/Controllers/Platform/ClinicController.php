@@ -14,9 +14,9 @@ use App\Http\Requests\Platform\StoreClinicRequest;
 use App\Http\Requests\Platform\UpdateClinicStatusRequest;
 use App\Http\Resources\Platform\ClinicResource;
 use App\Models\Appointment;
-use App\Models\ClinicMessagingAccount;
 use App\Models\DataImport;
 use App\Models\Organization;
+use App\Models\OrganizationMessagingAccount;
 use App\Models\OrganizationUser;
 use App\Models\Patient;
 use App\Models\Plan;
@@ -115,7 +115,7 @@ class ClinicController extends Controller
     }
 
     /**
-     * @param  array{health: ClinicHealth, setup: array{done: int, of: int}, has_stuck_import: bool, last_sign_in_at: ?CarbonImmutable, texting: ?ClinicMessagingAccount}  $report
+     * @param  array{health: ClinicHealth, setup: array{done: int, of: int}, has_stuck_import: bool, last_sign_in_at: ?CarbonImmutable, texting: ?OrganizationMessagingAccount}  $report
      * @return array<string, mixed>
      */
     private static function health(array $report): array

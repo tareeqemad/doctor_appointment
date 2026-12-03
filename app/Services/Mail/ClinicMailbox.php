@@ -4,7 +4,7 @@ namespace App\Services\Mail;
 
 use App\Actions\Email\CheckEmail;
 use App\Enums\ConnectionStatus;
-use App\Models\ClinicEmailAccount;
+use App\Models\OrganizationEmailAccount;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailer;
 use Illuminate\Support\Facades\Mail;
@@ -31,7 +31,7 @@ class ClinicMailbox
      */
     public function send(int $organizationId, string $to, Mailable $mail): ?string
     {
-        $account = ClinicEmailAccount::where('organization_id', $organizationId)->first();
+        $account = OrganizationEmailAccount::where('organization_id', $organizationId)->first();
         if ($account === null || $account->status === ConnectionStatus::Off) {
             return Mail::to($to)->send($mail)?->getMessageId();
         }
@@ -53,7 +53,7 @@ class ClinicMailbox
     }
 
     /** A mailer that sends through this mailbox (its address goes on each message). */
-    public function mailerFor(ClinicEmailAccount $account): Mailer
+    public function mailerFor(OrganizationEmailAccount $account): Mailer
     {
         return new Mailer('clinic-mailbox', app('view'), $this->transports->for($account), app('events'));
     }

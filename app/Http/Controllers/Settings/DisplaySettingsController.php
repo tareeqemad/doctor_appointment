@@ -7,7 +7,7 @@ use App\Enums\PeopleTerm;
 use App\Enums\VisitTerm;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateDisplaySettingsRequest;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Response;
 
@@ -24,7 +24,7 @@ class DisplaySettingsController extends Controller
 
     public function show(): Response
     {
-        return $this->settingsPage('settings/Display', ClinicSettings::current(), UpdateDisplaySettingsRequest::FIELDS, self::LABELS, [
+        return $this->settingsPage('settings/Display', OrganizationSettings::current(), UpdateDisplaySettingsRequest::FIELDS, self::LABELS, [
             'terms' => enum_options(PeopleTerm::class),
             'visitTerms' => enum_options(VisitTerm::class),
         ]);
@@ -32,7 +32,7 @@ class DisplaySettingsController extends Controller
 
     public function update(UpdateDisplaySettingsRequest $request, SaveSettings $save): RedirectResponse
     {
-        $save->handle(ClinicSettings::current(), $request->values(), $request->input('version'));
+        $save->handle(OrganizationSettings::current(), $request->values(), $request->input('version'));
         app()->forgetInstance('clinic.display');   // read once per request: from here on, the new words
 
         return back()->with('success', 'Words and display saved.');

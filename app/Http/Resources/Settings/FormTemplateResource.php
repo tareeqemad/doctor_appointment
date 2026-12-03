@@ -17,7 +17,7 @@ class FormTemplateResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            ...$this->only('ulid', 'name', 'is_for_new_clients', 'is_active'),
+            ...$this->only('ulid', 'name', 'is_for_new_patients', 'is_active'),
             'version' => $this->latestVersion->version,
             'fields' => $this->latestVersion->fields,
             'needs_signature' => $this->latestVersion->needs_signature,

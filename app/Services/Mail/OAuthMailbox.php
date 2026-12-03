@@ -3,7 +3,7 @@
 namespace App\Services\Mail;
 
 use App\Enums\MailboxSignIn;
-use App\Models\ClinicEmailAccount;
+use App\Models\OrganizationEmailAccount;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
@@ -48,7 +48,7 @@ abstract class OAuthMailbox
      *
      * @throws MailboxApiException
      */
-    abstract public function send(ClinicEmailAccount $account, string $mime): string;
+    abstract public function send(OrganizationEmailAccount $account, string $mime): string;
 
     /** Takes back the sign-in at the provider, where it can be: disconnecting never waits on it. */
     public function revoke(string $refreshToken): void {}
@@ -140,7 +140,7 @@ abstract class OAuthMailbox
      *
      * @throws MailboxApiException
      */
-    public function accessToken(ClinicEmailAccount $account, bool $fresh = false): string
+    public function accessToken(OrganizationEmailAccount $account, bool $fresh = false): string
     {
         if (! $fresh && $account->access_token !== null && $account->access_token_expires_at?->isAfter(now()->addMinute())) {
             return $account->access_token;
@@ -169,7 +169,7 @@ abstract class OAuthMailbox
      *
      * @throws MailboxApiException
      */
-    protected function sendWith(ClinicEmailAccount $account, Closure $request): Response
+    protected function sendWith(OrganizationEmailAccount $account, Closure $request): Response
     {
         $response = $this->call(fn () => $request($this->http()->withToken($this->accessToken($account))));
         if ($response->status() === 401) {

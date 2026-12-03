@@ -23,7 +23,7 @@ enum TypeAudience: string
     }
 
     /** The audience a session with this couple or family (or with no one else: null) is for. */
-    public static function for(?ClientGroupKind $kind): self
+    public static function for(?PatientGroupKind $kind): self
     {
         return $kind === null ? self::Individual : self::from($kind->value);
     }

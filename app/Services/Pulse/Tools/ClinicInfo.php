@@ -7,9 +7,9 @@ use App\Http\Resources\Agent\SafetyRuleResource;
 use App\Models\AgentConversation;
 use App\Models\AgentEscalationRule;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 
 /** The clinic, its sites, what Pulse may book and the safety rules: all it may say before knowing the caller. */
 class ClinicInfo extends Tool
@@ -22,7 +22,7 @@ class ClinicInfo extends Tool
     public function handle(AgentConversation $conversation, array $input): array
     {
         $clinic = Organization::current();
-        $settings = ClinicSettings::current();
+        $settings = OrganizationSettings::current();
 
         return [
             'clinic' => $clinic->name,

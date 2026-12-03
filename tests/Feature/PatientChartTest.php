@@ -13,8 +13,8 @@ use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
 use App\Models\Appointment;
 use App\Models\AuditLog;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Support\Tenancy\TenantContext;
@@ -70,7 +70,7 @@ class PatientChartTest extends TestCase
     public function test_a_late_cancellation_is_stamped_when_it_happens_and_a_move_is_not_one(): void
     {
         app(TenantContext::class)->enter($this->clinic->id);   // the actions run here, outside a request
-        ClinicSettings::for($this->clinic->id)->update(['late_cancel_hours' => 24, 'late_cancel_policy' => '$75 fee']);
+        OrganizationSettings::for($this->clinic->id)->update(['late_cancel_hours' => 24, 'late_cancel_policy' => '$75 fee']);
         $patient = Patient::factory()->for($this->clinic)->create();
         $visit = fn (string $when) => Appointment::factory()->for($this->clinic)->create(['patient_id' => $patient->id, 'starts_at' => now()->add($when), 'ends_at' => now()->add($when)->addHour()]);
         $changeStatus = app(ChangeAppointmentStatus::class);
@@ -84,7 +84,7 @@ class PatientChartTest extends TestCase
         $this->assertFalse($early->is_late_cancellation);
 
         // the clinic changes its window later: what happened stays as it was
-        ClinicSettings::for($this->clinic->id)->update(['late_cancel_hours' => 0, 'late_cancel_policy' => null]);
+        OrganizationSettings::for($this->clinic->id)->update(['late_cancel_hours' => 0, 'late_cancel_policy' => null]);
         $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.late_cancels', 1));
     }
 

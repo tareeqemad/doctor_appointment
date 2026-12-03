@@ -8,9 +8,9 @@ use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\AppointmentSeries;
 use App\Models\AppointmentType;
-use App\Models\ClientGroup;
 use App\Models\Location;
 use App\Models\Patient;
+use App\Models\PatientGroup;
 use App\Models\Provider;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -31,7 +31,7 @@ class BookAppointmentSeries
      *
      * @throws ValidationException when the first time is not free
      */
-    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $firstStartsAt, Actor $bookedBy, VisitMode $visitMode, int $everyWeeks, int $visits, ?string $patientNote = null, ?ClientGroup $group = null): array
+    public function handle(Patient $patient, AppointmentType $type, Provider $provider, Location $location, CarbonImmutable $firstStartsAt, Actor $bookedBy, VisitMode $visitMode, int $everyWeeks, int $visits, ?string $patientNote = null, ?PatientGroup $group = null): array
     {
         return DB::transaction(function () use ($patient, $type, $provider, $location, $firstStartsAt, $bookedBy, $visitMode, $everyWeeks, $visits, $patientNote, $group) {
             $series = AppointmentSeries::create([

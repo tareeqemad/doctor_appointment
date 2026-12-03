@@ -3,15 +3,20 @@
 namespace Tests\Feature;
 
 use App\Enums\PlatformRole;
+use App\Http\Responses\ApiError;
 use App\Models\ConstantDetail;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PlatformStaff;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\Database\CorePkg;
+use App\Support\Database\DatabaseRefusal;
 use App\Support\Tenancy\RowLevelSecurity;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -346,16 +351,32 @@ class DatabaseConstraintsTest extends TestCase
         $this->assertSame('Renamed', $plan->fresh()->name);
     }
 
+    public function test_a_refusal_reaches_people_as_its_sentence_never_as_sql(): void
+    {
+        $plan = Subscription::factory()->create()->plan;
+        $fromPackage = $this->assertRejected('23001', fn () => DB::table('plans')->where('id', $plan->id)->update(['price_per_provider_cents' => 1]));
+        $fromCheck = $this->assertRejected('23514', fn () => $this->book('2026-12-07 09:00', '2026-12-07 09:30', ['status' => 'cancelled']));
+
+        $sentence = "Plan {$plan->code} has subscriptions: its price terms cannot change";
+        $this->assertSame($sentence, DatabaseRefusal::from($fromPackage)->message);
+        $this->assertSame("That change breaks one of the clinic's rules.", DatabaseRefusal::from($fromCheck)->message);
+
+        $screen = $this->app->make(ExceptionHandler::class)->render(Request::create('/settings', 'POST'), $fromPackage);
+        $this->assertTrue($screen->isRedirect());
+        $this->assertSame($sentence, session('error'));
+        $this->assertSame(409, ApiError::status($fromPackage));
+    }
+
     public function test_a_conversation_takes_the_location_of_the_number_it_came_in_on(): void
     {
         $otherLocationId = DB::table('locations')->insertGetId([
             'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(), 'name' => 'Lakeside', 'timezone' => 'America/New_York',
         ]);
-        $numberId = DB::table('clinic_phone_numbers')->insertGetId([
+        $numberId = DB::table('organization_phone_numbers')->insertGetId([
             'organization_id' => $this->clinic['organization_id'], 'location_id' => $this->clinic['location_id'], 'number' => '+15550100001',
         ]);
         $conversation = fn (array $overrides) => DB::table('agent_conversations')->insertGetId([
-            'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(), 'clinic_phone_number_id' => $numberId,
+            'organization_id' => $this->clinic['organization_id'], 'ulid' => (string) Str::ulid(), 'organization_phone_number_id' => $numberId,
             'channel' => 'voice', 'direction' => 'inbound', 'status' => 'active', 'llm_model' => 'test', ...$overrides,
         ]);
 
@@ -367,12 +388,12 @@ class DatabaseConstraintsTest extends TestCase
 
     public function test_a_clinic_number_finds_its_clinic_before_any_clinic_is_chosen(): void
     {
-        DB::table('clinic_phone_numbers')->insert([
+        DB::table('organization_phone_numbers')->insert([
             'organization_id' => $this->clinic['organization_id'], 'location_id' => $this->clinic['location_id'], 'number' => '+15550100000',
         ]);
 
         $this->actAsAppRole(null);
-        $found = DB::selectOne('SELECT * FROM tenant_for_inbound_number(?)', ['+15550100000']);
+        $found = CorePkg::tenantForInboundNumber('+15550100000');
         DB::statement('RESET ROLE');
 
         $this->assertSame($this->clinic['organization_id'], $found->organization_id);
@@ -435,20 +456,23 @@ class DatabaseConstraintsTest extends TestCase
     }
 
     /** Runs the statement in a savepoint so the failure doesn't abort the test transaction. */
-    private function assertRejected(string $sqlState, callable $statement): void
+    private function assertRejected(string $sqlState, callable $statement): QueryException
     {
         try {
             DB::transaction($statement);
-            $this->fail("Expected the database to reject the statement with SQLSTATE {$sqlState}.");
         } catch (QueryException $exception) {
             $this->assertSame($sqlState, $exception->getCode());
+
+            return $exception;
         }
+
+        $this->fail("Expected the database to reject the statement with SQLSTATE {$sqlState}.");
     }
 
     private function actAsAppRole(?int $organizationId): void
     {
         DB::statement('SET LOCAL ROLE '.RowLevelSecurity::RUNTIME_ROLE);
-        DB::select('SELECT set_config(?, ?, true)', [RowLevelSecurity::SETTING, (string) $organizationId]);
+        CorePkg::enterOrganization($organizationId, untilTransactionEnds: true);
     }
 
     /** @return array{organization_id: int, patient_id: int, provider_id: int, location_id: int, appointment_type_id: int} */

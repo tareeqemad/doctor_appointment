@@ -7,29 +7,29 @@ use App\Actions\Messages\ChangeTextConsent;
 use App\Enums\AppointmentStatus;
 use App\Enums\Attendance;
 use App\Enums\Channel;
-use App\Enums\ClientGroupKind;
-use App\Enums\ClientPaymentStatus;
 use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessagePrivacy;
 use App\Enums\MessageStatus;
 use App\Enums\NoteState;
 use App\Enums\PatientFormStatus;
+use App\Enums\PatientGroupKind;
+use App\Enums\PatientPaymentStatus;
 use App\Enums\PatientStatus;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
-use App\Models\ClientGroup;
-use App\Models\ClientPayment;
-use App\Models\ClinicPaymentAccount;
-use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
 use App\Models\Organization;
+use App\Models\OrganizationPaymentAccount;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientConsent;
 use App\Models\PatientContact;
 use App\Models\PatientEmail;
 use App\Models\PatientForm;
+use App\Models\PatientGroup;
 use App\Models\PatientMessage;
+use App\Models\PatientPayment;
 use App\Models\PatientPhone;
 use App\Models\Task;
 use App\Models\User;
@@ -101,7 +101,7 @@ final class PatientChart
             'emailConsent' => fn () => $canEdit ? ['disclosure' => ChangeEmailConsent::DISCLOSURE, 'takes_texts' => $this->clinicTexts && $this->chart->phones->contains('can_receive_sms', true)] : null,
             'referralSources' => fn () => constants('referral_sources'),
             'endedCareReasons' => fn () => constants('ended_care_reasons'),
-            'groupKinds' => fn () => ClientGroupKind::options(),
+            'groupKinds' => fn () => PatientGroupKind::options(),
             'formTemplates' => fn () => $canEdit
                 ? FormTemplate::offered()->whereHas('versions')->orderBy('name')->get(['ulid', 'name'])->map(fn (FormTemplate $template) => ['value' => $template->ulid, 'label' => $template->name])
                 : [],
@@ -191,7 +191,7 @@ final class PatientChart
             max(starts_at) filter (where attendance = 'attended') as last_at
         ")->first();
 
-        $days = ClinicSettings::current()->follow_up_after_days;
+        $days = OrganizationSettings::current()->follow_up_after_days;
         $isDue = $row->last_at !== null && $days > 0 && Patient::whereKey($this->chart->id)->dueFollowUp($days)->exists();
 
         return [
@@ -211,9 +211,9 @@ final class PatientChart
      */
     private function sessions(): array
     {
-        $notesFrom = $this->viewer->can('notes.write') ? ClinicSettings::current()->notes_from : null;
+        $notesFrom = $this->viewer->can('notes.write') ? OrganizationSettings::current()->notes_from : null;
         $list = fn (bool $ahead) => $this->chart->sessions()
-            ->with('appointmentType', 'provider', 'location', 'clientGroup.members', 'note:id,appointment_id,signed_at')
+            ->with('appointmentType', 'provider', 'location', 'patientGroup.members', 'note:id,appointment_id,signed_at')
             ->when($ahead, fn ($q) => $q->expectedAhead(), fn ($q) => $q->where('appointments.starts_at', '<', now()))
             ->orderBy('appointments.starts_at', $ahead ? 'asc' : 'desc')
             ->limit($this->allSessions ? self::SESSIONS_ALL : self::SESSIONS_SHOWN)
@@ -228,11 +228,11 @@ final class PatientChart
                 'status' => badge($session->status),
                 'is_late' => $session->is_late_cancellation,
                 // a session with others: who else ("with Jordan"), as this person's chart says it; its note is on their shared page
-                'together' => $session->clientGroup ? 'with '.$session->clientGroup->othersThan($this->chart) : null,
-                'group' => $session->clientGroup?->ulid,
+                'together' => $session->patientGroup ? 'with '.$session->patientGroup->othersThan($this->chart) : null,
+                'group' => $session->patientGroup?->ulid,
                 // held with others, and this person didn't come
-                'missed' => $session->clientGroup && $session->pivot->attendance === Attendance::Absent->value && $session->status !== AppointmentStatus::NoShow,
-                'note' => ! $ahead && $notesFrom && ! $session->clientGroup && ($state = NoteState::of($session, $notesFrom)) ? badge($state) : null,
+                'missed' => $session->patientGroup && $session->pivot->attendance === Attendance::Absent->value && $session->status !== AppointmentStatus::NoShow,
+                'note' => ! $ahead && $notesFrom && ! $session->patientGroup && ($state = NoteState::of($session, $notesFrom)) ? badge($state) : null,
                 'starts_in' => $ahead ? $session->starts_at->diffForHumans(['parts' => 1]) : null,
                 'calendar' => route('appointments.calendar', ['view' => 'day', 'date' => $session->localStart()->toDateString(), 'location' => $session->location->ulid, 'provider' => $session->provider->ulid]),   // the calendar shows one location at a time
             ]);
@@ -303,9 +303,9 @@ final class PatientChart
     /** @return Collection<int, array<string, mixed>> the couples and families they're seen in */
     private function groups(): Collection
     {
-        return $this->chart->clientGroups()->with('members')
+        return $this->chart->patientGroups()->with('members')
             ->when($this->viewer->can('notes.write'), fn ($q) => $q->withCount('notes'))
-            ->get()->map(fn (ClientGroup $group) => [
+            ->get()->map(fn (PatientGroup $group) => [
                 'ulid' => $group->ulid,
                 'kind' => $group->kind->label(),
                 'name' => $group->name,
@@ -343,13 +343,13 @@ final class PatientChart
      */
     private function payments(): ?array
     {
-        if (! ClinicPaymentAccount::exists()) {
+        if (! OrganizationPaymentAccount::exists()) {
             return null;
         }
         $customer = $this->chart->cardOnFile();
         $sessions = $this->chart->sessions()->with('location')->where('appointments.starts_at', '>', now()->subDays(60))->where('appointments.starts_at', '<', now()->addDay())
             ->orderByDesc('appointments.starts_at')->limit(12)->get();
-        $paid = $this->chart->payments()->where('status', ClientPaymentStatus::Succeeded)->whereIn('appointment_id', $sessions->modelKeys())->pluck('appointment_id');
+        $paid = $this->chart->payments()->where('status', PatientPaymentStatus::Succeeded)->whereIn('appointment_id', $sessions->modelKeys())->pluck('appointment_id');
 
         return [
             'card' => $customer?->card(),
@@ -360,7 +360,7 @@ final class PatientChart
                 'label' => $session->localStart()->format('D, M j · g:i A').($paid->contains($session->id) ? ' · paid' : ''),
                 'is_paid' => $paid->contains($session->id),
             ]),
-            'history' => $this->chart->payments()->with('appointment.location', 'createdBy:id,name')->latest('id')->limit(self::PAYMENTS_SHOWN)->get()->map(fn (ClientPayment $payment) => [
+            'history' => $this->chart->payments()->with('appointment.location', 'createdBy:id,name')->latest('id')->limit(self::PAYMENTS_SHOWN)->get()->map(fn (PatientPayment $payment) => [
                 'ulid' => $payment->ulid,
                 'amount_cents' => $payment->amount_cents,
                 'status' => badge($payment->status),

@@ -3,7 +3,7 @@
 namespace App\Services\Mail;
 
 use App\Enums\MailboxSignIn;
-use App\Models\ClinicEmailAccount;
+use App\Models\OrganizationEmailAccount;
 
 /**
  * A clinic's Microsoft 365 or Outlook.com mailbox, signed in with Microsoft (services.microsoft),
@@ -75,7 +75,7 @@ class MicrosoftMailApi extends OAuthMailbox
     }
 
     /** Graph takes the whole message as it is (MIME, in base64) and answers with nothing: the message keeps its own id. */
-    public function send(ClinicEmailAccount $account, string $mime): string
+    public function send(OrganizationEmailAccount $account, string $mime): string
     {
         $response = $this->sendWith($account, fn ($http) => $http->withBody(base64_encode($mime), 'text/plain')->post(self::GRAPH.'/me/sendMail'));
         if ($response->failed()) {

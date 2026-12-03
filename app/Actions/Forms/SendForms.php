@@ -8,8 +8,8 @@ use App\Enums\MessagePrivacy;
 use App\Enums\PatientFormStatus;
 use App\Enums\TokenPurpose;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\PatientForm;
@@ -60,7 +60,7 @@ class SendForms
         $when = $before ? " before your {$visit} on ".ClientTime::say($before->starts_at, $person, $before->location->timezone, 'D, M j') : '';
 
         return $this->messagePatient->handle($person, new PatientNotice(
-            clinic: ClinicSettings::for($person->organization_id)->messageName(),
+            clinic: OrganizationSettings::for($person->organization_id)->messageName(),
             subject: 'Forms to fill in',
             body: "You have forms to fill in{$when}.",
             actionLabel: 'Fill them in',

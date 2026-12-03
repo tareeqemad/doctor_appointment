@@ -14,8 +14,9 @@
         <AppPage title="Dashboard" :subtitle="today" trail> … </AppPage>
 
     breadcrumbs → the pages above this one: [{ label: 'Clinics', url: '/platform/clinics' }] or a section
-                  without url ({ label: 'Settings' }). Shown as <Breadcrumbs> on trail pages, and above
-                  the title on full-header pages that have parents.
+                  without url ({ label: 'Settings' }). Shown as <Breadcrumbs> on every page: in the bar on
+                  trail pages, above the title on full-header pages (home › this page when it has no parents).
+                  A menu category (Main, Administration) is a heading, not a parent: only a dropdown is.
 -->
 <script setup>
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
@@ -53,7 +54,7 @@ const connectionsPaused = computed(() => page.props.connectionsPaused ?? []);
             <slot name="actions" />
         </div>
     </div>
-    <Breadcrumbs v-else-if="breadcrumbs.length" :items="breadcrumbs" :current="title" />
+    <Breadcrumbs v-else :items="breadcrumbs" :current="title" />
 
     <header v-if="!trail" class="page-head">
         <div class="min-w-0">

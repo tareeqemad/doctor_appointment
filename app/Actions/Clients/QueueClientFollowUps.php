@@ -5,7 +5,7 @@ namespace App\Actions\Clients;
 use App\Enums\Actor;
 use App\Enums\ClientStage;
 use App\Enums\TaskType;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -20,7 +20,7 @@ class QueueClientFollowUps
 
     public function handle(): int
     {
-        $settings = ClinicSettings::current();
+        $settings = OrganizationSettings::current();
         $days = $settings->follow_up_after_days;
         if ($days === 0 || ! $settings->follow_up_to_inbox) {
             return 0;

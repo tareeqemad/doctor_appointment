@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\Settings\SaveSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateCrisisAlertsRequest;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Services\Sms\TextingUnavailable;
 use App\Services\SmsService;
 use App\Support\BlindIndex;
@@ -27,7 +27,7 @@ class CrisisAlertsController extends Controller
 
     public function show(): Response
     {
-        return $this->settingsPage('settings/CrisisAlerts', ClinicSettings::current(), UpdateCrisisAlertsRequest::FIELDS, ['urgent_alert_phone' => 'Alert phone']);
+        return $this->settingsPage('settings/CrisisAlerts', OrganizationSettings::current(), UpdateCrisisAlertsRequest::FIELDS, ['urgent_alert_phone' => 'Alert phone']);
     }
 
     /** Text a code to the number, to prove it reaches the right phone before it is saved. */
@@ -50,7 +50,7 @@ class CrisisAlertsController extends Controller
 
     public function update(UpdateCrisisAlertsRequest $request, SaveSettings $save): RedirectResponse
     {
-        $settings = ClinicSettings::current();
+        $settings = OrganizationSettings::current();
         $phone = $request->values()['urgent_alert_phone'];
 
         if ($phone !== null && $phone !== $settings->urgent_alert_phone) {

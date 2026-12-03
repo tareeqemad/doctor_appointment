@@ -2,14 +2,14 @@
 
 namespace App\Services\Mail;
 
-use App\Models\ClinicEmailAccount;
+use App\Models\OrganizationEmailAccount;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 
 /** Sends through a mailbox the clinic signed in to with its provider (OAuthMailbox): the whole message as built, attachments and all. */
 final class MailApiTransport extends AbstractTransport
 {
-    public function __construct(private ClinicEmailAccount $account, private OAuthMailbox $api)
+    public function __construct(private OrganizationEmailAccount $account, private OAuthMailbox $api)
     {
         parent::__construct();
     }

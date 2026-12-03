@@ -5,7 +5,7 @@ namespace App\Support;
 use App\Enums\TaskPriority;
 use App\Enums\TaskType;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\Task;
 use App\Models\User;
 
@@ -75,7 +75,7 @@ class WaitingWork
             return ['notes' => 0, 'notes_overdue' => 0];
         }
 
-        $settings = ClinicSettings::current();
+        $settings = OrganizationSettings::current();
         $owed = Appointment::query()->needsNote($settings->notes_from)->where('provider_id', $provider->id)
             ->selectRaw('COUNT(*) AS notes, COUNT(*) FILTER (WHERE starts_at < ?) AS overdue', [$settings->noteOverdueBefore()])
             ->toBase()

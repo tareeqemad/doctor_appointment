@@ -4,8 +4,8 @@ namespace App\Actions\Appointments;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskType;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Task;
 use App\Services\Sms\TextingUnavailable;
 use App\Services\SmsService;
@@ -26,13 +26,13 @@ class EscalateRequests
     /** @return int requests raised */
     public function handle(): int
     {
-        $settings = ClinicSettings::current();
+        $settings = OrganizationSettings::current();
         $raised = Task::query()
             ->where('task_type', TaskType::BookingApproval)
             ->open()
             ->whereNull('escalated_at')
             ->where('due_at', '<=', now()->addMinutes($settings->request_alert_minutes))
-            ->update(['priority' => TaskPriority::High, 'escalated_at' => now(), 'updated_at' => now(), 'updated_by_user_id' => null]);
+            ->update(['priority' => TaskPriority::High, 'escalated_at' => now()]);
 
         $isTextingTime = $settings->nextTextingMoment(now())->lte(now());
         if ($settings->request_alert_phone !== null && $isTextingTime) {
@@ -43,7 +43,7 @@ class EscalateRequests
     }
 
     /** One text about every raised request no one was told about yet, still waiting. */
-    private function textTheClinic(ClinicSettings $settings): void
+    private function textTheClinic(OrganizationSettings $settings): void
     {
         $untold = Task::query()
             ->where('task_type', TaskType::BookingApproval)
@@ -70,6 +70,6 @@ class EscalateRequests
         } catch (TextingUnavailable) {
             return;   // texting off: the inbox still shows them, raised
         }
-        $untold->update(['escalation_texted_at' => now(), 'updated_at' => now(), 'updated_by_user_id' => null]);
+        $untold->update(['escalation_texted_at' => now()]);
     }
 }

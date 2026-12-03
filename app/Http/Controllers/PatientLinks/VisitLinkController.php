@@ -13,8 +13,8 @@ use App\Enums\MessagePrivacy;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PatientLinks\UnlockLinkRequest;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\PatientAccessToken;
 use App\Services\AvailabilityService;
 use App\Support\Messaging\ClientTime;
@@ -53,7 +53,7 @@ class VisitLinkController extends Controller
                 'status' => $visit->status->value,
                 'is_confirmed_by_patient' => $visit->confirmation_method === ConfirmationMethod::Link,
                 // a request was never confirmed: withdrawing it is never a late cancellation
-                'late_cancel' => $visit->status !== AppointmentStatus::Requested && ClinicSettings::current()->isLateCancellation($visit->starts_at) ? ClinicSettings::current()->late_cancel_policy : null,
+                'late_cancel' => $visit->status !== AppointmentStatus::Requested && OrganizationSettings::current()->isLateCancellation($visit->starts_at) ? OrganizationSettings::current()->late_cancel_policy : null,
                 // a new time online: when the clinic books this visit online at all (the same rules as its booking page)
                 'can_move' => $this->may($link, 'move') && $this->canMove($visit),
                 // the session's contact cancels; a partner or family member confirms they're coming

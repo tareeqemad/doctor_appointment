@@ -4,7 +4,7 @@ namespace App\Support\Settings;
 
 use App\Models\AgentEscalationRule;
 use App\Models\ApiClient;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 
 /**
  * Whether Pulse may answer this clinic's phone, and what is missing. Live calls need every crisis
@@ -18,7 +18,7 @@ final class PulseReadiness
     {
         $missing = array_values(array_filter([
             AgentEscalationRule::crisisRulesApproved() ? null : ['label' => 'A clinician approves every crisis rule', 'route' => route('settings.pulse-safety.index')],
-            ClinicSettings::current()->urgent_alert_phone ? null : ['label' => 'Choose who is texted in a crisis', 'route' => route('settings.crisis-alerts')],
+            OrganizationSettings::current()->urgent_alert_phone ? null : ['label' => 'Choose who is texted in a crisis', 'route' => route('settings.crisis-alerts')],
             ApiClient::where('is_active', true)->exists() ? null : ['label' => 'Create a connection token for Pulse', 'route' => route('settings.pulse')],
         ]));
 

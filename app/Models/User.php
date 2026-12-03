@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Permission;
 use App\Enums\PlatformRole;
 use App\Models\Concerns\RecordsAuthors;
+use App\Support\Database\CorePkg;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -15,7 +16,6 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 #[Fillable(['name', 'email', 'password', 'is_password_temporary'])]
 #[Hidden(['password', 'remember_token', 'mfa_secret', 'mfa_recovery_codes'])]
@@ -80,13 +80,13 @@ class User extends Authenticatable
 
     /**
      * Clinics this user may enter (active membership in an active clinic). Read through the
-     * organizations_for_user() database function because no clinic is chosen yet, so RLS hides the rows.
+     * core_pkg.organizations_for_user() database function (CorePkg) because no clinic is chosen yet, so RLS hides the rows.
      *
      * @return Collection<int, object{organization_id: int, ulid: string, name: string}>
      */
     public function clinics(): Collection
     {
-        return $this->clinicList ??= collect(DB::select('SELECT * FROM organizations_for_user(?)', [$this->id]));
+        return $this->clinicList ??= CorePkg::organizationsForUser($this->id);
     }
 
     /** @return list<string> permission values from every role this user holds in the organization */

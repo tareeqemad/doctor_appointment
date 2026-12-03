@@ -52,7 +52,7 @@ class MoveAppointment
                 $this->changeStatus->handle($old, AppointmentStatus::Cancelled, 'patient_request', CancellationParty::Patient, isMove: true);
             }
 
-            return $this->bookAppointment->handle($old->patient, $old->appointmentType, $provider, $old->location, $startsAt, $movedBy, $old->visit_mode, conversation: $conversation, replaces: $old, approval: $approval, group: $old->clientGroup);
+            return $this->bookAppointment->handle($old->patient, $old->appointmentType, $provider, $old->location, $startsAt, $movedBy, $old->visit_mode, conversation: $conversation, replaces: $old, approval: $approval, group: $old->patientGroup);
         });
     }
 }

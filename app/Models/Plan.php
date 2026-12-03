@@ -15,7 +15,7 @@ class Plan extends Model
     /** @use HasFactory<PlanFactory> */
     use HasFactory, RecordsAuthors;
 
-    /** The terms a subscription is sold on; fixed once a clinic subscribes (plans_lock_prices_in_use). */
+    /** The terms a subscription is sold on; fixed once a clinic subscribes (platform_pkg.plans_lock_prices_in_use). */
     public const array PRICE_TERMS = ['price_per_provider_cents', 'included_ai_minutes', 'included_sms_segments', 'ai_minute_overage_cents', 'sms_segment_overage_cents'];
 
     protected $guarded = ['id'];

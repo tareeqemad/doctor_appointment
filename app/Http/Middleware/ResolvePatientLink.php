@@ -4,10 +4,10 @@ namespace App\Http\Middleware;
 
 use App\Enums\TokenPurpose;
 use App\Models\PatientAccessToken;
+use App\Support\Database\CorePkg;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -21,7 +21,7 @@ class ResolvePatientLink extends ResolveOrganization
     public function handle(Request $request, Closure $next, string $purpose = TokenPurpose::AppointmentAction->value): Response
     {
         $hash = hash('sha256', (string) $request->route('token'));
-        $organizationId = DB::selectOne('SELECT tenant_for_access_token(?) AS id', [$hash])?->id;
+        $organizationId = CorePkg::tenantForAccessToken($hash);
         abort_if($organizationId === null, 404);
 
         app(TenantContext::class)->enter($organizationId);

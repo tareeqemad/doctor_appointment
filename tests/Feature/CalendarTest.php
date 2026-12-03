@@ -256,7 +256,7 @@ class CalendarTest extends TestCase
 
     public function test_a_patient_cancelling_inside_the_window_is_told_the_policy(): void
     {
-        $this->setClinicSettings($this->clinic, ['slot_step_minutes' => 15, 'late_cancel_hours' => 48, 'late_cancel_policy' => '$75 fee', 'reminder_hours' => 24]);
+        $this->setOrganizationSettings($this->clinic, ['slot_step_minutes' => 15, 'late_cancel_hours' => 48, 'late_cancel_policy' => '$75 fee', 'reminder_hours' => 24]);
         $this->post('/appointments', $this->booking());
 
         $this->patch('/appointments/'.Appointment::sole()->ulid.'/status', ['status' => 'cancelled', 'cancellation_reason' => 'patient_sick', 'cancelled_by' => 'patient'])
@@ -265,7 +265,7 @@ class CalendarTest extends TestCase
 
     public function test_the_clinics_booking_step_sets_the_times_offered(): void
     {
-        $this->setClinicSettings($this->clinic, ['slot_step_minutes' => 60, 'late_cancel_hours' => 0, 'reminder_hours' => 24]);
+        $this->setOrganizationSettings($this->clinic, ['slot_step_minutes' => 60, 'late_cancel_hours' => 0, 'reminder_hours' => 24]);
 
         $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-02'])
             ->assertJsonCount(4, 'slots'); // 8, 9, 10 and 11 o'clock

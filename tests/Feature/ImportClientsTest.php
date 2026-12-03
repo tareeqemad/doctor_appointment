@@ -51,7 +51,7 @@ class ImportClientsTest extends TestCase
 
     public function test_a_list_is_matched_checked_and_imported_with_texts_only_where_the_client_agreed(): void
     {
-        $this->setClinicSettings($this->clinic, ['people_term' => 'client']);   // the problems speak the clinic's word
+        $this->setOrganizationSettings($this->clinic, ['people_term' => 'client']);   // the problems speak the clinic's word
         $known = Patient::factory()->for($this->clinic)->create(['first_name' => 'Avery', 'last_name' => 'Collins', 'date_of_birth' => '1988-06-14']);
         $import = $this->upload(implode("\n", [
             "\u{FEFF}Client ID,First Name,Last Name,DOB,Mobile,Email,State,SMS Consent",

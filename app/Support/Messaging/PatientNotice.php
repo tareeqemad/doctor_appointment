@@ -4,7 +4,7 @@ namespace App\Support\Messaging;
 
 use App\Enums\MessagePrivacy;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\PatientMessage;
 
 /**
@@ -65,7 +65,7 @@ final class PatientNotice
         $action = count($lines) > 1 && preg_match('/^(.+?): (https?:\/\/\S+)$/', (string) end($lines), $link) ? $link : null;
 
         return new self(
-            clinic: ClinicSettings::for($message->organization_id)->messageName(),
+            clinic: OrganizationSettings::for($message->organization_id)->messageName(),
             subject: $subject,
             body: trim(implode("\n", $action ? array_slice($lines, 0, -1) : $lines)),
             actionLabel: $action[1] ?? null,

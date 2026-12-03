@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Saves one section of Settings (a few fields of ClinicSettings, or of the clinic itself) and keeps
+ * Saves one section of Settings (a few fields of OrganizationSettings, or of the clinic itself) and keeps
  * its history: who changed what, from which value to which (settings are not patient data, so the
  * values are kept, encrypted like every audit entry; a secret field shows as hidden).
  *

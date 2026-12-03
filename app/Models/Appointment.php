@@ -87,22 +87,22 @@ class Appointment extends Model
         return $this->hasMany(AppointmentAttendee::class);
     }
 
-    /** @return BelongsTo<ClientGroup, $this> a couple or family session: the group seen together */
-    public function clientGroup(): BelongsTo
+    /** @return BelongsTo<PatientGroup, $this> a couple or family session: the group seen together */
+    public function patientGroup(): BelongsTo
     {
-        return $this->belongsTo(ClientGroup::class);
+        return $this->belongsTo(PatientGroup::class);
     }
 
     /**
      * Who the session is with, as screens show it: the couple or family for a group session, else the
-     * person. Load clientGroup.members (and patient) first.
+     * person. Load patientGroup.members (and patient) first.
      *
      * @return array{name: string, initials: string}
      */
     public function shownAs(): array
     {
-        return $this->clientGroup
-            ? ['name' => $this->clientGroup->name, 'initials' => $this->clientGroup->initials]
+        return $this->patientGroup
+            ? ['name' => $this->patientGroup->name, 'initials' => $this->patientGroup->initials]
             : ['name' => $this->patient->full_name, 'initials' => $this->patient->initials];
     }
 

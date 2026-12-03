@@ -12,13 +12,16 @@ use Illuminate\Database\Eloquent\Model;
  * which record and, when it is about a patient, which patient. The clinic is the record's own clinic,
  * else the current one. `changes` is encrypted at rest; pass field names, never values that are not
  * needed to understand the event.
+ *
+ * Inserted without reading the row back (no RETURNING): a sign-in has no clinic yet, and RLS lets the
+ * app write such a row but never read one.
  */
 class RecordAuditEvent
 {
     /** @param  array<string, mixed>  $changes */
-    public function handle(AuditAction $action, ?Model $subject = null, array $changes = [], ?int $organizationId = null): AuditLog
+    public function handle(AuditAction $action, ?Model $subject = null, array $changes = [], ?int $organizationId = null): void
     {
-        return AuditLog::create([
+        $line = new AuditLog([
             'organization_id' => $organizationId ?? self::column($subject, 'organization_id') ?? tenant_id(),
             'user_id' => auth()->id(),
             'action' => $action,
@@ -28,6 +31,8 @@ class RecordAuditEvent
             'ip_address' => request()->ip(),
             'changes' => $changes ?: null,
         ]);
+
+        AuditLog::query()->insert($line->getAttributes());
     }
 
     /** A column the record has (not every model has organization_id or patient_id). */

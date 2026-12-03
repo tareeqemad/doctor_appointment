@@ -85,9 +85,9 @@ class Location extends Model
         return $this->hasMany(WaitlistEntry::class);
     }
 
-    /** @return HasMany<ClinicPhoneNumber, $this> */
+    /** @return HasMany<OrganizationPhoneNumber, $this> */
     public function phoneNumbers(): HasMany
     {
-        return $this->hasMany(ClinicPhoneNumber::class);
+        return $this->hasMany(OrganizationPhoneNumber::class);
     }
 }

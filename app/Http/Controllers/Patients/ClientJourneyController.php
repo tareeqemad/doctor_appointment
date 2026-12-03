@@ -12,8 +12,8 @@ use App\Enums\TaskType;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\AppointmentAttendee;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Models\Task;
@@ -45,7 +45,7 @@ class ClientJourneyController extends Controller
         $stage = ClientStage::tryFrom((string) $request->query('stage')) ?? ClientStage::FollowUp;
         $providers = Provider::where('is_active', true)->orderBy('last_name')->get();
         $this->provider = $providers->firstWhere('ulid', (string) $request->query('provider'));
-        $followUpDays = ClinicSettings::current()->follow_up_after_days;
+        $followUpDays = OrganizationSettings::current()->follow_up_after_days;
         $zone = Organization::current()->timezone;
         $sources = collect(constants('referral_sources'))->pluck('label', 'value');
         $reasons = collect(constants('ended_care_reasons'));

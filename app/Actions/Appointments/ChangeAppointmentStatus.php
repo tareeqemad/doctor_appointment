@@ -8,7 +8,7 @@ use App\Enums\CheckInMethod;
 use App\Enums\ConfirmationMethod;
 use App\Enums\MessageKind;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -56,7 +56,7 @@ class ChangeAppointmentStatus
                 'is_late_cancellation' => ! $isMove
                     && ($cancelledBy ?? CancellationParty::Patient) === CancellationParty::Patient
                     && $appointment->getOriginal('status') !== AppointmentStatus::Requested   // an unapproved request withdrawn is no visit lost
-                    && ClinicSettings::current()->isLateCancellation($appointment->starts_at),
+                    && OrganizationSettings::current()->isLateCancellation($appointment->starts_at),
             ]),
             default => null,
         };
@@ -65,7 +65,7 @@ class ChangeAppointmentStatus
         $appointment->save();
 
         // a session together the contact called off: the others hear it from the clinic, not by surprise
-        if ($next === AppointmentStatus::Cancelled && ! $isMove && ! $wasRequested && $appointment->client_group_id !== null && $appointment->cancelled_by_party === CancellationParty::Patient) {
+        if ($next === AppointmentStatus::Cancelled && ! $isMove && ! $wasRequested && $appointment->patient_group_id !== null && $appointment->cancelled_by_party === CancellationParty::Patient) {
             DB::afterCommit(fn () => $this->messageAbout->handle($appointment, MessageKind::CalledOff));
         }
 

@@ -3,10 +3,10 @@
 namespace App\Http\Middleware;
 
 use App\Models\ApiClient;
+use App\Support\Database\CorePkg;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -20,7 +20,7 @@ class ResolveApiClient extends ResolveOrganization
     {
         $token = (string) $request->bearerToken();
         $hash = hash('sha256', $token);
-        $organizationId = $token === '' ? null : DB::selectOne('SELECT tenant_for_api_token(?) AS id', [$hash])?->id;
+        $organizationId = $token === '' ? null : CorePkg::tenantForApiToken($hash);
         abort_if($organizationId === null, 401, 'Unknown or inactive API token.');
 
         app(TenantContext::class)->enter($organizationId);

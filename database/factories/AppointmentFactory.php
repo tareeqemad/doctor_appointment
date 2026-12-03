@@ -7,10 +7,10 @@ use App\Enums\AppointmentStatus;
 use App\Enums\TypeAudience;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClientGroup;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\PatientGroup;
 use App\Models\Provider;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -30,7 +30,7 @@ class AppointmentFactory extends Factory
             'location_id' => fn (array $attributes) => Location::factory()->create(['organization_id' => $attributes['organization_id']]),
             // a type for its people: one person's, or its couple's or family's (the database checks)
             'appointment_type_id' => fn (array $attributes) => AppointmentType::factory()
-                ->forPeople(TypeAudience::for(isset($attributes['client_group_id']) ? ClientGroup::withoutGlobalScopes()->findOrFail($attributes['client_group_id'])->kind : null))
+                ->forPeople(TypeAudience::for(isset($attributes['patient_group_id']) ? PatientGroup::withoutGlobalScopes()->findOrFail($attributes['patient_group_id'])->kind : null))
                 ->create(['organization_id' => $attributes['organization_id']]),
             'status' => AppointmentStatus::Confirmed,
             'starts_at' => fn () => now('America/New_York')->next('Monday')->setTime(9, 0)->utc(),

@@ -2,7 +2,7 @@
 
 namespace App\Services\Payments;
 
-use App\Models\ClinicPaymentAccount;
+use App\Models\OrganizationPaymentAccount;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Pool;
@@ -23,7 +23,7 @@ final class StripeClient
 
     public function __construct(#[\SensitiveParameter] private string $secretKey) {}
 
-    public static function for(ClinicPaymentAccount $account): self
+    public static function for(OrganizationPaymentAccount $account): self
     {
         return new self($account->secret_key);
     }

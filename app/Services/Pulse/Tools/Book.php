@@ -12,9 +12,9 @@ use App\Enums\VerificationMethod;
 use App\Enums\VisitMode;
 use App\Http\Resources\Agent\VisitResource;
 use App\Models\AgentConversation;
-use App\Models\ClientGroup;
 use App\Models\Location;
 use App\Models\Patient;
+use App\Models\PatientGroup;
 use App\Models\Provider;
 use App\Services\Pulse\Schema\Param;
 use App\Services\Pulse\ToolDenied;
@@ -100,13 +100,13 @@ class Book extends Tool
     }
 
     /** The couple or family a session of this kind is for: the one the confirmed caller is the main contact of. */
-    private function groupOf(AgentConversation $conversation, TypeAudience $audience): ClientGroup
+    private function groupOf(AgentConversation $conversation, TypeAudience $audience): PatientGroup
     {
         if ($conversation->patient === null) {
             throw new ToolDenied('not_seen_together', 'A session together is for people the clinic already sees together: offer a callback.');
         }
         $caller = $this->confirmedPatient($conversation);
-        $groups = $caller->clientGroups()->stillSeen()->where('kind', $audience->value)->get();
+        $groups = $caller->patientGroups()->stillSeen()->where('kind', $audience->value)->get();
 
         return match (true) {
             $groups->isEmpty() => throw new ToolDenied('not_seen_together', 'The clinic doesn\'t see them as '.lcfirst($audience->label()).' here: offer a callback.'),

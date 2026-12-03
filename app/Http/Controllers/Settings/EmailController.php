@@ -15,9 +15,9 @@ use App\Http\Requests\Settings\ConnectMailboxRequest;
 use App\Http\Requests\Settings\SendEmailTestRequest;
 use App\Http\Requests\Settings\TurnOnEmailRequest;
 use App\Mail\MailboxTest;
-use App\Models\ClinicEmailAccount;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationEmailAccount;
+use App\Models\OrganizationSettings;
 use App\Models\PatientMessage;
 use App\Services\Mail\ClinicMailbox;
 use App\Services\Mail\MailboxApiException;
@@ -54,7 +54,7 @@ class EmailController extends Controller
 
     public function show(Request $request): Response
     {
-        $account = ClinicEmailAccount::with('baaConfirmedBy:id,name')->first();
+        $account = OrganizationEmailAccount::with('baaConfirmedBy:id,name')->first();
         $draft = $request->session()->get(self::DRAFT);
         $step = match (true) {
             $request->query('change') === 'address' || ($account === null && $draft === null) => 'address',
@@ -68,7 +68,7 @@ class EmailController extends Controller
             'step' => $step,
             'draft' => [
                 'address' => $address ?? '',
-                'sender_name' => $draft['sender_name'] ?? $account?->sender_name ?? ClinicSettings::current()->messageName(),
+                'sender_name' => $draft['sender_name'] ?? $account?->sender_name ?? OrganizationSettings::current()->messageName(),
             ],
             'provider' => ($provider = match (true) {
                 $draft !== null => $draft['provider'],
@@ -115,13 +115,13 @@ class EmailController extends Controller
      */
     public function connect(ConnectMailboxRequest $request, CheckEmail $check): RedirectResponse
     {
-        $account = ClinicEmailAccount::first();
+        $account = OrganizationEmailAccount::first();
         $draft = $request->session()->get(self::DRAFT) ?? ($account ? ['address' => $account->address, 'sender_name' => $account->sender_name, 'provider' => $this->providers->byKey($account->provider, $account->address)] : null);
         abort_if($draft === null, 409, 'Choose the address first.');
 
         $server = $this->signInToServer($request->input('smtp_host'), (int) $request->input('smtp_port'), SmtpSecurity::from($request->input('smtp_security')), $request->input('username'), $request->input('password'));
 
-        $account ??= new ClinicEmailAccount;
+        $account ??= new OrganizationEmailAccount;
         if ($account->exists && $account->address !== $draft['address']) {
             $account->fill(['status' => ConnectionStatus::Off, 'paused_reason' => null, 'baa_confirmed_at' => null, 'baa_confirmed_by_user_id' => null]);
         }
@@ -149,7 +149,7 @@ class EmailController extends Controller
     {
         $api = OAuthMailbox::for(MailboxSignIn::from($provider));
         abort_unless($api->isReady(), 404);
-        $address = $request->session()->get(self::DRAFT)['address'] ?? ClinicEmailAccount::value('address');
+        $address = $request->session()->get(self::DRAFT)['address'] ?? OrganizationEmailAccount::value('address');
         abort_if($address === null, 409, 'Choose the address first.');
 
         $state = Str::random(40);
@@ -187,9 +187,9 @@ class EmailController extends Controller
             return to_route('settings.email')->with('warning', $error->getMessage());
         }
 
-        $account = ClinicEmailAccount::first();
-        $draft = $request->session()->pull(self::DRAFT) ?? ['address' => $account?->address, 'sender_name' => $account?->sender_name ?? ClinicSettings::current()->messageName()];
-        $account ??= new ClinicEmailAccount;
+        $account = OrganizationEmailAccount::first();
+        $draft = $request->session()->pull(self::DRAFT) ?? ['address' => $account?->address, 'sender_name' => $account?->sender_name ?? OrganizationSettings::current()->messageName()];
+        $account ??= new OrganizationEmailAccount;
         if ($account->exists && $account->address !== $signedIn['address']) {
             $account->fill(['status' => ConnectionStatus::Off, 'paused_reason' => null, 'baa_confirmed_at' => null, 'baa_confirmed_by_user_id' => null]);
         }
@@ -216,7 +216,7 @@ class EmailController extends Controller
     /** A code by email, from the mailbox itself: email goes on only once it arrived. */
     public function test(SendEmailTestRequest $request, ClinicMailbox $mailbox): RedirectResponse
     {
-        $account = ClinicEmailAccount::firstOrFail();
+        $account = OrganizationEmailAccount::firstOrFail();
         $code = TestCode::issue($request, 'email', $request->input('to'), 'to');
         try {
             $mailbox->mailerFor($account)->to($request->input('to'))->send((new MailboxTest(Organization::current()->name, $code))->from($account->address, $account->sender_name));
@@ -232,7 +232,7 @@ class EmailController extends Controller
         if (! TestCode::proves($request, 'email', $request->input('code'))) {
             throw ValidationException::withMessages(['code' => "That isn't the code from the test email (or it's over 10 minutes old)."]);
         }
-        $account = ClinicEmailAccount::firstOrFail();
+        $account = OrganizationEmailAccount::firstOrFail();
         $isFree = $this->providers->byKey($account->provider, $account->address)['free'];
         if (! $isFree && ! $request->boolean('has_baa')) {
             throw ValidationException::withMessages(['has_baa' => "Emails carry clients' appointments: confirm your BAA with your email provider first."]);
@@ -247,7 +247,7 @@ class EmailController extends Controller
     /** Signs in again now: on again once it can. */
     public function check(CheckEmail $check): RedirectResponse
     {
-        $why = $check->handle(ClinicEmailAccount::firstOrFail());
+        $why = $check->handle(OrganizationEmailAccount::firstOrFail());
 
         return back()->with($why ? 'warning' : 'success', $why ?? 'Your mailbox signs in: all good.');
     }
@@ -255,7 +255,7 @@ class EmailController extends Controller
     /** Forgets the mailbox and its password or sign-in (taking a Google one back there too): emails go from Vistora again. Nothing changes in the mailbox. */
     public function destroy(Request $request): RedirectResponse
     {
-        $account = ClinicEmailAccount::first();
+        $account = OrganizationEmailAccount::first();
         if ($account !== null && $account->sign_in !== MailboxSignIn::Password) {
             OAuthMailbox::for($account->sign_in)->revoke($account->secret);   // Vistora's access ends there too, where the provider allows it
         }

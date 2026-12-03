@@ -3,6 +3,7 @@
 namespace App\Http\Responses;
 
 use App\Services\Pulse\ToolDenied;
+use App\Support\Database\DatabaseRefusal;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,7 @@ final class ApiError
         return match (true) {
             $error instanceof ToolDenied, $error instanceof ValidationException => 422,
             $error instanceof ModelNotFoundException => 404,
+            DatabaseRefusal::from($error) !== null => 409,
             $error instanceof HttpExceptionInterface => $error->getStatusCode(),
             default => 500,
         };
@@ -66,6 +68,7 @@ final class ApiError
             'message' => match (true) {
                 $error instanceof ValidationException => collect($error->errors())->flatten()->first(),
                 $error instanceof ModelNotFoundException => 'Not found.',
+                DatabaseRefusal::from($error) !== null => DatabaseRefusal::from($error)->message,
                 $status >= 500 => 'Something went wrong on our side. Apologise and offer a callback (handoff, reason tool_error).',
                 default => $error->getMessage() ?: (self::CODES[$status] ?? 'Error'),
             },

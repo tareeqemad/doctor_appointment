@@ -5,10 +5,10 @@ namespace App\Support\Settings;
 use App\Models\AgentEscalationRule;
 use App\Models\ApiClient;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
 use Illuminate\Support\Collection;
@@ -42,7 +42,7 @@ final class SetupChecklist
             'crisis-rules' => ['label' => 'Have a clinician approve the crisis rules', 'route' => 'settings.pulse-safety.index',
                 'done' => fn (array $clinics) => AgentEscalationRule::clinicsWithCrisisRulesApproved($clinics)],
             'crisis-phone' => ['label' => 'Choose who is texted in a crisis', 'route' => 'settings.crisis-alerts',
-                'done' => $whichOf(ClinicSettings::class, fn ($q) => $q->whereNotNull('urgent_alert_phone'))],
+                'done' => $whichOf(OrganizationSettings::class, fn ($q) => $q->whereNotNull('urgent_alert_phone'))],
             'pulse' => ['label' => 'Connect Pulse to your phone line', 'route' => 'settings.pulse',
                 'done' => $whichOf(ApiClient::class, fn ($q) => $q->where('is_active', true)->whereNotNull('last_used_at'))],
         ];

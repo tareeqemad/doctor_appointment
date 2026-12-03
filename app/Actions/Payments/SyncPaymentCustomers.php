@@ -2,7 +2,7 @@
 
 namespace App\Actions\Payments;
 
-use App\Models\ClinicPaymentAccount;
+use App\Models\OrganizationPaymentAccount;
 use App\Models\PatientEmail;
 use App\Models\PatientPhone;
 use App\Models\PaymentCustomer;
@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  */
 class SyncPaymentCustomers
 {
-    public function handle(ClinicPaymentAccount $account): void
+    public function handle(OrganizationPaymentAccount $account): void
     {
         $stripe = StripeClient::for($account);
         $after = null;
@@ -39,16 +39,16 @@ class SyncPaymentCustomers
         $emailHash = fn (array $customer) => $customer['email'] ? BlindIndex::email($customer['email'], $organizationId) : null;
         $phoneHash = fn (array $customer) => $customer['phone'] && strlen($phone = BlindIndex::normalizePhone($customer['phone'])) >= 11 ? BlindIndex::phone($phone, $organizationId) : null;
 
-        $kept = PaymentCustomer::whereIn('provider_customer_id', $customers->pluck('id'))->get()->keyBy('provider_customer_id');
+        $kept = PaymentCustomer::whereIn('external_customer_id', $customers->pluck('id'))->get()->keyBy('external_customer_id');
         $byEmail = self::clientsBy(PatientEmail::class, 'email_hash', $customers->map($emailHash)->filter());
         $byPhone = self::clientsBy(PatientPhone::class, 'number_hash', $customers->map($phoneHash)->filter());
 
         foreach ($customers as $customer) {
-            $row = $kept->get($customer['id']) ?? new PaymentCustomer(['provider_customer_id' => $customer['id']]);
+            $row = $kept->get($customer['id']) ?? new PaymentCustomer(['external_customer_id' => $customer['id']]);
             $row->fill([
                 'name' => $customer['name'],
                 'email' => $customer['email'],
-                'payment_method_id' => $customer['card']['id'] ?? null,
+                'external_payment_method_id' => $customer['card']['id'] ?? null,
                 'card_brand' => $customer['card']['brand'] ?? null,
                 'card_last4' => $customer['card']['last4'] ?? null,
                 'card_exp_month' => $customer['card']['exp_month'] ?? null,

@@ -34,7 +34,7 @@ class EndCare
     {
         $sessions = $client->sessions()->expectedAhead()->orderBy('appointments.starts_at')->get();
         // sessions with a partner or family are theirs too: changed on purpose, from the couple's page
-        $together = $sessions->whereNotNull('client_group_id')->count();
+        $together = $sessions->whereNotNull('patient_group_id')->count();
         if ($together > 0) {
             throw ValidationException::withMessages(['cancel_visits' => trans_choice('They have :count :visit|They have :count :visits', $together).' with others ahead: move or cancel those first.']);
         }

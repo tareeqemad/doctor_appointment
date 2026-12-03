@@ -26,7 +26,7 @@ class PatientController extends Controller
         $query = Patient::query()
             ->with('primaryPhone')
             ->withSessionDates()
-            ->withExists(['clientGroups as is_seen_together' => fn ($q) => $q->stillSeen()])
+            ->withExists(['patientGroups as is_seen_together' => fn ($q) => $q->stillSeen()])
             ->filter($filters)
             ->orderBy('last_name')
             ->orderBy('first_name')

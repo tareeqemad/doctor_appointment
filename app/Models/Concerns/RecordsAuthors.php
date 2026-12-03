@@ -3,27 +3,15 @@
 namespace App\Models\Concerns;
 
 use App\Models\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Fills created_by_user_id / updated_by_user_id with the signed-in user (NULL for the AI agent,
- * jobs and imports). created_at / updated_at come from the database clock.
+ * Who created and who last changed a row. The database fills both from the acting user
+ * (core_pkg.set_authors, core_pkg.current_user_id; NULL for the AI agent, jobs and imports), as it
+ * fills created_at / updated_at from its clock, so a saved model shows them after refresh().
  */
 trait RecordsAuthors
 {
-    protected static function bootRecordsAuthors(): void
-    {
-        static::creating(function (Model $model) {
-            $model->created_by_user_id ??= auth()->id();
-            $model->updated_by_user_id ??= $model->created_by_user_id;
-        });
-
-        static::updating(function (Model $model) {
-            $model->updated_by_user_id = auth()->id();
-        });
-    }
-
     /** @return BelongsTo<User, $this> */
     public function createdBy(): BelongsTo
     {

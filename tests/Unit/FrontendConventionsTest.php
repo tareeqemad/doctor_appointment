@@ -47,14 +47,14 @@ class FrontendConventionsTest extends TestCase
         $this->assertSame([], $without);
     }
 
-    /** @return list<string> Vue files under resources/js whose source matches the pattern */
+    /** @return list<string> Vue files under resources/js whose source matches the pattern, with forward slashes on every OS */
     private function filesContaining(string $pattern): array
     {
         $files = (new Finder)->files()->in(dirname(__DIR__, 2).'/resources/js')->name('*.vue');
 
         return collect(iterator_to_array($files))
             ->filter(fn ($file) => preg_match($pattern, $file->getContents()))
-            ->map(fn ($file) => $file->getRelativePathname())
+            ->map(fn ($file) => str_replace('\\', '/', $file->getRelativePathname()))
             ->values()
             ->all();
     }

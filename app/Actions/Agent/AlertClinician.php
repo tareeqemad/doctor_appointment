@@ -4,8 +4,8 @@ namespace App\Actions\Agent;
 
 use App\Enums\Permission;
 use App\Models\AgentEscalationRule;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\User;
 use App\Notifications\CrisisAlert;
 use App\Services\Sms\TextingUnavailable;
@@ -29,7 +29,7 @@ class AlertClinician
     /** @return bool whether someone was told (texted, or else emailed) */
     public function handle(Organization $clinic, ?AgentEscalationRule $rule, ?string $callbackPhone, string $timezone): bool
     {
-        $to = ClinicSettings::for($clinic->id)->urgent_alert_phone;
+        $to = OrganizationSettings::for($clinic->id)->urgent_alert_phone;
         $what = $rule?->name ?? 'a crisis';
         $callBack = $callbackPhone ? phone_format($callbackPhone) : null;
         $at = now($timezone)->format('g:i A');

@@ -34,10 +34,10 @@ class Organization extends Model
         return self::findOrFail(tenant_id());
     }
 
-    /** @return HasOne<ClinicSettings, $this> how the clinic works (Settings) */
-    public function clinicSettings(): HasOne
+    /** @return HasOne<OrganizationSettings, $this> how the clinic works (Settings) */
+    public function organizationSettings(): HasOne
     {
-        return $this->hasOne(ClinicSettings::class);
+        return $this->hasOne(OrganizationSettings::class);
     }
 
     protected function casts(): array

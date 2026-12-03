@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Actions\Texting\CheckTexting;
 use App\Enums\ConnectionStatus;
-use App\Models\ClinicMessagingAccount;
+use App\Models\OrganizationMessagingAccount;
 use App\Services\Sms\TextingUnavailable;
 use App\Services\Sms\TwilioClient;
 use App\Services\Sms\TwilioError;
@@ -26,7 +26,7 @@ class SmsService
     public static function canText(int $organizationId): bool
     {
         return config('services.sms.driver') === 'log'
-            || ClinicMessagingAccount::where('organization_id', $organizationId)->where('status', ConnectionStatus::On)->exists();
+            || OrganizationMessagingAccount::where('organization_id', $organizationId)->where('status', ConnectionStatus::On)->exists();
     }
 
     /**
@@ -41,7 +41,7 @@ class SmsService
             return $this->log($toE164);
         }
 
-        $account = ClinicMessagingAccount::with('phoneNumber')->where('organization_id', $organizationId)->first();
+        $account = OrganizationMessagingAccount::with('phoneNumber')->where('organization_id', $organizationId)->first();
         if ($account?->status !== ConnectionStatus::On) {
             throw new TextingUnavailable;
         }

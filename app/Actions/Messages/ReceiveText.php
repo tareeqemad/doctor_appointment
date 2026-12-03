@@ -10,9 +10,9 @@ use App\Enums\MessageStatus;
 use App\Enums\TextKeyword;
 use App\Jobs\AnswerTextWithPulse;
 use App\Jobs\ReadTextForCrisis;
-use App\Models\ClinicPhoneNumber;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationPhoneNumber;
+use App\Models\OrganizationSettings;
 use App\Models\PatientContact;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
@@ -128,7 +128,7 @@ class ReceiveText
 
     private function helpText(InboundText $text): string
     {
-        $clinicNumber = ClinicPhoneNumber::query()->where('number', $text->to)->where('can_receive_calls', true)->value('number');
+        $clinicNumber = OrganizationPhoneNumber::query()->where('number', $text->to)->where('can_receive_calls', true)->value('number');
         $call = $clinicNumber ?? Organization::current()->phone;
 
         return clinic_words("{$this->clinicName()}: texts about your :visits.").($call ? ' Call '.phone_format($call).' to reach us.' : '').' Reply STOP to stop. If this is an emergency, call 911, or call or text 988.';
@@ -145,7 +145,7 @@ class ReceiveText
     /** The clinic's reply (Settings → Patient texts) when a text starts a task: when to expect an answer, and 988 for a crisis. */
     private function clinicReply(InboundText $text): void
     {
-        $reply = ClinicSettings::current()->text_reply;
+        $reply = OrganizationSettings::current()->text_reply;
         if ($reply !== null && $reply !== '') {
             $this->reply($text, "{$this->clinicName()}: {$reply}");
         }

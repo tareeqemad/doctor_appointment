@@ -2,12 +2,12 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\ClinicPhoneNumber;
+use App\Models\OrganizationPhoneNumber;
 use App\Services\Sms\SmsWebhooks;
+use App\Support\Database\CorePkg;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -28,11 +28,11 @@ class ResolveSmsClinic extends ResolveOrganization
 
         if ($kind === 'inbound') {
             $sms = $webhooks->inboundText($request);
-            $organizationId = ClinicPhoneNumber::clinicOf($sms->to);
+            $organizationId = OrganizationPhoneNumber::clinicOf($sms->to);
             abort_if($organizationId === null, 404);
         } else {
             $sms = $webhooks->deliveryReport($request);
-            $organizationId = $sms->providerId === '' ? null : DB::selectOne('SELECT tenant_for_sent_text(?) AS id', [$sms->providerId])?->id;
+            $organizationId = $sms->providerId === '' ? null : CorePkg::tenantForSentText($sms->providerId);
             if ($organizationId === null) {
                 return response()->noContent();
             }

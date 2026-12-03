@@ -11,7 +11,7 @@ use App\Http\Requests\Api\V1\StartConversationRequest;
 use App\Http\Resources\Agent\ConversationResource;
 use App\Http\Responses\ApiProblem;
 use App\Models\AgentConversation;
-use App\Models\ClinicPhoneNumber;
+use App\Models\OrganizationPhoneNumber;
 use App\Support\BlindIndex;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -27,13 +27,13 @@ class AgentConversationController extends Controller
     public function store(StartConversationRequest $request): JsonResponse
     {
         $input = $request->validated();
-        $number = isset($input['clinic_number']) ? ClinicPhoneNumber::firstWhere('number', BlindIndex::normalizePhone($input['clinic_number'])) : null;
+        $number = isset($input['clinic_number']) ? OrganizationPhoneNumber::firstWhere('number', BlindIndex::normalizePhone($input['clinic_number'])) : null;
 
         $conversation = AgentConversation::create([
             'channel' => $input['channel'],
             'direction' => $input['direction'] ?? Direction::Inbound->value,
             'caller_phone_hash' => isset($input['caller_phone']) ? BlindIndex::phone($input['caller_phone']) : null,
-            'clinic_phone_number_id' => $number?->id,
+            'organization_phone_number_id' => $number?->id,
             'external_call_id' => $input['external_call_id'] ?? null,
             'caller_attestation' => $input['caller_attestation'] ?? null,
             'status' => ConversationStatus::Active,

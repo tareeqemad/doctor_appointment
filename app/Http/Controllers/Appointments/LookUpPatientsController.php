@@ -26,7 +26,7 @@ class LookUpPatientsController extends Controller
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->limit(self::MAX_MATCHES)
-            ->with('primaryProvider', 'latestVisit.appointmentType', 'clientGroups.members', 'clientGroups.latestSession.appointmentType')
+            ->with('primaryProvider', 'latestVisit.appointmentType', 'patientGroups.members', 'patientGroups.latestSession.appointmentType')
             ->get();
 
         return response()->json($patients->map(fn (Patient $patient) => $patient->forBooking()));

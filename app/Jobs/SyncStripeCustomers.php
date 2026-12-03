@@ -3,7 +3,7 @@
 namespace App\Jobs;
 
 use App\Actions\Payments\SyncPaymentCustomers;
-use App\Models\ClinicPaymentAccount;
+use App\Models\OrganizationPaymentAccount;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -31,7 +31,7 @@ class SyncStripeCustomers implements ShouldBeUnique, ShouldQueue
     public function handle(TenantContext $tenant, SyncPaymentCustomers $sync): void
     {
         $tenant->enter($this->organizationId);
-        if ($account = ClinicPaymentAccount::first()) {
+        if ($account = OrganizationPaymentAccount::first()) {
             $sync->handle($account);
         }
     }

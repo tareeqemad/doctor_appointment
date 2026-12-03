@@ -17,7 +17,7 @@ import { computed, ref } from 'vue';
 const props = defineProps({
     patient: Object,
     groups: Array,
-    kinds: Array, // ClientGroupKind::options(): value, label, most (others), others (their label)
+    kinds: Array, // PatientGroupKind::options(): value, label, most (others), others (their label)
     canEdit: Boolean,
 });
 const { w } = useWords();

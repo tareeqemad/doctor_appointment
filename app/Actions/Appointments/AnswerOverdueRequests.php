@@ -8,7 +8,7 @@ use App\Enums\AutoApprovalReason;
 use App\Enums\TaskType;
 use App\Enums\UnansweredRequest;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\Task;
 use App\Services\AvailabilityService;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +28,7 @@ class AnswerOverdueRequests
     /** @return int requests answered */
     public function handle(): int
     {
-        $choice = ClinicSettings::current()->unanswered_request;
+        $choice = OrganizationSettings::current()->unanswered_request;
         $handled = 0;
 
         // Open request tasks past their due time (tasks_open_approvals); in batches: after the job

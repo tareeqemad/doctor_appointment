@@ -9,8 +9,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Booking\BookOnlineRequest;
 use App\Http\Requests\Settings\UpdateBookingSettingsRequest;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Response;
 
@@ -38,14 +38,14 @@ class BookingSettingsController extends Controller
 
     public function show(): Response
     {
-        return $this->settingsPage('settings/Booking', ClinicSettings::current(), UpdateBookingSettingsRequest::FIELDS, self::LABELS, [
-            'slotSteps' => ClinicSettings::SLOT_STEPS,
-            'approvalWindows' => ClinicSettings::APPROVAL_WINDOWS,
+        return $this->settingsPage('settings/Booking', OrganizationSettings::current(), UpdateBookingSettingsRequest::FIELDS, self::LABELS, [
+            'slotSteps' => OrganizationSettings::SLOT_STEPS,
+            'approvalWindows' => OrganizationSettings::APPROVAL_WINDOWS,
             'unansweredChoices' => enum_options(UnansweredRequest::class),
-            'returningWindows' => ClinicSettings::RETURNING_WINDOWS,
-            'crisisPauses' => ClinicSettings::CRISIS_PAUSES,
-            'followUpAfter' => ClinicSettings::FOLLOW_UP_AFTER,
-            'alertLeads' => ClinicSettings::REQUEST_ALERT_LEADS,
+            'returningWindows' => OrganizationSettings::RETURNING_WINDOWS,
+            'crisisPauses' => OrganizationSettings::CRISIS_PAUSES,
+            'followUpAfter' => OrganizationSettings::FOLLOW_UP_AFTER,
+            'alertLeads' => OrganizationSettings::REQUEST_ALERT_LEADS,
             'peoplePerNumber' => BookOnlineRequest::PEOPLE_PER_NUMBER,
             'typesForNewPatients' => AppointmentType::where('is_active', true)->where('approval_policy', ApprovalPolicy::NewPatients)->orderBy('name')->pluck('name'),
             'typesWithApproval' => AppointmentType::where('is_active', true)->where('approval_policy', '<>', ApprovalPolicy::Never)->orderBy('name')->pluck('name'),
@@ -56,7 +56,7 @@ class BookingSettingsController extends Controller
 
     public function update(UpdateBookingSettingsRequest $request, SaveSettings $save): RedirectResponse
     {
-        $save->handle(ClinicSettings::current(), $request->values(), $request->input('version'));
+        $save->handle(OrganizationSettings::current(), $request->values(), $request->input('version'));
 
         return back()->with('success', 'Booking settings saved. They apply from now on.');
     }

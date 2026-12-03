@@ -35,11 +35,11 @@ use App\Http\Controllers\PatientLinks\TimesLinkController;
 use App\Http\Controllers\PatientLinks\VisitLinkController;
 use App\Http\Controllers\Patients\ClientCareController;
 use App\Http\Controllers\Patients\ClientDetailsController;
-use App\Http\Controllers\Patients\ClientGroupController;
 use App\Http\Controllers\Patients\ClientJourneyController;
-use App\Http\Controllers\Patients\ClientPaymentController;
 use App\Http\Controllers\Patients\EmailConsentController;
 use App\Http\Controllers\Patients\PatientFormController;
+use App\Http\Controllers\Patients\PatientGroupController;
+use App\Http\Controllers\Patients\PatientPaymentController;
 use App\Http\Controllers\Patients\ReachOutToClientController;
 use App\Http\Controllers\Patients\UpdateMessagePrivacyController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
@@ -195,10 +195,10 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
             Route::get('/patients/{patient}', [PatientController::class, 'show'])->whereUlid('patient')->name('patients.show');
             Route::get('/patients/journey', ClientJourneyController::class)->name('patients.journey');
-            Route::get('/client-groups/{clientGroup}', [ClientGroupController::class, 'show'])->whereUlid('clientGroup')->name('client-groups.show');
+            Route::get('/client-groups/{patientGroup}', [PatientGroupController::class, 'show'])->whereUlid('patientGroup')->name('client-groups.show');
         });
         Route::patch('/patients/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('patients.referral');
-        Route::post('/patients/{patient}/payments', [ClientPaymentController::class, 'store'])->middleware('can:billing.charge')->name('patients.payments.store');
+        Route::post('/patients/{patient}/payments', [PatientPaymentController::class, 'store'])->middleware('can:billing.charge')->name('patients.payments.store');
         Route::patch('/patients/{patient}/message-privacy', UpdateMessagePrivacyController::class)->middleware('can:patients.edit')->name('patients.message-privacy');
         Route::post('/patients/{patient}/email-consent', [EmailConsentController::class, 'store'])->middleware('can:patients.edit')->name('patients.email-consent.store');
         Route::delete('/patients/{patient}/email-consent', [EmailConsentController::class, 'destroy'])->middleware('can:patients.edit')->name('patients.email-consent.destroy');
@@ -211,9 +211,9 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::post('/patients/{patient}/care', [ClientCareController::class, 'store'])->name('patients.care.resume');
             Route::delete('/patients/{patient}/care', [ClientCareController::class, 'destroy'])->name('patients.care.end');
             // couples and families seen together
-            Route::post('/patients/{patient}/groups', [ClientGroupController::class, 'store'])->name('patients.groups.store');
-            Route::post('/client-groups/{clientGroup}/members', [ClientGroupController::class, 'addMember'])->name('client-groups.members.store');
-            Route::delete('/client-groups/{clientGroup}', [ClientGroupController::class, 'destroy'])->name('client-groups.destroy');
+            Route::post('/patients/{patient}/groups', [PatientGroupController::class, 'store'])->name('patients.groups.store');
+            Route::post('/client-groups/{patientGroup}/members', [PatientGroupController::class, 'addMember'])->name('client-groups.members.store');
+            Route::delete('/client-groups/{patientGroup}', [PatientGroupController::class, 'destroy'])->name('client-groups.destroy');
             // intake forms: sent, texted again, taken back
             Route::post('/patients/{patient}/forms', [PatientFormController::class, 'store'])->name('patients.forms.store');
             Route::post('/patients/{patient}/forms/resend', [PatientFormController::class, 'resend'])->name('patients.forms.resend');

@@ -13,9 +13,9 @@ use App\Enums\HandoffReason;
 use App\Http\Responses\ApiError;
 use App\Models\AgentConversation;
 use App\Models\AgentEscalationRule;
-use App\Models\ClinicPhoneNumber;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationPhoneNumber;
+use App\Models\OrganizationSettings;
 use App\Services\Pulse\PulseModel;
 use App\Services\Pulse\PulseTextPrompt;
 use App\Services\Pulse\PulseTranscript;
@@ -53,7 +53,7 @@ class TextWithPulse
     /** Pulse answers this clinic's texts: the clinic turned it on, a clinician approved every crisis rule, and the model has a key. */
     public function isOn(): bool
     {
-        return ClinicSettings::current()->pulse_answers_texts && $this->model->isConfigured() && AgentEscalationRule::crisisRulesApproved();
+        return OrganizationSettings::current()->pulse_answers_texts && $this->model->isConfigured() && AgentEscalationRule::crisisRulesApproved();
     }
 
     /** The number's active text conversation, or a new one (an idle one ends first). */
@@ -73,14 +73,14 @@ class TextWithPulse
             $active->update(['status' => ConversationStatus::Ended, 'outcome' => $active->outcome ?? ConversationOutcome::Answered, 'ended_at' => now()]);
         }
 
-        $number = ClinicPhoneNumber::query()->where('number', $text->to)->first();
+        $number = OrganizationPhoneNumber::query()->where('number', $text->to)->first();
 
         return AgentConversation::create([
             'channel' => Channel::Sms,
             'direction' => Direction::Inbound,
             'caller_phone_hash' => $numberHash,
             'reply_to' => $text->from,
-            'clinic_phone_number_id' => $number?->id,
+            'organization_phone_number_id' => $number?->id,
             'location_id' => $number?->location_id,
             'status' => ConversationStatus::Active,
             'llm_model' => config('services.anthropic.model'),
@@ -170,7 +170,7 @@ class TextWithPulse
             $this->handOff->handle($conversation, HandoffReason::ToolError, "{$why} Read the text conversation and get back to them.", $conversation->reply_to, null);
             $conversation->update(['status' => ConversationStatus::Ended, 'outcome' => ConversationOutcome::HandedOff, 'ended_at' => now()]);
 
-            $reply = ClinicSettings::current()->text_reply;
+            $reply = OrganizationSettings::current()->text_reply;
             if ($reply !== null && $reply !== '') {
                 $this->sms->send($conversation->organization_id, $conversation->reply_to, Organization::current()->name.": {$reply}");
             }

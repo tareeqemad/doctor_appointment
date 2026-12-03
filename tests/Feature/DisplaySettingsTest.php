@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -38,7 +38,7 @@ class DisplaySettingsTest extends TestCase
         $version = $this->get('/settings/display')->viewData('page')['props']['version'];
         $this->patch('/settings/display', ['people_term' => 'member', 'visit_term' => 'session', 'show_mrn' => false, 'version' => $version])->assertSessionHasErrors('people_term');
         $this->patch('/settings/display', ['people_term' => 'client', 'visit_term' => 'session', 'show_mrn' => false, 'version' => $version])->assertSessionHas('success');
-        $this->assertFalse(ClinicSettings::for($this->clinic->id)->show_mrn);
+        $this->assertFalse(OrganizationSettings::for($this->clinic->id)->show_mrn);
 
         $client = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jane', 'last_name' => 'Doe', 'status' => 'active']);
 

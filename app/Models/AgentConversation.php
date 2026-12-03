@@ -101,7 +101,7 @@ class AgentConversation extends Model
 
         $answered = $checks->firstWhere('method', VerificationMethod::NameAndDob);
 
-        return $answered !== null && ! ClinicSettings::current()->identity_check->needsCode($answered->risk_signals?->isNotEmpty() ?? true);
+        return $answered !== null && ! OrganizationSettings::current()->identity_check->needsCode($answered->risk_signals?->isNotEmpty() ?? true);
     }
 
     /** Pulse handed this call to the clinic as a crisis (a red-flag safety rule). */
@@ -129,10 +129,10 @@ class AgentConversation extends Model
     /**
      * The clinic number the patient dialled or texted.
      *
-     * @return BelongsTo<ClinicPhoneNumber, $this>
+     * @return BelongsTo<OrganizationPhoneNumber, $this>
      */
-    public function clinicPhoneNumber(): BelongsTo
+    public function organizationPhoneNumber(): BelongsTo
     {
-        return $this->belongsTo(ClinicPhoneNumber::class);
+        return $this->belongsTo(OrganizationPhoneNumber::class);
     }
 }

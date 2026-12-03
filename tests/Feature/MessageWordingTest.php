@@ -44,7 +44,7 @@ class MessageWordingTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2027-03-01 16:00', 'UTC'));
         $this->clinic = Organization::factory()->create(['name' => 'Calm Mind']);
         $this->signInToClinic($this->clinic);
-        $this->setClinicSettings($this->clinic, ['visit_term' => 'session']);
+        $this->setOrganizationSettings($this->clinic, ['visit_term' => 'session']);
         $this->location = Location::factory()->for($this->clinic)->create(['timezone' => 'America/Denver', 'phone' => '+18015550100']);
         $this->provider = Provider::factory()->for($this->clinic)->create(['first_name' => 'Dana', 'last_name' => 'Hart', 'telehealth_url' => 'https://zoom.us/j/42']);
         $this->provider->locations()->attach($this->location->id, ['organization_id' => $this->clinic->id]);

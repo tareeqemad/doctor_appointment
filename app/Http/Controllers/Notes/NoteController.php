@@ -17,7 +17,7 @@ use App\Http\Requests\Notes\AddAddendumRequest;
 use App\Http\Requests\Notes\DraftNoteRequest;
 use App\Http\Requests\Notes\SaveNoteRequest;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\ProgressNote;
 use App\Models\ProgressNoteAddendum;
 use App\Models\Provider;
@@ -53,11 +53,11 @@ class NoteController extends Controller
             ? null
             : ($providers->firstWhere('ulid', (string) $request->query('provider')) ?? $providers->firstWhere('user_id', $request->user()->id));
 
-        $settings = ClinicSettings::current();
+        $settings = OrganizationSettings::current();
         $due = Appointment::query()
             ->needsNote($settings->notes_from)
             ->when($provider, fn (Builder $q) => $q->where('provider_id', $provider->id))
-            ->with('patient', 'clientGroup.members', 'appointmentType', 'provider', 'location', 'note:id,appointment_id,updated_at')
+            ->with('patient', 'patientGroup.members', 'appointmentType', 'provider', 'location', 'note:id,appointment_id,updated_at')
             ->orderBy('starts_at')
             ->orderBy('id');
 
@@ -69,7 +69,7 @@ class NoteController extends Controller
                 'ulid' => $visit->ulid,
                 'client' => $visit->shownAs()['name'],
                 'initials' => $visit->shownAs()['initials'],
-                'together' => $visit->clientGroup?->kind->label(),
+                'together' => $visit->patientGroup?->kind->label(),
                 'mrn' => $visit->patient->mrn,
                 'when' => $visit->localStart()->format('D, M j · g:i A'),
                 ...$this->dueBy($visit, $settings),
@@ -82,7 +82,7 @@ class NoteController extends Controller
 
     public function edit(Request $request, Appointment $appointment, RecordAuditEvent $recordAuditEvent): Response
     {
-        $appointment->load('patient', 'clientGroup.members', 'appointmentType', 'provider', 'location', 'note.addenda.createdBy', 'note.signedBy');
+        $appointment->load('patient', 'patientGroup.members', 'appointmentType', 'provider', 'location', 'note.addenda.createdBy', 'note.signedBy');
         $note = $appointment->note;
         $recordAuditEvent->handle(AuditAction::View, $note ?? $appointment);
 
@@ -93,9 +93,9 @@ class NoteController extends Controller
             ->where('progress_notes.id', '<>', $note?->id ?? 0)
             ->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
             ->when(
-                $appointment->client_group_id,
-                fn (Builder $q) => $q->where('appointments.client_group_id', $appointment->client_group_id),
-                fn (Builder $q) => $q->where('progress_notes.patient_id', $appointment->patient_id)->whereNull('appointments.client_group_id'),
+                $appointment->patient_group_id,
+                fn (Builder $q) => $q->where('appointments.patient_group_id', $appointment->patient_group_id),
+                fn (Builder $q) => $q->where('progress_notes.patient_id', $appointment->patient_id)->whereNull('appointments.patient_group_id'),
             )
             ->where('appointments.starts_at', '<', $appointment->starts_at)
             ->orderByDesc('appointments.starts_at')
@@ -108,7 +108,7 @@ class NoteController extends Controller
         // a new note starts in the format this provider last used for this client, else the clinic's
         $format = $note?->format
             ?? $earlier->firstWhere('provider_id', $appointment->provider_id)?->format
-            ?? ClinicSettings::current()->note_format;
+            ?? OrganizationSettings::current()->note_format;
 
         return Inertia::render('notes/Edit', [
             'visit' => [
@@ -118,12 +118,12 @@ class NoteController extends Controller
                 'with' => $appointment->provider->display_name,
                 'status' => badge($appointment->status),
                 // the how-many-th session of this kind: individual, or with this couple or family
-                'session' => ($appointment->clientGroup
-                    ? $appointment->clientGroup->appointments()->where('status', AppointmentStatus::Completed)
-                    : $appointment->patient->sessions()->whereNull('appointments.client_group_id')->where('appointment_attendees.attendance', Attendance::Attended)
+                'session' => ($appointment->patientGroup
+                    ? $appointment->patientGroup->appointments()->where('status', AppointmentStatus::Completed)
+                    : $appointment->patient->sessions()->whereNull('appointments.patient_group_id')->where('appointment_attendees.attendance', Attendance::Attended)
                 )->where('appointments.starts_at', '<', $appointment->starts_at)->count() + 1,
-                'together' => $appointment->clientGroup?->kind->label(),
-                'group' => $appointment->clientGroup?->ulid,   // a session together: its page, not one person's chart
+                'together' => $appointment->patientGroup?->kind->label(),
+                'group' => $appointment->patientGroup?->ulid,   // a session together: its page, not one person's chart
             ],
             'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->shownAs()['name'], 'mrn' => $appointment->patient->mrn],
             'note' => [
@@ -148,7 +148,7 @@ class NoteController extends Controller
             'canWrite' => $canWrite = NoteAuthor::canWrite($request->user(), $appointment),
             'isHeld' => NoteAuthor::isHeld($appointment),
             // a draft from the provider's own summary: when the clinic turned it on and a model key is set
-            'aiDrafts' => $canWrite && ! $note?->isSigned() && ClinicSettings::current()->ai_note_drafts && $this->model->isConfigured(),
+            'aiDrafts' => $canWrite && ! $note?->isSigned() && OrganizationSettings::current()->ai_note_drafts && $this->model->isConfigured(),
             'summaryMax' => DraftNote::SUMMARY_MAX,
             'sectionMax' => SaveNoteRequest::SECTION_MAX,
         ]);
@@ -170,7 +170,7 @@ class NoteController extends Controller
 
         DB::transaction(fn () => $signNote->handle($saveNote->handle($appointment, $request->noteFormat(), $request->content(), $this->wasDrafted($request, $appointment))));
 
-        $owed = Appointment::query()->needsNote(ClinicSettings::current()->notes_from)->where('provider_id', $appointment->provider_id);
+        $owed = Appointment::query()->needsNote(OrganizationSettings::current()->notes_from)->where('provider_id', $appointment->provider_id);
         $next = (clone $owed)->orderBy('starts_at')->first();
         $left = $next ? (clone $owed)->count() : 0;
 
@@ -182,7 +182,7 @@ class NoteController extends Controller
     /** A draft of the note from the provider's own summary (only that summary goes, without the client's name). */
     public function draft(DraftNoteRequest $request, Appointment $appointment, DraftNote $draftNote, RecordAuditEvent $recordAuditEvent): JsonResponse
     {
-        abort_unless(NoteAuthor::canWrite($request->user(), $appointment) && ClinicSettings::current()->ai_note_drafts && $this->model->isConfigured(), 403);
+        abort_unless(NoteAuthor::canWrite($request->user(), $appointment) && OrganizationSettings::current()->ai_note_drafts && $this->model->isConfigured(), 403);
         abort_if($appointment->note?->isSigned(), 409, 'This note is signed.');
 
         $content = $draftNote->handle($appointment, $request->noteFormat(), $request->validated('summary'));
@@ -206,7 +206,7 @@ class NoteController extends Controller
      *
      * @return array{due: string, overdue: bool}
      */
-    private function dueBy(Appointment $visit, ClinicSettings $settings): array
+    private function dueBy(Appointment $visit, OrganizationSettings $settings): array
     {
         $daysLeft = $settings->note_due_days - (int) $visit->starts_at->diffInDays(now());
         $overdue = $visit->starts_at->lt($settings->noteOverdueBefore());   // the dashboard's rule too (WaitingWork)

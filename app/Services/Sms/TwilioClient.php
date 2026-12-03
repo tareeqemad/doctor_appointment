@@ -3,7 +3,7 @@
 namespace App\Services\Sms;
 
 use App\Enums\NumberRegistration;
-use App\Models\ClinicMessagingAccount;
+use App\Models\OrganizationMessagingAccount;
 use App\Support\UsPhone;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -22,7 +22,7 @@ final class TwilioClient
 
     public function __construct(private string $accountSid, #[\SensitiveParameter] private string $authToken) {}
 
-    public static function for(ClinicMessagingAccount $account): self
+    public static function for(OrganizationMessagingAccount $account): self
     {
         return new self($account->account_sid, $account->auth_token);
     }

@@ -41,7 +41,7 @@ trait KnowsTheCaller
             ?? throw new ToolDenied('unknown_appointment', "That visit is not one of this caller's.");
 
         // a session with a partner or family is changed by its main contact, or by staff
-        if ($visit->client_group_id !== null && $visit->patient_id !== $this->confirmedPatient($conversation)->id) {
+        if ($visit->patient_group_id !== null && $visit->patient_id !== $this->confirmedPatient($conversation)->id) {
             throw new ToolDenied('not_the_contact', 'That session is with others: only its main contact or the clinic can change it.');
         }
         if (! $visit->status->canBecome(AppointmentStatus::Cancelled) || $visit->starts_at->isPast()) {

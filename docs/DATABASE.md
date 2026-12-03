@@ -52,15 +52,59 @@ FOREIGN KEY (organization_id, patient_id)
 -- RLS
 ALTER TABLE x ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant ON x
-    USING (organization_id = current_setting('app.organization_id')::bigint);
+    USING (organization_id = core_pkg.current_organization_id());
 ```
 
-- The app connects as a login granted `app_runtime`, which owns no tables and cannot bypass RLS. Migrations run as `app_migrator`, the table owner, which RLS does not apply to (owners are exempt unless `FORCE ROW LEVEL SECURITY`; we rely on the separate role instead).
+- **Three logins, three jobs** (`config/database.php`):
+  - the app connects as its runtime login (`DB_USERNAME`, locally `vistora_app`), a member of `app_runtime` that owns no tables and cannot bypass RLS. Every request, job and command works as it;
+  - migrations and seeds run as `app_migrator` (`DB_MIGRATOR_USERNAME`), the table owner, which RLS does not apply to (owners are exempt unless `FORCE ROW LEVEL SECURITY`; we rely on the separate role instead). `AppServiceProvider` switches `migrate*`, `db:seed`, `db:wipe` and `schema:dump` to that connection, so `php artisan migrate` needs nothing extra;
+  - the platform console reads across clinics through `config('database.platform')`: in production a BYPASSRLS login the database admin creates, locally the migrator.
+- Tests build and fill their data as the owner (phpunit's `DB_CONNECTION=migrator`); `RuntimeLoginTest` and the RLS tests switch to `app_runtime` to prove sign-in, a clinic screen and isolation work as the runtime login.
 - Helpers: `$table->tenant()` and `$table->tenantForeignId('patient_id', 'patients')` (`App\Support\Tenancy\TenantBlueprint`), and `RowLevelSecurity::enable()` (`App\Support\Tenancy\RowLevelSecurity`).
-- A web request sets the tenant on its own connection (`ResolveOrganization`, `set_config('app.organization_id', ?, false)`) and clears it in `terminate()`, so a reused connection (Octane, persistent connections) never carries it over. Jobs and tests set it per transaction (`set_config(…, true)`). A connection pooler must run in **session** mode: in PgBouncer's transaction mode a request's queries can land on different server connections.
+- A web request sets the tenant on its own connection (`ResolveOrganization` through `CorePkg::enterOrganization`) and clears it in `terminate()`, so a reused connection (Octane, persistent connections) never carries it over. Jobs and tests set it per transaction (`set_config(…, true)`). A connection pooler must run in **session** mode: in PgBouncer's transaction mode a request's queries can land on different server connections.
 - Unique constraints always include `organization_id`, e.g. `(organization_id, mrn)`.
 - **Not tenant-owned:** `users`, `organizations`, and (P3) `patient_accounts`. A person can be staff or a patient at several clinics. Access into a clinic always goes through a tenant-owned link: `organization_user` or `patient_access_grants`.
 - **Polymorphic links** (`tasks.subject_*`, `ai_outputs.subject_*`, `external_references.record_*`) can't have composite FKs. The Action that writes them checks the organization, and a test covers it.
+
+### Packages: where the database functions live
+
+Every database function lives in a **package**: a Postgres schema named `{area}_pkg`, the same idea as an Oracle package. Tables stay in `public`; functions never do. A function is always called by its full name (`scheduling_pkg.attendance_for(...)`), never through `search_path`, so a reader always knows where to look. The schemas are created in one place, `2026_12_01_000000_prepare_postgres.php` (`PACKAGES`), each with a `COMMENT ON SCHEMA` saying what it holds; `\dn+` in psql lists them.
+
+The split between PHP and the database (the hybrid rule):
+
+- **Eloquent does the CRUD.** Reading and writing rows stays in models and Actions, where it is tested and readable.
+- **A package holds what must be true whoever writes the row**: guards (a signed note is final, a clinic never points at another clinic's row), work that must happen atomically with the write (attendees follow their session, the audit chain), and lookups that must run before the tenant is known.
+- **PHP calls a package through one wrapper class per package** (`App\Support\Database\CorePkg` for `core_pkg`): a static method per function, so a model or middleware writes `CorePkg::tenantForApiToken($hash)` and never builds SQL with a function name in it. Trigger functions have no wrapper: the database calls them.
+- A new function goes in the package of its area, in the migration of the table it belongs to; a function every area uses goes in `core_pkg`.
+- Like Oracle's `USER_PKG.GET_USER_ID` and `*_GET_NAME` functions: who is acting and the clinic come from the session (`current_user_id()`, `current_organization_id()`), never from a parameter, and a stored code is printed through a name function (`lookup_name`), so procedures stay short and PHP passes only what the user chose.
+
+| Package | Function | Kind | What it does |
+|---|---|---|---|
+| `core_pkg` | `current_organization_id()` | SQL, STABLE | The clinic this connection works for (`app.organization_id`), NULL when none. Every RLS policy reads it. |
+| | `current_user_id()` | SQL, STABLE | The user acting on this connection (`app.user_id`, set by `CorePkg::actAs` at sign-in), NULL for the agent, jobs and imports. Procedures and triggers read it, so the code never passes who is acting. |
+| | `set_updated_at()` | trigger | `updated_at` always comes from the database clock (`Stamps::on`). |
+| | `set_authors()` | trigger | `created_by_user_id` / `updated_by_user_id` come from `current_user_id()` (`Stamps::on`, every table with author columns). Who created a row never changes. |
+| | `lookup_name(list, code)` | SQL, STABLE | The name the current clinic's lookup list shows for a stored code. `CorePkg::lookupName` |
+| | `guard_same_organization()` | trigger, SECURITY DEFINER | A row may point at a shared row or one of its own clinic's, never another clinic's (`Constraint::sameOrganization`). |
+| | `tenant_for_api_token(hash)` | lookup, SECURITY DEFINER | The clinic of an API client token. `CorePkg::tenantForApiToken` |
+| | `tenant_for_access_token(hash)` | lookup, SECURITY DEFINER | The clinic of a patient link. `CorePkg::tenantForAccessToken` |
+| | `tenant_for_inbound_number(e164)` | lookup, SECURITY DEFINER | The clinic and location of a number a patient called or texted. `CorePkg::tenantForInboundNumber` |
+| | `tenant_for_sent_text(provider_id)` | lookup, SECURITY DEFINER | The clinic of a text we sent, for a delivery report. `CorePkg::tenantForSentText` |
+| | `tenant_for_booking_page(ulid)` | lookup, SECURITY DEFINER | The clinic of a public booking page. `CorePkg::tenantForBookingPage` |
+| | `organizations_for_user(user_id)` | lookup, SECURITY DEFINER | The clinics a staff member can work in. `CorePkg::organizationsForUser` |
+| `scheduling_pkg` | `blocked_range(p_starts_at, p_ends_at, p_before_minutes, p_after_minutes)` | SQL, IMMUTABLE | The time a visit blocks, buffers included (`appointments.blocked_range`, the no-double-booking constraint). |
+| | `attendance_for(p_status)` | SQL, IMMUTABLE | An attendee's attendance for a session status. |
+| | `appointment_attendees_follow_the_session()` | trigger | A session's attendees are added and kept in step with its status. |
+| | `appointment_attendees_follow_the_group()` | trigger | A person who joins a group joins its upcoming sessions. |
+| | `appointment_attendees_belong()` | constraint trigger | An attendee belongs to the session's group, checked at commit. |
+| | `appointments_type_fits()` | trigger | A session type fits its people (one client, a couple, a family, a group). |
+| `clinical_pkg` | `progress_notes_signed_is_final()` | trigger | A signed progress note can't be changed or deleted; corrections are addenda. |
+| `agent_pkg` | `agent_conversations_number_location()` | trigger | A conversation takes its location from the number called. |
+| `audit_pkg` | `audit_logs_chain()` | trigger, SECURITY DEFINER | Hash-chains each audit line to the previous line of its clinic. |
+| `platform_pkg` | `plans_lock_prices_in_use()` | trigger, SECURITY DEFINER | A plan's prices are locked once a clinic is on it. |
+| | `subscriptions_history()` | trigger | Every subscription change is kept in `subscription_changes`. |
+
+`SECURITY DEFINER` functions run as the table owner so they see rows RLS hides; each pins `search_path = public` and, for lookups, `EXECUTE` is revoked from `PUBLIC` and granted to `app_runtime` only. A lookup returns ids for an exact match and nothing else.
 
 ### What is encrypted, and why not everything
 
@@ -83,7 +127,7 @@ Deliberate exceptions, each with a reason and a guard:
 | `jsonb` sets: `roles.permissions`, `api_clients.scopes`, `patient_access_tokens.scopes`, `schedule_template_blocks.appointment_categories`, `waitlist_entries.preferred_days` | Small sets of code-defined values, always read as a whole | CHECK on the allowed values where they drive scheduling |
 | `providers.first_name` / `last_name` next to `users.name` | The legal clinician name (claims, NPI) is not the login display name | — |
 | Per-clinic copies of the default lookup values | Each clinic edits its own list | — |
-| `agent_conversations.location_id` next to `clinic_phone_number_id` | A number can serve the whole clinic (no location), and web chats have no number; the location is the one the caller picked | Trigger: a number with a location fills it in and refuses a different one |
+| `agent_conversations.location_id` next to `organization_phone_number_id` | A number can serve the whole clinic (no location), and web chats have no number; the location is the one the caller picked | Trigger: a number with a location fills it in and refuses a different one |
 | Lookup hashes: `patient_emails.email_hash`, `patient_phones.number_hash`, `patient_identifiers.value_hash`, `agent_conversations.caller_phone_hash` | The value is encrypted, so equality search needs a keyed hash | Written by the model from the value, never by hand |
 | `appointments.blocked_range` | The exclusion constraint that stops double booking needs a range column | A generated column: Postgres computes it from `starts_at`, `ends_at` and the buffers, and nothing can write it |
 | `subscriptions.status` next to `trial_ends_on` / `cancelled_at`; `trial_ends_on` copied from the plan's `trial_days` | Status also holds states no date shows (`past_due`, `paused`); the trial is fixed at sign-up even if the plan changes | CHECKs: a trial has an end, `cancelled` exactly when `cancelled_at` is set. The price is never copied: a plan's price terms are locked once a clinic subscribes (trigger `plans_lock_prices_in_use`); a new price is a new plan |
@@ -334,7 +378,7 @@ Revenue is never stored: monthly revenue = seats × plan price for `active` and 
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 -- blocked_range = [starts_at - buffer_before, ends_at + buffer_after): a GENERATED ... STORED column over
--- appointment_blocked_range(), an IMMUTABLE wrapper (minute intervals don't depend on the time zone).
+-- scheduling_pkg.blocked_range(), an IMMUTABLE wrapper (minute intervals don't depend on the time zone).
 
 ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
   EXCLUDE USING gist (
@@ -351,9 +395,9 @@ ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
 
 **Fixed values are checked by the database.** Every column with a fixed set of values has a CHECK named `{table}_{column}_enum`. The list of values is written out in the migration (so a migration always builds the same schema), and `ModelRelationsTest` fails if it ever differs from the PHP enum the model casts to. Adding an enum case therefore always comes with a migration.
 
-**Shared rows are read-only for clinics.** `roles` and `ai_prompts` have rows shared by everyone (`organization_id IS NULL`). Clinics can read them but only insert, update or delete their own rows (separate RLS policies per command). A trigger (`guard_shared_reference`) refuses `organization_user_role.role_id`, `work_queues.role_id` and `agent_conversations.ai_prompt_id` when they point at another clinic's row.
+**Shared rows are read-only for clinics.** `roles` and `ai_prompts` have rows shared by everyone (`organization_id IS NULL`). Clinics can read them but only insert, update or delete their own rows (separate RLS policies per command). A trigger (`core_pkg.guard_same_organization`) refuses `organization_user_role.role_id`, `work_queues.role_id` and `agent_conversations.ai_prompt_id` when they point at another clinic's row.
 
-**Finding the clinic before it is known.** RLS hides everything until `app.organization_id` is set, so four `SECURITY DEFINER` functions return only an organization id for an exact match: `tenant_for_api_token(hash)`, `tenant_for_access_token(hash)`, `tenant_for_inbound_number(e164)` (from `clinic_phone_numbers`) and `organizations_for_user(user_id)`.
+**Finding the clinic before it is known.** RLS hides everything until `app.organization_id` is set, so the `SECURITY DEFINER` lookups in `core_pkg` return only an organization id for an exact match (API token, patient link, number called, text sent, booking page, a user's clinics; see Packages in §3), called from PHP through `CorePkg`.
 
 **History can't be rewritten.** The history tables are insert-only for the app role. Two keep a few updatable columns through column grants: `patient_messages` (`status`, `sent_at`, `external_message_id`) and `agent_tool_calls` (`status`, `result`, `appointment_id`, `duration_ms`). A consent is never edited: refusing or withdrawing is a new row with `is_granted = false`. Audit log partitions are only reachable through the parent (`RowLevelSecurity::protectPartition()` for every new month).
 
@@ -369,7 +413,7 @@ ALTER TABLE appointments ADD CONSTRAINT appointments_no_overlap
 
 **Concurrent edits by staff**: `lock_version` on appointments (optimistic locking).
 
-**Signed notes are immutable**: a `BEFORE UPDATE` trigger on `clinical_notes` rejects changes once `status = 'signed'`. Corrections go in `clinical_note_addenda`.
+**Signed notes are immutable**: a `BEFORE UPDATE OR DELETE` trigger on `progress_notes` (`clinical_pkg.progress_notes_signed_is_final`) rejects changes once `signed_at` is set. Corrections go in `progress_note_addenda`.
 
 **Append-only tables** (no UPDATE/DELETE granted to `app_runtime`): `audit_logs`, `appointment_status_changes`, `appointment_stage_changes`, `task_events`, `patient_consents`, `patient_messages`, `agent_messages`, `agent_tool_calls`, `patient_ledger_entries`.
 
@@ -414,7 +458,7 @@ requested ──┘        │             │
 
 | Phase | What it delivers | Tables |
 |---|---|---|
-| **P1: MVP** | Multi-tenant clinic, lookup lists (constants, constant_details), patient file, templates and rules, appointments, waitlist, follow-ups, staff tasks, AI agent, patient links, legacy import, audit | users, organizations, locations, organization_user, roles, organization_user_role, providers, location_provider · patients, patient_identifiers, patient_phones, patient_emails, patient_addresses, patient_contacts, patient_consents, patient_documents · payers, payer_provider, insurance_policies · appointment_types, appointment_type_provider, visit_reasons, schedule_templates, schedule_template_blocks, scheduling_rules, provider_absences, location_closures, visit_stages · appointment_series, appointments, appointment_rule_overrides, appointment_status_changes, appointment_stage_changes, appointment_reminders, waitlist_entries, waitlist_offers, follow_up_requests, follow_up_outreach_attempts · work_queues, user_work_queue, tasks, task_events · clinic_phone_numbers, agent_conversations, agent_messages, agent_tool_calls, agent_handoffs, agent_escalation_rules, identity_verifications, agent_conversation_reviews, ai_prompts · patient_access_tokens, form_templates, form_requests, patient_messages · data_imports, data_import_rows, import_column_mappings, import_value_mappings, external_references · audit_logs, api_clients, api_idempotency_keys |
+| **P1: MVP** | Multi-tenant clinic, lookup lists (constants, constant_details), patient file, templates and rules, appointments, waitlist, follow-ups, staff tasks, AI agent, patient links, legacy import, audit | users, organizations, locations, organization_user, roles, organization_user_role, providers, location_provider · patients, patient_identifiers, patient_phones, patient_emails, patient_addresses, patient_contacts, patient_consents, patient_documents · payers, payer_provider, insurance_policies · appointment_types, appointment_type_provider, visit_reasons, schedule_templates, schedule_template_blocks, scheduling_rules, provider_absences, location_closures, visit_stages · appointment_series, appointments, appointment_rule_overrides, appointment_status_changes, appointment_stage_changes, appointment_reminders, waitlist_entries, waitlist_offers, follow_up_requests, follow_up_outreach_attempts · work_queues, user_work_queue, tasks, task_events · organization_phone_numbers, agent_conversations, agent_messages, agent_tool_calls, agent_handoffs, agent_escalation_rules, identity_verifications, agent_conversation_reviews, ai_prompts · patient_access_tokens, form_templates, form_requests, patient_messages · data_imports, data_import_rows, import_column_mappings, import_value_mappings, external_references · audit_logs, api_clients, api_idempotency_keys |
 | **P2: Clinical & teams** | Encounters, notes, results loop, care teams, coverage, rooms, calendar sync, eligibility, open API | care_teams, care_team_members, patient_care_team_members, provider_coverages, provider_supervisions, break_glass_accesses, patient_merges · bookable_resources, appointment_resources, external_calendar_connections · eligibility_checks · encounters, clinical_notes, clinical_note_addenda, encounter_diagnoses, encounter_procedures, orders, order_results, referrals · ai_outputs · webhook_subscriptions, data_exports |
 | **P3: Portal & billing** | Full patient account, proxies, secure messaging, billing | patient_accounts, patient_access_grants, patient_message_threads, notification_preferences · claims, claim_lines, payments, patient_ledger_entries |
 
@@ -439,7 +483,7 @@ In P1, the continuity order uses `patients.primary_provider_id`. Care teams take
 
 ## 12. Still to build on top of P1
 
-- Connect web requests as the `app_runtime` login in production (the `tenant` middleware already sets `app.organization_id` from the signed-in user's clinic), and create the platform console's BYPASSRLS login.
+- On each server: create the runtime login (member of `app_runtime`) and the platform console's BYPASSRLS login, then point `DB_USERNAME` / `DB_MIGRATOR_USERNAME` / `DB_PLATFORM_CONNECTION` at them. Until then a server's `DB_USERNAME` is the owner and everything keeps working, without RLS.
 - Stripe Billing: fill `stripe_*` ids and let its webhooks change `subscriptions.status`.
 - Models, factories and Actions for the P1 tables (only `Organization`, `Patient` and `PatientPhone` exist so far).
 - A scheduled job that expires `pending` holds, and one that creates next month's `audit_logs` partition.

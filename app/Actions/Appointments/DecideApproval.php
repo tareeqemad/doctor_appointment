@@ -14,7 +14,7 @@ use App\Models\AgentConversation;
 use App\Models\AgentHandoff;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Services\BusinessClock;
@@ -82,7 +82,7 @@ class DecideApproval
      */
     public function deadline(Appointment $visit): CarbonInterface
     {
-        $window = ClinicSettings::for($visit->organization_id)->approval_window_hours;
+        $window = OrganizationSettings::for($visit->organization_id)->approval_window_hours;
 
         return $this->clock->addWorkingHours(now(), $window, $visit->location)->min($visit->starts_at);
     }
@@ -90,7 +90,7 @@ class DecideApproval
     /** @return list<array{key: string, label: string, passed: bool}> */
     private function checks(Patient $patient, Actor $rulesOf, ?AgentConversation $conversation, ?Provider $provider, ?Appointment $replaces, ?string $provenPhoneHash): array
     {
-        $settings = ClinicSettings::for($patient->organization_id);
+        $settings = OrganizationSettings::for($patient->organization_id);
         $months = $settings->returning_within_months;
         $withWhom = $settings->returning_same_provider && $provider ? " by {$provider->full_name}" : '';
         $ahead = $patient->sessions()   // every session they're in, alone or with others, still to come

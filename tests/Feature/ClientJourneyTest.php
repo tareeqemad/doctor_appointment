@@ -11,9 +11,9 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Models\Task;
@@ -97,7 +97,7 @@ class ClientJourneyTest extends TestCase
 
     public function test_with_follow_ups_off_no_one_is_due_and_the_seen_stay_in_care(): void
     {
-        ClinicSettings::for($this->clinic->id)->update(['follow_up_after_days' => 0]);
+        OrganizationSettings::for($this->clinic->id)->update(['follow_up_after_days' => 0]);
         $client = $this->client();
         $this->visit($client, -60, AppointmentStatus::Completed);
 
@@ -167,7 +167,7 @@ class ClientJourneyTest extends TestCase
         $this->assertSame(0, app(QueueClientFollowUps::class)->handle());   // already there
         $this->assertTrue(Task::open()->where('patient_id', $due->id)->exists());
 
-        ClinicSettings::for($this->clinic->id)->update(['follow_up_to_inbox' => false]);
+        OrganizationSettings::for($this->clinic->id)->update(['follow_up_to_inbox' => false]);
         Task::open()->update(['status' => TaskStatus::Cancelled, 'updated_by_user_id' => null]);
         $this->assertSame(0, app(QueueClientFollowUps::class)->handle());   // the clinic turned it off
     }
@@ -247,7 +247,7 @@ class ClientJourneyTest extends TestCase
 
     public function test_ending_care_cancels_visits_as_the_clinic_never_as_a_late_cancel_and_a_client_has_one_open_follow_up(): void
     {
-        ClinicSettings::for($this->clinic->id)->update(['late_cancel_hours' => 48, 'late_cancel_policy' => 'Full fee']);
+        OrganizationSettings::for($this->clinic->id)->update(['late_cancel_hours' => 48, 'late_cancel_policy' => 'Full fee']);
         $client = $this->client();
         $this->visit($client, -40, AppointmentStatus::Completed);
         $this->visit($client, 1, AppointmentStatus::Confirmed);   // inside the late window

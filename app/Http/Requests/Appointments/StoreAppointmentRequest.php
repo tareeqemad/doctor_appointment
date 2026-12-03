@@ -6,7 +6,7 @@ use App\Enums\AllowedVisitMode;
 use App\Enums\TypeAudience;
 use App\Enums\VisitMode;
 use App\Models\AppointmentType;
-use App\Models\ClientGroup;
+use App\Models\PatientGroup;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -30,7 +30,7 @@ class StoreAppointmentRequest extends FormRequest
             'location' => ['required', 'string', Rule::exists('locations', 'ulid')->where('organization_id', tenant_id())],
             'starts_at' => ['required', 'date'],
             'visit_mode' => ['required', Rule::enum(VisitMode::class)],
-            'group' => ['nullable', 'string', Rule::exists('client_groups', 'ulid')->where('organization_id', tenant_id())->whereNull('ended_on')],   // a couple or family session
+            'group' => ['nullable', 'string', Rule::exists('patient_groups', 'ulid')->where('organization_id', tenant_id())->whereNull('ended_on')],   // a couple or family session
             'patient_note' => ['nullable', 'string', 'max:500'],
             'repeat_every_weeks' => ['nullable', 'integer', 'between:1,4'],
             'visits' => ['nullable', 'required_with:repeat_every_weeks', 'integer', 'between:2,52'],
@@ -46,9 +46,9 @@ class StoreAppointmentRequest extends FormRequest
     }
 
     /** The couple or family the session is for, if any (after(): the person picked is in it). */
-    public function group(): ?ClientGroup
+    public function group(): ?PatientGroup
     {
-        return $this->filled('group') ? ClientGroup::with('primaryPatient')->firstWhere('ulid', $this->input('group')) : null;
+        return $this->filled('group') ? PatientGroup::with('primaryPatient')->firstWhere('ulid', $this->input('group')) : null;
     }
 
     /** @return array<int, callable(Validator): void> the person is in the couple or family; the type is for who's coming; the visit mode is one it allows */

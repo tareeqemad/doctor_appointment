@@ -202,7 +202,7 @@ class DashboardController extends Controller
     {
         return Appointment::query()
             ->whereBetween('starts_at', [$today->utc(), $today->endOfDay()->utc()])
-            ->with('patient', 'clientGroup.members', 'provider', 'appointmentType')
+            ->with('patient', 'patientGroup.members', 'provider', 'appointmentType')
             ->orderBy('starts_at')
             ->get()
             ->map(fn (Appointment $appointment) => [

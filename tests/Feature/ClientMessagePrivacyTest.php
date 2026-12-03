@@ -7,9 +7,9 @@ use App\Enums\BlockType;
 use App\Enums\MessagePrivacy;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\Provider;
@@ -40,7 +40,7 @@ class ClientMessagePrivacyTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2027-03-01 16:00', 'UTC'));
         $this->clinic = Organization::factory()->create(['name' => 'The Wise Mind Group']);
         $this->signInToClinic($this->clinic);
-        $this->setClinicSettings($this->clinic, ['visit_term' => 'session']);
+        $this->setOrganizationSettings($this->clinic, ['visit_term' => 'session']);
         $this->location = Location::factory()->for($this->clinic)->create(['timezone' => 'America/Denver', 'phone' => '+18015550100']);
         $this->provider = Provider::factory()->for($this->clinic)->create(['first_name' => 'Dana', 'last_name' => 'Hart', 'telehealth_url' => 'https://zoom.us/j/42']);
         $this->provider->locations()->attach($this->location->id, ['organization_id' => $this->clinic->id]);
@@ -80,7 +80,7 @@ class ClientMessagePrivacyTest extends TestCase
 
     public function test_a_plain_message_name_replaces_the_clinics_name(): void
     {
-        $this->setClinicSettings($this->clinic, ['message_name' => 'WMG']);
+        $this->setOrganizationSettings($this->clinic, ['message_name' => 'WMG']);
         $this->book();
 
         $this->assertStringStartsWith('WMG: You have your first appointment', PatientMessage::sole()->body);
@@ -119,7 +119,7 @@ class ClientMessagePrivacyTest extends TestCase
             ->where('privacyLevels.0.booked', 'The Wise Mind Group: You have an appointment Tue, Mar 2 at 9:00 AM. Details or changes: [link] Reply STOP to opt out.')
             ->where('privacyLevels.2.booked', 'The Wise Mind Group: Hi Jordan. You have a session Tue, Mar 2 at 9:00 AM with Dana Hart. Video: https://zoom.us/j/123 Details or changes: [link] Reply STOP to opt out.'));
 
-        $settings = ClinicSettings::for($this->clinic->id);
+        $settings = OrganizationSettings::for($this->clinic->id);
         $page = fn () => $this->get('/settings/texts')->viewData('page')['props'];
         $this->patch('/settings/texts', [...$page()['values'], 'message_name' => 'WMG <script>', 'version' => $page()['version']])->assertSessionHasErrors('message_name');
         $this->patch('/settings/texts', [...$page()['values'], 'message_privacy' => 'standard', 'message_name' => 'WMG', 'version' => $page()['version']])->assertSessionHasNoErrors();

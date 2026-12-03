@@ -11,7 +11,7 @@ use App\Enums\MessageKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Appointments\ChangeAppointmentStatusRequest;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use Illuminate\Http\RedirectResponse;
 
 /** Confirm, check in, complete, no-show or cancel a visit from the calendar; a cancellation by the clinic is told to its people. */
@@ -40,7 +40,7 @@ class ChangeAppointmentStatusController extends Controller
         }
 
         return $appointment->is_late_cancellation
-            ? back()->with('warning', 'Marked Cancelled. Late cancellation: '.ClinicSettings::current()->late_cancel_policy)
+            ? back()->with('warning', 'Marked Cancelled. Late cancellation: '.OrganizationSettings::current()->late_cancel_policy)
             : back()->with('success', "Marked {$next->label()}.");
     }
 }

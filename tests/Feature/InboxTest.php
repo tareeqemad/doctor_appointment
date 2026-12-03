@@ -295,7 +295,7 @@ class InboxTest extends TestCase
 
     public function test_a_clinic_can_keep_unverified_names_out_of_the_inbox(): void
     {
-        $this->setClinicSettings($this->clinic, ['show_caller_name' => false]);
+        $this->setOrganizationSettings($this->clinic, ['show_caller_name' => false]);
         $task = $this->unknownCaller('Jordan Lee');
         $jordan = $this->patientOn('+18015550142', 'Jordan', 'Lee');
 
@@ -399,14 +399,14 @@ class InboxTest extends TestCase
         $this->assertFalse(PatientMessage::where('patient_id', $tooLate->patient_id)->exists());
         $this->assertSame(AppointmentStatus::Requested, $stillWaiting->fresh()->status);
 
-        $this->setClinicSettings($this->clinic, ['unanswered_request' => 'decline']);
+        $this->setOrganizationSettings($this->clinic, ['unanswered_request' => 'decline']);
         $this->requestTask($stillWaiting)->update(['due_at' => now()->subMinute()]);
         $this->artisan('appointments:answer-overdue-requests')->assertSuccessful();
         $this->assertStringContainsString("We couldn't confirm the time you asked for", PatientMessage::where('patient_id', $stillWaiting->patient_id)->sole()->body);
         $this->assertSame('Declined: no one answered in time', $this->requestTask($stillWaiting)->resolution);
 
         // "approve": only a returning patient the calendar alone held back; a new one still gets times
-        $this->setClinicSettings($this->clinic, ['unanswered_request' => 'approve']);
+        $this->setOrganizationSettings($this->clinic, ['unanswered_request' => 'approve']);
         $check = fn (string $key, bool $passed) => ['key' => $key, 'label' => $key, 'passed' => $passed];
         $returning = $this->requested();
         $returning->update(['approval_checks' => [$check('confirmed_caller', true), $check('seen_recently', true), $check('under_upcoming_limit', false)]]);
@@ -483,7 +483,7 @@ class InboxTest extends TestCase
     public function test_a_request_about_to_run_out_is_raised_and_the_clinic_texted_once(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-01 18:00', 'UTC'));   // 11 AM in Denver
-        $this->setClinicSettings($this->clinic, ['request_alert_phone' => '+18015550111']);
+        $this->setOrganizationSettings($this->clinic, ['request_alert_phone' => '+18015550111']);
         $visit = $this->requested();
         $this->requestTask($visit)->update(['due_at' => now()->addMinutes(40)]);
         $texts = new \ArrayObject;
@@ -499,7 +499,7 @@ class InboxTest extends TestCase
         $this->assertSame('+18015550111', $texts[0]['to']);
         $this->assertSame('Calm Mind: a visit request needs an answer within the hour. Open the inbox (Approvals).', $texts[0]['body']);   // nothing about the patient
 
-        $this->setClinicSettings($this->clinic, ['request_alert_minutes' => 120]);   // the clinic's own lead time
+        $this->setOrganizationSettings($this->clinic, ['request_alert_minutes' => 120]);   // the clinic's own lead time
         $later = $this->requested();
         $this->requestTask($later)->update(['due_at' => now()->addMinutes(100)]);
         $this->artisan('appointments:escalate-requests')->assertSuccessful();
@@ -509,7 +509,7 @@ class InboxTest extends TestCase
     public function test_a_request_raised_at_night_is_texted_to_the_clinic_when_texting_hours_start(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-02 05:00', 'UTC'));   // 10 PM in Denver
-        $this->setClinicSettings($this->clinic, ['request_alert_phone' => '+18015550111']);
+        $this->setOrganizationSettings($this->clinic, ['request_alert_phone' => '+18015550111']);
         $overdue = $this->requested();
         $soon = $this->requested();
         $this->requestTask($overdue)->update(['due_at' => CarbonImmutable::parse('2026-12-02 07:30', 'America/Denver')->utc()]);

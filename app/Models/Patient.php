@@ -71,7 +71,7 @@ class Patient extends Model
     /** How much their messages say: what they asked for, else the clinic's way (MessagePrivacy). */
     public function messagePrivacy(): MessagePrivacy
     {
-        return $this->message_privacy ?? ClinicSettings::for($this->organization_id)->message_privacy;
+        return $this->message_privacy ?? OrganizationSettings::for($this->organization_id)->message_privacy;
     }
 
     /** Their time zone, from the state of their main address (config ui.us_state_timezones); null when it isn't known. Read once per chart loaded. */
@@ -157,7 +157,7 @@ class Patient extends Model
     /** Who a minor's messages go to: their chart's choice, else their clinic's for their age; null for an adult (to them). */
     public function minorMessages(): ?MinorMessages
     {
-        return $this->isMinor() ? $this->minor_messages ?? ClinicSettings::for($this->organization_id)->minorMessagesAt($this->age) : null;
+        return $this->isMinor() ? $this->minor_messages ?? OrganizationSettings::for($this->organization_id)->minorMessagesAt($this->age) : null;
     }
 
     /**
@@ -220,22 +220,22 @@ class Patient extends Model
         return $this->belongsToMany(Appointment::class, 'appointment_attendees')->withPivot('attendance');
     }
 
-    /** @return BelongsToMany<ClientGroup, $this> the couple or family they are seen with */
-    public function clientGroups(): BelongsToMany
+    /** @return BelongsToMany<PatientGroup, $this> the couple or family they are seen with */
+    public function patientGroups(): BelongsToMany
     {
-        return $this->belongsToMany(ClientGroup::class, 'client_group_members')->using(ClientGroupMember::class)->withTimestamps();
+        return $this->belongsToMany(PatientGroup::class, 'patient_group_members')->using(PatientGroupMember::class)->withTimestamps();
     }
 
     /** @return HasOne<Appointment, $this> their latest session alone, whatever its status (the type they usually book alone) */
     public function latestVisit(): HasOne
     {
-        return $this->hasOne(Appointment::class)->ofMany(['starts_at' => 'max'], fn (Builder $q) => $q->whereNull('appointments.client_group_id'));
+        return $this->hasOne(Appointment::class)->ofMany(['starts_at' => 'max'], fn (Builder $q) => $q->whereNull('appointments.patient_group_id'));
     }
 
     /**
      * The patient as the booking form shows them: who, enough to tell them apart, and what they
      * usually book with whom, and who they're seen with, each with what they usually book together (load
-     * latestVisit.appointmentType, primaryProvider and clientGroups.members, clientGroups.latestSession.appointmentType first).
+     * latestVisit.appointmentType, primaryProvider and patientGroups.members, patientGroups.latestSession.appointmentType first).
      *
      * @return array{ulid: string, name: string, detail: string, provider: ?string, type: ?string, groups: list<array{ulid: string, name: string, kind: string, audience: string, type: ?string}>}
      */
@@ -243,7 +243,7 @@ class Patient extends Model
     {
         return [
             // the couples and families they're still seen with: a session can be for one of those
-            'groups' => $this->clientGroups->whereNull('ended_on')->values()->map(fn (ClientGroup $group) => [
+            'groups' => $this->patientGroups->whereNull('ended_on')->values()->map(fn (PatientGroup $group) => [
                 'ulid' => $group->ulid,
                 'name' => $group->name,
                 'kind' => $group->kind->label(),
@@ -279,13 +279,13 @@ class Patient extends Model
     /** Who they are in the clinic's Stripe account with a card saved (the most recently read); null: no card. */
     public function cardOnFile(): ?PaymentCustomer
     {
-        return $this->paymentCustomers()->whereNotNull('payment_method_id')->latest('synced_at')->first();
+        return $this->paymentCustomers()->whereNotNull('external_payment_method_id')->latest('synced_at')->first();
     }
 
-    /** @return HasMany<ClientPayment, $this> */
+    /** @return HasMany<PatientPayment, $this> */
     public function payments(): HasMany
     {
-        return $this->hasMany(ClientPayment::class);
+        return $this->hasMany(PatientPayment::class);
     }
 
     /** @return HasMany<PatientMessage, $this> */

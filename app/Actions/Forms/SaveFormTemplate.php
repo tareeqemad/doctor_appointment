@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 class SaveFormTemplate
 {
     /**
-     * @param  array{name: string, is_for_new_clients: bool, is_active: bool}  $attributes
+     * @param  array{name: string, is_for_new_patients: bool, is_active: bool}  $attributes
      * @param  list<array<string, mixed>>  $fields  already normalized (FormFields::normalize)
      */
     public function handle(FormTemplate $template, array $attributes, array $fields, bool $needsSignature): FormTemplate

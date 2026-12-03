@@ -110,7 +110,7 @@ class PulseSafetyTest extends TestCase
     {
         $this->becomeClinician();
         $this->post("/settings/pulse-safety/{$this->crisisRule()->ulid}/approve");
-        $this->setClinicSettings($this->clinic, ['urgent_alert_phone' => '+18015550199']);
+        $this->setOrganizationSettings($this->clinic, ['urgent_alert_phone' => '+18015550199']);
 
         ApiClient::create(['organization_id' => $this->clinic->id, 'name' => 'Pulse', 'token_hash' => hash('sha256', 'vst_calm'), 'scopes' => ['agent']]);
         $conversation = $this->pulse('/api/v1/agent/conversations', ['channel' => 'voice', 'llm_model' => 'x'])->json('data.id');

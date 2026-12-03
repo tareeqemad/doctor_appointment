@@ -17,8 +17,8 @@ use App\Models\AgentConversation;
 use App\Models\AgentEscalationRule;
 use App\Models\AgentHandoff;
 use App\Models\AgentToolCall;
-use App\Models\ClinicPhoneNumber;
 use App\Models\Organization;
+use App\Models\OrganizationPhoneNumber;
 use App\Models\Patient;
 use App\Models\Task;
 use App\Services\Pulse\PulseModel;
@@ -60,14 +60,14 @@ class PulseTextsTest extends TestCase
 
         $this->clinic = Organization::factory()->create(['name' => 'Calm Mind', 'timezone' => 'America/Denver']);
         $this->signInToClinic($this->clinic);
-        ClinicPhoneNumber::create(['organization_id' => $this->clinic->id, 'number' => self::CLINIC_NUMBER]);
+        OrganizationPhoneNumber::create(['organization_id' => $this->clinic->id, 'number' => self::CLINIC_NUMBER]);
         $patient = Patient::factory()->for($this->clinic)->create(['first_name' => 'Jordan', 'last_name' => 'Lee', 'date_of_birth' => '1990-04-12']);
         $patient->phones()->sole()->update(['number' => self::PATIENT_NUMBER, 'can_receive_sms' => true]);
         $this->crisisRule = AgentEscalationRule::create([
             'organization_id' => $this->clinic->id, 'name' => 'Suicide or self-harm', 'rule_type' => EscalationRuleType::RedFlag, 'action' => EscalationAction::StopAnd911,
             'match_definition' => ['description' => 'Talks about ending their life', 'examples' => ['I want to die']], 'approved_at' => now(),
         ]);
-        $this->setClinicSettings($this->clinic, ['pulse_answers_texts' => true, 'urgent_alert_phone' => '+18015550111']);
+        $this->setOrganizationSettings($this->clinic, ['pulse_answers_texts' => true, 'urgent_alert_phone' => '+18015550111']);
 
         $this->texts = new \ArrayObject;
         $this->mock(SmsService::class)->shouldReceive('send')->andReturnUsing(fn (int $organizationId, string $to, string $body) => ($this->texts[] = ['to' => $to, 'body' => $body]) ? 'sms-'.count($this->texts) : '');
@@ -217,7 +217,7 @@ class PulseTextsTest extends TestCase
 
     public function test_a_text_the_model_wont_read_is_urgent_for_a_person(): void
     {
-        $this->setClinicSettings($this->clinic, ['pulse_answers_texts' => false]);
+        $this->setOrganizationSettings($this->clinic, ['pulse_answers_texts' => false]);
         $this->model->decision = null;   // declined
 
         $this->text('Something hard to read', 'in-1');
@@ -230,7 +230,7 @@ class PulseTextsTest extends TestCase
 
     public function test_the_clinic_turns_it_on_only_when_pulse_is_ready(): void
     {
-        $this->setClinicSettings($this->clinic, ['pulse_answers_texts' => false]);
+        $this->setOrganizationSettings($this->clinic, ['pulse_answers_texts' => false]);
         $this->crisisRule->update(['approved_at' => null]);
         $this->app->forgetInstance(PulseModel::class);
         config(['services.anthropic.key' => null]);
@@ -260,7 +260,7 @@ class PulseTextsTest extends TestCase
 
     public function test_a_number_that_texted_stop_gets_no_texts_from_a_person_either(): void
     {
-        $this->setClinicSettings($this->clinic, ['pulse_answers_texts' => false]);
+        $this->setOrganizationSettings($this->clinic, ['pulse_answers_texts' => false]);
         $this->text('Can I move my visit?', 'in-1');
         $this->text('STOP', 'in-2');
         $task = Task::sole();

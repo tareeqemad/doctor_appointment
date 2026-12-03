@@ -6,7 +6,7 @@ use App\Actions\Settings\SaveSettings;
 use App\Enums\NoteFormat;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateNotesSettingsRequest;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Services\Pulse\PulseModel;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Response;
@@ -27,7 +27,7 @@ class NotesSettingsController extends Controller
 
     public function show(): Response
     {
-        return $this->settingsPage('settings/Notes', ClinicSettings::current(), UpdateNotesSettingsRequest::FIELDS, self::LABELS, [
+        return $this->settingsPage('settings/Notes', OrganizationSettings::current(), UpdateNotesSettingsRequest::FIELDS, self::LABELS, [
             'formats' => NoteFormat::forEditor(),
             'modelReady' => $this->model->isConfigured(),
         ]);
@@ -35,7 +35,7 @@ class NotesSettingsController extends Controller
 
     public function update(UpdateNotesSettingsRequest $request, SaveSettings $save): RedirectResponse
     {
-        $save->handle(ClinicSettings::current(), $request->values(), $request->input('version'));
+        $save->handle(OrganizationSettings::current(), $request->values(), $request->input('version'));
 
         return back()->with('success', 'Progress note settings saved.');
     }

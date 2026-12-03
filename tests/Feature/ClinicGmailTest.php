@@ -6,8 +6,8 @@ use App\Actions\Messages\EmailPatient;
 use App\Enums\ConnectionStatus;
 use App\Enums\MailboxSignIn;
 use App\Enums\MessageStatus;
-use App\Models\ClinicEmailAccount;
 use App\Models\Organization;
+use App\Models\OrganizationEmailAccount;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Notifications\ConnectionNeedsAttention;
@@ -73,9 +73,9 @@ class ClinicGmailTest extends TestCase
         return $this->get('/settings/email/google/callback?'.http_build_query(['state' => $asked['state'], 'code' => '4/abc']));
     }
 
-    private function onWithGoogle(): ClinicEmailAccount
+    private function onWithGoogle(): OrganizationEmailAccount
     {
-        return ClinicEmailAccount::create([
+        return OrganizationEmailAccount::create([
             'organization_id' => $this->clinic->id, 'sign_in' => 'google', 'provider' => 'google', 'address' => 'hello@calmmind.com', 'sender_name' => 'Calm Mind',
             'secret' => '1//refresh', 'access_token' => 'ya29.kept', 'access_token_expires_at' => now()->addHour(), 'status' => ConnectionStatus::On, 'baa_confirmed_at' => now(),
         ]);
@@ -102,7 +102,7 @@ class ClinicGmailTest extends TestCase
 
         $this->get('/settings/email/google/callback?'.http_build_query(['state' => $asked['state'], 'code' => '4/abc']))->assertRedirect('/settings/email')->assertSessionHas('success');
 
-        $mailbox = ClinicEmailAccount::sole();
+        $mailbox = OrganizationEmailAccount::sole();
         $this->assertSame([MailboxSignIn::Google, 'hello@calmmind.com', '1//refresh', ConnectionStatus::Off], [$mailbox->sign_in, $mailbox->address, $mailbox->secret, $mailbox->status]);
         Http::assertSent(fn (Request $request) => $request->url() === self::TOKEN && $request['grant_type'] === 'authorization_code' && GmailApi::challenge($request['code_verifier']) === $asked['code_challenge']);
         $this->get('/settings/email')->assertInertia(fn (Assert $page) => $page->where('step', 'turn_on')->where('account.signed_in_with', 'Google'));
@@ -111,11 +111,11 @@ class ClinicGmailTest extends TestCase
     public function test_a_sign_in_that_left_out_sending_or_did_not_start_here_connects_nothing(): void
     {
         $this->signIn($this->googleSignsIn(scope: 'openid email'))->assertSessionHas('warning', 'Google didn’t allow Vistora to send email. Sign in again and allow sending email on your behalf.');
-        $this->assertSame(0, ClinicEmailAccount::count());
+        $this->assertSame(0, OrganizationEmailAccount::count());
 
         $this->post('/settings/email/google', [], ['X-Inertia' => 'true']);
         $this->get('/settings/email/google/callback?state=forged&code=4/abc')->assertSessionHas('warning', 'That sign-in didn’t start here. Sign in with Google again.');
-        $this->assertSame(0, ClinicEmailAccount::count());
+        $this->assertSame(0, OrganizationEmailAccount::count());
         Http::assertSentCount(1);   // the first code only: a forged answer is never taken to Google
     }
 
@@ -123,7 +123,7 @@ class ClinicGmailTest extends TestCase
     {
         $this->signIn($this->googleSignsIn('dana@calmmind.com'))->assertSessionHas('warning', fn (string $said) => str_contains($said, 'emails go from that address'));
 
-        $this->assertSame('dana@calmmind.com', ClinicEmailAccount::sole()->address);
+        $this->assertSame('dana@calmmind.com', OrganizationEmailAccount::sole()->address);
     }
 
     public function test_emails_go_through_gmail_as_the_clinic_with_the_token_kept_fresh(): void
@@ -142,7 +142,7 @@ class ClinicGmailTest extends TestCase
 
             return $request->hasHeader('Authorization', 'Bearer ya29.new') && str_contains($mime, 'From: Calm Mind <hello@calmmind.com>') && str_contains($mime, 'To: jordan@example.com');
         });
-        $this->assertSame('ya29.new', ClinicEmailAccount::sole()->access_token);
+        $this->assertSame('ya29.new', OrganizationEmailAccount::sole()->access_token);
         Mail::assertNothingSent();
     }
 
@@ -154,8 +154,8 @@ class ClinicGmailTest extends TestCase
         $email = $this->emailTheClient();
 
         $this->assertSame(MessageStatus::Failed, $email->fresh()->status);
-        $this->assertSame(ConnectionStatus::Paused, ClinicEmailAccount::sole()->status);
-        $this->assertStringContainsString('Sign in with Google again', ClinicEmailAccount::sole()->paused_reason);
+        $this->assertSame(ConnectionStatus::Paused, OrganizationEmailAccount::sole()->status);
+        $this->assertStringContainsString('Sign in with Google again', OrganizationEmailAccount::sole()->paused_reason);
         Notification::assertSentTo(auth()->user(), ConnectionNeedsAttention::class);
     }
 
@@ -167,7 +167,7 @@ class ClinicGmailTest extends TestCase
         $email = $this->emailTheClient();
 
         $this->assertSame([MessageStatus::Queued, 1], [$email->fresh()->status, $email->fresh()->send_tries]);
-        $this->assertSame(ConnectionStatus::On, ClinicEmailAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::On, OrganizationEmailAccount::sole()->status);
     }
 
     public function test_disconnecting_takes_back_the_sign_in_at_google(): void
@@ -177,7 +177,7 @@ class ClinicGmailTest extends TestCase
 
         $this->delete('/settings/email')->assertSessionHas('success');
 
-        $this->assertSame(0, ClinicEmailAccount::count());
+        $this->assertSame(0, OrganizationEmailAccount::count());
         Http::assertSent(fn (Request $request) => $request->url() === 'https://oauth2.googleapis.com/revoke' && $request['token'] === '1//refresh');
     }
 }

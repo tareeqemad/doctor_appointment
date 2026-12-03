@@ -24,7 +24,7 @@ class FormTemplateRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:100', Rule::unique('form_templates')->where('organization_id', tenant_id())->ignore($template instanceof FormTemplate ? $template->id : null)],
-            'is_for_new_clients' => ['boolean'],
+            'is_for_new_patients' => ['boolean'],
             'is_active' => ['boolean'],
             'needs_signature' => ['boolean'],
             ...FormFields::definitionRules(),
@@ -59,9 +59,9 @@ class FormTemplateRequest extends FormRequest
         return FormFields::normalize($this->input('fields', []));
     }
 
-    /** @return array{name: string, is_for_new_clients: bool, is_active: bool} */
+    /** @return array{name: string, is_for_new_patients: bool, is_active: bool} */
     public function templateAttributes(): array
     {
-        return ['name' => trim($this->input('name')), 'is_for_new_clients' => $this->boolean('is_for_new_clients'), 'is_active' => $this->boolean('is_active', true)];
+        return ['name' => trim($this->input('name')), 'is_for_new_patients' => $this->boolean('is_for_new_patients'), 'is_active' => $this->boolean('is_active', true)];
     }
 }

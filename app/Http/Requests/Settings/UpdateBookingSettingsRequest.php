@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Settings;
 
 use App\Enums\UnansweredRequest;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Support\BlindIndex;
 use Illuminate\Validation\Rule;
 
@@ -15,19 +15,19 @@ class UpdateBookingSettingsRequest extends SettingsPageRequest
     protected function fieldRules(): array
     {
         return [
-            'slot_step_minutes' => ['required', 'integer', Rule::in(ClinicSettings::SLOT_STEPS)],
-            'approval_window_hours' => ['required', 'integer', Rule::in(ClinicSettings::APPROVAL_WINDOWS)],
+            'slot_step_minutes' => ['required', 'integer', Rule::in(OrganizationSettings::SLOT_STEPS)],
+            'approval_window_hours' => ['required', 'integer', Rule::in(OrganizationSettings::APPROVAL_WINDOWS)],
             'unanswered_request' => ['required', Rule::enum(UnansweredRequest::class)],
-            'returning_within_months' => ['required', 'integer', Rule::in(ClinicSettings::RETURNING_WINDOWS)],
+            'returning_within_months' => ['required', 'integer', Rule::in(OrganizationSettings::RETURNING_WINDOWS)],
             'returning_same_provider' => ['required', 'boolean'],
-            'crisis_pause_days' => ['required', 'integer', Rule::in(ClinicSettings::CRISIS_PAUSES)],
+            'crisis_pause_days' => ['required', 'integer', Rule::in(OrganizationSettings::CRISIS_PAUSES)],
             'auto_approve_upcoming_limit' => ['required', 'integer', 'between:1,10'],
             'online_request_limit' => ['required', 'integer', 'between:1,10'],
             'request_alert_phone' => ['nullable', 'string', 'regex:/^\+1\d{10}$/'],
-            'request_alert_minutes' => ['required', 'integer', Rule::in(ClinicSettings::REQUEST_ALERT_LEADS)],
+            'request_alert_minutes' => ['required', 'integer', Rule::in(OrganizationSettings::REQUEST_ALERT_LEADS)],
             'late_cancel_hours' => ['required', 'integer', 'between:0,168'],
             'late_cancel_policy' => ['nullable', 'required_unless:late_cancel_hours,0', 'string', 'max:200'],
-            'follow_up_after_days' => ['required', 'integer', Rule::in(ClinicSettings::FOLLOW_UP_AFTER)],
+            'follow_up_after_days' => ['required', 'integer', Rule::in(OrganizationSettings::FOLLOW_UP_AFTER)],
             'follow_up_to_inbox' => ['required', 'boolean'],
         ];
     }

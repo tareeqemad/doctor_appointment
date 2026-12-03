@@ -17,10 +17,10 @@ use App\Models\ApiClient;
 use App\Models\ApiIdempotencyKey;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClientGroup;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\PatientGroup;
 use App\Models\PatientMessage;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
@@ -256,19 +256,19 @@ class PulseApiTest extends TestCase
     public function test_the_clinic_decides_how_sure_to_be(): void
     {
         $this->patientOnFile();
-        $this->setClinicSettings($this->clinic, ['identity_check' => 'name_and_dob']);
+        $this->setOrganizationSettings($this->clinic, ['identity_check' => 'name_and_dob']);
         $this->verifyJordan()->assertJsonPath('data.code_required', false);
         $this->tool('list_visits')->assertOk();
 
         $this->patientOnFile('+18015550142', withVisit: false)->update(['first_name' => 'Avery']);
-        $this->setClinicSettings($this->clinic, ['identity_check' => 'code_always']);
+        $this->setOrganizationSettings($this->clinic, ['identity_check' => 'code_always']);
         $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142', 'caller_attestation' => 'A']);
         $this->tool('verify_identity', ['first_name' => 'Avery', 'last_name' => 'Lee', 'date_of_birth' => '1990-04-12'])->assertJsonPath('data.code_required', true);   // even a clean call
     }
 
     public function test_one_number_answering_as_several_patients_is_asked_for_a_code(): void
     {
-        $this->setClinicSettings($this->clinic, ['identity_check' => 'code_when_risky']);
+        $this->setOrganizationSettings($this->clinic, ['identity_check' => 'code_when_risky']);
         $this->patientOnFile('+18015550142');
         $sibling = $this->patientOnFile('+18015550142', withVisit: false);
         $sibling->update(['first_name' => 'Casey']);
@@ -311,11 +311,11 @@ class PulseApiTest extends TestCase
 
     public function test_a_partner_hears_the_session_together_but_only_its_main_contact_changes_it(): void
     {
-        $this->setClinicSettings($this->clinic, ['identity_check' => 'name_and_dob']);   // name and birth date are enough here
+        $this->setOrganizationSettings($this->clinic, ['identity_check' => 'name_and_dob']);   // name and birth date are enough here
         $jordan = $this->patientOnFile(withVisit: false);
         $partner = Patient::factory()->for($this->clinic)->create(['status' => 'active']);
-        $couple = DB::transaction(fn () => ClientGroup::factory()->of($partner, $jordan)->create());   // the partner is the main contact
-        $together = Appointment::factory()->create(['organization_id' => $this->clinic->id, 'patient_id' => $partner->id, 'client_group_id' => $couple->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id, 'status' => AppointmentStatus::Confirmed, 'starts_at' => CarbonImmutable::parse('2027-03-04 16:00', 'UTC'), 'ends_at' => CarbonImmutable::parse('2027-03-04 17:00', 'UTC')]);
+        $couple = DB::transaction(fn () => PatientGroup::factory()->of($partner, $jordan)->create());   // the partner is the main contact
+        $together = Appointment::factory()->create(['organization_id' => $this->clinic->id, 'patient_id' => $partner->id, 'patient_group_id' => $couple->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id, 'status' => AppointmentStatus::Confirmed, 'starts_at' => CarbonImmutable::parse('2027-03-04 16:00', 'UTC'), 'ends_at' => CarbonImmutable::parse('2027-03-04 17:00', 'UTC')]);
         $this->verifyJordan();
 
         $this->tool('list_visits')->assertJsonPath('data.visits.0.appointment', $together->ulid);
@@ -325,12 +325,12 @@ class PulseApiTest extends TestCase
 
     public function test_the_main_contact_books_a_session_together_and_each_of_them_gets_their_own_text(): void
     {
-        $this->setClinicSettings($this->clinic, ['identity_check' => 'name_and_dob']);
+        $this->setOrganizationSettings($this->clinic, ['identity_check' => 'name_and_dob']);
         $sent = $this->captureTexts();
         $jordan = $this->patientOnFile(withVisit: false);
         $sam = Patient::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'status' => 'active']);
         $sam->phones->each->update(['number' => '+18015550177', 'can_receive_sms' => true]);
-        $couple = DB::transaction(fn () => ClientGroup::factory()->of($jordan, $sam)->create());   // Jordan is the main contact
+        $couple = DB::transaction(fn () => PatientGroup::factory()->of($jordan, $sam)->create());   // Jordan is the main contact
         AppointmentType::factory()->for($this->clinic)->forPeople(TypeAudience::Couple)->create(['code' => 'COUPLES', 'default_duration_minutes' => 15, 'allowed_visit_mode' => 'either'])
             ->providers()->attach($this->provider->id, ['organization_id' => $this->clinic->id]);
         $this->verifyJordan();
@@ -339,7 +339,7 @@ class PulseApiTest extends TestCase
         $this->tool('book', [...Arr::except($this->newCaller(), 'new_patient'), 'type' => 'COUPLES'])->assertOk();
 
         $session = Appointment::sole();
-        $this->assertSame($couple->id, $session->client_group_id);
+        $this->assertSame($couple->id, $session->patient_group_id);
         $this->assertEqualsCanonicalizing([$jordan->id, $sam->id], $session->attendees()->pluck('patient_id')->all());
         $texts = collect($sent)->keyBy('to');
         $this->assertStringContainsString('Details or changes: ', $texts['+18015550199']['body']);   // the main contact
@@ -348,7 +348,7 @@ class PulseApiTest extends TestCase
 
     public function test_a_session_together_is_booked_only_by_its_main_contact_and_only_for_people_seen_together(): void
     {
-        $this->setClinicSettings($this->clinic, ['identity_check' => 'name_and_dob']);
+        $this->setOrganizationSettings($this->clinic, ['identity_check' => 'name_and_dob']);
         AppointmentType::factory()->for($this->clinic)->forPeople(TypeAudience::Couple)->create(['code' => 'COUPLES', 'default_duration_minutes' => 15, 'allowed_visit_mode' => 'either'])
             ->providers()->attach($this->provider->id, ['organization_id' => $this->clinic->id]);
         $together = [...Arr::except($this->newCaller(), 'new_patient'), 'type' => 'COUPLES'];
@@ -360,7 +360,7 @@ class PulseApiTest extends TestCase
         $this->verifyJordan();
         $this->tool('book', $together)->assertJsonPath('error.code', 'not_seen_together');
 
-        DB::transaction(fn () => ClientGroup::factory()->of(Patient::factory()->for($this->clinic)->create(), $jordan)->create());   // the partner is the main contact
+        DB::transaction(fn () => PatientGroup::factory()->of(Patient::factory()->for($this->clinic)->create(), $jordan)->create());   // the partner is the main contact
         $this->tool('book', $together)->assertJsonPath('error.code', 'not_the_contact');
         $this->assertSame(0, Appointment::count());
     }
@@ -501,7 +501,7 @@ class PulseApiTest extends TestCase
     public function test_a_crisis_on_an_earlier_call_and_too_many_visits_ahead_wait_for_a_person(): void
     {
         AppointmentType::withoutGlobalScopes()->where('code', 'CONSULT')->update(['approval_policy' => ApprovalPolicy::NewPatients]);
-        $this->setClinicSettings($this->clinic, ['auto_approve_upcoming_limit' => 2]);
+        $this->setOrganizationSettings($this->clinic, ['auto_approve_upcoming_limit' => 2]);
         $jordan = $this->patientOnFile('+18015550142');   // one visit ahead already (Thursday)
         Appointment::factory()->create([
             'organization_id' => $this->clinic->id, 'patient_id' => $jordan->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id,
@@ -523,7 +523,7 @@ class PulseApiTest extends TestCase
         $this->assertTrue($checks['seen_recently']['passed']);
 
         // a crisis three days ago from Jordan's phone, by a caller who gave no name: nothing at once for 14 days, even on a calm call
-        $this->setClinicSettings($this->clinic, ['auto_approve_upcoming_limit' => 10]);
+        $this->setOrganizationSettings($this->clinic, ['auto_approve_upcoming_limit' => 10]);
         $this->conversation = $this->startConversation(['caller_phone' => '801-555-0142']);
         $this->tool('handoff', ['reason' => 'red_flag', 'summary' => 'Said they feel unsafe; 988 script read.', 'callback_phone' => '801.555.0142']);
         $this->travel(3)->days();
@@ -536,7 +536,7 @@ class PulseApiTest extends TestCase
     public function test_new_patients_only_books_a_confirmed_returning_caller_at_once_and_everyone_else_waits(): void
     {
         AppointmentType::withoutGlobalScopes()->where('code', 'CONSULT')->update(['approval_policy' => ApprovalPolicy::NewPatients]);
-        $this->setClinicSettings($this->clinic, ['approval_window_hours' => 4]);
+        $this->setOrganizationSettings($this->clinic, ['approval_window_hours' => 4]);
         $jordan = $this->patientOnFile('+18015550142');
         Appointment::factory()->create([
             'organization_id' => $this->clinic->id, 'patient_id' => $jordan->id, 'provider_id' => $this->provider->id, 'location_id' => $this->location->id,

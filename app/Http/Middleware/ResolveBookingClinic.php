@@ -2,10 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Database\CorePkg;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -17,7 +17,7 @@ class ResolveBookingClinic extends ResolveOrganization
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $organizationId = DB::selectOne('SELECT tenant_for_booking_page(?) AS id', [(string) $request->route('clinic')])?->id;
+        $organizationId = CorePkg::tenantForBookingPage((string) $request->route('clinic'));
         abort_if($organizationId === null, 404);
 
         app(TenantContext::class)->enter($organizationId);

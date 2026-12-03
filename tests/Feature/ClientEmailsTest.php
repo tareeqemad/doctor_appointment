@@ -156,7 +156,7 @@ class ClientEmailsTest extends TestCase
 
     public function test_a_reminder_waits_for_the_morning_then_goes_out_by_email(): void
     {
-        $this->setClinicSettings($this->clinic, ['texts_from' => '10:00']);   // the clinic's messages go out from 10 AM
+        $this->setOrganizationSettings($this->clinic, ['texts_from' => '10:00']);   // the clinic's messages go out from 10 AM
         $this->agreeToEmail();
         $visit = $this->book('2027-03-03 09:00');   // reminded a day before: 9 AM, before the hours open
         Mail::fake();
@@ -185,7 +185,7 @@ class ClientEmailsTest extends TestCase
     public function test_forms_go_by_email_to_a_client_who_agreed(): void
     {
         $this->agreeToEmail();
-        $template = FormTemplate::create(['name' => 'Intake', 'is_active' => true, 'is_for_new_clients' => false]);
+        $template = FormTemplate::create(['name' => 'Intake', 'is_active' => true, 'is_for_new_patients' => false]);
         $template->versions()->create(['version' => 1, 'fields' => [['key' => 'why', 'type' => 'long_text', 'label' => 'What brings you in?', 'required' => true]], 'needs_signature' => false]);
 
         $this->post("/patients/{$this->client->ulid}/forms", ['forms' => [$template->ulid]])->assertSessionHas('success', 'One form waits for Jordan: sent them the link.');

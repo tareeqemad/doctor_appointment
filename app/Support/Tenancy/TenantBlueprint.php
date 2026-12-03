@@ -55,7 +55,7 @@ class TenantBlueprint
     /**
      * Who added the row and when, who changed it last and when (gfc's ENTRY_USER / ENTRY_DATE /
      * UPDATE_USER / UPDATE_DATE). The times come from the database clock: created_at defaults to
-     * now() and a trigger sets updated_at on every update. RecordsAuthors fills the user ids.
+     * now(); updated_at and the user ids are set by the database (Stamps::on in the table's migration).
      */
     public function auditColumns(): Closure
     {

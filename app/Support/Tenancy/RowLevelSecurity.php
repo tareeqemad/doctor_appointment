@@ -2,6 +2,7 @@
 
 namespace App\Support\Tenancy;
 
+use App\Support\Database\CorePkg;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -9,17 +10,12 @@ use Illuminate\Support\Facades\DB;
  *
  * Policies apply to the app_runtime role (the role the web app and queue workers use).
  * Migrations run as the table owner, which is not subject to these policies.
- * A web request sets the tenant on its connection (ResolveOrganization) and clears it when it ends;
- * a job or test sets it per transaction: set_config('app.organization_id', ?, true).
+ * The current organization comes from the session (core_pkg.current_organization_id), which only
+ * CorePkg::enterOrganization sets: per request (ResolveOrganization / TenantContext) or per transaction.
  */
 class RowLevelSecurity
 {
     public const RUNTIME_ROLE = 'app_runtime';
-
-    public const SETTING = 'app.organization_id';
-
-    /** SQL for the current organization; NULL (no row matches) when none is set. */
-    public const CURRENT = "NULLIF(current_setting('app.organization_id', true), '')::bigint";
 
     /**
      * Restrict a table to rows of the current organization.
@@ -27,15 +23,9 @@ class RowLevelSecurity
      * With $allowsSharedRows, rows whose organization_id is NULL (built-in roles, default prompts)
      * can be read by everyone but written by no tenant: reading and writing get separate policies.
      */
-    /** updated_at from the database clock, as on every table (the set_updated_at trigger of prepare_postgres). */
-    public static function clockUpdatedAt(string $table): void
-    {
-        DB::statement("CREATE TRIGGER {$table}_set_updated_at BEFORE UPDATE ON {$table} FOR EACH ROW EXECUTE FUNCTION set_updated_at()");
-    }
-
     public static function enable(string $table, string $column = 'organization_id', bool $allowsSharedRows = false): void
     {
-        $own = "{$column} = ".self::CURRENT;
+        $own = "{$column} = ".CorePkg::CURRENT_ORGANIZATION;
         $role = self::RUNTIME_ROLE;
 
         self::reset($table);

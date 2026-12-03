@@ -13,11 +13,11 @@ use App\Enums\BlockType;
 use App\Enums\SubscriptionStatus;
 use App\Enums\TypeAudience;
 use App\Models\AppointmentType;
-use App\Models\ClinicPhoneNumber;
-use App\Models\ClinicSettings;
 use App\Models\FormTemplate;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationPhoneNumber;
+use App\Models\OrganizationSettings;
 use App\Models\OrganizationUser;
 use App\Models\Plan;
 use App\Models\Provider;
@@ -68,11 +68,11 @@ class WiseMindClinicSeeder extends Seeder
         (new InstallDefaultEscalationRules)->handle($clinic);
 
         $online = Location::create(['name' => 'Online (Utah & California)', 'phone' => '(415) 340-1340', 'timezone' => self::TIMEZONE]);
-        ClinicPhoneNumber::create(['number' => '+14153401340']);
+        OrganizationPhoneNumber::create(['number' => '+14153401340']);
 
         [$danielleUser, $danielleSignIn] = $this->staff($clinic, 'Danielle Szasz, LMFT', self::EMAIL, InstallSystemRoles::CLINIC_ADMIN);
 
-        ClinicSettings::current()->update([
+        OrganizationSettings::current()->update([
             'late_cancel_hours' => 24,
             'notes_from' => today()->toDateString(),   // her notes before Vistora stay in SessionsHealth
             'note_format' => 'soap',
@@ -172,7 +172,7 @@ class WiseMindClinicSeeder extends Seeder
         $save = app(SaveFormTemplate::class);
         $field = fn (string $type, string $label, bool $required = false, array $options = [], ?string $help = null) => ['key' => Str::lower(Str::random(8)), 'type' => $type, 'label' => $label, 'help' => $help, 'required' => $required, 'options' => $options];
 
-        $save->handle(new FormTemplate, ['name' => 'Client intake questionnaire', 'is_for_new_clients' => true, 'is_active' => false], [
+        $save->handle(new FormTemplate, ['name' => 'Client intake questionnaire', 'is_for_new_patients' => true, 'is_active' => false], [
             $field('text', 'A few questions before we meet, so our first session can start where it matters to you. Answer what you are comfortable with.'),
             $field('long', 'What brings you to therapy right now?', true),
             $field('long', 'What would you like to be different when we finish working together?'),
@@ -182,11 +182,11 @@ class WiseMindClinicSeeder extends Seeder
             $field('short', 'Emergency contact: name and relationship', true),
             $field('short', 'Emergency contact: phone number', true),
         ], false);
-        $save->handle(new FormTemplate, ['name' => 'Informed consent for therapy', 'is_for_new_clients' => true, 'is_active' => false], [
+        $save->handle(new FormTemplate, ['name' => 'Informed consent for therapy', 'is_for_new_patients' => true, 'is_active' => false], [
             $field('text', "Therapy is a collaborative process. Sessions are 50 minutes, online, and private-pay.\n\nWhat you share is confidential, with the limits the law sets: if you or someone else is at risk of serious harm, if a child or vulnerable adult is being harmed, or if a court orders records.\n\nYou can ask questions about the process at any time, and you may end therapy whenever you choose."),
             $field('text', 'Cancellations: please give at least 24 hours notice. A session cancelled later, or missed, is charged in full.'),
         ], true);
-        $save->handle(new FormTemplate, ['name' => 'Telehealth consent', 'is_for_new_clients' => true, 'is_active' => false], [
+        $save->handle(new FormTemplate, ['name' => 'Telehealth consent', 'is_for_new_patients' => true, 'is_active' => false], [
             $field('text', "Sessions take place by secure video. Join from a private place where you won't be overheard, and on a connection you trust.\n\nIf the video drops, your therapist will call the number on your file. In an emergency, call 911 or 988."),
             $field('short', 'Where will you usually be during sessions? (city and state)', true, [], 'Your therapist must be licensed where you are.'),
         ], true);

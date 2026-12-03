@@ -4,8 +4,8 @@ namespace App\Actions\Email;
 
 use App\Enums\ConnectionStatus;
 use App\Enums\Permission;
-use App\Models\ClinicEmailAccount;
 use App\Models\Organization;
+use App\Models\OrganizationEmailAccount;
 use App\Models\User;
 use App\Notifications\ConnectionNeedsAttention;
 use App\Services\Mail\MailboxError;
@@ -27,7 +27,7 @@ class CheckEmail
      * @param  ?string  $because  why it can't send, already known (a mailbox that signs in and still won't send): no sign-in to ask
      * @return ?string why it can't send, or null
      */
-    public function handle(ClinicEmailAccount $account, ?string $because = null): ?string
+    public function handle(OrganizationEmailAccount $account, ?string $because = null): ?string
     {
         $wasOn = $account->status === ConnectionStatus::On;
         $why = $because;

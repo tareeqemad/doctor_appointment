@@ -9,7 +9,7 @@ use App\Enums\MessageAuthor;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\TaskType;
-use App\Models\ClinicPhoneNumber;
+use App\Models\OrganizationPhoneNumber;
 use App\Models\Task;
 use App\Models\WorkQueue;
 use App\Services\BusinessClock;
@@ -49,7 +49,7 @@ class TextToInbox
             'callback_phone_hash' => $numberHash,
             'status' => TaskStatus::Open,
             'priority' => TaskPriority::High,
-            'due_at' => $this->clock->dueWithin(self::ANSWER_WITHIN_HOURS, ClinicPhoneNumber::query()->with('location')->where('number', $text->to)->first()?->location),
+            'due_at' => $this->clock->dueWithin(self::ANSWER_WITHIN_HOURS, OrganizationPhoneNumber::query()->with('location')->where('number', $text->to)->first()?->location),
             'created_by_type' => Actor::System,
         ]), 'is_new' => true];
     }

@@ -2,7 +2,9 @@
 
 namespace App\Support\Database;
 
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Constraints Laravel's schema builder can't declare. Used by migrations right after
@@ -38,14 +40,33 @@ class Constraint
     }
 
     /**
+     * A composite foreign key that makes two columns agree with the row they point at:
+     * {table}_{first column}_agrees, e.g. a visit's reason belongs to its visit type.
+     * "The same patient" holds again once a merge (MergePatients) has moved every row, so it is checked at commit.
+     *
+     * @param  list<string>  $columns
+     * @param  list<string>  $references
+     */
+    public static function agrees(string $table, array $columns, string $on, array $references): void
+    {
+        Schema::table($table, function (Blueprint $blueprint) use ($table, $columns, $on, $references) {
+            $foreign = $blueprint->foreign(['organization_id', ...$columns], $table.'_'.$columns[0].'_agrees')
+                ->references(['organization_id', ...$references])->on($on)->restrictOnDelete();
+            if (in_array('patient_id', $columns, true)) {
+                $foreign->deferrable()->initiallyImmediate();
+            }
+        });
+    }
+
+    /**
      * {table}.{column} points at a table with shared rows (organization_id NULL = every organization).
      * A composite foreign key can't protect that, so a trigger refuses another organization's row.
-     * The function guard_shared_reference() is created in the prepare_postgres migration.
+     * The check is core_pkg.guard_same_organization(), created in the prepare_postgres migration.
      */
     public static function sameOrganization(string $table, string $column, string $referencedTable): void
     {
         DB::statement("CREATE TRIGGER {$table}_{$column}_same_organization
             BEFORE INSERT OR UPDATE OF {$column} ON {$table}
-            FOR EACH ROW EXECUTE FUNCTION guard_shared_reference('{$column}', '{$referencedTable}')");
+            FOR EACH ROW EXECUTE FUNCTION core_pkg.guard_same_organization('{$column}', '{$referencedTable}')");
     }
 }

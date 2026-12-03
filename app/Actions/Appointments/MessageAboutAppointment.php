@@ -9,7 +9,7 @@ use App\Enums\MessageKind;
 use App\Enums\TokenPurpose;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\PatientMessage;
@@ -97,7 +97,7 @@ class MessageAboutAppointment
         $action = $kind->actionLabel($isContact);
 
         return new PatientNotice(
-            clinic: ClinicSettings::for($appointment->organization_id)->messageName(), subject: $words['subject'], body: $words['body'],
+            clinic: OrganizationSettings::for($appointment->organization_id)->messageName(), subject: $words['subject'], body: $words['body'],
             actionLabel: $action, actionUrl: $action ? $this->link($appointment, $person) : null,
             appointment: $appointment, withOptOut: $kind->saysHowToOptOut(), privacy: $privacy,
         );

@@ -8,9 +8,9 @@ use App\Enums\ConsentSource;
 use App\Enums\MessageStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskType;
-use App\Models\ClinicPhoneNumber;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationPhoneNumber;
 use App\Models\Patient;
 use App\Models\PatientConsent;
 use App\Models\PatientMessage;
@@ -49,7 +49,7 @@ class SmsWebhookTest extends TestCase
 
         $this->clinic = Organization::factory()->create(['name' => 'Calm Mind']);
         $this->signInToClinic($this->clinic);
-        ClinicPhoneNumber::create(['organization_id' => $this->clinic->id, 'number' => self::CLINIC_NUMBER]);
+        OrganizationPhoneNumber::create(['organization_id' => $this->clinic->id, 'number' => self::CLINIC_NUMBER]);
         $this->patient = $this->patientOn(self::PATIENT_NUMBER, 'Jordan');
 
         $this->texts = new \ArrayObject;
@@ -144,7 +144,7 @@ class SmsWebhookTest extends TestCase
         $this->assertCount(1, $this->texts);
         $this->assertStringStartsWith('Calm Mind: Thanks, we got your text', $this->texts[0]['body']);
 
-        $this->setClinicSettings($this->clinic, ['text_reply' => null]);   // a clinic that sends no reply
+        $this->setOrganizationSettings($this->clinic, ['text_reply' => null]);   // a clinic that sends no reply
         $task->update(['status' => 'done', 'completed_at' => now()]);
         $this->text('One more thing', id: 'in-3')->assertNoContent();
         $this->assertCount(1, $this->texts);
@@ -173,7 +173,7 @@ class SmsWebhookTest extends TestCase
     public function test_a_text_sent_at_night_is_due_in_working_hours(): void
     {
         $location = Location::factory()->for($this->clinic)->create(['timezone' => 'America/Denver']);   // Mon–Fri 9 to 5
-        ClinicPhoneNumber::where('number', self::CLINIC_NUMBER)->update(['location_id' => $location->id]);
+        OrganizationPhoneNumber::where('number', self::CLINIC_NUMBER)->update(['location_id' => $location->id]);
         $this->travelTo(CarbonImmutable::parse('2027-03-01 23:00', 'America/Denver'));   // Monday night
 
         $this->text('Can I move my visit?')->assertNoContent();

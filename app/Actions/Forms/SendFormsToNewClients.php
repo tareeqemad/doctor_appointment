@@ -18,7 +18,7 @@ class SendFormsToNewClients
 
     public function handle(Appointment $appointment): void
     {
-        $templates = FormTemplate::offered()->where('is_for_new_clients', true)->whereHas('versions')->with('latestVersion')->get();
+        $templates = FormTemplate::offered()->where('is_for_new_patients', true)->whereHas('versions')->with('latestVersion')->get();
         if ($templates->isEmpty()) {
             return;
         }

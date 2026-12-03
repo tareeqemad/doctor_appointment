@@ -7,7 +7,7 @@ use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientContact;
 use App\Models\PatientMessage;
@@ -47,7 +47,7 @@ class TextPatient
             return null;
         }
 
-        $sendAt = $politely ? ClinicSettings::for($patient->organization_id)->nextTextingMoment(now(), $timezone) : now();   // the night where the patient is
+        $sendAt = $politely ? OrganizationSettings::for($patient->organization_id)->nextTextingMoment(now(), $timezone) : now();   // the night where the patient is
         $message = PatientMessage::create([
             'organization_id' => $patient->organization_id,
             'patient_id' => $patient->id,

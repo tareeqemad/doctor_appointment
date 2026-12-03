@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One state a subscription was in, from when (status, plan, seats). Written only by the database
- * (subscriptions_history), never edited: the platform's revenue over time is read from these.
+ * (platform_pkg.subscriptions_history), never edited: the platform's revenue over time is read from these.
  */
 class SubscriptionChange extends Model
 {

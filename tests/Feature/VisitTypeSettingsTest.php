@@ -6,9 +6,9 @@ use App\Enums\ApprovalPolicy;
 use App\Enums\TypeAudience;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClientGroup;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\PatientGroup;
 use App\Models\Provider;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -106,8 +106,8 @@ class VisitTypeSettingsTest extends TestCase
         $type = AppointmentType::firstWhere('code', 'CPL');
         $this->assertSame(TypeAudience::Couple, $type->audience);
 
-        $couple = ClientGroup::factory()->of(Patient::factory()->for($this->clinic)->create(), Patient::factory()->for($this->clinic)->create())->create();
-        Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id, 'patient_id' => $couple->primary_patient_id, 'client_group_id' => $couple->id]);
+        $couple = PatientGroup::factory()->of(Patient::factory()->for($this->clinic)->create(), Patient::factory()->for($this->clinic)->create())->create();
+        Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id, 'patient_id' => $couple->primary_patient_id, 'patient_group_id' => $couple->id]);
 
         $this->put('/settings/visit-types/CPL', $this->validType(['code' => 'CPL', 'audience' => 'individual']))->assertSessionHasErrors('audience');
         $this->expectException(QueryException::class);   // and the database holds it, whoever writes

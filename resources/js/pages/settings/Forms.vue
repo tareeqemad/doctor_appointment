@@ -42,7 +42,7 @@ const blankField = (type = 'short') => ({ key: newKey(), type, label: '', help: 
 
 const toForm = (template = {}) => ({
     name: template.name ?? '',
-    is_for_new_clients: template.is_for_new_clients ?? true,
+    is_for_new_patients: template.is_for_new_patients ?? true,
     needs_signature: template.needs_signature ?? false,
     is_active: template.is_active ?? true,
     fields: JSON.parse(JSON.stringify(template.fields ?? [blankField()])).map((f) => ({ ...f, help: f.help ?? '' })),
@@ -118,7 +118,7 @@ const save = () => {
                         </span>
                     </td>
                     <td class="num">{{ row.questions }}</td>
-                    <td>{{ row.is_for_new_clients ? w('To each new :person') : 'When you send it' }}</td>
+                    <td>{{ row.is_for_new_patients ? w('To each new :person') : 'When you send it' }}</td>
                     <td class="num">{{ row.waiting }}</td>
                     <td class="num">{{ row.done }}</td>
                     <td>
@@ -135,7 +135,7 @@ const save = () => {
                 </FilterField>
                 <div class="is-wide form-checks">
                     <label class="form-check form-switch">
-                        <input v-model="form.is_for_new_clients" class="form-check-input" type="checkbox" role="switch" />
+                        <input v-model="form.is_for_new_patients" class="form-check-input" type="checkbox" role="switch" />
                         <span class="form-check-label">{{ w('Send it to each new :person once their first :visit is booked') }}</span>
                     </label>
                     <label class="form-check form-switch">

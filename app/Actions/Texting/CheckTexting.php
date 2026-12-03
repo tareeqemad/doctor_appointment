@@ -5,8 +5,8 @@ namespace App\Actions\Texting;
 use App\Enums\ConnectionStatus;
 use App\Enums\NumberRegistration;
 use App\Enums\Permission;
-use App\Models\ClinicMessagingAccount;
 use App\Models\Organization;
+use App\Models\OrganizationMessagingAccount;
 use App\Models\User;
 use App\Notifications\ConnectionNeedsAttention;
 use App\Services\Sms\TwilioClient;
@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Notification;
 class CheckTexting
 {
     /** @return ?string why it can't send, or null */
-    public function handle(ClinicMessagingAccount $account): ?string
+    public function handle(OrganizationMessagingAccount $account): ?string
     {
         $account->loadMissing('phoneNumber');
         $wasOn = $account->status === ConnectionStatus::On;
@@ -53,7 +53,7 @@ class CheckTexting
     }
 
     /** On or paused, as Twilio answered: on pauses with why, paused comes back on. */
-    private function settle(ClinicMessagingAccount $account, ?string $why): void
+    private function settle(OrganizationMessagingAccount $account, ?string $why): void
     {
         $account->checked_at = now();
         if ($why !== null && $account->status === ConnectionStatus::On) {
@@ -68,7 +68,7 @@ class CheckTexting
      * The number's A2P 10DLC registration, as Twilio says now, until it is registered (then it stays so:
      * no calls every hour for an answer that doesn't change); kept as it was when Twilio can't say.
      */
-    private function checkRegistration(ClinicMessagingAccount $account): void
+    private function checkRegistration(OrganizationMessagingAccount $account): void
     {
         $number = $account->phoneNumber;
         if ($number?->provider_sid === null || $number->registration === NumberRegistration::Registered) {
@@ -83,7 +83,7 @@ class CheckTexting
     }
 
     /** Tells the clinic's admins what changed: texting paused just now, or the balance just went low. */
-    private function tellAdmins(ClinicMessagingAccount $account, bool $wasOn, ?int $balanceBefore, ?string $why): void
+    private function tellAdmins(OrganizationMessagingAccount $account, bool $wasOn, ?int $balanceBefore, ?string $why): void
     {
         $low = (int) config('services.sms.low_balance_cents');
         $justPaused = $wasOn && $account->status === ConnectionStatus::Paused;

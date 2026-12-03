@@ -8,7 +8,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Support\BlindIndex;
 use App\Support\UsPhone;
 use Illuminate\Foundation\Http\FormRequest;
@@ -99,7 +99,7 @@ class BookOnlineRequest extends FormRequest
 
                 return;
             }
-            $limit = ClinicSettings::current()->online_request_limit;
+            $limit = OrganizationSettings::current()->online_request_limit;
             $waiting = fn (callable $whose) => Appointment::where('status', AppointmentStatus::Requested)->where('starts_at', '>', now())->whereHas('patient', $whose)->count();
 
             $patient = app(FindOrRegisterPatient::class)->find($this->person());

@@ -9,9 +9,9 @@ use App\Enums\TaskStatus;
 use App\Enums\TokenPurpose;
 use App\Enums\VisitMode;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\Provider;
@@ -60,7 +60,7 @@ class TextOpenTimes
         $token = Str::random(40);
         // the patient gets the whole time to pick: counted from when the text goes (after the night, when it waits)
         $zone = ClientTime::zone($task->patient, $times->first()['location']->timezone);   // where the patient is: their night
-        $sentAt = $politely ? ClinicSettings::current()->nextTextingMoment(now(), $zone) : now();
+        $sentAt = $politely ? OrganizationSettings::current()->nextTextingMoment(now(), $zone) : now();
         $offers = DB::transaction(function () use ($task, $type, $visitMode, $times, $triedCalling, $token, $sentAt) {
             DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['slot-offers:'.tenant_id()]);
 

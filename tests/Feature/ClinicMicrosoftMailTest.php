@@ -6,8 +6,8 @@ use App\Actions\Messages\EmailPatient;
 use App\Enums\ConnectionStatus;
 use App\Enums\MailboxSignIn;
 use App\Enums\MessageStatus;
-use App\Models\ClinicEmailAccount;
 use App\Models\Organization;
+use App\Models\OrganizationEmailAccount;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Services\Mail\MailboxProviders;
@@ -65,9 +65,9 @@ class ClinicMicrosoftMailTest extends TestCase
         return $this->get('/settings/email/microsoft/callback?'.http_build_query(['state' => $asked['state'], ...$query]));
     }
 
-    private function onWithMicrosoft(array $overrides = []): ClinicEmailAccount
+    private function onWithMicrosoft(array $overrides = []): OrganizationEmailAccount
     {
-        return ClinicEmailAccount::create([
+        return OrganizationEmailAccount::create([
             'organization_id' => $this->clinic->id, 'sign_in' => 'microsoft', 'provider' => 'microsoft', 'address' => 'hello@calmmind.com', 'sender_name' => 'Calm Mind',
             'secret' => 'M.refresh-1', 'access_token' => 'eyJ.kept', 'access_token_expires_at' => now()->addHour(), 'status' => ConnectionStatus::On, 'baa_confirmed_at' => now(),
             ...$overrides,
@@ -99,7 +99,7 @@ class ClinicMicrosoftMailTest extends TestCase
 
         $this->get('/settings/email/microsoft/callback?'.http_build_query(['state' => $asked['state'], 'code' => 'M.code']))->assertSessionHas('success');
 
-        $mailbox = ClinicEmailAccount::sole();
+        $mailbox = OrganizationEmailAccount::sole();
         $this->assertSame([MailboxSignIn::Microsoft, 'hello@calmmind.com', 'M.refresh-1'], [$mailbox->sign_in, $mailbox->address, $mailbox->secret]);   // the mailbox's own address, not its sign-in name
     }
 
@@ -112,7 +112,7 @@ class ClinicMicrosoftMailTest extends TestCase
 
         $this->get('/settings/email')->assertInertia(fn (Assert $page) => $page->where('step', 'connect')
             ->where('adminConsentUrl', fn (string $url) => str_starts_with($url, 'https://login.microsoftonline.com/common/adminconsent?') && str_contains($url, 'client_id=vistora-app-id')));
-        $this->assertSame(0, ClinicEmailAccount::count());
+        $this->assertSame(0, OrganizationEmailAccount::count());
     }
 
     public function test_emails_go_through_graph_as_the_whole_message_and_the_new_refresh_token_is_kept(): void
@@ -129,7 +129,7 @@ class ClinicMicrosoftMailTest extends TestCase
         Http::assertSent(fn (Request $request) => $request->url() === self::SEND && $request->hasHeader('Authorization', 'Bearer eyJ.new') && $request->hasHeader('Content-Type', 'text/plain')
             && str_contains(base64_decode($request->body()), 'From: Calm Mind <hello@calmmind.com>'));
         Http::assertSent(fn (Request $request) => $request->url() === self::TOKEN && $request['grant_type'] === 'refresh_token' && str_contains($request['scope'], 'Mail.Send'));
-        $this->assertSame('M.refresh-2', ClinicEmailAccount::sole()->secret);   // Microsoft hands out a new one each time
+        $this->assertSame('M.refresh-2', OrganizationEmailAccount::sole()->secret);   // Microsoft hands out a new one each time
         Mail::assertNothingSent();
     }
 
@@ -141,8 +141,8 @@ class ClinicMicrosoftMailTest extends TestCase
         $email = $this->emailTheClient();
 
         $this->assertSame(MessageStatus::Failed, $email->fresh()->status);
-        $this->assertSame(ConnectionStatus::Paused, ClinicEmailAccount::sole()->status);
-        $this->assertStringContainsString('Access is denied', ClinicEmailAccount::sole()->paused_reason);
+        $this->assertSame(ConnectionStatus::Paused, OrganizationEmailAccount::sole()->status);
+        $this->assertStringContainsString('Access is denied', OrganizationEmailAccount::sole()->paused_reason);
     }
 
     public function test_graph_throttling_is_for_later(): void
@@ -153,7 +153,7 @@ class ClinicMicrosoftMailTest extends TestCase
         $email = $this->emailTheClient();
 
         $this->assertSame([MessageStatus::Queued, 1], [$email->fresh()->status, $email->fresh()->send_tries]);
-        $this->assertSame(ConnectionStatus::On, ClinicEmailAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::On, OrganizationEmailAccount::sole()->status);
     }
 
     public function test_a_wrong_recipient_fails_alone(): void
@@ -162,6 +162,6 @@ class ClinicMicrosoftMailTest extends TestCase
         Http::fake([self::SEND => Http::response(['error' => ['code' => 'ErrorInvalidRecipients', 'message' => 'At least one recipient is not valid.']], 400)]);
 
         $this->assertSame(MessageStatus::Failed, $this->emailTheClient()->fresh()->status);
-        $this->assertSame(ConnectionStatus::On, ClinicEmailAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::On, OrganizationEmailAccount::sole()->status);
     }
 }

@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
-use App\Models\ClinicSettings;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\ProgressNote;
 use App\Models\Provider;
@@ -42,7 +42,7 @@ class ProgressNotesTest extends TestCase
         $this->provider = Provider::factory()->for($this->clinic)->create(['user_id' => $this->therapist->id]);
         $this->location = Location::factory()->for($this->clinic)->create();
         $this->client = Patient::factory()->for($this->clinic)->create(['status' => 'active']);
-        $this->setClinicSettings($this->clinic, ['notes_from' => now()->subDays(30)->toDateString(), 'note_format' => 'dap']);
+        $this->setOrganizationSettings($this->clinic, ['notes_from' => now()->subDays(30)->toDateString(), 'note_format' => 'dap']);
     }
 
     private function visit(int $daysFromNow, AppointmentStatus $status = AppointmentStatus::Confirmed, ?Provider $provider = null): Appointment
@@ -161,7 +161,7 @@ class ProgressNotesTest extends TestCase
         $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->addDay()->toDateString(), 'note_due_days' => 3, 'ai_note_drafts' => false, 'version' => $version])->assertSessionHasErrors('notes_from');
         $this->patch('/settings/notes', ['note_format' => 'birp', 'notes_from' => now()->toDateString(), 'note_due_days' => 5, 'ai_note_drafts' => true, 'version' => $version])->assertSessionHas('success');
 
-        $this->assertSame('birp', ClinicSettings::for($this->clinic->id)->note_format->value);
+        $this->assertSame('birp', OrganizationSettings::for($this->clinic->id)->note_format->value);
     }
 
     public function test_a_draft_comes_from_the_providers_own_lines_without_the_clients_name_and_only_when_the_clinic_allows_it(): void
@@ -184,7 +184,7 @@ class ProgressNotesTest extends TestCase
         $summary = ['format' => 'dap', 'summary' => 'Jordan talked about stress at work; Reyes family visiting. Practiced grounding, homework the same.'];
 
         $this->postJson("/visits/{$visit->ulid}/note/draft", $summary)->assertForbidden();   // off until the clinic turns it on
-        $this->setClinicSettings($this->clinic, ['ai_note_drafts' => true]);
+        $this->setOrganizationSettings($this->clinic, ['ai_note_drafts' => true]);
         $this->get("/visits/{$visit->ulid}/note")->assertInertia(fn (Assert $page) => $page->where('aiDrafts', true));
 
         $this->postJson("/visits/{$visit->ulid}/note/draft", $summary)

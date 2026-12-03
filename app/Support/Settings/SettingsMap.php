@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Route;
  * anything (each page has its own controller and form request). A page with no route yet shows as
  * "Coming soon", so the shape of Settings is visible before the feature exists.
  *
- * Add a setting: a column on clinic_settings (migration), a field in its page's form request and
+ * Add a setting: a column on organization_settings (migration), a field in its page's form request and
  * page, and its words here so search finds it.
  */
 final class SettingsMap

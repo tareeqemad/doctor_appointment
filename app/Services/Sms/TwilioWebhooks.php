@@ -2,7 +2,7 @@
 
 namespace App\Services\Sms;
 
-use App\Models\ClinicMessagingAccount;
+use App\Models\OrganizationMessagingAccount;
 use App\Support\BlindIndex;
 use Illuminate\Http\Request;
 
@@ -21,7 +21,7 @@ final class TwilioWebhooks implements SmsWebhooks
 
     public function isGenuine(Request $request): bool
     {
-        $account = ClinicMessagingAccount::where('organization_id', tenant_id())->first();
+        $account = OrganizationMessagingAccount::where('organization_id', tenant_id())->first();
         $kind = $request->routeIs('api.sms.twilio.status') ? 'status' : 'inbound';
 
         return $account !== null && hash_equals(self::sign($account->auth_token, self::url($kind), $request->post()), (string) $request->header('X-Twilio-Signature'));

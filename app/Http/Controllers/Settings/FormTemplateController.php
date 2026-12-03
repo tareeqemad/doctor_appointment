@@ -43,7 +43,7 @@ class FormTemplateController extends Controller
             ]),
             'figures' => fn () => [
                 ['label' => 'Forms', 'value' => FormTemplate::count()],
-                ['label' => clinic_words('Sent to new :people'), 'value' => FormTemplate::offered()->where('is_for_new_clients', true)->count(), 'tone' => 'primary'],
+                ['label' => clinic_words('Sent to new :people'), 'value' => FormTemplate::offered()->where('is_for_new_patients', true)->count(), 'tone' => 'primary'],
             ],
         ]);
     }

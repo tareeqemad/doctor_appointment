@@ -2,7 +2,7 @@
 
 namespace App\Support\Tenancy;
 
-use Illuminate\Support\Facades\DB;
+use App\Support\Database\CorePkg;
 
 /**
  * The organization the current request works for. Set once per request by
@@ -16,7 +16,7 @@ class TenantContext
     public function enter(int $organizationId): void
     {
         $this->organizationId = $organizationId;
-        DB::select('SELECT set_config(?, ?, false)', [RowLevelSecurity::SETTING, (string) $organizationId]);
+        CorePkg::enterOrganization($organizationId);
     }
 
     /**
@@ -43,6 +43,6 @@ class TenantContext
     public function leave(): void
     {
         $this->organizationId = null;
-        DB::select('SELECT set_config(?, ?, false)', [RowLevelSecurity::SETTING, '']);
+        CorePkg::enterOrganization(null);
     }
 }

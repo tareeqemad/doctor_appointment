@@ -88,7 +88,7 @@ class VisitTextsTest extends TestCase
 
     public function test_a_reminder_that_would_come_at_night_comes_the_evening_before(): void
     {
-        $this->setClinicSettings($this->clinic, ['reminder_hours' => 2]);   // the clinic is in New York; the visit's location in Denver: Denver's night counts
+        $this->setOrganizationSettings($this->clinic, ['reminder_hours' => 2]);   // the clinic is in New York; the visit's location in Denver: Denver's night counts
 
         $visit = $this->book('2027-03-03 09:00');   // 2 hours before is 7 AM, before the clinic's texting hours (8 AM to 9 PM)
 
@@ -195,7 +195,7 @@ class VisitTextsTest extends TestCase
     public function test_a_client_in_another_state_reads_their_own_time_and_is_texted_in_their_hours(): void
     {
         $this->patient->addresses()->create(['organization_id' => $this->clinic->id, 'address_type' => 'home', 'state' => 'CA', 'is_primary' => true]);
-        $this->setClinicSettings($this->clinic, ['texts_from' => '09:00']);
+        $this->setOrganizationSettings($this->clinic, ['texts_from' => '09:00']);
 
         $visit = $this->book('2027-03-03 10:00');   // 10 AM in Utah
 

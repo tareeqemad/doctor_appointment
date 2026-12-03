@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Settings;
 use App\Enums\MessageKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Messages\SaveMessageWordingRequest;
-use App\Models\ClinicSettings;
 use App\Models\MessageWording;
+use App\Models\OrganizationSettings;
 use App\Support\Messaging\MessageWords;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +23,7 @@ class MessageWordingController extends Controller
 {
     public function index(): Response
     {
-        $settings = ClinicSettings::current();
+        $settings = OrganizationSettings::current();
         $name = $settings->messageName();
 
         return Inertia::render('settings/Messages', [

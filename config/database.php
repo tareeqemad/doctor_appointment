@@ -20,11 +20,15 @@ return [
     'default' => env('DB_CONNECTION', 'sqlite'),
 
     /*
-    | Connection of the platform console (plans, subscriptions, all clinics). In production it is
-    | 'platform': a login the database admin creates with BYPASSRLS, because the console reads
-    | across clinics. Empty = the default connection (local development and tests).
+    | Three logins, three jobs (docs/DATABASE.md §2):
+    | - the default connection ('pgsql', DB_USERNAME) is the app's runtime login: a member of app_runtime,
+    |   never the owner, so row-level security keeps every clinic to its own rows;
+    | - 'migrator' (DB_MIGRATOR_USERNAME) owns the schema: migrations and seeds run as it
+    |   (AppServiceProvider switches to it for those commands). Empty = the default login;
+    | - the platform console (plans, subscriptions, all clinics) reads across clinics. In production it is
+    |   'platform': a login the database admin creates with BYPASSRLS. Locally it is the migrator.
     */
-    'platform' => env('DB_PLATFORM_CONNECTION'),
+    'platform' => env('DB_PLATFORM_CONNECTION', 'migrator'),
 
     /*
     |--------------------------------------------------------------------------
@@ -99,6 +103,20 @@ return [
             'database' => env('DB_DATABASE', 'laravel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
+            'charset' => env('DB_CHARSET', 'utf8'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+        ],
+
+        'migrator' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '5432'),
+            'database' => env('DB_DATABASE', 'laravel'),
+            'username' => env('DB_MIGRATOR_USERNAME') ?: env('DB_USERNAME', 'root'),
+            'password' => env('DB_MIGRATOR_USERNAME') ? env('DB_MIGRATOR_PASSWORD', '') : env('DB_PASSWORD', ''),
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,

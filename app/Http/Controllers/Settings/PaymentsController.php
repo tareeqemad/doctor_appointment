@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ConnectPaymentsRequest;
 use App\Http\Requests\Settings\MatchPaymentCustomerRequest;
 use App\Jobs\SyncStripeCustomers;
-use App\Models\ClinicPaymentAccount;
+use App\Models\OrganizationPaymentAccount;
 use App\Models\PaymentCustomer;
 use App\Services\Payments\StripeClient;
 use App\Services\Payments\StripeError;
@@ -27,18 +27,18 @@ class PaymentsController extends Controller
 
     public function show(): Response
     {
-        $account = ClinicPaymentAccount::first();
+        $account = OrganizationPaymentAccount::first();
 
         return Inertia::render('settings/Payments', [
             'account' => $account ? [
                 'name' => $account->account_name,
-                'id' => $account->account_id,
+                'id' => $account->external_account_id,
                 'is_live' => $account->is_live,
                 'is_syncing' => $account->isSyncing(),
                 'synced' => $account->synced_at?->diffForHumans(),
             ] : null,
             'counts' => $account ? $this->counts() : null,
-            'unmatched' => $account ? PaymentCustomer::unmatched()->orderByDesc('payment_method_id')->orderBy('id')->limit(self::UNMATCHED_SHOWN)->get()
+            'unmatched' => $account ? PaymentCustomer::unmatched()->orderByDesc('external_payment_method_id')->orderBy('id')->limit(self::UNMATCHED_SHOWN)->get()
                 ->map(fn (PaymentCustomer $customer) => ['id' => $customer->id, 'name' => $customer->name ?: 'No name in Stripe', 'email' => $customer->email, 'card' => $customer->card()]) : [],
         ]);
     }
@@ -52,8 +52,8 @@ class PaymentsController extends Controller
             throw ValidationException::withMessages(['secret_key' => $error->getMessage()]);
         }
 
-        $account = ClinicPaymentAccount::firstOrNew();
-        $account->fill(['secret_key' => $request->input('secret_key'), 'account_id' => $stripe['id'], 'account_name' => $stripe['name'], 'is_live' => $stripe['is_live']])->save();
+        $account = OrganizationPaymentAccount::firstOrNew();
+        $account->fill(['secret_key' => $request->input('secret_key'), 'external_account_id' => $stripe['id'], 'account_name' => $stripe['name'], 'is_live' => $stripe['is_live']])->save();
         $this->readCustomers($account);
 
         return back()->with('success', 'Stripe is connected. Reading your customers and their saved cards…');
@@ -62,7 +62,7 @@ class PaymentsController extends Controller
     /** Reads the customers again: new clients, new cards. */
     public function sync(): RedirectResponse
     {
-        $this->readCustomers(ClinicPaymentAccount::firstOrFail());
+        $this->readCustomers(OrganizationPaymentAccount::firstOrFail());
 
         return back()->with('success', 'Reading your customers from Stripe…');
     }
@@ -79,7 +79,7 @@ class PaymentsController extends Controller
     /** Forgets the key: no charges from Vistora. Nothing changes in Stripe; links to clients stay for when it's back. */
     public function destroy(): RedirectResponse
     {
-        ClinicPaymentAccount::firstOrFail()->delete();
+        OrganizationPaymentAccount::firstOrFail()->delete();
 
         return back()->with('success', 'Stripe disconnected: no one can charge cards from Vistora until it is connected again.');
     }
@@ -87,7 +87,7 @@ class PaymentsController extends Controller
     /** @return array{customers: int, matched: int, with_card: int, unmatched: int, ignored: int} one pass over the clinic's Stripe customers */
     private function counts(): array
     {
-        $counts = PaymentCustomer::toBase()->selectRaw('count(*) AS customers, count(patient_id) AS matched, count(*) FILTER (WHERE patient_id IS NOT NULL AND payment_method_id IS NOT NULL) AS with_card, count(*) FILTER (WHERE is_ignored) AS ignored')->first();
+        $counts = PaymentCustomer::toBase()->selectRaw('count(*) AS customers, count(patient_id) AS matched, count(*) FILTER (WHERE patient_id IS NOT NULL AND external_payment_method_id IS NOT NULL) AS with_card, count(*) FILTER (WHERE is_ignored) AS ignored')->first();
 
         return [
             'customers' => (int) $counts->customers,
@@ -98,7 +98,7 @@ class PaymentsController extends Controller
         ];
     }
 
-    private function readCustomers(ClinicPaymentAccount $account): void
+    private function readCustomers(OrganizationPaymentAccount $account): void
     {
         $account->update(['sync_started_at' => now()]);
         SyncStripeCustomers::dispatch($account->organization_id);

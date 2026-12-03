@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Database\CorePkg;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ class EnsurePlatformStaff
 
         if ($connection = config('database.platform')) {
             DB::setDefaultConnection($connection);
+            CorePkg::actAs($request->user()->id);   // the platform connection stamps authors too
         }
 
         return $next($request);

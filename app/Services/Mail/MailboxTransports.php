@@ -4,7 +4,7 @@ namespace App\Services\Mail;
 
 use App\Enums\MailboxSignIn;
 use App\Enums\SmtpSecurity;
-use App\Models\ClinicEmailAccount;
+use App\Models\OrganizationEmailAccount;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
@@ -16,7 +16,7 @@ use Symfony\Component\Mailer\Transport\TransportInterface;
  */
 class MailboxTransports
 {
-    public function for(ClinicEmailAccount $account): TransportInterface
+    public function for(OrganizationEmailAccount $account): TransportInterface
     {
         return match ($account->sign_in) {
             MailboxSignIn::Password => $this->smtp($account->smtp_host, $account->smtp_port, $account->smtp_security, $account->username, $account->secret),

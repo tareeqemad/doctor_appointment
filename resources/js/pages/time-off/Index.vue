@@ -97,7 +97,7 @@ const removeAbsence = () =>
 </script>
 
 <template>
-    <AppPage title="Time off" :breadcrumbs="[{ label: 'Administration' }]" trail>
+    <AppPage title="Time off" trail>
         <div class="timeoff-page">
             <Card v-if="visits.length" :title="w('Booked :visits on time off')" class="timeoff-visits">
                 <template #actions>

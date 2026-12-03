@@ -127,6 +127,7 @@ class ModelRelationsTest extends TestCase
 
         $this->actingAs($editor);
         $location->update(['name' => 'Main Street Clinic']);
+        $location->refresh();
 
         $this->assertSame($creator->id, $location->created_by_user_id);
         $this->assertSame($editor->id, $location->updated_by_user_id);

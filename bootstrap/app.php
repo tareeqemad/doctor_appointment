@@ -13,7 +13,9 @@ use App\Http\Middleware\ResolveSmsClinic;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Responses\ApiError;
 use App\Services\Pulse\ToolDenied;
+use App\Support\Database\DatabaseRefusal;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -64,5 +66,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Every API error in one shape (ApiError); a response a handler already built goes out as it is.
         $exceptions->render(fn (Throwable $error, Request $request) => $request->is('api/*') && ! $error instanceof HttpResponseException
             ? ApiError::response($error, $request)
+            : null);
+        // The database said no (a rule the code didn't check first): its sentence as an error toast, never a 500.
+        $exceptions->render(fn (QueryException $error, Request $request) => ($refusal = DatabaseRefusal::from($error)) !== null
+            ? back()->with('error', $refusal->message)
             : null);
     })->create();

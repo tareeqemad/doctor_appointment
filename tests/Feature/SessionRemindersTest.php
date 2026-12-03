@@ -37,7 +37,7 @@ class SessionRemindersTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2027-03-01 16:00', 'UTC'));
         $this->clinic = Organization::factory()->create(['name' => 'The Wise Mind Group']);
         $this->signInToClinic($this->clinic);
-        $this->setClinicSettings($this->clinic, ['visit_term' => 'session']);
+        $this->setOrganizationSettings($this->clinic, ['visit_term' => 'session']);
         $this->location = Location::factory()->for($this->clinic)->create(['timezone' => 'America/Denver', 'phone' => '+18015550100']);
         $this->provider = Provider::factory()->for($this->clinic)->create(['first_name' => 'Dana', 'last_name' => 'Hart', 'telehealth_url' => 'https://zoom.us/j/42']);
         $this->provider->locations()->attach($this->location->id, ['organization_id' => $this->clinic->id]);
@@ -80,7 +80,7 @@ class SessionRemindersTest extends TestCase
 
     public function test_reminders_turned_off_means_no_join_message_either(): void
     {
-        $this->setClinicSettings($this->clinic, ['reminder_hours' => 0]);
+        $this->setOrganizationSettings($this->clinic, ['reminder_hours' => 0]);
 
         $this->assertSame(0, $this->book()->reminders()->count());
     }

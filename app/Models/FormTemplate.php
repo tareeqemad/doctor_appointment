@@ -24,7 +24,7 @@ class FormTemplate extends Model
     protected function casts(): array
     {
         return [
-            'is_for_new_clients' => 'boolean',
+            'is_for_new_patients' => 'boolean',
             'is_active' => 'boolean',
         ];
     }

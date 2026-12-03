@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\Tenancy\RowLevelSecurity;
+use App\Support\Database\CorePkg;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -53,6 +53,7 @@ class ResolveOrganization
             return;
         }
 
-        DB::select('SELECT set_config(?, ?, false)', [RowLevelSecurity::SETTING, '']);
+        CorePkg::enterOrganization(null);
+        CorePkg::actAs(null);
     }
 }

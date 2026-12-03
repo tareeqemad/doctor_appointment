@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\MinorMessages;
-use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Support\BlindIndex;
 use App\Support\Patients\ClientForm;
@@ -43,7 +43,7 @@ class MinorClientsTest extends TestCase
 
     public function test_each_clinic_starts_with_the_guardian_for_a_child_and_both_for_a_teen_and_may_change_it(): void
     {
-        $settings = ClinicSettings::for($this->clinic->id);
+        $settings = OrganizationSettings::for($this->clinic->id);
         $this->assertSame([MinorMessages::Guardian, MinorMessages::Both, 12], [$settings->minor_messages_child, $settings->minor_messages_teen, $settings->teen_from_age]);
         $this->assertSame([MinorMessages::Guardian, MinorMessages::Both], [$settings->minorMessagesAt(9), $settings->minorMessagesAt(15)]);
 
@@ -51,7 +51,7 @@ class MinorClientsTest extends TestCase
         $values = $this->get('/settings/texts')->viewData('page')['props'];
         $this->patch('/settings/texts', [...$values['values'], 'minor_messages_teen' => 'client', 'teen_from_age' => 14, 'version' => $values['version']])->assertSessionHasNoErrors();
 
-        $this->assertSame([MinorMessages::Client, MinorMessages::Guardian], [ClinicSettings::for($this->clinic->id)->minorMessagesAt(15), ClinicSettings::for($this->clinic->id)->minorMessagesAt(13)]);
+        $this->assertSame([MinorMessages::Client, MinorMessages::Guardian], [OrganizationSettings::for($this->clinic->id)->minorMessagesAt(15), OrganizationSettings::for($this->clinic->id)->minorMessagesAt(13)]);
     }
 
     public function test_a_client_under_18_has_a_guardian_who_takes_only_what_they_agreed_to(): void

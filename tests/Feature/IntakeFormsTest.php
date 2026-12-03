@@ -11,13 +11,13 @@ use App\Enums\TypeAudience;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\AuditLog;
-use App\Models\ClientGroup;
 use App\Models\FormTemplate;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientAccessToken;
 use App\Models\PatientForm;
+use App\Models\PatientGroup;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
 use App\Services\SmsService;
@@ -81,7 +81,7 @@ class IntakeFormsTest extends TestCase
     {
         return [
             'name' => 'Client intake',
-            'is_for_new_clients' => true,
+            'is_for_new_patients' => true,
             'needs_signature' => true,
             'is_active' => true,
             'fields' => [
@@ -216,8 +216,8 @@ class IntakeFormsTest extends TestCase
         $intake = $this->intake();
         $sam = Patient::factory()->for($this->clinic)->create(['first_name' => 'Sam', 'status' => 'active']);
         $sam->phones->each->update(['number' => '+12125550102', 'can_receive_sms' => true]);
-        $couple = DB::transaction(fn () => ClientGroup::factory()->of($this->alex, $sam)->create());
-        $book = fn (string $at, ?ClientGroup $group = null) => $this->post('/appointments', [
+        $couple = DB::transaction(fn () => PatientGroup::factory()->of($this->alex, $sam)->create());
+        $book = fn (string $at, ?PatientGroup $group = null) => $this->post('/appointments', [
             'patient' => $this->alex->ulid, 'group' => $group?->ulid, 'type' => $group ? 'CPL' : 'THERAPY', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
             'starts_at' => CarbonImmutable::parse($at, 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
         ])->assertSessionHas('success');

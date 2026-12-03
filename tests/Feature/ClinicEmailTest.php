@@ -11,9 +11,9 @@ use App\Enums\TaskType;
 use App\Mail\PatientEmail;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\ClinicEmailAccount;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationEmailAccount;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\Provider;
@@ -135,9 +135,9 @@ class ClinicEmailTest extends TestCase
         });
     }
 
-    private function mailbox(ConnectionStatus $status = ConnectionStatus::On, array $overrides = []): ClinicEmailAccount
+    private function mailbox(ConnectionStatus $status = ConnectionStatus::On, array $overrides = []): OrganizationEmailAccount
     {
-        return ClinicEmailAccount::create([
+        return OrganizationEmailAccount::create([
             'organization_id' => $this->clinic->id, 'sign_in' => 'password', 'provider' => 'google', 'address' => 'hello@calmmind.com', 'sender_name' => 'Calm Mind',
             'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 465, 'smtp_security' => 'ssl', 'username' => 'hello@calmmind.com', 'secret' => 'app-password',
             'status' => $status, 'paused_reason' => $status === ConnectionStatus::Paused ? 'The mail server didn’t accept the password.' : null,
@@ -170,7 +170,7 @@ class ClinicEmailTest extends TestCase
 
         $this->post('/settings/email/connect', ['password' => 'abcd efgh ijkl mnop', 'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 465, 'smtp_security' => 'ssl', 'username' => 'hello@calmmind.com'])->assertSessionHasNoErrors();
 
-        $mailbox = ClinicEmailAccount::sole();
+        $mailbox = OrganizationEmailAccount::sole();
         $this->assertSame(['hello@calmmind.com', 'google', ConnectionStatus::Off, 'abcdefghijklmnop'], [$mailbox->address, $mailbox->provider, $mailbox->status, $mailbox->secret]);
         $this->assertNotSame('abcdefghijklmnop', $mailbox->getRawOriginal('secret'));   // encrypted
         $page = $this->get('/settings/email');
@@ -185,7 +185,7 @@ class ClinicEmailTest extends TestCase
 
         $this->post('/settings/email/connect', ['password' => 'nope', 'smtp_host' => 'smtp.gmail.com', 'smtp_port' => 465, 'smtp_security' => 'ssl', 'username' => 'hello@calmmind.com'])
             ->assertSessionHasErrors(['password' => 'The mail server didn’t accept the password. If 2-step sign-in is on for this mailbox, use an app password.']);
-        $this->assertSame(0, ClinicEmailAccount::count());
+        $this->assertSame(0, OrganizationEmailAccount::count());
     }
 
     public function test_a_server_out_of_reach_on_465_is_tried_with_starttls_on_587(): void
@@ -196,7 +196,7 @@ class ClinicEmailTest extends TestCase
 
         $this->post('/settings/email/connect', ['password' => 'secret', 'smtp_host' => 'mail.quietpractice.com', 'smtp_port' => 465, 'smtp_security' => 'ssl', 'username' => 'office@quietpractice.com'])->assertSessionHasNoErrors();
 
-        $this->assertSame([587, SmtpSecurity::Tls], [ClinicEmailAccount::sole()->smtp_port, ClinicEmailAccount::sole()->smtp_security]);
+        $this->assertSame([587, SmtpSecurity::Tls], [OrganizationEmailAccount::sole()->smtp_port, OrganizationEmailAccount::sole()->smtp_security]);
     }
 
     public function test_email_goes_on_after_a_test_and_the_baa_then_clients_emails_go_from_the_mailbox_with_nothing_of_vistoras(): void
@@ -210,8 +210,8 @@ class ClinicEmailTest extends TestCase
 
         $this->post('/settings/email/on', ['code' => $code[0]])->assertSessionHasErrors('has_baa');
         $this->post('/settings/email/on', ['code' => $code[0], 'has_baa' => true])->assertSessionHasNoErrors();
-        $this->assertSame(ConnectionStatus::On, ClinicEmailAccount::sole()->status);
-        $this->assertNotNull(ClinicEmailAccount::sole()->baa_confirmed_at);
+        $this->assertSame(ConnectionStatus::On, OrganizationEmailAccount::sole()->status);
+        $this->assertNotNull(OrganizationEmailAccount::sole()->baa_confirmed_at);
 
         $this->book();
 
@@ -234,7 +234,7 @@ class ClinicEmailTest extends TestCase
         preg_match('/\d{6}/', $this->server->outbox->messages()->sole()->getOriginalMessage()->getSubject(), $code);
         $this->post('/settings/email/on', ['code' => $code[0]])->assertSessionHasNoErrors();
 
-        $this->assertSame([ConnectionStatus::On, null], [ClinicEmailAccount::sole()->status, ClinicEmailAccount::sole()->baa_confirmed_at]);
+        $this->assertSame([ConnectionStatus::On, null], [OrganizationEmailAccount::sole()->status, OrganizationEmailAccount::sole()->baa_confirmed_at]);
     }
 
     public function test_until_the_mailbox_is_on_clients_emails_go_from_vistora(): void
@@ -255,7 +255,7 @@ class ClinicEmailTest extends TestCase
 
         $this->patch("/appointments/{$visit->ulid}/status", ['status' => 'cancelled', 'cancelled_by' => 'clinic', 'cancellation_reason' => constant_codes('cancellation_reasons')[0]])->assertSessionHasNoErrors();
 
-        $mailbox = ClinicEmailAccount::sole();
+        $mailbox = OrganizationEmailAccount::sole();
         $this->assertSame(ConnectionStatus::Paused, $mailbox->status);
         Notification::assertSentTo(auth()->user(), ConnectionNeedsAttention::class, fn (ConnectionNeedsAttention $mail) => $mail->route === 'settings.email');
         $this->assertSame(MessageStatus::Failed, PatientMessage::latest('id')->first()->status);
@@ -285,7 +285,7 @@ class ClinicEmailTest extends TestCase
         }
 
         $this->assertSame([MessageStatus::Failed, 2], [$email->fresh()->status, $email->fresh()->send_tries]);
-        $this->assertSame(ConnectionStatus::On, ClinicEmailAccount::sole()->status);   // busy isn't broken
+        $this->assertSame(ConnectionStatus::On, OrganizationEmailAccount::sole()->status);   // busy isn't broken
     }
 
     public function test_the_daily_check_puts_a_paused_mailbox_back_on_once_it_signs_in(): void
@@ -294,7 +294,7 @@ class ClinicEmailTest extends TestCase
 
         $this->artisan('email:check')->assertSuccessful();
 
-        $this->assertSame([ConnectionStatus::On, null], [ClinicEmailAccount::sole()->status, ClinicEmailAccount::sole()->paused_reason]);
+        $this->assertSame([ConnectionStatus::On, null], [OrganizationEmailAccount::sole()->status, OrganizationEmailAccount::sole()->paused_reason]);
     }
 
     public function test_one_email_its_server_rejects_fails_alone(): void
@@ -305,6 +305,6 @@ class ClinicEmailTest extends TestCase
         $this->book();
 
         $this->assertSame(MessageStatus::Failed, PatientMessage::sole()->status);
-        $this->assertSame(ConnectionStatus::On, ClinicEmailAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::On, OrganizationEmailAccount::sole()->status);
     }
 }

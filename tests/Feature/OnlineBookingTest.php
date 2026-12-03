@@ -228,7 +228,7 @@ class OnlineBookingTest extends TestCase
     public function test_a_person_can_only_have_a_few_requests_waiting_and_a_shared_number_a_familys_worth(): void
     {
         $this->consult->update(['approval_policy' => ApprovalPolicy::Always]);
-        $this->setClinicSettings($this->clinic, ['online_request_limit' => 1]);
+        $this->setOrganizationSettings($this->clinic, ['online_request_limit' => 1]);
         $at = fn (string $time, string $day = '2027-03-02') => CarbonImmutable::parse("{$day} {$time}", 'America/Denver')->toIso8601String();
         $this->confirmNumber();
         $proof = session(BookOnlineRequest::SESSION_KEY);   // one browser: the number stays confirmed for a while

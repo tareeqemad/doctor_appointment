@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Settings;
 
 use App\Enums\IdentityCheck;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use Illuminate\Validation\Rule;
 
 /** Settings → Caller identity. Asking less than before must be confirmed: it lowers protection against impersonation. */
@@ -13,7 +13,7 @@ class UpdateCallerIdentityRequest extends SettingsPageRequest
 
     protected function fieldRules(): array
     {
-        $current = ClinicSettings::current()->identity_check;
+        $current = OrganizationSettings::current()->identity_check;
         $isWeaker = fn () => IdentityCheck::tryFrom((string) $this->input('identity_check'))?->strength() < $current->strength();
 
         return [

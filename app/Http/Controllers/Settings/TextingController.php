@@ -12,9 +12,9 @@ use App\Http\Requests\Settings\ChooseTextingNumberRequest;
 use App\Http\Requests\Settings\ConnectTextingRequest;
 use App\Http\Requests\Settings\SendTextingTestRequest;
 use App\Http\Requests\Settings\TurnOnTextingRequest;
-use App\Models\ClinicMessagingAccount;
-use App\Models\ClinicPhoneNumber;
 use App\Models\Organization;
+use App\Models\OrganizationMessagingAccount;
+use App\Models\OrganizationPhoneNumber;
 use App\Models\PatientMessage;
 use App\Services\Sms\TwilioClient;
 use App\Services\Sms\TwilioError;
@@ -34,10 +34,10 @@ class TextingController extends Controller
 {
     public function show(Request $request): Response
     {
-        $account = ClinicMessagingAccount::with('phoneNumber', 'baaConfirmedBy:id,name')->first();
+        $account = OrganizationMessagingAccount::with('phoneNumber', 'baaConfirmedBy:id,name')->first();
         $step = match (true) {
             $account === null => 'connect',
-            $request->query('change') === 'number' || $account->phone_number_id === null => 'number',
+            $request->query('change') === 'number' || $account->organization_phone_number_id === null => 'number',
             $account->status === ConnectionStatus::Off => 'turn_on',
             default => 'on',
         };
@@ -72,9 +72,9 @@ class TextingController extends Controller
             throw ValidationException::withMessages(['auth_token' => $error->httpStatus === 401 ? "Twilio didn't accept these. Check both in Twilio Console → Account info." : $error->getMessage()]);
         }
 
-        $account = ClinicMessagingAccount::firstOrNew();
+        $account = OrganizationMessagingAccount::firstOrNew();
         if ($account->exists && $account->account_sid !== $request->input('account_sid')) {
-            $account->fill(['phone_number_id' => null, 'status' => ConnectionStatus::Off, 'paused_reason' => null, 'baa_confirmed_at' => null, 'baa_confirmed_by_user_id' => null]);
+            $account->fill(['organization_phone_number_id' => null, 'status' => ConnectionStatus::Off, 'paused_reason' => null, 'baa_confirmed_at' => null, 'baa_confirmed_by_user_id' => null]);
         }
         $account->fill([...$request->only('account_sid', 'auth_token'), 'account_name' => $twilio['name']])->save();
         $check->handle($account);   // a paused account whose token was the trouble comes back on
@@ -85,12 +85,12 @@ class TextingController extends Controller
     /** The number texts go from: its incoming texts now come to Vistora. */
     public function number(ChooseTextingNumberRequest $request): RedirectResponse
     {
-        $account = ClinicMessagingAccount::firstOrFail();
+        $account = OrganizationMessagingAccount::firstOrFail();
         $chosen = collect($this->numbers($account)['numbers'])->firstWhere('sid', $request->input('number_sid'));
         if ($chosen === null || ! $chosen['sms']) {
             throw ValidationException::withMessages(['number_sid' => "That number isn't in this Twilio account, or can't text."]);
         }
-        $owner = ClinicPhoneNumber::clinicOf($chosen['number']);
+        $owner = OrganizationPhoneNumber::clinicOf($chosen['number']);
         if ($owner !== null && $owner !== tenant_id()) {
             throw ValidationException::withMessages(['number_sid' => 'Another clinic on Vistora uses this number.']);
         }
@@ -100,8 +100,8 @@ class TextingController extends Controller
         } catch (TwilioError $error) {
             throw ValidationException::withMessages(['number_sid' => $error->getMessage()]);
         }
-        $number = ClinicPhoneNumber::updateOrCreate(['number' => $chosen['number']], ['provider_sid' => $chosen['sid'], 'can_receive_sms' => true, 'is_active' => true]);
-        $account->update(['phone_number_id' => $number->id]);
+        $number = OrganizationPhoneNumber::updateOrCreate(['number' => $chosen['number']], ['provider_sid' => $chosen['sid'], 'can_receive_sms' => true, 'is_active' => true]);
+        $account->update(['organization_phone_number_id' => $number->id]);
 
         return to_route('settings.texting')->with('success', 'Texts go from '.phone_format($chosen['number']).'. Replies come to your inbox.');
     }
@@ -109,7 +109,7 @@ class TextingController extends Controller
     /** A code to a staff mobile, from the chosen number: texting goes on only once it arrived. */
     public function test(SendTextingTestRequest $request): RedirectResponse
     {
-        $account = ClinicMessagingAccount::with('phoneNumber')->firstOrFail();
+        $account = OrganizationMessagingAccount::with('phoneNumber')->firstOrFail();
         abort_if($account->phoneNumber === null, 409, 'Choose a number first.');
         $code = TestCode::issue($request, 'texting', $request->input('phone'), 'phone');
         try {
@@ -127,8 +127,8 @@ class TextingController extends Controller
             throw ValidationException::withMessages(['code' => "That isn't the code from the test text (or it's over 10 minutes old)."]);
         }
 
-        $account = ClinicMessagingAccount::firstOrFail();
-        abort_if($account->phone_number_id === null, 409, 'Choose a number first.');
+        $account = OrganizationMessagingAccount::firstOrFail();
+        abort_if($account->organization_phone_number_id === null, 409, 'Choose a number first.');
         $account->update(['status' => ConnectionStatus::On, 'paused_reason' => null, 'baa_confirmed_at' => now(), 'baa_confirmed_by_user_id' => $request->user()->id]);
         TestCode::forget($request, 'texting');
 
@@ -138,7 +138,7 @@ class TextingController extends Controller
     /** Twilio's word now: balance, and on again once it sends. */
     public function check(CheckTexting $check): RedirectResponse
     {
-        $why = $check->handle(ClinicMessagingAccount::firstOrFail());
+        $why = $check->handle(OrganizationMessagingAccount::firstOrFail());
 
         return back()->with($why ? 'warning' : 'success', $why ?? 'Twilio sends: all good.');
     }
@@ -146,13 +146,13 @@ class TextingController extends Controller
     /** Forgets the account and its token: messages go by email or a call. Nothing changes in Twilio. */
     public function destroy(): RedirectResponse
     {
-        ClinicMessagingAccount::firstOrFail()->delete();
+        OrganizationMessagingAccount::firstOrFail()->delete();
 
         return to_route('settings.texting')->with('success', 'Twilio disconnected: messages go by email or a call until texting is on again.');
     }
 
     /** @return array{numbers: list<array{sid: string, number: string, label: string, sms: bool}>, error: ?string} */
-    private function numbers(ClinicMessagingAccount $account): array
+    private function numbers(OrganizationMessagingAccount $account): array
     {
         try {
             return ['numbers' => collect(TwilioClient::for($account)->numbers())->map(fn (array $number) => [...$number, 'label' => phone_format($number['number'])])->all(), 'error' => null];

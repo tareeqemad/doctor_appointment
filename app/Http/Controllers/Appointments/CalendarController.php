@@ -12,8 +12,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\AppointmentAttendee;
 use App\Models\AppointmentType;
-use App\Models\ClinicSettings;
 use App\Models\Location;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientForm;
 use App\Models\Provider;
@@ -63,7 +63,7 @@ class CalendarController extends Controller
         $shown = $view === 'week' ? collect([$provider])->filter() : $providers;
 
         $appointments = Appointment::query()
-            ->with('patient.primaryPhone', 'clientGroup.members', 'attendees.patient', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
+            ->with('patient.primaryPhone', 'patientGroup.members', 'attendees.patient', 'appointmentType', 'series.appointments:id,appointment_series_id,starts_at', 'note:id,appointment_id,signed_at')
             ->where('location_id', $location->id)
             ->whereIn('provider_id', $shown->pluck('id'))
             ->where('starts_at', '>=', $days->first()->utc())
@@ -78,7 +78,7 @@ class CalendarController extends Controller
 
         // where each held visit's note stands, for whoever writes notes: signed, a draft, or still to write
         $writesNotes = $request->user()->can('notes.write');
-        $notesFrom = ClinicSettings::current()->notes_from;
+        $notesFrom = OrganizationSettings::current()->notes_from;
         $noteOf = fn (Appointment $visit) => match (true) {
             ! $writesNotes => null,
             $visit->note?->signed_at !== null => 'signed',
@@ -129,10 +129,10 @@ class CalendarController extends Controller
                 'patient' => $appointment->shownAs()['name'],
                 // privacy mode shows these instead of the name (the screen may be seen by others)
                 'initials' => $appointment->shownAs()['initials'],
-                'together' => $appointment->clientGroup?->kind->label(),   // a couple or family session
-                'group_ulid' => $appointment->clientGroup?->ulid,
+                'together' => $appointment->patientGroup?->kind->label(),   // a couple or family session
+                'group_ulid' => $appointment->patientGroup?->ulid,
                 // who is in it, and whether they came (a held session with others marks each person)
-                'people' => $appointment->clientGroup ? $appointment->attendees->map(fn (AppointmentAttendee $person) => [
+                'people' => $appointment->patientGroup ? $appointment->attendees->map(fn (AppointmentAttendee $person) => [
                     'ulid' => $person->patient->ulid,
                     'name' => $person->patient->full_name,
                     'attendance' => $person->attendance->value,
@@ -175,7 +175,7 @@ class CalendarController extends Controller
             'cancellationReasons' => fn () => constants('cancellation_reasons'),
             'cancelledBy' => enum_options(CancellationParty::class),
             'canBook' => $request->user()->can('appointments.book'),
-            'lateCancel' => ['hours' => ClinicSettings::current()->late_cancel_hours, 'policy' => ClinicSettings::current()->late_cancel_policy],
+            'lateCancel' => ['hours' => OrganizationSettings::current()->late_cancel_hours, 'policy' => OrganizationSettings::current()->late_cancel_policy],
             // "Book visit" from a chart or the inbox: the booking opens with this client picked
             'bookFor' => $this->bookFor($request),
         ]);
@@ -268,7 +268,7 @@ class CalendarController extends Controller
     private function bookFor(Request $request): ?array
     {
         $client = $request->user()->can('appointments.book') && $request->filled('book')
-            ? Patient::with('primaryProvider', 'latestVisit.appointmentType', 'clientGroups.members', 'clientGroups.latestSession.appointmentType')->where('ulid', (string) $request->query('book'))->first()
+            ? Patient::with('primaryProvider', 'latestVisit.appointmentType', 'patientGroups.members', 'patientGroups.latestSession.appointmentType')->where('ulid', (string) $request->query('book'))->first()
             : null;
 
         // from a couple's or family's card: that group comes picked (the page keeps it only if they're in it)

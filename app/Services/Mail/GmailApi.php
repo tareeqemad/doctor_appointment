@@ -3,7 +3,7 @@
 namespace App\Services\Mail;
 
 use App\Enums\MailboxSignIn;
-use App\Models\ClinicEmailAccount;
+use App\Models\OrganizationEmailAccount;
 
 /** A clinic's Gmail (Google Workspace or a Gmail account), signed in with Google (services.google). */
 class GmailApi extends OAuthMailbox
@@ -58,7 +58,7 @@ class GmailApi extends OAuthMailbox
         return $claims['email'];
     }
 
-    public function send(ClinicEmailAccount $account, string $mime): string
+    public function send(OrganizationEmailAccount $account, string $mime): string
     {
         $raw = rtrim(strtr(base64_encode($mime), '+/', '-_'), '=');
         $response = $this->sendWith($account, fn ($http) => $http->post(self::SEND, ['raw' => $raw]));

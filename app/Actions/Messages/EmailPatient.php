@@ -7,7 +7,7 @@ use App\Enums\Direction;
 use App\Enums\MessageAuthor;
 use App\Enums\MessageStatus;
 use App\Mail\PatientEmail;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientContact;
 use App\Models\PatientMessage;
@@ -33,7 +33,7 @@ class EmailPatient
     /** `$to`: a guardian of the client, emailed about the client (MessagePatient chose them, and the notice says who it's about). */
     public function handle(Patient $patient, PatientNotice $notice, bool $politely = false, bool $mustReach = false, ?string $timezone = null, ?PatientContact $to = null): PatientMessage
     {
-        $sendAt = $politely ? ClinicSettings::for($patient->organization_id)->nextTextingMoment(now(), $timezone) : now();
+        $sendAt = $politely ? OrganizationSettings::for($patient->organization_id)->nextTextingMoment(now(), $timezone) : now();
         $message = PatientMessage::create([
             'organization_id' => $patient->organization_id,
             'patient_id' => $patient->id,

@@ -56,7 +56,6 @@ class ReadImportFile
                     'source_row_number' => $line,
                     'raw_data' => Crypt::encryptString(json_encode(array_combine($headers, array_pad(array_slice($cells, 0, count($headers)), count($headers), '')))),
                     'status' => ImportRowStatus::Pending->value,
-                    'created_by_user_id' => auth()->id(), 'updated_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now(),
                 ];
                 if (count($batch) === self::BATCH) {
                     DB::table('data_import_rows')->insert($batch);

@@ -2,6 +2,11 @@
 
 The rules every module in this project follows. When in doubt, copy how an existing module does it.
 
+## 0. How to change code (from gfc's rules)
+
+- **Change what was asked.** Say first which files change and why; an improvement on the side is its own change. Before launch, cleanup the user asks for is allowed in place (see §3a-db).
+- **Messages to patients only through the texting and email services** (`App\Services\Sms`, `App\Services\Mail`); try them on your own number. Staging keeps `SMS_DRIVER=log`.
+
 ## 1. Naming
 
 | Thing | Rule | Example |
@@ -70,7 +75,7 @@ docs/                      architecture & conventions
 - **Model**: relationships, `casts()`, query scopes. No HTTP, no side effects.
   - Tenant-owned → `use BelongsToOrganization` (queries see only the current organization, new rows get it automatically). Public id → `use HasPublicUlid`.
   - `protected $guarded = ['id'];` (we only ever pass `$request->validated()`).
-  - Every model uses `RecordsAuthors` (fills `created_by_user_id` / `updated_by_user_id`; times come from the database). Never add a column that repeats the row's author or creation time.
+  - Every model uses `RecordsAuthors` (the `createdBy` / `updatedBy` relations). The database fills the authors and the times (`Stamps::on`), so code never passes them; a just-saved model shows them after `refresh()`. Never add a column that repeats the row's author or creation time.
   - Patient-file and appointment models also use `RecordsAuditTrail` (create / change / delete go to the HIPAA audit trail). Any other access to patient data that matters (a search, an export, a view of one chart) calls `RecordAuditEvent` in the controller.
   - A pivot table with data or authors gets a Pivot model, used through `->using()`.
   - Every column with a fixed set of values is cast to its enum (`AppointmentStatus`, `Actor`, `MoveDirection`, …); encrypted columns use `encrypted` / `encrypted:array`.
@@ -80,6 +85,24 @@ docs/                      architecture & conventions
 - **Enum**: labels, colours and allowed transitions of a status live in the enum, not in Vue.
 - **Resource**: the exact fields a page or the API needs. Props are sent to the browser as JSON, so never pass a whole model.
 - **Vue page**: displays props and sends forms. No business rules; formatting is done on the server (dates as `m/d/Y`, money, phone).
+
+## 3a-db. The database: packages, one name per thing
+
+The rules behind docs/DATABASE.md §2–3, for every new table, column, function and query. `DatabaseDesignRulesTest` (the schema) and `BackendConventionsTest` (the PHP) fail when one is broken.
+
+- **One migration per table**, named after it. A change to a table goes in that table's own migration while we are before launch (no patch migrations); `migrate:fresh` rebuilds.
+- **Names**: the person receiving care is a `patient`, the tenant an `organization`, in tables, columns, models and code (the screens may say "client" and "clinic"). A column ending in `_id` is a foreign key; an id from another system starts with `external_` (or `stripe_`).
+- **Every tenant table**: `$table->tenant()`, children through `$table->tenantForeignId()` (composite key), `RowLevelSecurity::enable()`, `Stamps::on()`, and `$table->auditColumns()` when people edit it.
+- **Database functions live in a package**, a schema named `{area}_pkg` (`core_pkg` for what every area uses), created in the migration of the table they belong to, called by their full name, `SET search_path = public` on every PL/pgSQL or `SECURITY DEFINER` one.
+- **PHP calls a package only through its wrapper class** in `App\Support\Database` (`CorePkg::lookupName()`): one class per package, one static method per function. A new callable function gets its method there.
+- **The session says who and where, never a parameter**: `CorePkg::enterOrganization()` (the clinic) and `CorePkg::actAs()` (the user) are the only code that set them; functions, triggers and policies read `core_pkg.current_organization_id()` / `core_pkg.current_user_id()`.
+- **The database stamps rows**: `created_at`, `updated_at`, `created_by_user_id`, `updated_by_user_id` are never written by PHP. Who did a specific thing (`signed_by_user_id`, `approved_by_user_id`) is part of that event's data and is set by its Action.
+- **Eloquent for CRUD, a package for what must hold whoever writes**: guards, work that must happen in the same statement, lookups before the clinic is known, and heavy reports (`reports_pkg`, through a wrapper).
+- **Function names say what they do** (as gfc's `TABLE_GET_NAME`): a trigger function is `{table}_{what it guarantees}` with the table's own (plural) name (`appointments_type_fits`); a value function says what it returns (`attendance_for`, `blocked_range`, `lookup_name`, `tenant_for_api_token`). Parameters are `p_{name}`.
+- **The database explains itself** (gfc's catalog, inside Postgres): every table has `$table->comment()`, every column that needs a word has `->comment()` (not a `//`), every package function has `COMMENT ON FUNCTION`. A buyer opening the database in any tool reads what each part is for.
+- **A refusal from the database has an `ERRCODE`** and a sentence a person understands: `23514` a rule (check), `23503` a wrong reference, `23P01` an overlap. `DatabaseRefusal` turns it into an error toast (screens) or a 409 (API) with that sentence, never a 500.
+- **Parameters are named `p_{what}`** (`p_list`, `p_code`), so a parameter never reads like a column.
+- **The app works as its runtime login**, where RLS applies; only migrations and seeds run as the owner (docs/DATABASE.md §2). A query that must see every clinic goes through a `SECURITY DEFINER` package function or the platform connection, never through the owner login.
 
 ## 3a. Nothing hardcoded
 
@@ -156,7 +179,7 @@ Use `get_data` for small JSON calls inside a page (a look-up, options for a sele
 - Sidebar links are normal links (full page load, so the active item is always right). Inside a module, use Inertia `<Link>` and `useForm`.
 - Every page starts with `<AppPage title breadcrumbs>`: browser title, page header, flash messages.
 - Shared props (every page): `errors`, `flash`. Keep the list short; it ships with every response. (`settingsNav` is sent on Settings routes only.)
-- **Settings** (`/settings`): a home (setup checklist, how each page is set), its own menu and search (`App\Support\Settings\SettingsMap`), one page per subject in `<SettingsLayout>` with `<SettingsSection>`s, a `<SaveBar>` that shows only on a change, and `<SettingsHistory>`. To add a setting: a typed column on `clinic_settings` (default and CHECK in the migration), its field in the page's `SettingsPageRequest` (`FIELDS` + rules) and page, its words in `SettingsMap` so search finds it, and an `effect` line saying when a change applies. Read it with `ClinicSettings::current()` (or `::for($organizationId)` where the clinic is explicit). Pages save through `SaveSettings`: only their own fields, refused if someone saved the same page meanwhile, with a value history. Anything that weakens protection asks for a confirmation; a phone that must work (crisis alerts) is saved only after a test text reached it.
+- **Settings** (`/settings`): a home (setup checklist, how each page is set), its own menu and search (`App\Support\Settings\SettingsMap`), one page per subject in `<SettingsLayout>` with `<SettingsSection>`s, a `<SaveBar>` that shows only on a change, and `<SettingsHistory>`. To add a setting: a typed column on `organization_settings` (default and CHECK in the migration), its field in the page's `SettingsPageRequest` (`FIELDS` + rules) and page, its words in `SettingsMap` so search finds it, and an `effect` line saying when a change applies. Read it with `OrganizationSettings::current()` (or `::for($organizationId)` where the clinic is explicit). Pages save through `SaveSettings`: only their own fields, refused if someone saved the same page meanwhile, with a value history. Anything that weakens protection asks for a confirmation; a phone that must work (crisis alerts) is saved only after a test text reached it.
 - Styles: Bootstrap (grid, utilities, dropdowns, form controls), built by Vite from `resources/css/bootstrap.scss` with only the parts and utility groups we use (a class from a part not imported there does not exist: import the part or add the utility group there first), plus our own `resources/css/app.css`, which is the whole look. It holds only `@import`s, in cascade order: `base/` (tokens, light/dark, type, tones), `shell/` (the frame), `components/` (one file per component or family), `pages/` (one per page or area); the build makes one stylesheet of them. Put a rule in the file of the component or page it styles, add a new file at its place in the list, and delete rules a change leaves unused (`UnusedCssTest` fails on a class used nowhere). No admin-theme stylesheet. Theme Bootstrap components through their CSS variables (`--bs-btn-*`), not `!important`; `!important` is only for third-party widgets (flatpickr) and Bootstrap utilities that use it themselves.
 - Imports use the `@` alias for `resources/js` (`import Card from '@/components/Card.vue'`).
 - Icons: Tabler (`ti ti-*`) in pages, from `@tabler/icons` (pinned version). The `tabler-icons` plugin in `vite.config.js` builds CSS for only the names the code uses (Vue, Blade, PHP); an unknown name fails the build, so pick names from `node_modules/@tabler/icons/icons`. The shell (header) uses the line icons of `<x-icon name="…">` (one stroke weight, crisp at any size); add a new one there.
@@ -196,7 +219,7 @@ Design rules (see the header of `resources/css/app.css`):
 - Tables are the main way to read data: number columns are `{ label, numeric: true }` and their cells `class="num"` (right-aligned, tabular figures); the row's name is `cell-main`, a second line `cell-sub`. Status is `<StatusBadge>` (dot + label).
 - Headline numbers: `<div class="kpi-row">` of `<KpiTile label value delta trend hint>` (a delta always names its period). One `hero-figure` at most per page.
 - Buttons: always `<ActionButton action="…">` (search, save, restore, enable, confirm, check-in, complete, add, clear, cancel, close, edit, open, copy, download, renew, move-up, move-down, previous, next, today, delete, suspend, disable, no-show, cancel-visit). The action fixes the colour and icon: blue = do/confirm, green = add, grey = secondary, red = remove/switch off. Need a new action? Add it to `ACTIONS` in `components/ActionButton.vue`, never a hand-made `.btn` in a page.
-- Breadcrumbs: pass the page's parents to `<AppPage :breadcrumbs>` (`{ label, url }`, or `{ label }` for a section such as Settings); `<Breadcrumbs>` draws home › parents › this page. The sidebar menu comes from `config/navigation.php` through `App\Support\Navigation` (only built and permitted entries).
+- Breadcrumbs: pass the page's parents to `<AppPage :breadcrumbs>` (`{ label, url }`, or `{ label }` for a section such as Settings); `<Breadcrumbs>` draws home › parents › this page, on every page inside the app (a top page shows home › this page). A parent is a page or a menu dropdown (:Visits, :People), never a menu category (Main, Administration). The sidebar menu comes from `config/navigation.php` through `App\Support\Navigation` (only built and permitted entries).
 - Card and modal headers: the title (and actions) only, no description; put context in the body (`<p class="form-note">`).
 - Dropdowns: a list that comes from the database and grows (plans, providers, payers, clinics) or has more than ~7 options is a `<SearchSelect>` (searchable, the select2 role; Choices.js from `public/theme/libs`). Short fixed lists (statuses, time zones) stay a plain `<select class="form-select">`.
 - Charts: `components/charts` (`ColumnChart`, `BarList`, `Meter`, `Sparkline`). Each chart has a title, a legend from two series up, a tooltip on hover/focus and a table view; series colours are `--series-1` / `--series-2` only. Two measures with different units get two charts, never two axes.
@@ -257,5 +280,6 @@ Backend rules:
 ## 6. Quality gates
 
 - Format: `vendor/bin/pint`
-- Tests: PHPUnit (`php artisan test`). Every Action and every API endpoint has a feature test, including a cross-tenant isolation test.
+- Tests: PHPUnit (`php artisan test --parallel --processes=2`). Every Action and every API endpoint has a feature test, including a cross-tenant isolation test.
+- Rule tests that must stay green: `DatabaseDesignRulesTest` (schema), `BackendConventionsTest` (PHP and the packages), `FrontendConventionsTest` (Vue), `ModelRelationsTest` (models against the schema).
 - Commits: small, one concern each, imperative message (`Add appointment booking action`).

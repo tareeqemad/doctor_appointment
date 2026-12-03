@@ -6,7 +6,7 @@ use App\Actions\Messages\ChangeEmailConsent;
 use App\Actions\Messages\ChangeTextConsent;
 use App\Enums\MinorMessages;
 use App\Enums\SexAtBirth;
-use App\Models\ClinicSettings;
+use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientContact;
 use App\Models\PatientPhone;
@@ -56,7 +56,7 @@ final class ClientForm
             // a client under 18: who their messages go to, as the clinic sets it for their age (the form shows it as the default)
             'minorChoices' => MinorMessages::options(),
             'adultAge' => Patient::ADULT_AGE,
-            'minorDefaults' => ['child' => ClinicSettings::current()->minor_messages_child->value, 'teen' => ClinicSettings::current()->minor_messages_teen->value, 'teen_from_age' => ClinicSettings::current()->teen_from_age],
+            'minorDefaults' => ['child' => OrganizationSettings::current()->minor_messages_child->value, 'teen' => OrganizationSettings::current()->minor_messages_teen->value, 'teen_from_age' => OrganizationSettings::current()->teen_from_age],
             'textsDisclosure' => ChangeTextConsent::STAFF_DISCLOSURE,
             'emailDisclosure' => ChangeEmailConsent::DISCLOSURE,
         ];

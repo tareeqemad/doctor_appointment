@@ -11,16 +11,22 @@ use App\Models\User;
 use App\Services\Sms\SignedJsonWebhooks;
 use App\Services\Sms\SmsWebhooks;
 use App\Services\Sms\TwilioWebhooks;
+use App\Support\Database\CorePkg;
 use App\Support\Tenancy\TenantBlueprint;
 use App\Support\Tenancy\TenantContext;
 use App\Support\WaitingWork;
 use App\View\Composers\ShellComposer;
+use Illuminate\Auth\Events\Authenticated;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -73,9 +79,24 @@ class AppServiceProvider extends ServiceProvider
         'sms-webhook' => 600,   // a provider posts from a few addresses, for every clinic
     ];
 
+    /** Commands besides migrate* that build or fill the schema, so they run as its owner. */
+    private const SCHEMA_COMMANDS = ['db:seed', 'db:wipe', 'schema:dump'];
+
     public function boot(): void
     {
         Blueprint::mixin(new TenantBlueprint);
+
+        // The database knows who is acting (core_pkg.current_user_id) and stamps authors from it.
+        Event::listen(Authenticated::class, fn (Authenticated $event) => CorePkg::actAs((int) $event->user->getAuthIdentifier()));
+        Event::listen(Logout::class, fn () => CorePkg::actAs(null));
+
+        // The app works as its runtime login (RLS applies); building the schema and seeding it is the owner's
+        // job, so those commands switch to the migrator connection (config/database.php).
+        Event::listen(CommandStarting::class, function (CommandStarting $event): void {
+            if (str_starts_with((string) $event->command, 'migrate') || in_array($event->command, self::SCHEMA_COMMANDS, true)) {
+                DB::setDefaultConnection('migrator');
+            }
+        });
 
         // behind the host's proxy: the client's own address and scheme; on a real server every link is https
         if (filled(config('app.trusted_proxies'))) {
@@ -109,7 +130,7 @@ class AppServiceProvider extends ServiceProvider
         View::composer(['components.layouts.app.header', 'components.layouts.app.sidebar'], ShellComposer::class);
         // How the clinic's screens speak and what they show (clinic_words(), patient_id_line()), read once per request.
         $this->app->scoped('clinic.display', function () {
-            $settings = tenant_id() !== null ? Models\ClinicSettings::current() : null;
+            $settings = tenant_id() !== null ? Models\OrganizationSettings::current() : null;
 
             return [
                 // the clinic's words for :person / :people and :visit / :visits
@@ -151,15 +172,15 @@ class AppServiceProvider extends ServiceProvider
             'appointment_stage_change' => Models\AppointmentStageChange::class,
             'appointment_type' => Models\AppointmentType::class,
             'appointment_type_provider' => Models\AppointmentTypeProvider::class,
-            'client_group' => Models\ClientGroup::class,
-            'client_group_member' => Models\ClientGroupMember::class,
+            'patient_group' => Models\PatientGroup::class,
+            'patient_group_member' => Models\PatientGroupMember::class,
             'audit_log' => Models\AuditLog::class,
-            'clinic_settings' => Models\ClinicSettings::class,
-            'client_payment' => Models\ClientPayment::class,
-            'clinic_messaging_account' => Models\ClinicMessagingAccount::class,
-            'clinic_email_account' => Models\ClinicEmailAccount::class,
-            'clinic_payment_account' => Models\ClinicPaymentAccount::class,
-            'clinic_phone_number' => Models\ClinicPhoneNumber::class,
+            'organization_settings' => Models\OrganizationSettings::class,
+            'patient_payment' => Models\PatientPayment::class,
+            'organization_messaging_account' => Models\OrganizationMessagingAccount::class,
+            'organization_email_account' => Models\OrganizationEmailAccount::class,
+            'organization_payment_account' => Models\OrganizationPaymentAccount::class,
+            'organization_phone_number' => Models\OrganizationPhoneNumber::class,
             'constant' => Models\Constant::class,
             'constant_detail' => Models\ConstantDetail::class,
             'data_import' => Models\DataImport::class,

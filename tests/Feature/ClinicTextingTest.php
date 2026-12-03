@@ -8,9 +8,9 @@ use App\Enums\ConnectionStatus;
 use App\Enums\MessageStatus;
 use App\Enums\NumberRegistration;
 use App\Enums\TaskType;
-use App\Models\ClinicMessagingAccount;
-use App\Models\ClinicPhoneNumber;
 use App\Models\Organization;
+use App\Models\OrganizationMessagingAccount;
+use App\Models\OrganizationPhoneNumber;
 use App\Models\Patient;
 use App\Models\PatientMessage;
 use App\Models\Task;
@@ -76,11 +76,11 @@ class ClinicTextingTest extends TestCase
         ], $overrides));
     }
 
-    private function connected(ConnectionStatus $status = ConnectionStatus::On): ClinicMessagingAccount
+    private function connected(ConnectionStatus $status = ConnectionStatus::On): OrganizationMessagingAccount
     {
-        $number = ClinicPhoneNumber::create(['organization_id' => $this->clinic->id, 'number' => '+18015550100', 'provider_sid' => self::NUMBER_SID]);
+        $number = OrganizationPhoneNumber::create(['organization_id' => $this->clinic->id, 'number' => '+18015550100', 'provider_sid' => self::NUMBER_SID]);
 
-        return ClinicMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN, 'phone_number_id' => $number->id, 'status' => $status, 'paused_reason' => $status === ConnectionStatus::Paused ? 'Balance' : null, 'baa_confirmed_at' => now()]);
+        return OrganizationMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN, 'organization_phone_number_id' => $number->id, 'status' => $status, 'paused_reason' => $status === ConnectionStatus::Paused ? 'Balance' : null, 'baa_confirmed_at' => now()]);
     }
 
     public function test_until_texting_is_on_no_one_is_texted_and_what_must_reach_them_becomes_a_call(): void
@@ -98,7 +98,7 @@ class ClinicTextingTest extends TestCase
 
         $this->post('/settings/texting/connect', ['account_sid' => self::SID, 'auth_token' => self::TOKEN])->assertSessionHasErrors(['auth_token' => "Twilio didn't accept these. Check both in Twilio Console → Account info."]);
         $this->post('/settings/texting/connect', ['account_sid' => self::SID, 'auth_token' => self::TOKEN])->assertSessionHas('success', 'Connected to Calm Mind LLC.');
-        $this->assertSame(self::TOKEN, ClinicMessagingAccount::sole()->auth_token);
+        $this->assertSame(self::TOKEN, OrganizationMessagingAccount::sole()->auth_token);
 
         $this->get('/settings/texting')->assertInertia(fn (Assert $page) => $page->where('step', 'number')->where('account.sid', 'AC…cdef')->missing('account.auth_token')
             ->where('numbers.numbers.0.label', '(801) 555-0100'));
@@ -113,7 +113,7 @@ class ClinicTextingTest extends TestCase
         $this->post('/settings/texting/on', ['code' => $code[1]])->assertSessionHasErrors('has_baa');
         $this->post('/settings/texting/on', ['code' => '000000', 'has_baa' => true])->assertSessionHasErrors('code');
         $this->post('/settings/texting/on', ['code' => $code[1], 'has_baa' => true])->assertSessionHas('success');
-        $this->assertSame(ConnectionStatus::On, ClinicMessagingAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::On, OrganizationMessagingAccount::sole()->status);
         $this->assertNotNull($this->client->reachablePhone());
     }
 
@@ -131,14 +131,14 @@ class ClinicTextingTest extends TestCase
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/Messages.json') && $request['From'] === '+18015550100' && $request['StatusCallback'] === 'https://app.vistora.test/api/sms/twilio/status');
 
         $this->assertSame(MessageStatus::Failed, app(TextPatient::class)->handle($this->client, 'Calm Mind: another.')->status);
-        $this->assertSame([ConnectionStatus::Paused, "Twilio didn't accept the Account SID and Auth Token."], [ClinicMessagingAccount::sole()->status, ClinicMessagingAccount::sole()->paused_reason]);
+        $this->assertSame([ConnectionStatus::Paused, "Twilio didn't accept the Account SID and Auth Token."], [OrganizationMessagingAccount::sole()->status, OrganizationMessagingAccount::sole()->paused_reason]);
         $this->assertNull($this->client->reachablePhone());   // email or a call meanwhile
         Notification::assertSentTo(auth()->user(), ConnectionNeedsAttention::class, fn (ConnectionNeedsAttention $mail) => $mail->headline === 'texting is paused');
 
         $this->post('/settings/texting/check')->assertSessionHas('success');
-        $this->assertSame(ConnectionStatus::On, ClinicMessagingAccount::sole()->status);
-        $this->assertSame(4218, ClinicMessagingAccount::sole()->balance_cents);
-        $this->assertSame(NumberRegistration::Registered, ClinicPhoneNumber::sole()->registration);
+        $this->assertSame(ConnectionStatus::On, OrganizationMessagingAccount::sole()->status);
+        $this->assertSame(4218, OrganizationMessagingAccount::sole()->balance_cents);
+        $this->assertSame(NumberRegistration::Registered, OrganizationPhoneNumber::sole()->registration);
     }
 
     public function test_the_admins_hear_once_when_the_balance_runs_low(): void
@@ -151,7 +151,7 @@ class ClinicTextingTest extends TestCase
         $this->artisan('texting:check')->assertSuccessful();   // still low: not told again
 
         Notification::assertSentToTimes(auth()->user(), ConnectionNeedsAttention::class, 1);
-        $this->assertSame(ConnectionStatus::On, ClinicMessagingAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::On, OrganizationMessagingAccount::sole()->status);
     }
 
     public function test_a_number_not_registered_for_business_texting_says_so(): void
@@ -167,7 +167,7 @@ class ClinicTextingTest extends TestCase
 
     public function test_a_crisis_reaches_the_admins_by_email_when_it_cant_be_texted(): void
     {
-        $this->setClinicSettings($this->clinic, ['urgent_alert_phone' => '+18015550111']);
+        $this->setOrganizationSettings($this->clinic, ['urgent_alert_phone' => '+18015550111']);
         Notification::fake();
         Http::fake();
 
@@ -183,7 +183,7 @@ class ClinicTextingTest extends TestCase
         $this->twilio([self::API.'/Balance.json' => Http::response(['balance' => '0.00', 'currency' => 'USD'])]);
 
         $this->post('/settings/texting/check')->assertSessionHas('warning', 'The Twilio balance ran out: add funds in Twilio.');
-        $this->assertSame(ConnectionStatus::Paused, ClinicMessagingAccount::sole()->status);
+        $this->assertSame(ConnectionStatus::Paused, OrganizationMessagingAccount::sole()->status);
     }
 
     public function test_twilio_posts_are_signed_with_the_clinics_own_token(): void
@@ -206,12 +206,12 @@ class ClinicTextingTest extends TestCase
 
     public function test_a_number_whose_messaging_service_keeps_its_texts_is_refused_with_the_setting_to_change(): void
     {
-        ClinicMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN]);
+        OrganizationMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN]);
         $this->twilio([self::MESSAGING.'/Services?*' => Http::response(['services' => [['sid' => self::SERVICE_SID, 'friendly_name' => 'Calm Mind texts', 'use_inbound_webhook_on_number' => false]]])]);
 
         $this->post('/settings/texting/number', ['number_sid' => self::NUMBER_SID])
             ->assertSessionHasErrors(['number_sid' => 'This number is in the Messaging Service "Calm Mind texts", which keeps incoming texts to itself. In Twilio → Messaging → Services → Calm Mind texts → Integration, choose "Defer to sender\'s webhook", then choose the number here again.']);
-        $this->assertNull(ClinicMessagingAccount::sole()->phone_number_id);
+        $this->assertNull(OrganizationMessagingAccount::sole()->organization_phone_number_id);
     }
 
     public function test_twilio_answers_stop_itself_and_a_number_it_stopped_is_stopped_here_too(): void
@@ -233,8 +233,8 @@ class ClinicTextingTest extends TestCase
     public function test_a_number_another_clinic_uses_cant_be_chosen(): void
     {
         $other = Organization::factory()->create();
-        ClinicPhoneNumber::create(['organization_id' => $other->id, 'number' => '+18015550100']);
-        ClinicMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN]);
+        OrganizationPhoneNumber::create(['organization_id' => $other->id, 'number' => '+18015550100']);
+        OrganizationMessagingAccount::create(['organization_id' => $this->clinic->id, 'account_sid' => self::SID, 'auth_token' => self::TOKEN]);
         $this->twilio();
 
         $this->post('/settings/texting/number', ['number_sid' => self::NUMBER_SID])->assertSessionHasErrors(['number_sid' => 'Another clinic on Vistora uses this number.']);
