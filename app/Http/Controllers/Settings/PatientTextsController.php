@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\Settings\SaveSettings;
 use App\Enums\MessageKind;
 use App\Enums\MessagePrivacy;
+use App\Enums\MinorMessages;
 use App\Enums\TextKeyword;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdatePatientTextsRequest;
@@ -26,7 +27,8 @@ class PatientTextsController extends Controller
         // each level as a client would read it, from the words the messages are made of
         [$booked, $reminder, $name] = [MessageWords::for(MessageKind::Booked, tenant_id()), MessageWords::for(MessageKind::Reminder, tenant_id()), ClinicSettings::current()->messageName()];
 
-        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['message_privacy' => 'What messages say', 'message_name' => 'Name messages start with', 'reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a :person\'s text'], [
+        return $this->settingsPage('settings/Texts', ClinicSettings::current(), UpdatePatientTextsRequest::FIELDS, ['message_privacy' => 'What messages say', 'message_name' => 'Name messages start with', 'reminder_hours' => 'Reminder before each visit (hours)', 'texts_from' => 'Texts on its own from', 'texts_until' => 'Texts on its own until', 'pulse_answers_texts' => 'Pulse answers texts', 'text_reply' => 'Reply to a :person\'s text', 'minor_messages_child' => 'Messages about a child', 'minor_messages_teen' => 'Messages about a teen', 'teen_from_age' => 'A teen from age'], [
+            'minorChoices' => MinorMessages::options(),
             'clinic' => Organization::current()->name,
             'privacyLevels' => collect(MessagePrivacy::options())->map(fn (array $level) => [
                 ...$level,

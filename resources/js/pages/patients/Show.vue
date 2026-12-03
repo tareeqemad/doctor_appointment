@@ -70,6 +70,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
 <template>
     <AppPage :title="patient.name" :subtitle="identity" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]">
         <template #actions>
+            <StatusBadge v-if="patient.minor" :status="patient.minor" />
             <StatusBadge :status="patient.status" />
             <template v-if="canEdit">
                 <ActionButton action="edit" size="sm" subtle :disabled="opening" @click="editDetails">Edit details</ActionButton>

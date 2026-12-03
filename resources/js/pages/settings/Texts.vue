@@ -21,6 +21,7 @@ const props = defineProps({
     pulseNeedsRules: Boolean,
     keywords: Object,
     privacyLevels: Array,
+    minorChoices: Array,
 });
 
 const { form, save } = useSettingsForm(props, '/settings/texts');
@@ -32,6 +33,8 @@ const show = (field, value) => {
     if (field === 'pulse_answers_texts') return value ? 'on' : 'off';
     if (field === 'message_privacy') return props.privacyLevels.find((l) => l.value === value)?.label ?? value;
     if (field === 'message_name') return value || clinic;
+    if (field === 'teen_from_age') return `${value}`;
+    if (field.startsWith('minor_messages')) return props.minorChoices.find((c) => c.value === value)?.label ?? value;
     return clock(value);
 };
 /** The examples come from the server with the saved name: shown with the name being typed. */
@@ -94,6 +97,28 @@ const example = computed(() => (chosen.value ? named(chosen.value.reminder) : ''
                 <figcaption>{{ w('What the :person gets') }}</figcaption>
                 <p class="message-bubble">{{ example }}</p>
             </figure>
+        </SettingsSection>
+
+        <SettingsSection
+            :title="w(':People under 18')"
+            :description="w('Who gets the messages about a :person under 18: their guardian, both, or them alone. A teen may consent to their own care in some states. Each :person\'s chart can say otherwise.')"
+            effect="Applies to every message from now on. Guardians get messages only once they agreed to them."
+        >
+            <div class="form-grid">
+                <FilterField label="A child (under the teen age)" for="minorChild" :error="form.errors.minor_messages_child" class="is-wide">
+                    <select id="minorChild" v-model="form.minor_messages_child" class="form-select">
+                        <option v-for="choice in minorChoices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+                    </select>
+                </FilterField>
+                <FilterField label="A teen" for="minorTeen" :error="form.errors.minor_messages_teen" class="is-wide">
+                    <select id="minorTeen" v-model="form.minor_messages_teen" class="form-select">
+                        <option v-for="choice in minorChoices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+                    </select>
+                </FilterField>
+                <FilterField label="A teen from age" for="minorTeenAge" :error="form.errors.teen_from_age">
+                    <input id="minorTeenAge" v-model.number="form.teen_from_age" type="number" min="10" max="17" class="form-control" :class="{ 'is-invalid': form.errors.teen_from_age }" />
+                </FilterField>
+            </div>
         </SettingsSection>
 
         <SettingsSection

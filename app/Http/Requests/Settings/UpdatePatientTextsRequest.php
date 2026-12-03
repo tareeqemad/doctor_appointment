@@ -3,13 +3,14 @@
 namespace App\Http\Requests\Settings;
 
 use App\Enums\MessagePrivacy;
+use App\Enums\MinorMessages;
 use App\Http\Controllers\Settings\PatientTextsController;
 use Illuminate\Validation\Rule;
 
 /** Settings → Patient texts. */
 class UpdatePatientTextsRequest extends SettingsPageRequest
 {
-    public const FIELDS = ['message_privacy', 'message_name', 'reminder_hours', 'texts_from', 'texts_until', 'pulse_answers_texts', 'text_reply'];
+    public const FIELDS = ['message_privacy', 'message_name', 'reminder_hours', 'texts_from', 'texts_until', 'pulse_answers_texts', 'text_reply', 'minor_messages_child', 'minor_messages_teen', 'teen_from_age'];
 
     protected function fieldRules(): array
     {
@@ -25,6 +26,9 @@ class UpdatePatientTextsRequest extends SettingsPageRequest
                 }
             }],
             'text_reply' => ['nullable', 'string', 'max:300'],
+            'minor_messages_child' => ['required', Rule::enum(MinorMessages::class)],
+            'minor_messages_teen' => ['required', Rule::enum(MinorMessages::class)],
+            'teen_from_age' => ['required', 'integer', 'between:10,17'],
         ];
     }
 

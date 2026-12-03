@@ -90,6 +90,19 @@ const saveReferral = () => referral.patch(url('referral'), { ...options, onSucce
                 </dd>
             </template>
 
+            <template v-for="guardian in patient.guardians" :key="guardian.name">
+                <dt>Guardian</dt>
+                <dd>
+                    {{ guardian.name }}<small class="text-muted"> · {{ guardian.relationship }}</small>
+                    <a v-if="guardian.phone" :href="`tel:${guardian.phone}`" class="plain-link d-block">{{ guardian.phone }}</a>
+                    <span v-if="guardian.email" class="chart-wrap d-block">{{ guardian.email }}</span>
+                    <small class="d-block text-muted">{{ guardian.reached_by ? `Takes the clinic's ${guardian.reached_by}` : 'Agreed to no texts or emails' }}</small>
+                </dd>
+            </template>
+            <template v-if="patient.minor_messages">
+                <dt>Messages go to</dt>
+                <dd>{{ patient.minor_messages }}</dd>
+            </template>
             <template v-if="patient.address">
                 <dt>Home</dt>
                 <dd>{{ patient.address }}</dd>

@@ -26,6 +26,7 @@ use App\Models\FormTemplate;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\PatientConsent;
+use App\Models\PatientContact;
 use App\Models\PatientEmail;
 use App\Models\PatientForm;
 use App\Models\PatientMessage;
@@ -125,6 +126,16 @@ final class PatientChart
             'language' => $chart->preferred_language === 'en' ? null : constant_name('languages', $chart->preferred_language),   // English goes without saying
             'address' => $this->address(),
             'emergency' => $this->emergencyContact(),
+            // under 18: who acts for them, and who their messages go to
+            'minor' => $chart->isMinor() ? ['value' => 'minor', 'label' => 'Under '.Patient::ADULT_AGE, 'color' => 'warning'] : null,
+            'minor_messages' => $chart->isMinor() ? $chart->minorMessages()->label().($chart->minor_messages ? '' : " (the clinic's way)") : null,
+            'guardians' => $chart->guardians()->get()->map(fn (PatientContact $guardian) => [
+                'name' => $guardian->full_name,
+                'relationship' => constant_name('contact_relationships', $guardian->relationship),
+                'phone' => $guardian->phone ? phone_format($guardian->phone) : null,
+                'email' => $guardian->email,
+                'reached_by' => collect([$guardian->takesTexts() ? 'texts' : null, $guardian->takesEmails() ? 'emails' : null])->filter()->join(' and ') ?: null,
+            ]),
             'status' => badge($chart->status),
             'provider' => $chart->primaryProvider?->display_name,
             'since' => $chart->created_at->format('M j, Y'),
@@ -152,7 +163,7 @@ final class PatientChart
     /** @return ?array{name: string, relationship: ?string, phone: ?string} who to call in an emergency */
     private function emergencyContact(): ?array
     {
-        $contact = $this->chart->contacts()->where('is_emergency_contact', true)->first();
+        $contact = $this->chart->contacts()->where('is_emergency_contact', true)->where('is_guardian', false)->first();
 
         return $contact ? [
             'name' => $contact->full_name,

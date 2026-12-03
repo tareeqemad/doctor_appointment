@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\IdentityCheck;
 use App\Enums\MessagePrivacy;
+use App\Enums\MinorMessages;
 use App\Enums\NoteFormat;
 use App\Enums\PeopleTerm;
 use App\Enums\UnansweredRequest;
@@ -36,6 +37,9 @@ use RuntimeException;
  * @property ?string $late_cancel_policy
  * @property int $reminder_hours
  * @property MessagePrivacy $message_privacy
+ * @property MinorMessages $minor_messages_child
+ * @property MinorMessages $minor_messages_teen
+ * @property int $teen_from_age
  * @property ?string $message_name
  * @property ?string $urgent_alert_phone
  * @property IdentityCheck $identity_check
@@ -98,6 +102,12 @@ class ClinicSettings extends Model
         return $this->message_name ?: Organization::findOrFail($this->organization_id)->name;
     }
 
+    /** Who a client under 18 of this age gets messages through, unless their chart says otherwise. */
+    public function minorMessagesAt(int $age): MinorMessages
+    {
+        return $age < $this->teen_from_age ? $this->minor_messages_child : $this->minor_messages_teen;
+    }
+
     /** The clinic the request works in. */
     public static function current(): self
     {
@@ -128,6 +138,9 @@ class ClinicSettings extends Model
             'show_mrn' => 'boolean',
             'reminder_hours' => 'integer',
             'message_privacy' => MessagePrivacy::class,
+            'minor_messages_child' => MinorMessages::class,
+            'minor_messages_teen' => MinorMessages::class,
+            'teen_from_age' => 'integer',
             'identity_check' => IdentityCheck::class,
             'show_caller_name' => 'boolean',
             'approval_window_hours' => 'integer',

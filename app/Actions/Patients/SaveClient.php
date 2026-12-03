@@ -29,13 +29,14 @@ class SaveClient
             $isNew = $patient === null;
             $patient ??= new Patient(['mrn' => Mrn::next(), 'preferred_contact_channel' => Channel::Sms]);
             $patient->fill([
-                ...array_intersect_key($details, array_flip(['first_name', 'middle_name', 'last_name', 'preferred_name', 'pronouns', 'date_of_birth', 'sex_at_birth', 'gender_identity', 'preferred_language'])),
+                ...array_intersect_key($details, array_flip(['first_name', 'middle_name', 'last_name', 'preferred_name', 'pronouns', 'date_of_birth', 'sex_at_birth', 'gender_identity', 'preferred_language', 'minor_messages'])),
                 'primary_provider_id' => $details['provider'] ? Provider::where('ulid', $details['provider'])->value('id') : null,
             ])->save();
 
             $this->keepPhones($patient, $details['phones'], (int) $details['main']);
             $this->keepAddress($patient, $details['address'] ?? []);
             $this->keepEmergencyContact($patient, $details['emergency'] ?? []);
+            $this->keepGuardians($patient, $details['guardians'] ?? []);
             if ($isNew && filled($details['email'] ?? null)) {
                 ($details['email_agreed'] ?? false)
                     ? $this->emailConsent->agree($patient, $details['email'], insteadOfTexts: false)
@@ -87,17 +88,43 @@ class SaveClient
         ])->save();
     }
 
+    /**
+     * Their guardians, in order: each keeps when they agreed to texts or emails while their number or
+     * address stays; agreeing anew (or with a new number or address) is recorded as of now.
+     *
+     * @param  list<array{name: string, relationship: string, phone: ?string, email: ?string, texts: bool, emails: bool}>  $guardians
+     */
+    private function keepGuardians(Patient $patient, array $guardians): void
+    {
+        $kept = $patient->guardians()->get();
+        $kept->slice(count($guardians))->each->delete();
+
+        foreach ($guardians as $i => $row) {
+            $guardian = $kept->get($i) ?? $patient->contacts()->make(['is_guardian' => true]);
+            $samePhone = $guardian->phone === $row['phone'];
+            $sameEmail = $guardian->email === $row['email'];
+            $guardian->fill([
+                'full_name' => $row['name'],
+                'relationship' => $row['relationship'],
+                'phone' => $row['phone'],
+                'email' => $row['email'],
+                'texts_agreed_at' => $row['texts'] ? ($samePhone ? $guardian->texts_agreed_at ?? now() : now()) : null,
+                'emails_agreed_at' => $row['emails'] ? ($sameEmail ? $guardian->emails_agreed_at ?? now() : now()) : null,
+            ])->save();
+        }
+    }
+
     /** @param  array<string, ?string>  $contact */
     private function keepEmergencyContact(Patient $patient, array $contact): void
     {
-        $emergency = $patient->contacts()->where('is_emergency_contact', true)->first();
+        $emergency = $patient->contacts()->where('is_emergency_contact', true)->where('is_guardian', false)->first();
         if (blank($contact['name'] ?? null)) {
             $emergency?->delete();
 
             return;
         }
 
-        ($emergency ?? $patient->contacts()->make(['is_emergency_contact' => true]))->fill([
+        ($emergency ?? $patient->contacts()->make(['is_emergency_contact' => true, 'is_guardian' => false]))->fill([
             'full_name' => $contact['name'],
             'relationship' => $contact['relationship'],
             'phone' => $contact['phone'] ?? null,

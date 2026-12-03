@@ -4,8 +4,11 @@ namespace App\Support\Patients;
 
 use App\Actions\Messages\ChangeEmailConsent;
 use App\Actions\Messages\ChangeTextConsent;
+use App\Enums\MinorMessages;
 use App\Enums\SexAtBirth;
+use App\Models\ClinicSettings;
 use App\Models\Patient;
+use App\Models\PatientContact;
 use App\Models\PatientPhone;
 use App\Models\Provider;
 
@@ -34,7 +37,7 @@ final class ClientForm
             'genderIdentities' => $keep($options['genderIdentities'], 'gender_identities', [$values['gender_identity']]),
             'languages' => $keep($options['languages'], 'languages', [$values['preferred_language']]),
             'phoneTypes' => $keep($options['phoneTypes'], 'phone_types', array_column($values['phones'], 'type')),
-            'relationships' => $keep($options['relationships'], 'contact_relationships', [$values['emergency']['relationship']]),
+            'relationships' => $keep($options['relationships'], 'contact_relationships', [$values['emergency']['relationship'], ...array_column($values['guardians'], 'relationship')]),
         ];
     }
 
@@ -50,6 +53,10 @@ final class ClientForm
             'states' => collect(config('ui.us_states'))->map(fn (string $name, string $code) => ['value' => $code, 'label' => $name])->values()->all(),
             'providers' => Provider::options(),
             'pronouns' => ['she/her', 'he/him', 'they/them'],   // suggestions; they say their own
+            // a client under 18: who their messages go to, as the clinic sets it for their age (the form shows it as the default)
+            'minorChoices' => MinorMessages::options(),
+            'adultAge' => Patient::ADULT_AGE,
+            'minorDefaults' => ['child' => ClinicSettings::current()->minor_messages_child->value, 'teen' => ClinicSettings::current()->minor_messages_teen->value, 'teen_from_age' => ClinicSettings::current()->teen_from_age],
             'textsDisclosure' => ChangeTextConsent::STAFF_DISCLOSURE,
             'emailDisclosure' => ChangeEmailConsent::DISCLOSURE,
         ];
@@ -85,7 +92,7 @@ final class ClientForm
     {
         $patient->loadMissing('phones', 'primaryProvider');
         $home = $patient->addresses()->where('is_primary', true)->first();
-        $emergency = $patient->contacts()->where('is_emergency_contact', true)->first();
+        $emergency = $patient->contacts()->where('is_emergency_contact', true)->where('is_guardian', false)->first();
         $phones = $patient->phones->sortByDesc('is_primary')->values();
 
         return [
@@ -103,6 +110,15 @@ final class ClientForm
             'main' => 0,
             'address' => ['line1' => $home?->address_line1 ?? '', 'line2' => $home?->address_line2 ?? '', 'city' => $home?->city ?? '', 'state' => $home?->state ?? '', 'postal_code' => $home?->postal_code ?? ''],
             'emergency' => ['name' => $emergency?->full_name ?? '', 'relationship' => $emergency?->relationship ?? '', 'phone' => $emergency?->phone ? phone_format($emergency->phone) : ''],
+            'guardians' => $patient->guardians()->get()->map(fn (PatientContact $guardian) => [
+                'name' => $guardian->full_name,
+                'relationship' => $guardian->relationship,
+                'phone' => $guardian->phone ? phone_format($guardian->phone) : '',
+                'email' => $guardian->email ?? '',
+                'texts' => $guardian->texts_agreed_at !== null,
+                'emails' => $guardian->emails_agreed_at !== null,
+            ])->all(),
+            'minor_messages' => $patient->minor_messages?->value ?? '',
         ];
     }
 }

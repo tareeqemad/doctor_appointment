@@ -45,6 +45,8 @@ const details = useForm(
         main: 0,
         address: { line1: '', line2: '', city: '', state: '', postal_code: '' },
         emergency: { name: '', relationship: '', phone: '' },
+        guardians: [],
+        minor_messages: '',
         email: '',
         email_agreed: false,
         confirm_new: false,
@@ -59,6 +61,24 @@ function removePhone(index) {
 /** The numbers that agreed to texts already: the wording is read to a number agreeing now. */
 const digits = (number) => String(number ?? '').replace(/\D/g, '').slice(-10);
 const agreedBefore = new Set((props.form.values?.phones ?? []).filter((phone) => phone.texts).map((phone) => digits(phone.number)));
+// ── under 18: their guardians, and who their messages go to ──
+const age = computed(() => {
+    if (!details.date_of_birth) return null;
+    const born = new Date(`${details.date_of_birth}T00:00`);
+    const today = new Date();
+    return today.getFullYear() - born.getFullYear() - (today < new Date(today.getFullYear(), born.getMonth(), born.getDate()) ? 1 : 0);
+});
+const isMinor = computed(() => age.value !== null && age.value < props.form.adultAge);
+const blankGuardian = () => ({ name: '', relationship: props.form.relationships.find((r) => r.value === 'parent')?.value ?? '', phone: '', email: '', texts: false, emails: false });
+watch(isMinor, (minor) => minor && !details.guardians.length && details.guardians.push(blankGuardian()), { immediate: true });
+const clinicWay = computed(() => {
+    const defaults = props.form.minorDefaults;
+    const value = age.value !== null && age.value < defaults.teen_from_age ? defaults.child : defaults.teen;
+    return props.form.minorChoices.find((choice) => choice.value === value)?.label;
+});
+const guardianTexts = computed(() => details.guardians.some((guardian) => guardian.texts));
+const guardianEmails = computed(() => details.guardians.some((guardian) => guardian.emails));
+
 const asksTexts = computed(() => details.phones.some((phone) => phone.texts && !agreedBefore.has(digits(phone.number))));
 
 // ── a new client: the charts they may already have, looked up as name, birth date and numbers are typed ──
@@ -197,6 +217,47 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
                         <small class="d-block text-muted">Read or show them this first: “{{ form.emailDisclosure }}”</small>
                     </span>
                 </label>
+            </template>
+
+            <template v-if="isMinor">
+                <h3 class="form-section-title">{{ w('Under 18: their guardian') }}</h3>
+                <div v-for="(guardian, index) in details.guardians" :key="index" class="is-wide client-guardian">
+                    <FilterField label="Name" :for="`guardianName${index}`" :error="details.errors[`guardians.${index}.name`]">
+                        <input :id="`guardianName${index}`" v-model="guardian.name" class="form-control" :class="{ 'is-invalid': details.errors[`guardians.${index}.name`] }" maxlength="150" autocomplete="off" />
+                    </FilterField>
+                    <FilterField label="Relationship" :for="`guardianRelation${index}`" :error="details.errors[`guardians.${index}.relationship`]">
+                        <select :id="`guardianRelation${index}`" v-model="guardian.relationship" class="form-select" :class="{ 'is-invalid': details.errors[`guardians.${index}.relationship`] }">
+                            <option v-for="relationship in form.relationships" :key="relationship.value" :value="relationship.value">{{ relationship.label }}</option>
+                        </select>
+                    </FilterField>
+                    <FilterField label="Phone" :for="`guardianPhone${index}`" :error="details.errors[`guardians.${index}.phone`]">
+                        <input :id="`guardianPhone${index}`" v-model="guardian.phone" class="form-control" :class="{ 'is-invalid': details.errors[`guardians.${index}.phone`] }" inputmode="tel" autocomplete="off" />
+                    </FilterField>
+                    <FilterField label="Email" :for="`guardianEmail${index}`" :error="details.errors[`guardians.${index}.email`]">
+                        <input :id="`guardianEmail${index}`" v-model="guardian.email" type="email" class="form-control" :class="{ 'is-invalid': details.errors[`guardians.${index}.email`] }" maxlength="254" autocomplete="off" />
+                    </FilterField>
+                    <div class="client-guardian-consent">
+                        <label class="form-check">
+                            <input v-model="guardian.texts" type="checkbox" class="form-check-input" />
+                            <span class="form-check-label">Agreed to texts</span>
+                        </label>
+                        <label class="form-check">
+                            <input v-model="guardian.emails" type="checkbox" class="form-check-input" />
+                            <span class="form-check-label">Agreed to emails</span>
+                        </label>
+                        <ActionButton v-if="details.guardians.length > 1" action="delete" size="sm" icon-only subtle :label="`Remove guardian ${index + 1}`" @click="details.guardians.splice(index, 1)" />
+                    </div>
+                </div>
+                <small v-if="details.errors.guardians" class="invalid-feedback d-block is-wide">{{ details.errors.guardians }}</small>
+                <button v-if="details.guardians.length < 2" type="button" class="plain-link client-add is-wide" @click="details.guardians.push(blankGuardian())"><i class="ti ti-plus" aria-hidden="true"></i> Another guardian</button>
+                <p v-if="guardianTexts" class="form-note is-wide"><i class="ti ti-info-circle" aria-hidden="true"></i> Before a guardian agrees to texts, read or show them this: “{{ form.textsDisclosure }}”</p>
+                <p v-if="guardianEmails" class="form-note is-wide"><i class="ti ti-info-circle" aria-hidden="true"></i> Before a guardian agrees to emails, read or show them this: “{{ form.emailDisclosure }}”</p>
+                <FilterField :label="w('Messages about them go to')" for="clientMinorMessages" :error="details.errors.minor_messages" class="is-wide">
+                    <select id="clientMinorMessages" v-model="details.minor_messages" class="form-select">
+                        <option value="">The clinic's way for their age: {{ clinicWay }}</option>
+                        <option v-for="choice in form.minorChoices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+                    </select>
+                </FilterField>
             </template>
 
             <h3 class="form-section-title">Home address (optional)</h3>

@@ -3,8 +3,11 @@
 namespace App\Http\Requests\Patients;
 
 use App\Actions\Messages\ChangeTextConsent;
+use App\Enums\MinorMessages;
 use App\Enums\SexAtBirth;
+use App\Models\Patient;
 use App\Support\BlindIndex;
+use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -58,6 +61,16 @@ class SaveClientRequest extends FormRequest
             'emergency.relationship' => ['nullable', 'required_with:emergency.name', $listed('contact_relationships', ...($client?->contacts()->pluck('relationship')->all() ?? []))],
             'emergency.phone' => ['nullable', 'string', 'regex:/^\+1\d{10}$/'],
 
+            // a client under 18: who acts for them, and who their messages go to
+            'guardians' => ['array', 'max:2'],
+            'guardians.*.name' => ['required', 'string', 'max:150'],
+            'guardians.*.relationship' => ['required', $listed('contact_relationships', ...($client?->guardians()->pluck('relationship')->all() ?? []))],
+            'guardians.*.phone' => ['nullable', 'string', 'regex:/^\+1\d{10}$/'],
+            'guardians.*.email' => ['nullable', 'email:rfc', 'max:254'],
+            'guardians.*.texts' => ['boolean'],
+            'guardians.*.emails' => ['boolean'],
+            'minor_messages' => ['nullable', Rule::enum(MinorMessages::class)],
+
             'email' => $isNew ? ['nullable', 'email:rfc', 'max:254'] : ['prohibited'],   // after that, on the chart, with their agreement
             'email_agreed' => ['boolean'],
             'confirm_new' => ['boolean'],
@@ -72,6 +85,8 @@ class SaveClientRequest extends FormRequest
             'phones.*.number.regex' => 'A 10-digit US number.',
             'phones.*.number.distinct' => 'This number is here twice.',
             'emergency.phone.regex' => 'A 10-digit US number.',
+            'guardians.*.phone.regex' => 'A 10-digit US number.',
+            'guardians.*.name.required' => 'Their guardian\'s name.',
             'emergency.name.required_with' => 'Whose number is it?',
             'emergency.relationship.required_with' => 'How are they related?',
             'date_of_birth.before_or_equal' => 'A date of birth can’t be in the future.',
@@ -85,10 +100,27 @@ class SaveClientRequest extends FormRequest
         return ['date_of_birth' => 'date of birth', 'emergency.relationship' => 'relationship'];
     }
 
-    /** A number that texted STOP takes texts again only when it texts START: staff can't turn it back on. */
+    /**
+     * A number that texted STOP takes texts again only when it texts START: staff can't turn it back on.
+     * A client under 18 has a guardian, who agrees to texts or emails only where there's a number or
+     * an address for them.
+     */
     public function after(): array
     {
         return [function (Validator $validator) {
+            $birth = rescue(fn () => Carbon::createFromFormat('!Y-m-d', (string) $this->input('date_of_birth')), report: false);
+            if ($birth && $birth->age < Patient::ADULT_AGE && blank($this->input('guardians'))) {
+                $validator->errors()->add('guardians', 'Add their guardian: a client under 18 has one.');
+            }
+            foreach ((array) $this->input('guardians') as $i => $guardian) {
+                if (($guardian['texts'] ?? false) && blank($guardian['phone'] ?? null)) {
+                    $validator->errors()->add("guardians.{$i}.phone", 'Their number, for the texts they agreed to.');
+                }
+                if (($guardian['emails'] ?? false) && blank($guardian['email'] ?? null)) {
+                    $validator->errors()->add("guardians.{$i}.email", 'Their email, for the emails they agreed to.');
+                }
+            }
+
             $organizationId = tenant_id();
             foreach ((array) $this->input('phones') as $i => $phone) {
                 $agrees = filter_var($phone['texts'] ?? false, FILTER_VALIDATE_BOOLEAN);
@@ -113,6 +145,15 @@ class SaveClientRequest extends FormRequest
             'phones' => collect((array) $this->input('phones'))->map(fn ($row) => [...(array) $row, 'number' => $phone($row['number'] ?? null)])->values()->all(),
             'address' => array_map($trim, (array) $this->input('address')),
             'emergency' => [...array_map($trim, (array) $this->input('emergency')), 'phone' => $phone($this->input('emergency.phone'))],
+            'guardians' => collect((array) $this->input('guardians'))->map(fn ($row) => [
+                ...(array) $row,
+                'name' => $trim($row['name'] ?? null),
+                'phone' => $phone($row['phone'] ?? null),
+                'email' => $trim($row['email'] ?? null) ? mb_strtolower($trim($row['email'])) : null,
+                'texts' => filter_var($row['texts'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'emails' => filter_var($row['emails'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ])->values()->all(),
+            'minor_messages' => $trim($this->input('minor_messages')),
             'email' => $trim($this->input('email')) ? mb_strtolower($trim($this->input('email'))) : null,
         ]);
     }

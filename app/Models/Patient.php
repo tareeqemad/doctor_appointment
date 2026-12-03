@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Attendance;
 use App\Enums\Channel;
 use App\Enums\MessagePrivacy;
+use App\Enums\MinorMessages;
 use App\Enums\PatientStatus;
 use App\Enums\SexAtBirth;
 use App\Enums\TaskType;
@@ -31,6 +32,9 @@ class Patient extends Model
     /** @use HasFactory<PatientFactory> */
     use BelongsToOrganization, Filterable, HasFactory, HasPublicUlid, RecordsAuditTrail, RecordsAuthors, SoftDeletes;
 
+    /** The age a client acts for themselves: under it, their guardians come in (MinorMessages). */
+    public const ADULT_AGE = 18;
+
     protected $guarded = ['id'];
 
     /** The database's default, on a new chart before it is read back: a chart made a moment ago is active. */
@@ -41,6 +45,7 @@ class Patient extends Model
         return [
             'preferred_contact_channel' => Channel::class,
             'message_privacy' => MessagePrivacy::class,
+            'minor_messages' => MinorMessages::class,
             'date_of_birth' => 'date',
             'sex_at_birth' => SexAtBirth::class,
             'status' => PatientStatus::class,
@@ -135,6 +140,24 @@ class Patient extends Model
     public function contacts(): HasMany
     {
         return $this->hasMany(PatientContact::class);
+    }
+
+    /** @return HasMany<PatientContact, $this> who acts for a client under 18, the first added first */
+    public function guardians(): HasMany
+    {
+        return $this->contacts()->where('is_guardian', true)->orderBy('id');
+    }
+
+    /** Under 18 today. */
+    public function isMinor(): bool
+    {
+        return $this->date_of_birth !== null && $this->age < self::ADULT_AGE;
+    }
+
+    /** Who a minor's messages go to: their chart's choice, else their clinic's for their age; null for an adult (to them). */
+    public function minorMessages(): ?MinorMessages
+    {
+        return $this->isMinor() ? $this->minor_messages ?? ClinicSettings::for($this->organization_id)->minorMessagesAt($this->age) : null;
     }
 
     /** @return HasMany<PatientDocument, $this> */
