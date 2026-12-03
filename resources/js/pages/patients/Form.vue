@@ -15,7 +15,7 @@ const print = () => window.print();
 </script>
 
 <template>
-    <AppPage :title="form.name" :subtitle="`Sent ${form.completed}`" :breadcrumbs="[{ label: w(':People'), url: '/patients' }, { label: patient.name, url: `/patients/${patient.ulid}` }]">
+    <AppPage :title="form.name" :subtitle="`Sent ${form.completed}`" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: '/patients' }, { label: patient.name, url: `/patients/${patient.ulid}` }]">
         <div class="row g-3">
             <div class="col-xl-8">
                 <Card title="Answers">

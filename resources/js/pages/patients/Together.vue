@@ -52,7 +52,7 @@ const sessionLine = (session) => [!sameWhat.value && session.what, !sameWith.val
 </script>
 
 <template>
-    <AppPage :title="group.name" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]">
+    <AppPage :title="group.name" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: '/patients' }]">
         <div class="row g-3">
             <div class="col-xl-4">
                 <Card :title="group.name">

@@ -89,7 +89,7 @@ const save = () => {
 
 <template>
     <AppPage title="Providers">
-        <Card class="index-card" flush>
+        <Card class="index-card" title="Providers" flush>
             <template #actions>
                 <ActionButton action="add" @click="open()">New provider</ActionButton>
             </template>

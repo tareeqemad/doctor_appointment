@@ -38,16 +38,14 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 </script>
 
 <template>
-    <AppPage :title="w(':People')">
-        <template v-if="canAdd" #actions>
-            <ActionButton action="add" size="sm" :disabled="opening" @click="addClient">{{ w('New :person') }}</ActionButton>
-        </template>
-        <Card class="index-card" flush>
-            <template v-if="possibleDuplicates" #actions>
-                <Link href="/patients/duplicates" class="plain-link"
+    <AppPage :title="w('All :people')" :breadcrumbs="[{ label: w(':People') }]">
+        <Card class="index-card" :title="w('All :people')" flush>
+            <template v-if="possibleDuplicates || canAdd" #actions>
+                <Link v-if="possibleDuplicates" href="/patients/duplicates" class="plain-link"
                     ><i class="ti ti-copy" aria-hidden="true"></i> {{ possibleDuplicates > 50 ? '50+' : possibleDuplicates }} possible duplicate
                     {{ possibleDuplicates === 1 ? 'chart' : 'charts' }}</Link
                 >
+                <ActionButton v-if="canAdd" action="add" size="sm" :disabled="opening" @click="addClient">{{ w('New :person') }}</ActionButton>
             </template>
             <IndexFilters :filters="filters">
                 <FilterField label="Search" for="filterSearch" :error="filters.form.errors.search">

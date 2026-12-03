@@ -25,14 +25,13 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
 
 <template>
     <AppPage title="Notes">
-        <template v-if="providers.length > 1" #actions>
-            <select class="form-select notes-provider" aria-label="Whose notes" :value="provider" @change="pickProvider($event.target.value)">
-                <option value="all">Everyone's notes</option>
-                <option v-for="p in providers" :key="p.value" :value="p.value">{{ p.label }}</option>
-            </select>
-        </template>
-
         <Card class="index-card" :title="total ? `${total} ${total === 1 ? 'note' : 'notes'} to write` : 'Notes to write'" flush>
+            <template v-if="providers.length > 1" #actions>
+                <select class="form-select notes-provider" aria-label="Whose notes" :value="provider" @change="pickProvider($event.target.value)">
+                    <option value="all">Everyone's notes</option>
+                    <option v-for="p in providers" :key="p.value" :value="p.value">{{ p.label }}</option>
+                </select>
+            </template>
             <!-- :key restarts the infinite scroll for each provider -->
             <IndexTable
                 :key="provider"

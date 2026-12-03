@@ -77,13 +77,7 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
 </script>
 
 <template>
-    <AppPage title="Journey" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]">
-        <template v-if="providers.length > 1" #actions>
-            <select class="form-select journey-provider" :aria-label="w('Whose :people')" :value="provider ?? ''" @change="pickProvider($event.target.value)">
-                <option value="">{{ w('Everyone\'s :people') }}</option>
-                <option v-for="p in providers" :key="p.value" :value="p.value">{{ p.label }}</option>
-            </select>
-        </template>
+    <AppPage title="Journey" :breadcrumbs="[{ label: w(':People') }]">
         <nav class="journey-stages" aria-label="Stages">
             <Link
                 v-for="s in stages"
@@ -111,6 +105,12 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                     <Link href="/inbox?tab=callbacks" class="plain-link">Open the inbox</Link>
                 </p>
                 <Card class="index-card" :title="current.label" flush>
+                    <template v-if="providers.length > 1" #actions>
+                        <select class="form-select journey-provider" :aria-label="w('Whose :people')" :value="provider ?? ''" @change="pickProvider($event.target.value)">
+                            <option value="">{{ w('Everyone\'s :people') }}</option>
+                            <option v-for="p in providers" :key="p.value" :value="p.value">{{ p.label }}</option>
+                        </select>
+                    </template>
                     <!-- :key restarts the infinite scroll for each stage -->
                     <IndexTable
                         :key="stage"

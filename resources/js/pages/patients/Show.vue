@@ -68,7 +68,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
 </script>
 
 <template>
-    <AppPage :title="patient.name" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]">
+    <AppPage :title="patient.name" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: '/patients' }]">
         <Card :title="patient.name" class="chart-summary">
             <template #actions>
                 <StatusBadge v-if="patient.minor" :status="patient.minor" />

@@ -64,6 +64,8 @@ class FrontendConventionsTest extends TestCase
 
         $this->assertSame([], $withoutCards, 'Put the page in <Card title> (a SettingsLayout page that is not bare gets one).');
         $this->assertSame([], $this->filesContaining('/<AppPage\b[^>]*\btrail\b/s'), 'There is one page layout: drop trail.');
+        // AppPage has no #actions: a button put there never shows
+        $this->assertSame([], $this->filesContaining('/<AppPage\b(?:[^>"]|"[^"]*")*>\s*<template\b[^>]*#actions/s'), 'Put the buttons in the card header: <Card title> <template #actions>.');
     }
 
     /** @return list<string> Vue files under resources/js whose source matches the pattern, with forward slashes on every OS */
