@@ -295,7 +295,7 @@ final class PatientChart
             'is_primary' => $phone->is_primary,
             ...match (true) {
                 ChangeTextConsent::stoppedByText($phone->number_hash) => ['texts' => 'Texted STOP', 'texts_blocked' => true],
-                $phone->can_receive_sms && ! $this->clinicTexts => ['texts' => 'Agreed to texts Â· clinic texting is off', 'texts_blocked' => true],   // none go until Settings â†’ Texting is on
+                $phone->can_receive_sms && ! $this->clinicTexts => ['texts' => 'Agreed to texts · clinic texting is off', 'texts_blocked' => true],   // none go until Settings → Texting is on
                 $phone->can_receive_sms => ['texts' => 'Takes texts', 'texts_blocked' => false],
                 default => ['texts' => 'No texts', 'texts_blocked' => false],
             },
@@ -396,7 +396,7 @@ final class PatientChart
             'can_charge' => $customer !== null && $this->viewer->can('billing.charge'),
             'sessions' => $sessions->map(fn (Appointment $session) => [
                 'ulid' => $session->ulid,
-                'label' => $session->localStart()->format('D, M j Â· g:i A').($paid->contains($session->id) ? ' Â· paid' : ''),
+                'label' => $session->localStart()->format('D, M j · g:i A').($paid->contains($session->id) ? ' · paid' : ''),
                 'is_paid' => $paid->contains($session->id),
             ]),
             'history' => $this->chart->payments()->with('appointment.location', 'createdBy:id,name')->latest('id')->limit(self::PAYMENTS_SHOWN)->get()->map(fn (PatientPayment $payment) => [

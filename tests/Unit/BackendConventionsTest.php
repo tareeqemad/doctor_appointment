@@ -63,6 +63,25 @@ class BackendConventionsTest extends TestCase
     }
 
     /**
+     * Source is UTF-8 without a byte-order mark: a file written through a Windows code page turns "·" into "Â·"
+     * and "→" into "â†’" on every screen, and a BOM before <?php breaks PHP.
+     */
+    public function test_source_files_are_clean_utf8(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $files = (new Finder)->files()->in(["{$root}/app", "{$root}/resources/js", "{$root}/resources/views", "{$root}/resources/css", "{$root}/routes", "{$root}/database", "{$root}/config"])->name(['*.php', '*.vue', '*.js', '*.css']);
+
+        // UTF-8 read as Windows-1252: Â before a Latin-1 sign, â€ / â† / â‚ before punctuation and arrows
+        $garbled = collect(iterator_to_array($files))
+            ->filter(fn ($file) => str_starts_with($file->getContents(), "\u{FEFF}") || ! mb_check_encoding($file->getContents(), 'UTF-8')
+                || preg_match('/\x{00C2}[\x{00A0}-\x{00BF}]|\x{00E2}[\x{20AC}\x{2020}\x{201A}]/u', $file->getContents()))
+            ->map(fn ($file) => str_replace('\\', '/', $file->getRelativePathname()))
+            ->sort()->values()->all();
+
+        $this->assertSame([], $garbled, 'Write source files as UTF-8 without a BOM (PowerShell: not Set-Content; use the editor, sed or python).');
+    }
+
+    /**
      * App files (relative to app/, forward slashes) with a code line matching the pattern; comment lines are skipped.
      *
      * @param  list<string>  $except
