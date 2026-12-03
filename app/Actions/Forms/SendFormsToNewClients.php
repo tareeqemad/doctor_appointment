@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * A session is confirmed: each of its people the clinic hasn't seen yet gets the forms marked "for new
- * clients" they never had (a partner too, each their own), texted once the booking is saved.
+ * clients" they never had (a partner too, each their own), texted once the booking is saved. Not for a
+ * type that says otherwise (`has_new_patient_forms` off: a free consultation, before they are a client).
  */
 class SendFormsToNewClients
 {
@@ -18,6 +19,10 @@ class SendFormsToNewClients
 
     public function handle(Appointment $appointment): void
     {
+        if (! $appointment->appointmentType->has_new_patient_forms) {
+            return;
+        }
+
         $templates = FormTemplate::offered()->where('is_for_new_patients', true)->whereHas('versions')->with('latestVersion')->get();
         if ($templates->isEmpty()) {
             return;

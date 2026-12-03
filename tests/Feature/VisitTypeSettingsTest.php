@@ -73,6 +73,7 @@ class VisitTypeSettingsTest extends TestCase
         $this->assertSame(1440, $type->min_notice_minutes);
         $this->assertSame(ApprovalPolicy::Always, $type->approval_policy);
         $this->assertFalse($type->is_referral_required);
+        $this->assertTrue($type->has_new_patient_forms);   // left out of the form: on, new clients get the forms
         $this->assertEquals([$provider->id], $type->providers()->pluck('providers.id')->all());
     }
 
@@ -91,10 +92,11 @@ class VisitTypeSettingsTest extends TestCase
         $provider = Provider::factory()->for($this->clinic)->create();
         $type->providers()->attach($provider->id, ['organization_id' => $this->clinic->id]);
 
-        $this->put('/settings/visit-types/FU', $this->validType(['code' => 'FU', 'is_active' => false, 'providers' => []]))
+        $this->put('/settings/visit-types/FU', $this->validType(['code' => 'FU', 'is_active' => false, 'has_new_patient_forms' => false, 'providers' => []]))
             ->assertSessionHasNoErrors();
 
         $this->assertFalse($type->fresh()->is_active);
+        $this->assertFalse($type->fresh()->has_new_patient_forms);
         $this->assertSame(0, $type->providers()->count());
     }
 

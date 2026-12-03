@@ -36,6 +36,7 @@ class AppointmentType extends Model
             'approval_policy' => ApprovalPolicy::class,
             'can_agent_book' => 'boolean',
             'can_patient_book' => 'boolean',
+            'has_new_patient_forms' => 'boolean',
             'is_active' => 'boolean',
         ];
     }

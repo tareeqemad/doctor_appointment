@@ -33,6 +33,7 @@ return new class extends Migration
             $table->string('approval_policy', 15)->default('new_patients')->comment('ApprovalPolicy: which Pulse and online bookings wait for staff approval');
             $table->boolean('can_agent_book')->default(true);
             $table->boolean('can_patient_book')->default(false)->comment('offered on the clinic\'s online booking page');
+            $table->boolean('has_new_patient_forms')->default(true)->comment('a new client booked for it gets the forms marked for new clients (off: a free consultation, before they are a client)');
             $table->boolean('is_active')->default(true);
             $table->auditColumns();
 

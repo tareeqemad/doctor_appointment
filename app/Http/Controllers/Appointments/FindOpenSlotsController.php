@@ -13,9 +13,15 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 
-/** The open times on one day for the booking form (JSON), in the location's time; none, and why. */
+/**
+ * The open times on one day for the booking form (JSON), in the location's time; none, why, and the
+ * next day within NEXT_OPEN_DAYS that has one, so the person booking doesn't hunt day by day.
+ */
 class FindOpenSlotsController extends Controller
 {
+    /** How far ahead the next open day is looked for. */
+    public const NEXT_OPEN_DAYS = 28;
+
     public function __invoke(FindOpenSlotsRequest $request, AvailabilityService $availability): JsonResponse
     {
         $type = AppointmentType::firstWhere('code', $request->input('type'));
@@ -28,6 +34,7 @@ class FindOpenSlotsController extends Controller
 
         return response()->json([
             'why_none' => $slots->isEmpty() ? $this->whyNone($availability, $provider, $location, $day) : null,
+            'next_open' => $slots->isEmpty() ? $this->nextOpenDay($availability, $type, $provider, $location, $day) : null,
             'slots' => $slots->map(function (array $slot) use ($location, $providers) {
                 $local = $slot['starts_at']->setTimezone($location->timezone);
 
@@ -40,6 +47,25 @@ class FindOpenSlotsController extends Controller
                 ];
             })->values(),
         ]);
+    }
+
+    /**
+     * The first later day (from today, if the day asked for has passed) with an open time for this type.
+     *
+     * @param  Collection<int, Provider>|null  $provider
+     * @return array{date: string, label: string}|null
+     */
+    private function nextOpenDay(AvailabilityService $availability, AppointmentType $type, ?Collection $provider, Location $location, CarbonImmutable $day): ?array
+    {
+        $from = $day->addDay()->startOfDay()->max(now($location->timezone)->startOfDay());
+        $first = $availability->slots($type, $from, $from->addDays(self::NEXT_OPEN_DAYS), Actor::Staff, $provider, $location)->first();
+        if ($first === null) {
+            return null;
+        }
+
+        $local = $first['starts_at']->setTimezone($location->timezone);
+
+        return ['date' => $local->toDateString(), 'label' => $local->format('l, M j')];
     }
 
     /**

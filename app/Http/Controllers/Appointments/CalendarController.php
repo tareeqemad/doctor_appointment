@@ -165,16 +165,20 @@ class CalendarController extends Controller
                 'can_move' => in_array($appointment->status, AppointmentStatus::stillToCome(), true) && $appointment->starts_at->isFuture(),
                 'note' => $noteOf($appointment),
             ]),
-            'types' => fn () => AppointmentType::query()->where('is_active', true)->orderBy('name')->get()
+            'types' => fn () => AppointmentType::query()->with('providers:id,ulid')->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (AppointmentType $type) => [
                     'value' => $type->code,
                     'label' => "{$type->name} · {$type->default_duration_minutes} min",
                     'audience' => $type->audience->value,   // a session alone, or a couple's or family's
+                    'category' => $type->category->value,   // a regular session (follow_up) is what a booking starts on
+                    'providers' => $type->providers->pluck('ulid'),   // who offers it
                     'modes' => $type->allowed_visit_mode === AllowedVisitMode::Either ? enum_options(VisitMode::class) : [['value' => $type->allowed_visit_mode->value, 'label' => $type->allowed_visit_mode->label()]],
                 ]),
             'cancellationReasons' => fn () => constants('cancellation_reasons'),
             'cancelledBy' => enum_options(CancellationParty::class),
             'canBook' => $request->user()->can('appointments.book'),
+            // a therapist booking: their own sessions by default (the front desk picks)
+            'me' => $request->user()->provider?->ulid,
             'lateCancel' => ['hours' => OrganizationSettings::current()->late_cancel_hours, 'policy' => OrganizationSettings::current()->late_cancel_policy],
             // "Book visit" from a chart or the inbox: the booking opens with this client picked
             'bookFor' => $this->bookFor($request),

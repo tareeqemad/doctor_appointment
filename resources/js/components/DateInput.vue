@@ -61,7 +61,11 @@ function onTyping(event) {
 }
 
 const afterFlatpickr = () => setTimeout(checkTyped);
-const onKeydown = (event) => event.key === 'Enter' && afterFlatpickr();
+function onKeydown(event) {
+    if (event.key === 'Enter') afterFlatpickr();
+    // Esc closes the open calendar only, not the pop-up the field is in (Modal)
+    if (event.key === 'Escape' && picker?.isOpen) event.preventDefault();
+}
 
 onMounted(() => {
     picker = flatpickr(input.value, {

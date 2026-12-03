@@ -143,6 +143,7 @@ class WiseMindClinicSeeder extends Seeder
             $type = AppointmentType::create([
                 'name' => $name, 'code' => $code, 'category' => $category, 'default_duration_minutes' => $minutes,
                 'allowed_visit_mode' => AllowedVisitMode::Telehealth, 'can_patient_book' => $online, 'can_agent_book' => $pulse, 'approval_policy' => $approval, 'audience' => $audience,
+                'has_new_patient_forms' => $code !== 'CONSULT',   // a free consultation comes before they are a client: no intake forms yet
             ]);
             $type->providers()->attach(collect($who)->mapWithKeys(fn (Provider $p) => [$p->id => ['organization_id' => $clinic->id]]));
 

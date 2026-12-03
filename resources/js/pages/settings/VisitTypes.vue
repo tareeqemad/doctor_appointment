@@ -67,6 +67,7 @@ const toForm = (type = {}) => ({
     approve_waiting: true,
     can_agent_book: type.can_agent_book ?? true,
     can_patient_book: type.can_patient_book ?? false,
+    has_new_patient_forms: type.has_new_patient_forms ?? true,
     is_active: type.is_active ?? true,
     providers: type.providers?.map((p) => p.ulid) ?? props.providers.map((p) => p.value),
 });
@@ -184,6 +185,7 @@ const save = () => {
                     <td>
                         <span v-if="row.can_agent_book" class="chip"><i class="ti ti-robot" aria-hidden="true"></i> Pulse</span>
                         <span v-if="row.can_patient_book" class="chip"><i class="ti ti-world" aria-hidden="true"></i> Online</span>
+                        <span v-if="!row.has_new_patient_forms" class="chip" :title="w('New :people booked for it get no forms')">No forms</span>
                         <span v-if="row.approval_policy !== 'never'" class="chip" :title="`Approval: ${row.approval_policy_label}`">{{
                             row.approval_policy === 'always' ? 'Approval' : w('Approval: new :people')
                         }}</span>
@@ -374,6 +376,10 @@ const save = () => {
                     <label class="form-check form-switch">
                         <input v-model="form.can_patient_book" class="form-check-input" type="checkbox" role="switch" :disabled="form.audience !== 'individual'" />
                         <span class="form-check-label">{{ form.audience === 'individual' ? w(':People can book it online') : 'Online booking is for one person' }}</span>
+                    </label>
+                    <label class="form-check form-switch">
+                        <input v-model="form.has_new_patient_forms" class="form-check-input" type="checkbox" role="switch" />
+                        <span class="form-check-label">{{ w('Sends the forms for new :people') }}</span>
                     </label>
                     <label class="form-check form-switch">
                         <input v-model="form.is_referral_required" class="form-check-input" type="checkbox" role="switch" />

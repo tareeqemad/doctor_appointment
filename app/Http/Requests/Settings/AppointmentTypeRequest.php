@@ -49,6 +49,7 @@ class AppointmentTypeRequest extends FormRequest
             'approve_waiting' => ['boolean'],   // with "no approval": approve the requests already waiting too
             'can_agent_book' => ['boolean'],
             'can_patient_book' => ['boolean'],
+            'has_new_patient_forms' => ['boolean'],
             'is_active' => ['boolean'],
             'providers' => ['array'],
             'providers.*' => ['string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())],
@@ -85,13 +86,13 @@ class AppointmentTypeRequest extends FormRequest
     /** @return array<string, mixed> appointment_types columns */
     public function typeAttributes(): array
     {
-        $flags = ['is_referral_required', 'is_prior_auth_required', 'can_agent_book', 'can_patient_book', 'is_active'];
+        $flags = ['is_referral_required', 'is_prior_auth_required', 'can_agent_book', 'can_patient_book', 'has_new_patient_forms', 'is_active'];
 
         return [
             ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours', 'approve_waiting', 'specialty']),
             // a clinic with one specialty never names it: the database gives the type that one
             ...$this->filled('specialty') ? ['specialty_id' => Specialty::idFor($this->input('specialty'))] : [],
-            ...collect($flags)->mapWithKeys(fn (string $flag) => [$flag => $this->boolean($flag, in_array($flag, ['can_agent_book', 'is_active'], true))])->all(),
+            ...collect($flags)->mapWithKeys(fn (string $flag) => [$flag => $this->boolean($flag, in_array($flag, ['can_agent_book', 'has_new_patient_forms', 'is_active'], true))])->all(),
             'min_notice_minutes' => (int) $this->input('min_notice_hours') * 60,
         ];
     }

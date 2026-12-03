@@ -378,6 +378,10 @@
     max-height: 14rem;
     overflow: auto;
 }
+/* no open time that day: "Next open day: Monday, Dec 7" jumps to it */
+.slot-picker > .plain-link {
+    justify-self: start;
+}
 .slot-group > small {
     display: block;
     margin-bottom: 0.3rem;

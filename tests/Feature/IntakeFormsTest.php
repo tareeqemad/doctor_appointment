@@ -239,6 +239,19 @@ class IntakeFormsTest extends TestCase
         $this->assertFalse(PatientForm::where('patient_id', $seen->id)->exists());
     }
 
+    public function test_a_type_without_forms_for_new_clients_sends_none(): void
+    {
+        $this->intake();
+        AppointmentType::firstWhere('code', 'THERAPY')->update(['has_new_patient_forms' => false]);   // a free consultation
+
+        $this->post('/appointments', [
+            'patient' => $this->alex->ulid, 'type' => 'THERAPY', 'provider' => $this->provider->ulid, 'location' => $this->location->ulid,
+            'starts_at' => CarbonImmutable::parse('2027-03-02 09:00', 'America/New_York')->toIso8601String(), 'visit_mode' => 'in_person',
+        ])->assertSessionHas('success');
+
+        $this->assertSame(0, PatientForm::count());
+    }
+
     public function test_a_form_taken_back_leaves_the_link_and_sending_it_again_reuses_the_one_waiting(): void
     {
         $intake = $this->intake();

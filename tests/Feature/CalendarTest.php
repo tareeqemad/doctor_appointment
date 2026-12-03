@@ -151,6 +151,26 @@ class CalendarTest extends TestCase
         $this->assertSame('14:00', $visit->starts_at->format('H:i'));
     }
 
+    public function test_a_day_without_open_time_offers_the_next_one(): void
+    {
+        $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-06', 'provider' => $this->provider->ulid])
+            ->assertJsonPath('next_open', ['date' => '2027-03-08', 'label' => 'Monday, Mar 8']);
+
+        $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-01', 'provider' => $this->provider->ulid])
+            ->assertJsonPath('next_open', null);   // open that day: nothing to suggest
+    }
+
+    public function test_the_booking_knows_who_offers_each_type_and_who_is_booking(): void
+    {
+        $user = $this->signInToClinic($this->clinic);
+        $this->provider->update(['user_id' => $user->id]);
+
+        $this->get('/appointments/calendar')->assertInertia(fn (Assert $page) => $page
+            ->where('me', $this->provider->ulid)
+            ->where('types.0.providers', [$this->provider->ulid])
+            ->has('types.0.category'));
+    }
+
     public function test_a_day_without_open_time_says_why(): void
     {
         $this->postJson('/appointments/slots', ['type' => 'FU', 'location' => $this->location->ulid, 'date' => '2027-03-06', 'provider' => $this->provider->ulid])

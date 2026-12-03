@@ -32,6 +32,7 @@ const props = defineProps({
     lateCancel: Object,
     bookFor: Object,
     attendanceChoices: Array,
+    me: { type: String, default: null }, // the signed-in therapist: their own sessions by default
 });
 
 // ── The grid: a column per provider (day) or per day (one provider's week) ──
@@ -190,28 +191,41 @@ const bookingTitle = computed(() => {
 });
 const slots = ref(null); // null = not loaded
 const whyNoSlots = ref('');
+const nextOpen = ref(null); // {date, label}: the next day with an open time, when this one has none
+/** Something of theirs is in the booking (who, a time, a note): Esc or a click outside asks first. */
+const bookingTouched = computed(() => Boolean((form.patient && !moving.value) || form.starts_at || form.patient_note));
 
 const type = computed(() => props.types.find((t) => t.value === form.type));
 /** Who's coming: the couple or family picked, or the person alone. */
 const comingGroup = computed(() => pickedPatient.value?.groups?.find((g) => g.ulid === form.group) ?? null);
-/** The types for who's coming: a session alone is of a type for one person, a couple's of a couple's type… */
-const typesForPeople = computed(() => (moving.value ? props.types : props.types.filter((t) => t.audience === (comingGroup.value?.audience ?? 'individual'))));
-/** What they usually book, alone or together; else the first type that fits. */
+/**
+ * The types for who's coming (a session alone is of a type for one person, a couple's of a couple's
+ * type…) that the chosen provider offers: a therapist never starts on a coach's session.
+ */
+const typesForPeople = computed(() =>
+    moving.value
+        ? props.types
+        : props.types.filter((t) => t.audience === (comingGroup.value?.audience ?? 'individual') && (!form.provider || t.providers.includes(form.provider))),
+);
+/** A regular session (follow-up) is what most bookings are; else the first that fits. */
+const usualType = () => (typesForPeople.value.find((t) => t.category === 'follow_up') ?? typesForPeople.value[0])?.value ?? '';
+/** What they usually book, alone or together; else the type already chosen if it still fits; else a regular session. */
 function fitType() {
     const usual = comingGroup.value ? comingGroup.value.type : pickedPatient.value?.type;
     if (typesForPeople.value.some((t) => t.value === usual)) form.type = usual;
-    else if (!typesForPeople.value.some((t) => t.value === form.type)) form.type = typesForPeople.value[0]?.value ?? '';
+    else if (!typesForPeople.value.some((t) => t.value === form.type)) form.type = usualType();
 }
 watch(() => form.group, () => moving.value || fitType());
+watch(() => form.provider, () => isBooking.value && !moving.value && fitType());
 
 function openBooking(provider = null, minute = null, date = null) {
     form.reset();
     form.clearErrors();
     Object.assign(form, {
-        type: props.types.find((t) => t.audience === 'individual')?.value ?? '',
-        provider: provider ?? (isWeek.value ? props.provider : ''),
+        provider: provider ?? (isWeek.value ? props.provider : (props.me ?? '')),
         location: props.location.ulid,
     });
+    form.type = usualType();
     form.visit_mode = type.value?.modes[0].value ?? 'in_person';
     bookingDate.value = date ?? props.day.date;
     wantedTime.value = minute;
@@ -325,8 +339,9 @@ function pickPatient(patient, group = '') {
 async function loadSlots() {
     form.starts_at = '';
     slots.value = null;
+    nextOpen.value = null;
     if (!form.type || !bookingDate.value) return;
-    ({ slots: slots.value, why_none: whyNoSlots.value } = await get_data(
+    ({ slots: slots.value, why_none: whyNoSlots.value, next_open: nextOpen.value } = await get_data(
         '/appointments/slots',
         {
             type: form.type,
@@ -641,7 +656,7 @@ function setStatus(status) {
         </Card>
 
         <!-- Book a visit -->
-        <Modal v-model="isBooking" :title="bookingTitle" size="lg">
+        <Modal v-model="isBooking" :title="bookingTitle" size="lg" :unsaved="bookingTouched">
             <form id="bookingForm" class="form-grid" novalidate @submit.prevent="moving ? move() : book()">
                 <p v-if="moving" class="form-note is-wide">
                     Now {{ moving.date_label }}, {{ moving.time }}{{ w('. Pick the new time: the :person gets a text with it, and the old time frees up.') }}
@@ -707,7 +722,12 @@ function setStatus(status) {
                 <FilterField label="Open times" for="bookingSlots" :error="form.errors.starts_at" class="is-wide">
                     <div id="bookingSlots" class="slot-picker">
                         <p v-if="slots === null" class="text-muted mb-0">Looking for open times…</p>
-                        <p v-else-if="!slots.length" class="text-muted mb-0"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ whyNoSlots }}</p>
+                        <template v-else-if="!slots.length">
+                            <p class="text-muted mb-0"><i class="ti ti-info-circle" aria-hidden="true"></i> {{ whyNoSlots }}</p>
+                            <button v-if="nextOpen" type="button" class="plain-link" @click="bookingDate = nextOpen.date">
+                                <i class="ti ti-calendar-event" aria-hidden="true"></i> Next open day: {{ nextOpen.label }}
+                            </button>
+                        </template>
                         <div v-for="[name, group] in slotGroups" v-else :key="name" class="slot-group">
                             <small v-if="!form.provider || slotGroups.length > 1">{{ name }}</small>
                             <div class="slot-chips" role="radiogroup" :aria-label="`Times with ${name}`">

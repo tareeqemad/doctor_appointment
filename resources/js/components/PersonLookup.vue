@@ -30,6 +30,12 @@ watch(search, (text) => {
         if (mine === asked) found.value = matches;
     }, 300);
 });
+/** Esc clears what was typed first; with nothing typed it is the pop-up's (Modal closes). */
+function clearOnEscape(event) {
+    if (!search.value) return;
+    event.preventDefault();
+    search.value = '';
+}
 function pick(person) {
     emit('pick', person);
     search.value = '';
@@ -48,6 +54,7 @@ function pick(person) {
             :class="{ 'is-invalid': invalid }"
             :placeholder="showMrn() ? 'Name, MRN or phone' : 'Name or phone'"
             autocomplete="off"
+            @keydown.esc="clearOnEscape"
         />
         <ul v-if="matches.length" class="patient-matches">
             <li v-for="person in matches" :key="person.ulid">

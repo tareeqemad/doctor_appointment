@@ -34,7 +34,8 @@ function close() {
     if (props.unsaved && !confirm('Close without saving your changes?')) return;
     open.value = false;
 }
-const onKeydown = (event) => event.key === 'Escape' && close();
+// a field that used Esc itself (clearing a search, closing a calendar) said so with preventDefault
+const onKeydown = (event) => event.key === 'Escape' && !event.defaultPrevented && close();
 
 watch(open, async (isOpen) => {
     document.body.classList.toggle('app-modal-open', isOpen);
