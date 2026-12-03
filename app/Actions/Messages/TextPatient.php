@@ -9,6 +9,7 @@ use App\Enums\MessageStatus;
 use App\Models\Appointment;
 use App\Models\ClinicSettings;
 use App\Models\Patient;
+use App\Models\PatientContact;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
 use App\Services\Sms\TextingUnavailable;
@@ -31,10 +32,14 @@ class TextPatient
 {
     public function __construct(private SmsService $sms, private CallInstead $callInstead, private MarkMessageFailed $markFailed) {}
 
-    /** @return PatientMessage|null null when the patient has no number to text */
-    public function handle(Patient $patient, string $body, ?string $keptAs = null, bool $politely = false, bool $mustReach = false, ?string $timezone = null, ?Appointment $about = null): ?PatientMessage
+    /**
+     * `$to`: a guardian of the client, texted on their number about the client (MessagePatient chose them).
+     *
+     * @return PatientMessage|null null when the patient has no number to text
+     */
+    public function handle(Patient $patient, string $body, ?string $keptAs = null, bool $politely = false, bool $mustReach = false, ?string $timezone = null, ?Appointment $about = null, ?PatientContact $to = null): ?PatientMessage
     {
-        if ($patient->reachablePhone() === null) {
+        if ($to === null && $patient->reachablePhone() === null) {
             if ($mustReach) {
                 $this->callInstead->handle($patient, $body, 'no number that takes texts');
             }
@@ -54,6 +59,7 @@ class TextPatient
             'send_after' => $sendAt->isFuture() ? $sendAt : null,
             'must_reach' => $mustReach,
             'appointment_id' => $about?->id,
+            'patient_contact_id' => $to?->id,
         ]);
         $message->setRelation('patient', $patient);
 
@@ -71,21 +77,25 @@ class TextPatient
      */
     public function deliver(PatientMessage $message, ?string $body = null): void
     {
-        $phone = $message->patient->textablePhone();
-        if ($phone === null) {
-            $this->markFailed->handle($message, 'no number that takes texts');
+        // to a guardian: their number, while they still take texts; to the client: the number they allow texts on now
+        [$number, $numberHash] = $message->patient_contact_id !== null
+            ? ($message->contact?->takesTexts() ? [$message->contact->phone, $message->contact->phone_hash] : [null, null])
+            : (($phone = $message->patient->textablePhone()) ? [$phone->number, $phone->number_hash] : [null, null]);
+        if ($number === null) {
+            $this->markFailed->handle($message, $message->patient_contact_id !== null ? 'their guardian no longer takes texts' : 'no number that takes texts');
 
             return;
         }
 
         try {
-            $message->update(['external_message_id' => $this->sms->send($message->organization_id, $phone->number, $body ?? $message->body), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
+            $message->update(['external_message_id' => $this->sms->send($message->organization_id, $number, $body ?? $message->body), 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
         } catch (TextingUnavailable) {
             $this->markFailed->handle($message, "the clinic's texting isn't on");
         } catch (TwilioError $error) {
             if ($error->twilioCode === TwilioError::UNSUBSCRIBED) {
-                // the number said STOP: no more tries, here or on any chart with it, until it says START
-                PatientPhone::where('number_hash', $phone->number_hash)->get()->each->update(['can_receive_sms' => false]);
+                // the number said STOP: no more tries, here or on any chart with it (a client's or a guardian's), until it says START
+                PatientPhone::where('number_hash', $numberHash)->get()->each->update(['can_receive_sms' => false]);
+                PatientContact::where('phone_hash', $numberHash)->whereNotNull('texts_agreed_at')->get()->each->update(['texts_agreed_at' => null]);
             }
             $this->markFailed->handle($message, "the text failed: {$error->getMessage()}");
         } catch (Throwable $failure) {

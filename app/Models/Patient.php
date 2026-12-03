@@ -160,6 +160,17 @@ class Patient extends Model
         return $this->isMinor() ? $this->minor_messages ?? ClinicSettings::for($this->organization_id)->minorMessagesAt($this->age) : null;
     }
 
+    /**
+     * Who a minor's messages go to now: as set, except to the client themselves while no guardian is on
+     * file (a chart from before guardians, or one still being completed), so nothing stops silently.
+     */
+    public function messagesGoTo(): ?MinorMessages
+    {
+        $who = $this->minorMessages();
+
+        return $who?->reachesGuardian() && $this->guardians()->doesntExist() ? MinorMessages::Client : $who;
+    }
+
     /** @return HasMany<PatientDocument, $this> */
     public function documents(): HasMany
     {

@@ -6,6 +6,7 @@ use App\Enums\ConsentPurpose;
 use App\Enums\ConsentSource;
 use App\Enums\ConsentType;
 use App\Models\PatientConsent;
+use App\Models\PatientContact;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
 use Illuminate\Database\Eloquent\Collection;
@@ -39,6 +40,17 @@ class ChangeTextConsent
                 'evidence_patient_message_id' => $evidence->id,
             ]);
         }
+    }
+
+    /**
+     * A guardian's number texted STOP or START: they stop or start getting the clinic's texts about the
+     * client, on every chart they're a guardian on (saved one by one, so each change is in the audit trail).
+     *
+     * @param  Collection<int, PatientContact>  $guardians  every guardian with that number
+     */
+    public function guardians(Collection $guardians, bool $takesTexts): void
+    {
+        $guardians->each(fn (PatientContact $guardian) => $guardian->update(['texts_agreed_at' => $takesTexts ? ($guardian->texts_agreed_at ?? now()) : null]));
     }
 
     /** The wording staff read or show a client who agrees to texts: kept with the consent by its version. */

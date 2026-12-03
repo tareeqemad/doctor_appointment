@@ -9,6 +9,7 @@ use App\Enums\MessageStatus;
 use App\Mail\PatientEmail;
 use App\Models\ClinicSettings;
 use App\Models\Patient;
+use App\Models\PatientContact;
 use App\Models\PatientMessage;
 use App\Services\Mail\ClinicMailbox;
 use App\Services\Mail\EmailUnavailable;
@@ -29,7 +30,8 @@ class EmailPatient
 
     public function __construct(private ClinicMailbox $mailbox, private MarkMessageFailed $markFailed) {}
 
-    public function handle(Patient $patient, PatientNotice $notice, bool $politely = false, bool $mustReach = false, ?string $timezone = null): PatientMessage
+    /** `$to`: a guardian of the client, emailed about the client (MessagePatient chose them, and the notice says who it's about). */
+    public function handle(Patient $patient, PatientNotice $notice, bool $politely = false, bool $mustReach = false, ?string $timezone = null, ?PatientContact $to = null): PatientMessage
     {
         $sendAt = $politely ? ClinicSettings::for($patient->organization_id)->nextTextingMoment(now(), $timezone) : now();
         $message = PatientMessage::create([
@@ -43,6 +45,7 @@ class EmailPatient
             'status' => MessageStatus::Queued,
             'send_after' => $sendAt->isFuture() ? $sendAt : null,
             'must_reach' => $mustReach,
+            'patient_contact_id' => $to?->id,
         ]);
         $message->setRelation('patient', $patient);
 
@@ -56,15 +59,18 @@ class EmailPatient
     /** Sends it now (one that waited: as it was kept, with the session's calendar as it is now), to the address they agree to now. */
     public function deliver(PatientMessage $message, ?PatientNotice $notice = null): void
     {
-        $address = $message->patient->emailableAddress();
+        // to a guardian: their address, while they still take emails; to the client: the address they agree to now
+        $address = $message->patient_contact_id !== null
+            ? ($message->contact?->takesEmails() ? $message->contact->email : null)
+            : $message->patient->emailableAddress()?->email;
         if ($address === null) {
-            $this->markFailed->handle($message, 'no email they agreed to');
+            $this->markFailed->handle($message, $message->patient_contact_id !== null ? 'their guardian no longer takes emails' : 'no email they agreed to');
 
             return;
         }
 
         try {
-            $id = $this->mailbox->send($message->organization_id, $address->email, new PatientEmail($notice ?? PatientNotice::fromKept($message)));
+            $id = $this->mailbox->send($message->organization_id, $address, new PatientEmail($notice ?? PatientNotice::fromKept($message)));
             $message->update(['external_message_id' => $id, 'status' => MessageStatus::Sent, 'sent_at' => now(), 'send_after' => null]);
         } catch (EmailUnavailable $paused) {
             $this->markFailed->handle($message, $paused->getMessage());

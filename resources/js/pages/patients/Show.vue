@@ -114,7 +114,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
                 <Card title="Messages">
                     <div v-if="texts.length" class="transcript">
                         <p v-for="(text, index) in texts" :key="index" class="transcript-line" :class="[`is-${text.from}`, { 'is-failed': text.failed }]">
-                            <b>{{ text.by }}<template v-if="text.is_email"> · by email</template> · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
+                            <b>{{ text.by }}<template v-if="text.to"> to {{ text.to }}</template><template v-if="text.is_email"> · by email</template> · {{ text.at }}<template v-if="text.failed"> · not delivered</template></b>
                             {{ text.body }}
                         </p>
                     </div>

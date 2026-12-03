@@ -13,6 +13,7 @@ use App\Jobs\ReadTextForCrisis;
 use App\Models\ClinicPhoneNumber;
 use App\Models\ClinicSettings;
 use App\Models\Organization;
+use App\Models\PatientContact;
 use App\Models\PatientMessage;
 use App\Models\PatientPhone;
 use App\Services\Sms\InboundText;
@@ -56,8 +57,11 @@ class ReceiveText
             }
 
             $phones = PatientPhone::query()->where('number_hash', $numberHash)->whereHas('patient')->with('patient')->get();
-            $patientIds = $phones->pluck('patient_id')->unique();
+            // a number on no client's chart may be a guardian's: their reply is about the client they're a guardian of
+            $guardians = $phones->isEmpty() ? PatientContact::query()->where('phone_hash', $numberHash)->where('is_guardian', true)->whereHas('patient')->get() : new Collection;
+            $patientIds = $phones->isNotEmpty() ? $phones->pluck('patient_id')->unique() : $guardians->pluck('patient_id')->unique();
             $patientId = $patientIds->count() === 1 ? $patientIds->first() : null;
+            $guardian = $patientId !== null && $guardians->count() === 1 ? $guardians->first() : null;
 
             $keyword = TextKeyword::in($text->body);
             $personTask = TextToInbox::openTaskOf($numberHash, $patientId);
@@ -67,6 +71,7 @@ class ReceiveText
 
             $message = PatientMessage::create([
                 'patient_id' => $patientId,
+                'patient_contact_id' => $guardian?->id,
                 'task_id' => $inbox['task']->id ?? null,
                 'agent_conversation_id' => $conversation?->id,
                 'direction' => Direction::Inbound,
@@ -80,8 +85,8 @@ class ReceiveText
             ]);
 
             match ($keyword) {
-                TextKeyword::Stop => $this->stop($text, $phones, $message),
-                TextKeyword::Start => $this->start($text, $phones, $message),
+                TextKeyword::Stop => $this->stop($text, $phones, $guardians, $message),
+                TextKeyword::Start => $this->start($text, $phones, $guardians, $message),
                 TextKeyword::Help => $this->answerKeyword($text, $this->helpText($text)),
                 null => null,
             };
@@ -99,17 +104,25 @@ class ReceiveText
         });
     }
 
-    /** @param  Collection<int, PatientPhone>  $phones */
-    private function stop(InboundText $text, Collection $phones, PatientMessage $message): void
+    /**
+     * @param  Collection<int, PatientPhone>  $phones
+     * @param  Collection<int, PatientContact>  $guardians
+     */
+    private function stop(InboundText $text, Collection $phones, Collection $guardians, PatientMessage $message): void
     {
         $this->changeConsent->handle($phones, $message, false);
+        $this->changeConsent->guardians($guardians, false);
         $this->answerKeyword($text, "{$this->clinicName()}: you won't get any more texts from us. Reply START to get them again.");
     }
 
-    /** @param  Collection<int, PatientPhone>  $phones */
-    private function start(InboundText $text, Collection $phones, PatientMessage $message): void
+    /**
+     * @param  Collection<int, PatientPhone>  $phones
+     * @param  Collection<int, PatientContact>  $guardians
+     */
+    private function start(InboundText $text, Collection $phones, Collection $guardians, PatientMessage $message): void
     {
         $this->changeConsent->handle($phones, $message, true);
+        $this->changeConsent->guardians($guardians, true);
         $this->answerKeyword($text, clinic_words("{$this->clinicName()}: you'll get texts about your :visits again. Msg & data rates may apply. Reply HELP for help, STOP to stop."));
     }
 

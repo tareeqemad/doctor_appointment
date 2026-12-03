@@ -3,6 +3,7 @@
 namespace App\Actions\Forms;
 
 use App\Enums\PatientFormStatus;
+use App\Enums\Signer;
 use App\Models\PatientForm;
 use App\Support\Forms\FormFields;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class SaveFormAnswers
 {
     /**
      * @param  array<string, mixed>  $answers
-     * @param  array{name: string, signature: string}|null  $signed
+     * @param  array{name: string, signature: string, as?: ?Signer}|null  $signed
      */
     public function handle(PatientForm $form, array $answers, bool $final, ?array $signed, Request $from): PatientForm
     {
@@ -33,6 +34,7 @@ class SaveFormAnswers
                 $form->fill([
                     'signed_name' => $signed['name'] ?? null,
                     'signature' => $signed['signature'] ?? null,
+                    'signed_as' => $signed['as'] ?? null,
                     'completed_at' => now(),
                     'completed_from_ip' => $from->ip(),
                     'completed_user_agent' => mb_substr((string) $from->userAgent(), 0, 255),

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PatientFormStatus;
+use App\Enums\Signer;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuditTrail;
@@ -24,6 +25,7 @@ class PatientForm extends Model
             'status' => PatientFormStatus::class,
             'answers' => 'encrypted:array',
             'signed_name' => 'encrypted',
+            'signed_as' => Signer::class,
             'signature' => 'encrypted',
             'completed_at' => 'datetime',
         ];

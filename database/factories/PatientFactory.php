@@ -26,7 +26,7 @@ class PatientFactory extends Factory
             'mrn' => 'MRN-'.fake()->unique()->numerify('######'),
             'first_name' => fake()->firstName($sex === SexAtBirth::Female ? 'female' : 'male'),
             'last_name' => fake()->lastName(),
-            'date_of_birth' => fake()->dateTimeBetween('-90 years', '-1 year'),
+            'date_of_birth' => fake()->dateTimeBetween('-90 years', '-18 years'),   // an adult: a test of a client under 18 says their birth date
             'sex_at_birth' => $sex,
             'status' => fake()->randomElement([
                 PatientStatus::Active, PatientStatus::Active, PatientStatus::Active, PatientStatus::Active,

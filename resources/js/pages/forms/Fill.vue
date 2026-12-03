@@ -13,11 +13,13 @@ const props = defineProps({
     clinic: String,
     form: Object,
     today: String,
+    /** a client under 18: who signs, they or their guardian for them */
+    minor: Object,
 });
 
 /** Every question starts with what they saved before (a list for "any of several"). */
 const answers = Object.fromEntries(props.form.fields.filter((f) => f.type !== 'text').map((f) => [f.key, props.form.answers[f.key] ?? (f.type === 'choices' ? [] : '')]));
-const sheet = useForm({ answers, signed_name: '', signature: '', agree: false });
+const sheet = useForm({ answers, signed_name: '', signature: '', agree: false, ...(props.minor ? { signed_as: '' } : {}) });
 
 const questions = computed(() => props.form.fields.filter((f) => f.type !== 'text'));
 const answered = computed(() => questions.value.filter((f) => (Array.isArray(sheet.answers[f.key]) ? sheet.answers[f.key].length : sheet.answers[f.key])).length);
@@ -70,6 +72,17 @@ const send = () => sheet.transform((d) => d).post(`${base}/submit`, { preserveSc
 
             <fieldset v-if="form.needs_signature" class="forms-question forms-sign" @input="sheet.clearErrors('signed_name')" @change="sheet.clearErrors('agree')">
                 <legend>Sign</legend>
+                <div v-if="minor" class="forms-options" role="radiogroup" aria-label="Who is signing">
+                    <label class="forms-option">
+                        <input v-model="sheet.signed_as" type="radio" name="signedAs" value="guardian" @change="sheet.clearErrors('signed_as')" />
+                        <span>I'm {{ minor.name }}'s parent or guardian, signing for them</span>
+                    </label>
+                    <label class="forms-option">
+                        <input v-model="sheet.signed_as" type="radio" name="signedAs" value="client" @change="sheet.clearErrors('signed_as')" />
+                        <span>I'm {{ minor.name }}</span>
+                    </label>
+                </div>
+                <p v-if="sheet.errors.signed_as" class="booking-hint is-error">{{ sheet.errors.signed_as }}</p>
                 <label class="login-field">
                     <span>Your full name</span>
                     <div class="login-input"><input v-model="sheet.signed_name" autocomplete="name" maxlength="200" /></div>

@@ -38,7 +38,7 @@ const print = () => window.print();
                 <Card :title="form.signed ? 'Signature' : 'Record'">
                     <template v-if="form.signed">
                         <svg class="form-signature" viewBox="0 0 600 200" role="img" :aria-label="`Signature of ${form.signed.name}`"><path :d="form.signed.signature" /></svg>
-                        <p class="mb-3"><b>{{ form.signed.name }}</b></p>
+                        <p class="mb-3"><b>{{ form.signed.name }}</b><template v-if="form.signed.as"> · signed by {{ form.signed.as.toLowerCase() }}</template></p>
                     </template>
                     <dl class="form-answers">
                         <div>

@@ -146,6 +146,7 @@ final class FormFields
             'signed_name' => $form->signed_name,
             'signature' => $form->signature,
             'completed_at' => $form->completed_at?->toIso8601String(),
+            ...($form->signed_as ? ['signed_as' => $form->signed_as->value] : []),   // only where there is one: earlier forms stay sealed as they were
         ]));
     }
 }

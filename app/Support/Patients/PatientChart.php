@@ -128,7 +128,11 @@ final class PatientChart
             'emergency' => $this->emergencyContact(),
             // under 18: who acts for them, and who their messages go to
             'minor' => $chart->isMinor() ? ['value' => 'minor', 'label' => 'Under '.Patient::ADULT_AGE, 'color' => 'warning'] : null,
-            'minor_messages' => $chart->isMinor() ? $chart->minorMessages()->label().($chart->minor_messages ? '' : " (the clinic's way)") : null,
+            'minor_messages' => match (true) {
+                ! $chart->isMinor() => null,
+                $chart->messagesGoTo() !== $chart->minorMessages() => 'Them, until a guardian is added',
+                default => $chart->minorMessages()->label().($chart->minor_messages ? '' : " (the clinic's way)"),
+            },
             'guardians' => $chart->guardians()->get()->map(fn (PatientContact $guardian) => [
                 'name' => $guardian->full_name,
                 'relationship' => constant_name('contact_relationships', $guardian->relationship),
@@ -313,15 +317,21 @@ final class PatientChart
     /** @return Collection<int, array<string, mixed>> what passed between them and the clinic, texts and emails, in order */
     private function messages(): Collection
     {
-        return $this->chart->messages()->whereIn('channel', [Channel::Sms, Channel::Email])->latest('id')->limit(self::MESSAGES_SHOWN)->get()->reverse()->values()
-            ->map(fn (PatientMessage $text) => [
-                'is_email' => $text->channel === Channel::Email,
-                'from' => $text->direction === Direction::Inbound ? 'patient' : ($text->author_type === MessageAuthor::Staff ? 'staff' : 'clinic'),
-                'by' => $text->direction === Direction::Inbound ? clinic_words(':Person') : ($text->author_type === MessageAuthor::Staff ? 'Staff' : 'Clinic'),
-                'body' => $text->body,
-                'at' => $text->created_at->diffForHumans(),
-                'failed' => $text->status === MessageStatus::Failed,
-            ]);
+        return $this->chart->messages()->with('contact')->whereIn('channel', [Channel::Sms, Channel::Email])->latest('id')->limit(self::MESSAGES_SHOWN)->get()->reverse()->values()
+            ->map(function (PatientMessage $text) {
+                $inbound = $text->direction === Direction::Inbound;
+                $guardian = $text->contact ? "{$text->contact->full_name} (guardian)" : null;   // a minor's message to or from their guardian
+
+                return [
+                    'is_email' => $text->channel === Channel::Email,
+                    'from' => $inbound ? 'patient' : ($text->author_type === MessageAuthor::Staff ? 'staff' : 'clinic'),
+                    'by' => $inbound ? ($guardian ?? clinic_words(':Person')) : ($text->author_type === MessageAuthor::Staff ? 'Staff' : 'Clinic'),
+                    'to' => $inbound ? null : $guardian,
+                    'body' => $text->body,
+                    'at' => $text->created_at->diffForHumans(),
+                    'failed' => $text->status === MessageStatus::Failed,
+                ];
+            });
     }
 
     /**

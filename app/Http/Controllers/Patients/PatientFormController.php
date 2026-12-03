@@ -57,7 +57,7 @@ class PatientFormController extends Controller
                 'name' => $form->template->name,
                 'version' => $form->version->version,
                 'fields' => FormFields::readable($form->version->fields, $form->answers ?? []),
-                'signed' => $form->signed_name ? ['name' => $form->signed_name, 'signature' => $form->signature] : null,
+                'signed' => $form->signed_name ? ['name' => $form->signed_name, 'signature' => $form->signature, 'as' => $form->signed_as?->label()] : null,
                 'completed' => $form->completed_at->setTimezone(Organization::current()->timezone)->format('M j, Y g:i A T'),
                 'from' => $form->completed_from_ip,
                 'device' => $form->completed_user_agent,

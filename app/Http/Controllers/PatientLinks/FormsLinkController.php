@@ -73,6 +73,8 @@ class FormsLinkController extends Controller
                 'answers' => (object) ($form->answers ?? []),
                 'needs_signature' => $form->version->needs_signature,
             ],
+            // under 18: who signs, they or their guardian for them, by the name they go by
+            'minor' => $link->patient->isMinor() ? ['name' => $link->patient->preferred_name ?: $link->patient->first_name] : null,
             'today' => now(Organization::findOrFail($link->organization_id)->timezone)->toDateString(),
         ]);
     }

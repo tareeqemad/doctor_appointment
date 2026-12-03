@@ -27,6 +27,18 @@ final class PatientNotice
         public readonly MessagePrivacy $privacy = MessagePrivacy::Discreet,
     ) {}
 
+    /**
+     * The same, to a guardian of a client under 18: "For Maya: You have an appointment…". The words stay
+     * the client's; who they're about leads, by the name the client goes by.
+     */
+    public function forGuardianOf(string $name): self
+    {
+        return new self(
+            clinic: $this->clinic, subject: "For {$name}: {$this->subject}", body: "For {$name}: {$this->body}",
+            actionLabel: $this->actionLabel, actionUrl: $this->actionUrl, appointment: $this->appointment, withOptOut: $this->withOptOut, privacy: $this->privacy,
+        );
+    }
+
     /** As a text: "Clinic: … Confirm or cancel: https://… Reply STOP to opt out." */
     public function text(): string
     {

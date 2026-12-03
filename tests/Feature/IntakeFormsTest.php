@@ -6,6 +6,7 @@ use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\AuditAction;
 use App\Enums\BlockType;
 use App\Enums\PatientFormStatus;
+use App\Enums\Signer;
 use App\Enums\TypeAudience;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
@@ -170,6 +171,31 @@ class IntakeFormsTest extends TestCase
 
         $this->signInToClinic($this->clinic, 'front_desk');
         $this->get("/patients/{$this->alex->ulid}/forms/{$done->ulid}")->assertForbidden();
+    }
+
+    public function test_a_childs_forms_go_to_their_guardian_who_signs_for_them(): void
+    {
+        $maya = Patient::factory()->for($this->clinic)->create(['first_name' => 'Maya', 'date_of_birth' => '2017-05-02']);
+        $maya->phones()->sole()->update(['number' => '+12125550199', 'can_receive_sms' => true]);
+        $maya->contacts()->create(['organization_id' => $this->clinic->id, 'is_guardian' => true, 'full_name' => 'Ana Lopez', 'relationship' => 'parent', 'phone' => '+12125550160', 'texts_agreed_at' => now()]);
+
+        $this->post("/patients/{$maya->ulid}/forms", ['forms' => [$this->intake()->ulid]])->assertSessionHas('success');
+
+        $this->assertSame(['+12125550160'], $this->sent->pluck('to')->unique()->values()->all());   // a child: through their guardian only
+        $this->assertStringContainsString('For Maya: You have forms to fill in', $this->sent->last()['body']);
+        $link = $this->linkTo('+12125550160');
+        $form = PatientForm::sole();
+        $this->post("{$link}/unlock", ['date_of_birth' => '2017-05-02'])->assertSessionHasNoErrors();   // Maya's birth date, as her guardian knows it
+        $this->get("{$link}/{$form->ulid}")->assertInertia(fn (Assert $page) => $page->where('minor.name', 'Maya'));
+
+        $answers = ['whynow01' => 'School', 'feelings' => ['Worry'], 'before01' => 'no'];
+        $signed = ['signed_name' => 'Ana Lopez', 'signature' => 'M 10 10 L 50 60', 'agree' => true];
+        $this->post("{$link}/{$form->ulid}/submit", ['answers' => $answers, ...$signed])->assertSessionHasErrors(['signed_as' => 'Say who is signing.']);
+        $this->post("{$link}/{$form->ulid}/submit", ['answers' => $answers, ...$signed, 'signed_as' => 'guardian'])->assertSessionHasNoErrors();
+
+        $done = $form->fresh();
+        $this->assertSame(Signer::Guardian, $done->signed_as);
+        $this->get("/patients/{$maya->ulid}/forms/{$done->ulid}")->assertInertia(fn (Assert $page) => $page->where('form.signed.as', 'Their guardian')->where('form.is_intact', true));
     }
 
     public function test_a_link_that_guesses_birth_dates_stops_working(): void

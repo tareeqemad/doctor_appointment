@@ -32,7 +32,7 @@ class DeliverQueuedMessages implements ShouldQueue
     {
         $tenant->enter($this->organizationId);
 
-        $this->unsent()->with('patient.phones', 'patient.emails', 'appointment')->get()
+        $this->unsent()->with('patient.phones', 'patient.emails', 'appointment', 'contact')->get()
             ->each(fn (PatientMessage $message) => $message->channel === Channel::Email ? $emailPatient->deliver($message) : $textPatient->deliver($message));
     }
 

@@ -41,6 +41,12 @@ class PatientMessage extends Model
         return $this->belongsTo(Patient::class);
     }
 
+    /** @return BelongsTo<PatientContact, $this> a client under 18's guardian it went to, or came from */
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(PatientContact::class, 'patient_contact_id');
+    }
+
     /** @return BelongsTo<Appointment, $this> the session it is about, if any */
     public function appointment(): BelongsTo
     {
