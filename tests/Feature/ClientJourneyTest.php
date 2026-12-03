@@ -188,7 +188,7 @@ class ClientJourneyTest extends TestCase
         $this->assertSame(0, Appointment::where('patient_id', $client->id)->ahead()->count());   // their visit ahead, cancelled with it
         $client->refresh();
         $this->assertSame(PatientStatus::Inactive, $client->status);
-        $this->assertSame(['moved', now()->toDateString()], [$client->ended_care_reason, $client->ended_care_on->toDateString()]);
+        $this->assertSame(['moved', now($this->clinic->timezone)->toDateString()], [$client->ended_care_reason, $client->ended_care_on->toDateString()]);   // the clinic's day, not UTC's
         $this->assertSame('Care ended: Moved away', Task::sole()->resolution);   // the follow-up waiting for them closed
         $this->get('/patients/journey?stage=ended')->assertInertia(fn (Assert $page) => $page
             ->where('clients.data.0.why', 'Moved away')

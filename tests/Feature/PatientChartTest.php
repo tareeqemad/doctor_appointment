@@ -101,7 +101,8 @@ class PatientChartTest extends TestCase
 
         // booked again: no longer due
         Appointment::factory()->for($this->clinic)->create(['patient_id' => $patient->id, 'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHour()]);
-        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.follow_up', null)->has('upcoming', 1));
+        $this->get("/patients/{$patient->ulid}")->assertInertia(fn (Assert $page) => $page->where('glance.follow_up', null)->has('upcoming', 1)
+            ->where('upcoming.0.calendar', fn (string $url) => str_contains($url, 'location='.Appointment::latest('id')->first()->location->ulid)));   // the calendar shows one location at a time
         $this->assertSame(0, Patient::where('organization_id', $this->clinic->id)->dueFollowUp(21)->count());
     }
 }

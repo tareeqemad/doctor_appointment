@@ -100,8 +100,11 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
 </script>
 
 <template>
-    <Modal v-model="open" :title="isNew ? w('New :person') : 'Edit details'" size="lg">
+    <Modal v-model="open" :title="isNew ? w('New :person') : 'Edit details'" size="lg" :unsaved="details.isDirty && !details.processing">
         <form id="clientDetailsForm" class="form-grid client-form" novalidate @submit.prevent="save">
+            <div v-if="details.errors.version" class="notice tone-danger is-wide" role="alert">
+                <p>{{ details.errors.version }}</p>
+            </div>
             <h3 class="form-section-title">Who they are</h3>
             <FilterField label="First name" for="clientFirst" :error="details.errors.first_name">
                 <input id="clientFirst" v-model="details.first_name" v-autofocus class="form-control" :class="{ 'is-invalid': details.errors.first_name }" maxlength="100" autocomplete="off" />
@@ -179,6 +182,7 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
                 </div>
                 <small v-if="details.errors.phones" class="invalid-feedback d-block">{{ details.errors.phones }}</small>
                 <button v-if="details.phones.length < 4" type="button" class="plain-link client-add" @click="addPhone"><i class="ti ti-plus" aria-hidden="true"></i> Another number</button>
+                <small v-if="!isNew" class="form-note">Agreeing to texts goes with the number: a number changed here takes no texts until they agree for it.</small>
             </div>
             <p v-if="asksTexts" class="form-note is-wide"><i class="ti ti-info-circle" aria-hidden="true"></i> Before they agree to texts, read or show them this: “{{ form.textsDisclosure }}”</p>
 

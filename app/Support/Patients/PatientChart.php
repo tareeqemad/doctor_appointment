@@ -92,7 +92,7 @@ final class PatientChart
             ] : null,
             'canEdit' => $canEdit,
             // the details form, when it opens (Edit)
-            'clientForm' => Inertia::optional(fn () => $canEdit ? ['values' => ClientForm::values($this->chart), ...ClientForm::options()] : null),
+            'clientForm' => Inertia::optional(fn () => $canEdit ? ClientForm::forClient($this->chart) : null),
             'canBook' => $this->viewer->can('appointments.book') && $this->chart->status === PatientStatus::Active,
             'canReadForms' => $this->viewer->can('notes.write'),
             // what the chart's own dialogs offer, for whoever may change it
@@ -219,7 +219,7 @@ final class PatientChart
                 'missed' => $session->clientGroup && $session->pivot->attendance === Attendance::Absent->value && $session->status !== AppointmentStatus::NoShow,
                 'note' => ! $ahead && $notesFrom && ! $session->clientGroup && ($state = NoteState::of($session, $notesFrom)) ? badge($state) : null,
                 'starts_in' => $ahead ? $session->starts_at->diffForHumans(['parts' => 1]) : null,
-                'calendar' => route('appointments.calendar', ['view' => 'day', 'date' => $session->localStart()->toDateString(), 'provider' => $session->provider->ulid]),
+                'calendar' => route('appointments.calendar', ['view' => 'day', 'date' => $session->localStart()->toDateString(), 'location' => $session->location->ulid, 'provider' => $session->provider->ulid]),   // the calendar shows one location at a time
             ]);
 
         return [

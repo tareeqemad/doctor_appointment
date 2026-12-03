@@ -9,7 +9,8 @@
     </Modal>
 
     size → sm | md (default) | lg | xl. On phones every size fills the screen.
-    Closes with Esc, the × button or a click outside. Focuses the v-autofocus field, otherwise the first field.
+    Closes with Esc, the × button or a click outside; with `unsaved` (a form changed and not saved), those
+    ask first, so a long form isn't lost to a stray click. Its own Cancel button closes it at once. Focuses the v-autofocus field, otherwise the first field.
     Nothing is cached: the body is created again on every open, so it never shows the last visit's state.
     Looks like a card: tinted title row (no description), toolbar like an index filter panel, then the body.
 -->
@@ -19,16 +20,20 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 const open = defineModel({ type: Boolean, default: false });
 
-defineProps({
+const props = defineProps({
     title: { type: String, required: true },
     size: { type: String, default: 'md' },
+    unsaved: Boolean,
 });
 
 const emit = defineEmits(['opened', 'closed']);
 
 const dialog = ref(null);
 
-const close = () => (open.value = false);
+function close() {
+    if (props.unsaved && !confirm('Close without saving your changes?')) return;
+    open.value = false;
+}
 const onKeydown = (event) => event.key === 'Escape' && close();
 
 watch(open, async (isOpen) => {

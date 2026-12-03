@@ -15,6 +15,29 @@ use App\Models\Provider;
  */
 final class ClientForm
 {
+    /**
+     * The form for an existing client: their values, and the lists with any choice of theirs the clinic
+     * since took off them (still theirs, shown as no longer listed).
+     *
+     * @return array<string, mixed>
+     */
+    public static function forClient(Patient $patient): array
+    {
+        $values = self::values($patient);
+        $options = self::options();
+        $keep = fn (array $list, string $name, array $codes) => [...$list, ...collect($codes)->filter()->unique()->reject(fn (string $code) => collect($list)->contains('value', $code))
+            ->map(fn (string $code) => ['value' => $code, 'label' => constant_name($name, $code).' (no longer listed)'])->values()->all()];
+
+        return [
+            ...$options,
+            'values' => $values,
+            'genderIdentities' => $keep($options['genderIdentities'], 'gender_identities', [$values['gender_identity']]),
+            'languages' => $keep($options['languages'], 'languages', [$values['preferred_language']]),
+            'phoneTypes' => $keep($options['phoneTypes'], 'phone_types', array_column($values['phones'], 'type')),
+            'relationships' => $keep($options['relationships'], 'contact_relationships', [$values['emergency']['relationship']]),
+        ];
+    }
+
     /** @return array<string, mixed> */
     public static function options(): array
     {
@@ -32,8 +55,33 @@ final class ClientForm
         ];
     }
 
-    /** @return array<string, mixed> the form's fields for an existing client */
+    /**
+     * The form's fields for an existing client, with `version`: what they were as it opened, so a save
+     * over someone else's changes since is refused (fingerprint) rather than undoing them.
+     *
+     * @return array<string, mixed>
+     */
     public static function values(Patient $patient): array
+    {
+        $values = self::fields($patient);
+
+        return [...$values, 'version' => self::hash($values)];
+    }
+
+    /** What the client's details are now, as the form's version says them. */
+    public static function fingerprint(Patient $patient): string
+    {
+        return self::hash(self::fields($patient->fresh()));
+    }
+
+    /** @param  array<string, mixed>  $values */
+    private static function hash(array $values): string
+    {
+        return hash('sha256', json_encode($values));
+    }
+
+    /** @return array<string, mixed> */
+    private static function fields(Patient $patient): array
     {
         $patient->loadMissing('phones', 'primaryProvider');
         $home = $patient->addresses()->where('is_primary', true)->first();

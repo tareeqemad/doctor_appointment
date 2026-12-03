@@ -25,7 +25,10 @@ class SaveClientRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $isNew = $this->route('patient') === null;
+        $client = $this->route('patient');
+        $isNew = $client === null;
+        // a choice the clinic since took off its lists stays valid for the client who has it
+        $listed = fn (string $list, ?string ...$kept) => Rule::in([...constant_codes($list), ...array_filter($kept)]);
 
         return [
             'first_name' => ['required', 'string', 'max:100'],
@@ -35,13 +38,13 @@ class SaveClientRequest extends FormRequest
             'pronouns' => ['nullable', 'string', 'max:40'],
             'date_of_birth' => ['required', 'date_format:Y-m-d', 'before_or_equal:today', 'after:1900-01-01'],
             'sex_at_birth' => ['required', Rule::enum(SexAtBirth::class)],
-            'gender_identity' => ['nullable', Rule::in(constant_codes('gender_identities'))],
-            'preferred_language' => ['required', Rule::in(constant_codes('languages'))],
+            'gender_identity' => ['nullable', $listed('gender_identities', $client?->gender_identity)],
+            'preferred_language' => ['required', $listed('languages', $client?->preferred_language)],
             'provider' => ['nullable', 'string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())],
 
             'phones' => ['required', 'array', 'min:1', 'max:4'],
             'phones.*.number' => ['required', 'string', 'regex:/^\+1\d{10}$/', 'distinct'],
-            'phones.*.type' => ['required', Rule::in(constant_codes('phone_types'))],
+            'phones.*.type' => ['required', $listed('phone_types', ...($client?->phones()->pluck('phone_type')->all() ?? []))],
             'phones.*.texts' => ['boolean'],
             'main' => ['required', 'integer', 'min:0', 'lt:'.count((array) $this->input('phones'))],
 
@@ -52,12 +55,13 @@ class SaveClientRequest extends FormRequest
             'address.postal_code' => ['nullable', 'regex:/^\d{5}(-\d{4})?$/'],
 
             'emergency.name' => ['nullable', 'string', 'max:150', 'required_with:emergency.phone'],
-            'emergency.relationship' => ['nullable', 'required_with:emergency.name', Rule::in(constant_codes('contact_relationships'))],
+            'emergency.relationship' => ['nullable', 'required_with:emergency.name', $listed('contact_relationships', ...($client?->contacts()->pluck('relationship')->all() ?? []))],
             'emergency.phone' => ['nullable', 'string', 'regex:/^\+1\d{10}$/'],
 
             'email' => $isNew ? ['nullable', 'email:rfc', 'max:254'] : ['prohibited'],   // after that, on the chart, with their agreement
             'email_agreed' => ['boolean'],
             'confirm_new' => ['boolean'],
+            'version' => [$isNew ? 'prohibited' : 'required', 'string'],
         ];
     }
 

@@ -4,11 +4,15 @@ namespace Tests\Feature;
 
 use App\Actions\Messages\ChangeTextConsent;
 use App\Actions\Settings\InstallDefaultConstants;
+use App\Enums\AuditAction;
 use App\Enums\ConsentSource;
 use App\Enums\ConsentType;
+use App\Models\AuditLog;
+use App\Models\ConstantDetail;
 use App\Models\Organization;
 use App\Models\Patient;
 use App\Models\Provider;
+use App\Support\Patients\ClientForm;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -84,6 +88,7 @@ class ClientDetailsTest extends TestCase
         $client = Patient::sole();
 
         $this->put("/patients/{$client->ulid}", $this->details([
+            'version' => ClientForm::fingerprint($client),
             'first_name' => 'Jordana',
             'phones' => [['number' => '801-555-0177', 'type' => 'mobile', 'texts' => false], ['number' => '801-555-0142', 'type' => 'mobile', 'texts' => true]],
             'main' => 1,
@@ -106,7 +111,7 @@ class ClientDetailsTest extends TestCase
         $client = Patient::sole();
         $client->consents()->create(['consent_type' => ConsentType::Sms, 'purpose' => 'appointment', 'is_granted' => false, 'source' => ConsentSource::SmsReply, 'decided_at' => now()]);
 
-        $this->put("/patients/{$client->ulid}", $this->details(['phones' => [['number' => '801-555-0142', 'type' => 'mobile', 'texts' => true]]]))
+        $this->put("/patients/{$client->ulid}", $this->details(['version' => ClientForm::fingerprint($client), 'phones' => [['number' => '801-555-0142', 'type' => 'mobile', 'texts' => true]]]))
             ->assertSessionHasErrors('phones.0.texts');
         $this->assertFalse($client->phones()->sole()->can_receive_sms);
     }
@@ -122,5 +127,37 @@ class ClientDetailsTest extends TestCase
             ->where('clientForm.values.emergency.relationship', 'spouse')
             ->where('clientForm.values.address.state', 'UT')
             ->has('clientForm.languages')));
+    }
+
+    public function test_a_save_over_someone_elses_changes_since_the_form_opened_is_refused(): void
+    {
+        $this->post('/patients', $this->details());
+        $client = Patient::sole();
+        $opened = ClientForm::fingerprint($client);
+        $this->put("/patients/{$client->ulid}", $this->details(['version' => $opened, 'phones' => [['number' => '801-555-0142', 'type' => 'mobile', 'texts' => true], ['number' => '801-555-0150', 'type' => 'work', 'texts' => false]]]))
+            ->assertSessionHasNoErrors();   // a colleague added a work number
+
+        $this->put("/patients/{$client->ulid}", $this->details(['version' => $opened, 'first_name' => 'Jordana']))->assertSessionHasErrors('version');
+
+        $this->assertSame(['Jordan', 2], [$client->fresh()->first_name, $client->phones()->count()]);   // theirs stays
+    }
+
+    public function test_a_choice_the_clinic_took_off_its_lists_stays_with_the_client_who_has_it(): void
+    {
+        $this->post('/patients', $this->details());
+        $client = Patient::sole();
+        ConstantDetail::of('languages')->where('code', 'es')->update(['is_active' => false]);
+
+        $this->get("/patients/{$client->ulid}")->assertInertia(fn (Assert $page) => $page->reloadOnly('clientForm', fn (Assert $reload) => $reload
+            ->where('clientForm.languages', fn ($languages) => collect($languages)->firstWhere('value', 'es')['label'] === 'Spanish (no longer listed)')));
+        $this->put("/patients/{$client->ulid}", $this->details(['version' => ClientForm::fingerprint($client), 'pronouns' => 'she/her']))->assertSessionHasNoErrors();
+        $this->post('/patients', $this->details(['first_name' => 'Ana', 'last_name' => 'Ruiz', 'confirm_new' => true]))->assertSessionHasErrors('preferred_language');   // not for anyone new
+    }
+
+    public function test_looking_for_charts_by_name_and_birth_date_is_audited(): void
+    {
+        $this->postJson('/patients/matches', ['last_name' => 'Reyes', 'date_of_birth' => '1990-05-04'])->assertOk();
+
+        $this->assertTrue(AuditLog::where('action', AuditAction::Search)->exists());
     }
 }

@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Patients;
 
+use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Patients\SaveClient;
+use App\Enums\AuditAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Patients\SaveClientRequest;
 use App\Models\Patient;
 use App\Support\BlindIndex;
+use App\Support\Patients\ClientForm;
 use App\Support\Patients\PossibleDuplicates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -32,15 +35,19 @@ class ClientDetailsController extends Controller
         return to_route('patients.show', $patient->ulid)->with('success', "{$patient->full_name}'s chart is ready.");
     }
 
+    /** Changes as entered, unless someone else changed the details since the form opened: theirs aren't undone. */
     public function update(SaveClientRequest $request, Patient $patient, SaveClient $save): RedirectResponse
     {
+        if (! hash_equals(ClientForm::fingerprint($patient), (string) $request->input('version'))) {
+            throw ValidationException::withMessages(['version' => 'Someone else changed these details while you had them open. Close this and open it again to see theirs, then make your change.']);
+        }
         $save->handle($patient, $request->validated());
 
         return to_route('patients.show', $patient->ulid)->with('success', 'Details saved.');
     }
 
     /** While a new client is typed in: the charts they may already have (same date of birth, and the same last name or a phone in common). */
-    public function matches(Request $request): JsonResponse
+    public function matches(Request $request, RecordAuditEvent $recordAuditEvent): JsonResponse
     {
         $details = $request->validate([
             'last_name' => ['required', 'string', 'max:100'],
@@ -48,6 +55,8 @@ class ClientDetailsController extends Controller
             'phones' => ['array', 'max:4'],
             'phones.*' => ['nullable', 'string', 'max:30'],
         ]);
+
+        $recordAuditEvent->handle(AuditAction::Search, changes: ['filters' => array_keys($details)]);   // a look through charts by name and birth date, as the header search is
 
         return response()->json($this->possibleCharts($details)->map(fn (Patient $chart) => [
             'ulid' => $chart->ulid,
