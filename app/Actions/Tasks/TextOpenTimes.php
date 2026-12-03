@@ -128,7 +128,7 @@ class TextOpenTimes
         match (true) {
             $task->status === TaskStatus::Done => throw ValidationException::withMessages(['times' => 'already done']),
             $task->patient === null => throw ValidationException::withMessages(['times' => 'not linked to a chart yet']),
-            $task->patient->textablePhone() === null => throw ValidationException::withMessages(['times' => "the patient hasn't agreed to texts"]),
+            $task->patient->textablePhone() === null => throw ValidationException::withMessages(['times' => clinic_words("the :person hasn't agreed to texts")]),
             ! SmsService::canText($task->organization_id) => throw ValidationException::withMessages(['times' => "the clinic's texting isn't on (Settings → Texting)"]),
             default => null,
         };

@@ -68,6 +68,24 @@ class FrontendConventionsTest extends TestCase
         $this->assertSame([], $this->filesContaining('/<AppPage\b(?:[^>"]|"[^"]*")*>\s*<template\b[^>]*#actions/s'), 'Put the buttons in the card header: <Card title> <template #actions>.');
     }
 
+    /**
+     * A clinic's addresses for its people start with its own word (/clients or /patients, UseClinicPeopleWord):
+     * made by peoplePath() in the browser and route('patients.…') on the server, never written out.
+     */
+    public function test_people_addresses_are_made_never_written_out(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $files = (new Finder)->files()->in(["{$root}/resources/js", "{$root}/resources/views", "{$root}/app"])->name(['*.vue', '*.js', '*.php']);
+
+        $written = collect(iterator_to_array($files))
+            ->filter(fn ($file) => preg_match('#[\'"`]/(patients|clients|client-groups)\b#', $file->getContents()))
+            ->map(fn ($file) => str_replace('\\', '/', $file->getRelativePathname()))
+            ->values()
+            ->all();
+
+        $this->assertSame([], $written, "Use peoplePath('/…') (useWords) or route('patients.…'), not a written-out /patients or /clients.");
+    }
+
     /** @return list<string> Vue files under resources/js whose source matches the pattern, with forward slashes on every OS */
     private function filesContaining(string $pattern): array
     {

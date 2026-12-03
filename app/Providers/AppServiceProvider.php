@@ -85,6 +85,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Blueprint::mixin(new TenantBlueprint);
+        // A people address made outside a clinic page (a job, the console): the clinic's page redirects it
+        // to its own word (UseClinicPeopleWord sets the clinic's word on its pages).
+        URL::defaults(['people' => PeopleTerm::Patient->path()]);
 
         // The database knows who is acting (core_pkg.current_user_id) and stamps authors from it.
         Event::listen(Authenticated::class, fn (Authenticated $event) => CorePkg::actAs((int) $event->user->getAuthIdentifier()));

@@ -9,10 +9,10 @@ use App\Enums\BlockType;
 use App\Enums\TypeAudience;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
-use App\Models\PatientGroup;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\PatientGroup;
 use App\Models\ProgressNote;
 use App\Models\Provider;
 use App\Models\ScheduleTemplate;
@@ -66,7 +66,7 @@ class PatientGroupsTest extends TestCase
     public function test_a_couple_is_started_from_a_chart_and_booked_together_by_its_main_contact(): void
     {
         $this->post("/patients/{$this->alex->ulid}/groups", ['kind' => 'couple', 'people' => [$this->sam->ulid]])
-            ->assertRedirect('/client-groups/'.PatientGroup::sole()->ulid)
+            ->assertRedirect('/patients/together/'.PatientGroup::sole()->ulid)
             ->assertSessionHas('success', 'Alex & Sam Rivera: sessions together can be booked now.');
         $this->post("/patients/{$this->alex->ulid}/groups", ['kind' => 'couple', 'people' => [$this->sam->ulid]])->assertSessionHasErrors('people');   // not twice
         $couple = PatientGroup::sole();
@@ -92,7 +92,7 @@ class PatientGroupsTest extends TestCase
             ->where('upcoming.0.together', 'with Alex')
             ->where('groups.0.name', 'Alex & Sam Rivera')
             ->where('groups.0.ended', null));
-        $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
+        $this->get("/patients/together/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
             ->component('patients/Together')
             ->where('group.members.0.is_main', true)
             ->where('upcoming.0.ulid', $session->ulid));
@@ -142,8 +142,12 @@ class PatientGroupsTest extends TestCase
         // the chart shows the notes of their own sessions; one together has its note on the couple's page (never Sam's own)
         $this->get("/patients/{$this->alex->ulid}")->assertInertia(fn (Assert $page) => $page
             ->where('past', fn ($past) => collect($past)->mapWithKeys(fn ($session) => [$session['ulid'] => $session['note']['value'] ?? null])->filter()->all() === [$alone->ulid => 'due', $alexAlone->appointment->ulid => 'signed'])
-            ->where('past', fn ($past) => collect($past)->firstWhere('ulid', $together->appointment->ulid)['group'] === $couple->ulid));
-        $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->where('past', fn ($past) => collect($past)->firstWhere('ulid', $together->appointment->ulid)['group'] === $couple->ulid)
+            // the chart's notes card: Alex's own session only, never the couple's or Sam's
+            ->where('notes.latest.visit', $alexAlone->appointment->ulid)
+            ->where('notes.latest.sections.0.text', 'Alex on their own')
+            ->where('notes.due.next.ulid', $alone->ulid));
+        $this->get("/patients/together/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page
             ->where('past', fn ($past) => collect($past)->pluck('ulid')->sort()->values()->all() === collect([$together->appointment->ulid, $next->ulid])->sort()->values()->all())
             ->where('past', fn ($past) => collect($past)->firstWhere('ulid', $together->appointment->ulid)['note']['value'] === 'signed'));
         $this->assertNotNull($samAlone);
@@ -154,11 +158,11 @@ class PatientGroupsTest extends TestCase
         $couple = PatientGroup::factory()->of($this->alex, $this->sam)->create();
         $ahead = $this->visit($this->alex, 3, $couple, AppointmentStatus::Confirmed);
 
-        $this->delete("/client-groups/{$couple->ulid}")->assertSessionHasErrors('group');
+        $this->delete("/patients/together/{$couple->ulid}")->assertSessionHasErrors('group');
         $ahead->update(['status' => AppointmentStatus::Cancelled, 'cancelled_at' => now()]);
-        $this->delete("/client-groups/{$couple->ulid}")->assertSessionHas('success');
+        $this->delete("/patients/together/{$couple->ulid}")->assertSessionHas('success');
         $this->assertNotNull($couple->fresh()->ended_on);
-        $this->delete("/client-groups/{$couple->ulid}")->assertSessionHasErrors('group');   // ended already
+        $this->delete("/patients/together/{$couple->ulid}")->assertSessionHasErrors('group');   // ended already
         // and the database books nothing more for them, whoever tries
         $this->expectException(QueryException::class);
         $this->visit($this->alex, 5, $couple, AppointmentStatus::Confirmed);
@@ -192,7 +196,7 @@ class PatientGroupsTest extends TestCase
         $this->patch("/appointments/{$held->ulid}/attendance", ['person' => $this->sam->ulid, 'attendance' => 'absent'])->assertSessionHas('success', "Sam Rivera: didn't come.");
         $this->assertFalse(Patient::whereKey($this->sam->id)->hasBeenSeen()->exists());
         $this->get("/patients/{$this->sam->ulid}")->assertInertia(fn (Assert $page) => $page->where('past.0.missed', true)->where('glance.no_shows', 1));
-        $this->get("/client-groups/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page->where('past.0.absent', ['Sam']));
+        $this->get("/patients/together/{$couple->ulid}")->assertInertia(fn (Assert $page) => $page->where('past.0.absent', ['Sam']));
 
         // only a held session with others is marked this way
         $alone = $this->visit($this->alex, -2);
@@ -200,11 +204,11 @@ class PatientGroupsTest extends TestCase
 
         // a couple stays two; someone who joins a family is expected at its sessions still ahead (the database adds them)
         $kid = Patient::factory()->for($this->clinic)->create(['first_name' => 'Kai', 'last_name' => 'Rivera', 'status' => 'active']);
-        $this->post("/client-groups/{$couple->ulid}/members", ['person' => $kid->ulid])->assertSessionHasErrors('person');
+        $this->post("/patients/together/{$couple->ulid}/members", ['person' => $kid->ulid])->assertSessionHasErrors('person');
         $family = PatientGroup::factory()->family()->of($this->alex, $this->sam)->create();
         $past = $this->visit($this->alex, -1, $family);
         $ahead = $this->visit($this->alex, 4, $family, AppointmentStatus::Confirmed);
-        $this->post("/client-groups/{$family->ulid}/members", ['person' => $kid->ulid])->assertSessionHas('success');
+        $this->post("/patients/together/{$family->ulid}/members", ['person' => $kid->ulid])->assertSessionHas('success');
         $this->assertTrue($ahead->attendees()->where('patient_id', $kid->id)->exists());
         $this->assertFalse($past->attendees()->where('patient_id', $kid->id)->exists());
     }

@@ -13,7 +13,7 @@ import { useWords } from '@/composables/useWords';
 import { router, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 const props = defineProps({
     patient: { type: Object, required: true },
@@ -27,7 +27,7 @@ const props = defineProps({
 });
 
 const options = { preserveScroll: true, onError: () => focus_first_error() };
-const url = (path) => `/patients/${props.patient.ulid}/${path}`;
+const url = (path) => peoplePath(`/${props.patient.ulid}/${path}`);
 
 // ── Emails: only to an address the client agreed to, after hearing what they are ──
 const recordingEmail = ref(false);

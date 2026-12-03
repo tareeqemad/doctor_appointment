@@ -11,7 +11,7 @@ import ColumnChart from '@/components/charts/ColumnChart.vue';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-const { w, oneProvider } = useWords();
+const { w, oneProvider, peoplePath } = useWords();
 
 const props = defineProps({
     today: String,
@@ -128,11 +128,11 @@ const stepsDone = computed(() => props.welcome?.steps.filter((step) => step.done
                             v-for="row in rows"
                             :key="row.ulid"
                             :class="{ 'is-clickable': canOpenCharts }"
-                            @click="canOpenCharts && router.visit(`/patients/${row.patient_ulid}`)"
+                            @click="canOpenCharts && router.visit(peoplePath(`/${row.patient_ulid}`))"
                         >
                             <td class="cell-main tabular-nums text-nowrap" data-label="Time">{{ row.time }}</td>
-                            <td data-label="Patient">
-                                <Link v-if="canOpenCharts" :href="`/patients/${row.patient_ulid}`" class="row-link" @click.stop
+                            <td :data-label="w(':Person')">
+                                <Link v-if="canOpenCharts" :href="peoplePath(`/${row.patient_ulid}`)" class="row-link" @click.stop
                                     ><PatientCell :name="row.patient" :mrn="row.mrn" :initials="row.initials"
                                 /></Link>
                                 <PatientCell v-else :name="row.patient" :mrn="row.mrn" :initials="row.initials" />

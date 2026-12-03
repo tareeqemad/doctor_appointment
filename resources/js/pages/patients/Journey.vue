@@ -10,7 +10,7 @@ import IndexTable from '@/components/index/IndexTable.vue';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 const props = defineProps({
     stage: String,
@@ -31,8 +31,8 @@ const props = defineProps({
 const current = computed(() => props.stages.find((s) => s.value === props.stage));
 
 /** The page's address for a stage, keeping the provider filter. */
-const stageUrl = (stage) => `/patients/journey?stage=${stage}${props.provider ? `&provider=${props.provider}` : ''}`;
-const pickProvider = (provider) => router.get('/patients/journey', { stage: props.stage, provider: provider || undefined });
+const stageUrl = (stage) => peoplePath(`/journey?stage=${stage}${props.provider ? `&provider=${props.provider}` : ''}`);
+const pickProvider = (provider) => router.get(peoplePath('/journey'), { stage: props.stage, provider: provider || undefined });
 
 /** What matters about a client differs by stage: when they reached out, their first visit, their last session. */
 const COLUMNS = {
@@ -54,7 +54,7 @@ const isEnding = computed({ get: () => ending.value !== null, set: (open) => ope
 const sending = ref(null);
 const reachOut = (row) => {
     sending.value = row.ulid;
-    router.post(`/patients/${row.ulid}/reach-out`, { stage: props.stage }, { preserveScroll: true, onFinish: () => (sending.value = null) });
+    router.post(peoplePath(`/${row.ulid}/reach-out`), { stage: props.stage }, { preserveScroll: true, onFinish: () => (sending.value = null) });
 };
 
 const EMPTY = {
@@ -123,7 +123,7 @@ const newClients = computed(() => props.cameFrom.reduce((sum, s) => sum + s.valu
                         :empty-message="emptyMessage"
                     >
                         <template #row="{ row }">
-                            <td><PatientCell :name="row.name" :mrn="row.mrn" :initials="row.initials" :href="`/patients/${row.ulid}`" /></td>
+                            <td><PatientCell :name="row.name" :mrn="row.mrn" :initials="row.initials" :href="peoplePath(`/${row.ulid}`)" /></td>
                             <td v-for="[label, field] in columns" :key="label" :class="{ 'text-muted': !row[field] }">{{ row[field] ?? '—' }}</td>
                             <td v-if="canNudge" class="journey-outreach">
                                 <span v-if="row.outreach?.open" class="journey-in-inbox"><i class="ti ti-inbox" aria-hidden="true"></i> {{ row.outreach.text }}</span>

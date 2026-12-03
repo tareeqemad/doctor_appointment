@@ -12,7 +12,7 @@ import { get_data } from '@/helpers';
 import { InfiniteScroll, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-const { w, showMrn } = useWords();
+const { w, showMrn, peoplePath } = useWords();
 
 const props = defineProps({
     endedCareReasons: Array,
@@ -168,11 +168,11 @@ let chartTimer = null;
 watch(chartSearch, (search) => {
     clearTimeout(chartTimer);
     if (search.trim().length < 2) return (chartMatches.value = []);
-    chartTimer = setTimeout(async () => (chartMatches.value = await get_data('/patients/lookup', { search }, { loading: false })), 300);
+    chartTimer = setTimeout(async () => (chartMatches.value = await get_data(peoplePath('/lookup'), { search }, { loading: false })), 300);
 });
 const linkPatient = (ulid) =>
     router.post(
-        `/inbox/tasks/${selected.value}/patient`,
+        `/inbox/tasks/${selected.value}/chart`,
         { patient: ulid },
         {
             preserveScroll: true,
@@ -180,7 +180,7 @@ const linkPatient = (ulid) =>
         },
     );
 const unlinkPatient = () =>
-    router.delete(`/inbox/tasks/${selected.value}/patient`, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
+    router.delete(`/inbox/tasks/${selected.value}/chart`, { preserveScroll: true, onSuccess: () => reload(() => open({ ulid: selected.value })) });
 watch(selected, () => ((chartSearch.value = ''), (chartMatches.value = [])));
 
 /** Text the patient back: the reply joins the task's thread, and their answer comes back here (Pulse steps aside). */
@@ -449,7 +449,7 @@ watch(
                                 <template v-if="detail.patient">
                                     <dt>{{ w(':Person') }}</dt>
                                     <dd>
-                                        <Link :href="`/patients/${detail.patient.ulid}`" class="plain-link">{{ detail.patient.name }}</Link>
+                                        <Link :href="peoplePath(`/${detail.patient.ulid}`)" class="plain-link">{{ detail.patient.name }}</Link>
                                         <button v-if="!detail.done" type="button" class="plain-link inbox-unlink" @click="unlinkPatient">Not them?</button>
                                         <Link v-if="detail.can_book" :href="`/appointments/calendar?view=week&book=${detail.patient.ulid}`" class="plain-link inbox-book">
                                             <i class="ti ti-calendar-plus" aria-hidden="true"></i> {{ w('Book :visit') }}

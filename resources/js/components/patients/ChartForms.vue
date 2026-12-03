@@ -1,11 +1,14 @@
 <!-- A client's forms: what waits for them, what they filled in and signed (read by whoever reads notes), and sending more. -->
 <script setup>
+import { useWords } from '@/composables/useWords';
 import ActionButton from '@/components/ActionButton.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+
+const { peoplePath } = useWords();
 
 const props = defineProps({
     patient: { type: Object, required: true },
@@ -15,7 +18,7 @@ const props = defineProps({
     canRead: Boolean,
 });
 
-const url = (path) => `/patients/${props.patient.ulid}/forms${path}`;
+const url = (path) => peoplePath(`/${props.patient.ulid}/forms${path}`);
 const waiting = computed(() => props.forms.filter((f) => f.is_open));
 
 const sending = ref(false);

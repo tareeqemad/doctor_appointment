@@ -20,7 +20,7 @@ const props = defineProps({
     kinds: Array, // PatientGroupKind::options(): value, label, most (others), others (their label)
     canEdit: Boolean,
 });
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 // ── Seen together from now on: a couple or a family ──
 const starting = ref(false);
@@ -37,7 +37,7 @@ const pick = (person) => picked.value.push(person);
 const save = () =>
     form
         .transform((data) => ({ ...data, people: picked.value.map((person) => person.ulid) }))
-        .post(`/patients/${props.patient.ulid}/groups`, { preserveScroll: true, onSuccess: () => (starting.value = false) });
+        .post(peoplePath(`/${props.patient.ulid}/groups`), { preserveScroll: true, onSuccess: () => (starting.value = false) });
 
 </script>
 
@@ -50,7 +50,7 @@ const save = () =>
         <p v-if="!groups.length" class="chart-empty">{{ w('Only individual :visits. Add a partner or family to book :visits together; each :person keeps their own chart.') }}</p>
         <ul v-else class="together-list">
             <li v-for="group in groups" :key="group.ulid" :class="{ 'is-ended': group.ended }">
-                <Link :href="`/client-groups/${group.ulid}`" class="together-link">
+                <Link :href="peoplePath(`/together/${group.ulid}`)" class="together-link">
                     <span class="chip">{{ group.kind }}</span>
                     <b>{{ group.name }}</b>
                     <!-- what this line alone tells: when it ended, or the notes of their sessions (the next one is in the lists) -->

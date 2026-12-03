@@ -4,6 +4,7 @@ namespace App\Support\Patients;
 
 use App\Actions\Messages\ChangeEmailConsent;
 use App\Actions\Messages\ChangeTextConsent;
+use App\Actions\Notes\NoteAuthor;
 use App\Enums\AppointmentStatus;
 use App\Enums\Attendance;
 use App\Enums\Channel;
@@ -32,6 +33,7 @@ use App\Models\PatientGroup;
 use App\Models\PatientMessage;
 use App\Models\PatientPayment;
 use App\Models\PatientPhone;
+use App\Models\ProgressNoteAddendum;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\SmsService;
@@ -79,6 +81,7 @@ final class PatientChart
             'patient' => $this->patient(),
             'glance' => $this->glance(),
             ...$this->sessions(),
+            'notes' => $this->notes(),
             'phones' => $this->phones(),
             'consents' => $this->consents(),
             'tasks' => $this->tasks(),
@@ -249,6 +252,40 @@ final class PatientChart
         ];
     }
 
+    /**
+     * Where their care stands, for whoever reads notes (null for the front desk): the last signed note in
+     * full, so the session ahead starts where the last one left off, and the next note this person owes
+     * (with how many). The sessions list is the history (each past session with its note), so this repeats
+     * none of it. Their sessions alone: a couple's or family's notes are on that group's page (ClientNotes).
+     *
+     * @return ?array{latest: ?array<string, mixed>, due: array{count: int, next: ?array{ulid: string, when: string}}}
+     */
+    private function notes(): ?array
+    {
+        if (! NoteAuthor::readsNotes($this->viewer)) {
+            return null;
+        }
+        $notes = ClientNotes::of($this->viewer, $this->chart);
+        $latest = $notes->latest();
+        $toWrite = $notes->due()->with('provider', 'location')->get()->filter(fn (Appointment $visit) => NoteAuthor::canWrite($this->viewer, $visit))->values();
+
+        return [
+            'latest' => $latest ? [
+                'visit' => $latest->visit_ulid,
+                'when' => CarbonImmutable::parse($latest->visit_at)->setTimezone($this->timezone)->format('D, M j, Y'),
+                'format' => $latest->format->label(),
+                'by' => $latest->provider_id === $this->chart->primary_provider_id ? null : $latest->provider->display_name,   // their own provider goes without saying
+                'sections' => collect($latest->format->sections())->map(fn (array $section, string $key) => ['label' => $section['label'], 'text' => $latest->content[$key] ?? ''])->values(),
+                'addenda' => $latest->addenda->map(fn (ProgressNoteAddendum $addendum) => ['body' => $addendum->body, 'at' => $addendum->created_at->setTimezone($this->timezone)->format('M j, Y')]),
+            ] : null,
+            // the notes this person owes for them, the oldest first
+            'due' => [
+                'count' => $toWrite->count(),
+                'next' => $toWrite->isEmpty() ? null : ['ulid' => $toWrite[0]->ulid, 'when' => $toWrite[0]->localStart()->format('D, M j')],
+            ],
+        ];
+    }
+
     /** @return Collection<int, array<string, mixed>> each number, the main one first, and whether texts reach it */
     private function phones(): Collection
     {
@@ -258,7 +295,7 @@ final class PatientChart
             'is_primary' => $phone->is_primary,
             ...match (true) {
                 ChangeTextConsent::stoppedByText($phone->number_hash) => ['texts' => 'Texted STOP', 'texts_blocked' => true],
-                $phone->can_receive_sms && ! $this->clinicTexts => ['texts' => 'Agreed to texts · clinic texting is off', 'texts_blocked' => true],   // none go until Settings → Texting is on
+                $phone->can_receive_sms && ! $this->clinicTexts => ['texts' => 'Agreed to texts Â· clinic texting is off', 'texts_blocked' => true],   // none go until Settings â†’ Texting is on
                 $phone->can_receive_sms => ['texts' => 'Takes texts', 'texts_blocked' => false],
                 default => ['texts' => 'No texts', 'texts_blocked' => false],
             },
@@ -359,7 +396,7 @@ final class PatientChart
             'can_charge' => $customer !== null && $this->viewer->can('billing.charge'),
             'sessions' => $sessions->map(fn (Appointment $session) => [
                 'ulid' => $session->ulid,
-                'label' => $session->localStart()->format('D, M j · g:i A').($paid->contains($session->id) ? ' · paid' : ''),
+                'label' => $session->localStart()->format('D, M j Â· g:i A').($paid->contains($session->id) ? ' Â· paid' : ''),
                 'is_paid' => $paid->contains($session->id),
             ]),
             'history' => $this->chart->payments()->with('appointment.location', 'createdBy:id,name')->latest('id')->limit(self::PAYMENTS_SHOWN)->get()->map(fn (PatientPayment $payment) => [

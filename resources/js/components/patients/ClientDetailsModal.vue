@@ -18,7 +18,7 @@ import { get_data } from '@/helpers';
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 const open = defineModel({ type: Boolean, default: false });
 const props = defineProps({
@@ -95,7 +95,7 @@ function lookUp() {
         pending?.abort();
         pending = new AbortController();
         try {
-            matches.value = await get_data('/patients/matches', { last_name: details.last_name, date_of_birth: details.date_of_birth, phones: details.phones.map((p) => p.number) }, { loading: false, signal: pending.signal });
+            matches.value = await get_data(peoplePath('/matches'), { last_name: details.last_name, date_of_birth: details.date_of_birth, phones: details.phones.map((p) => p.number) }, { loading: false, signal: pending.signal });
         } catch {
             // called off, or the toast said it
         }
@@ -119,9 +119,9 @@ const options = { preserveScroll: true, onSuccess: () => (open.value = false), o
 function save(then = null) {
     if (isNew.value) {
         // the charts were shown (here, or by the server's own look): creating now says it's someone else
-        details.transform((data) => ({ ...data, then, confirm_new: matches.value.length > 0 || Boolean(details.errors.confirm_new) })).post('/patients', options);
+        details.transform((data) => ({ ...data, then, confirm_new: matches.value.length > 0 || Boolean(details.errors.confirm_new) })).post(peoplePath(), options);
     } else {
-        details.put(`/patients/${props.clientUlid}`, options);
+        details.put(peoplePath(`/${props.clientUlid}`), options);
     }
 }
 const saveLabel = computed(() => (isNew.value ? (matches.value.length || details.errors.confirm_new ? 'Create a new chart anyway' : 'Create the chart') : 'Save'));
@@ -181,7 +181,7 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
                 <p v-if="!matches.length">{{ details.errors.confirm_new }}</p>
                 <ul v-else class="client-matches">
                     <li v-for="match in matches" :key="match.ulid">
-                        <Link :href="`/patients/${match.ulid}`" class="plain-link">{{ match.name }}</Link>
+                        <Link :href="peoplePath(`/${match.ulid}`)" class="plain-link">{{ match.name }}</Link>
                         <small>born {{ match.born }}</small>
                         <StatusBadge :status="match.status" />
                     </li>

@@ -5,7 +5,7 @@ import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import { router } from '@inertiajs/vue3';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 defineProps({
     pairs: Array,
@@ -16,13 +16,13 @@ function keep(kept, other) {
     const ok = window.confirm(
         `Merge ${other.name} (${other.mrn}) into ${kept.name} (${kept.mrn})?\n\nTheir visits, tasks, phones and insurance move to ${kept.mrn}. Their messages and history stay on ${other.mrn}, which is hidden from lists. This can't be undone.`,
     );
-    if (ok) router.post('/patients/duplicates/merge', { keep: kept.ulid, duplicate: other.ulid }, { preserveScroll: true });
+    if (ok) router.post(peoplePath('/duplicates/merge'), { keep: kept.ulid, duplicate: other.ulid }, { preserveScroll: true });
 }
-const different = (pair) => router.post('/patients/duplicates/dismiss', { keep: pair.charts[0].ulid, duplicate: pair.charts[1].ulid }, { preserveScroll: true });
+const different = (pair) => router.post(peoplePath('/duplicates/dismiss'), { keep: pair.charts[0].ulid, duplicate: pair.charts[1].ulid }, { preserveScroll: true });
 </script>
 
 <template>
-    <AppPage title="Possible duplicates" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: '/patients' }]">
+    <AppPage title="Possible duplicates" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: peoplePath() }]">
         <div class="duplicates-page">
             <p class="form-note">
                 Charts that may be one person: the same date of birth, and the same last name or a phone in common. Look at each pair: keep the right chart and the other merges into it, or

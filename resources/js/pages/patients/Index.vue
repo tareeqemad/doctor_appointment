@@ -15,7 +15,7 @@ import { useIndexFilters } from '@/composables/useIndexFilters';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-const { w, showMrn } = useWords();
+const { w, showMrn, peoplePath } = useWords();
 
 const props = defineProps({
     patients: Object,
@@ -33,7 +33,7 @@ const adding = ref(false);
 const opening = ref(false);
 const addClient = () => router.reload({ only: ['clientForm'], onStart: () => (opening.value = true), onFinish: () => (opening.value = false), onSuccess: () => (adding.value = true) });
 
-const filters = useIndexFilters('/patients/filter', props.filters, ['search', 'date_of_birth', 'status']);
+const filters = useIndexFilters(peoplePath('/filter'), props.filters, ['search', 'date_of_birth', 'status']);
 const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 </script>
 
@@ -41,7 +41,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
     <AppPage :title="w('All :people')" :breadcrumbs="[{ label: w(':People') }]">
         <Card class="index-card" :title="w('All :people')" flush>
             <template v-if="possibleDuplicates || canAdd" #actions>
-                <Link v-if="possibleDuplicates" href="/patients/duplicates" class="plain-link"
+                <Link v-if="possibleDuplicates" :href="peoplePath('/duplicates')" class="plain-link"
                     ><i class="ti ti-copy" aria-hidden="true"></i> {{ possibleDuplicates > 50 ? '50+' : possibleDuplicates }} possible duplicate
                     {{ possibleDuplicates === 1 ? 'chart' : 'charts' }}</Link
                 >
@@ -95,7 +95,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
             >
                 <template #row="{ row }">
                     <td>
-                        <PatientCell :name="row.full_name" :mrn="row.mrn" :initials="row.initials" :href="`/patients/${row.ulid}`" />
+                        <PatientCell :name="row.full_name" :mrn="row.mrn" :initials="row.initials" :href="peoplePath(`/${row.ulid}`)" />
                         <small v-if="row.together" class="list-together" title="Also seen with a partner or family"><i class="ti ti-users" aria-hidden="true"></i> together</small>
                     </td>
                     <td>

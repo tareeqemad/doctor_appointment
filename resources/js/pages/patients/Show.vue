@@ -7,6 +7,7 @@ import SeenTogether from '@/components/SeenTogether.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import ChartContact from '@/components/patients/ChartContact.vue';
 import ChartForms from '@/components/patients/ChartForms.vue';
+import ChartNotes from '@/components/patients/ChartNotes.vue';
 import ChartPayments from '@/components/patients/ChartPayments.vue';
 import ChartSessions from '@/components/patients/ChartSessions.vue';
 import ClientDetailsModal from '@/components/patients/ClientDetailsModal.vue';
@@ -14,7 +15,7 @@ import { useWords } from '@/composables/useWords';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-const { w, showMrn } = useWords();
+const { w, showMrn, peoplePath } = useWords();
 
 const props = defineProps({
     patient: Object,
@@ -22,6 +23,7 @@ const props = defineProps({
     upcoming: Array,
     past: Array,
     visitCounts: Object,
+    notes: Object, // where their care stands, for whoever reads notes (null for the front desk)
     phones: Array,
     consents: Array,
     tasks: Array,
@@ -64,11 +66,11 @@ const editDetails = () => router.reload({ only: ['clientForm'], onStart: () => (
 
 const book = () => router.get('/appointments/calendar', { view: 'week', book: props.patient.ulid });
 const endingCare = ref(false);
-const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && router.post(`/patients/${props.patient.ulid}/care`, {}, { preserveScroll: true });
+const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && router.post(peoplePath(`/${props.patient.ulid}/care`), {}, { preserveScroll: true });
 </script>
 
 <template>
-    <AppPage :title="patient.name" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: '/patients' }]">
+    <AppPage :title="patient.name" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: peoplePath() }]">
         <Card :title="patient.name" class="chart-summary">
             <template #actions>
                 <StatusBadge v-if="patient.minor" :status="patient.minor" />
@@ -112,7 +114,8 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
 
         <div class="chart-layout">
             <div class="chart-main">
-                <ChartSessions :patient-ulid="patient.ulid" :upcoming="upcoming" :past="past" :counts="visitCounts" :can-book="canBook" @book="book" />
+                <ChartSessions :patient-ulid="patient.ulid" :upcoming="upcoming" :past="past" :counts="visitCounts" />
+                <ChartNotes v-if="notes" :notes="notes" />
 
                 <Card title="Messages">
                     <div v-if="texts.length" class="transcript">

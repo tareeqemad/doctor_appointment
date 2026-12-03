@@ -4,7 +4,7 @@ import ActionButton from '@/components/ActionButton.vue';
 import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 defineProps({
     patient: Object,
@@ -15,7 +15,7 @@ const print = () => window.print();
 </script>
 
 <template>
-    <AppPage :title="form.name" :subtitle="`Sent ${form.completed}`" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: '/patients' }, { label: patient.name, url: `/patients/${patient.ulid}` }]">
+    <AppPage :title="form.name" :subtitle="`Sent ${form.completed}`" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: peoplePath() }, { label: patient.name, url: peoplePath(`/${patient.ulid}`) }]">
         <div class="row g-3">
             <div class="col-xl-8">
                 <Card title="Answers">

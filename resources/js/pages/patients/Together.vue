@@ -21,18 +21,18 @@ const props = defineProps({
     canEdit: Boolean,
     canBook: Boolean,
 });
-const { w, oneProvider } = useWords();
+const { w, oneProvider, peoplePath } = useWords();
 
 const main = () => props.group.members.find((m) => m.is_main);
 const bookTogether = () => `/appointments/calendar?view=week&book=${main().ulid}&together=${props.group.ulid}`;
 
 const adding = ref(false);
 const addForm = useForm({ person: '' });
-const add = (person) => addForm.transform(() => ({ person: person.ulid })).post(`/client-groups/${props.group.ulid}/members`, { preserveScroll: true, onSuccess: () => (adding.value = false) });
+const add = (person) => addForm.transform(() => ({ person: person.ulid })).post(peoplePath(`/together/${props.group.ulid}/members`), { preserveScroll: true, onSuccess: () => (adding.value = false) });
 
 const stopping = ref(false);
 const stopForm = useForm({});
-const stop = () => stopForm.delete(`/client-groups/${props.group.ulid}`, { preserveScroll: true, onFinish: () => (stopping.value = false) });
+const stop = () => stopForm.delete(peoplePath(`/together/${props.group.ulid}`), { preserveScroll: true, onFinish: () => (stopping.value = false) });
 
 /**
  * What every session of theirs has in common (type, provider) is said once, in the header; rows say only what
@@ -52,7 +52,7 @@ const sessionLine = (session) => [!sameWhat.value && session.what, !sameWith.val
 </script>
 
 <template>
-    <AppPage :title="group.name" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: '/patients' }]">
+    <AppPage :title="group.name" :breadcrumbs="[{ label: w(':People') }, { label: w('All :people'), url: peoplePath() }]">
         <div class="row g-3">
             <div class="col-xl-4">
                 <Card :title="group.name">
@@ -62,7 +62,7 @@ const sessionLine = (session) => [!sameWhat.value && session.what, !sameWith.val
                     <p class="form-note mt-0">{{ about }}</p>
                     <ul class="together-members">
                         <li v-for="person in group.members" :key="person.ulid">
-                            <Link :href="`/patients/${person.ulid}`" class="plain-link"><b>{{ person.name }}</b></Link>
+                            <Link :href="peoplePath(`/${person.ulid}`)" class="plain-link"><b>{{ person.name }}</b></Link>
                             <span v-if="person.is_main" class="chip">Main contact</span>
                             <small>{{ person.detail }}<template v-if="person.phone"> · {{ person.phone }}</template></small>
                         </li>

@@ -20,6 +20,18 @@ enum PeopleTerm: string
      */
     public function words(): array
     {
-        return ['person' => $this->value, 'people' => "{$this->value}s"];
+        return ['person' => $this->value, 'people' => $this->path()];
+    }
+
+    /** The first part of a clinic's addresses for its people: /clients/…, /patients/… (UseClinicPeopleWord). */
+    public function path(): string
+    {
+        return "{$this->value}s";
+    }
+
+    /** @return list<string> every word a people address may start with */
+    public static function paths(): array
+    {
+        return array_map(fn (self $term) => $term->path(), self::cases());
     }
 }

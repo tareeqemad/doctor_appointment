@@ -11,7 +11,7 @@ import { money } from '@/helpers';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 const props = defineProps({
     patient: { type: Object, required: true },
@@ -25,7 +25,7 @@ function startCharge() {
     chargeForm.clearErrors();
     charging.value = true;
 }
-const charge = () => chargeForm.post(`/patients/${props.patient.ulid}/payments`, { preserveScroll: true, onSuccess: () => (charging.value = false), onError: () => focus_first_error() });
+const charge = () => chargeForm.post(peoplePath(`/${props.patient.ulid}/payments`), { preserveScroll: true, onSuccess: () => (charging.value = false), onError: () => focus_first_error() });
 const chargeLabel = computed(() => (Number(chargeForm.amount) > 0 ? `Charge ${money(Math.round(Number(chargeForm.amount) * 100))}` : 'Charge'));
 </script>
 

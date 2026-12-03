@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\AuditAction;
 use App\Models\Appointment;
+use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\OrganizationSettings;
@@ -128,6 +130,38 @@ class ProgressNotesTest extends TestCase
             ->where('note.addenda.0.body', 'Client called to add context.'));
     }
 
+    public function test_the_chart_shows_the_last_note_in_full_and_the_next_note_this_therapist_owes(): void
+    {
+        $first = $this->visit(-9);
+        $second = $this->visit(-5);
+        $owedFirst = $this->visit(-3);
+        $owed = $this->visit(-1);
+        $this->post("/visits/{$first->ulid}/note/sign", $this->dap('First session'));
+        $this->post("/visits/{$second->ulid}/note/sign", $this->dap('Second session'));
+        $this->visit(-2, AppointmentStatus::Cancelled);   // owes no note
+        $before = (int) AuditLog::withoutGlobalScopes()->max('id');
+
+        $this->get("/patients/{$this->client->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->where('notes.latest.visit', $second->ulid)
+            ->where('notes.latest.format', 'DAP')
+            ->where('notes.latest.sections', [
+                ['label' => 'Data', 'text' => 'Second session'],
+                ['label' => 'Assessment', 'text' => 'Steady progress; no risk noted.'],
+                ['label' => 'Plan', 'text' => 'Same time next week.'],
+            ])
+            ->where('notes.due', ['count' => 2, 'next' => ['ulid' => $owedFirst->ulid, 'when' => $owedFirst->localStart()->format('D, M j')]])   // the oldest first
+            ->missing('notes.earlier'));   // the history is the sessions list, each past session with its note
+
+        // only the note whose words were shown is in the audit trail
+        $viewed = AuditLog::withoutGlobalScopes()->where('action', AuditAction::View)->where('id', '>', $before)->where('subject_type', 'progress_note')->pluck('subject_id')->all();
+        $this->assertSame([$second->note->id], $viewed);
+
+        // a colleague's session owes them the note, not this therapist
+        $colleague = Provider::factory()->for($this->clinic)->create(['user_id' => User::factory()->create()->id]);
+        $this->visit(-4, provider: $colleague);
+        $this->get("/patients/{$this->client->ulid}")->assertInertia(fn (Assert $page) => $page->where('notes.due.count', 2));
+    }
+
     public function test_only_the_visits_provider_writes_and_the_front_desk_never_reads_notes(): void
     {
         $colleague = Provider::factory()->for($this->clinic)->create(['user_id' => User::factory()->create()->id]);
@@ -138,7 +172,7 @@ class ProgressNotesTest extends TestCase
         $this->signInToClinic($this->clinic, 'front_desk');
         $this->get('/notes')->assertForbidden();
         $this->get("/visits/{$theirs->ulid}/note")->assertForbidden();
-        $this->get("/patients/{$this->client->ulid}")->assertInertia(fn (Assert $page) => $page->where('past.0.ulid', $theirs->ulid)->where('past.0.note', null));
+        $this->get("/patients/{$this->client->ulid}")->assertInertia(fn (Assert $page) => $page->where('past.0.ulid', $theirs->ulid)->where('past.0.note', null)->where('notes', null));
     }
 
     public function test_the_calendar_marks_each_held_visit_by_its_note(): void

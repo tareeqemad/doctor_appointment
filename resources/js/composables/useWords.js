@@ -7,7 +7,7 @@ const DEFAULT_WORDS = { person: 'patient', people: 'patients', visit: 'visit', v
  * w(':People') → "Clients", w(':visits') → "sessions", w(':a_visit') → "an appointment"; :person, :people,
  * :visit, :visits, :a_visit and their
  * capitalised forms, as clinic_words() does on the server. showMrn(): whether record numbers show; oneProvider(): a
- * practice of one, where provider columns are left out.
+ * practice of one, where provider columns are left out. peoplePath(): the clinic's addresses for its people.
  */
 export function useWords() {
     const page = usePage();
@@ -20,6 +20,11 @@ export function useWords() {
     const showMrn = () => page.props.display?.showMrn ?? true;
     /** One provider sees everyone: who a session is with goes without saying. */
     const oneProvider = () => page.props.display?.oneProvider ?? false;
+    /**
+     * An address under the clinic's word for its people (UseClinicPeopleWord on the server):
+     * peoplePath() → /clients, peoplePath(`/${ulid}/care`) → /clients/01J…/care. Never write the word out.
+     */
+    const peoplePath = (path = '') => `/${words().people}${path}`;
 
-    return { w, showMrn, oneProvider };
+    return { w, showMrn, oneProvider, peoplePath };
 }

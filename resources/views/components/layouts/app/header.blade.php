@@ -29,6 +29,7 @@
                     autocomplete="off"
                     data-global-search
                     data-lookup-url="{{ route('patients.lookup') }}"
+                    data-people-url="{{ route('patients.index') }}"
                     data-all-label="{{ clinic_words('See all :people matching') }}"
                     data-none-label="{{ clinic_words('No :person matches yet.') }}"
                 >

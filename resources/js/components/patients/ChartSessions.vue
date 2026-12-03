@@ -3,23 +3,20 @@
     past (each with its note, for whoever writes notes). One list at a time, chosen above it.
 -->
 <script setup>
-import ActionButton from '@/components/ActionButton.vue';
 import Card from '@/components/Card.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { useWords } from '@/composables/useWords';
 import { Link } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 const props = defineProps({
     patientUlid: { type: String, required: true },
     upcoming: { type: Array, required: true },
     past: { type: Array, required: true },
     counts: { type: Object, required: true },
-    canBook: Boolean,
 });
-const emit = defineEmits(['book']);
 
 const shown = ref(props.upcoming.length || !props.past.length ? 'upcoming' : 'past');
 const next = computed(() => props.upcoming[0]);
@@ -51,10 +48,7 @@ const listed = computed(() => (shown.value === 'upcoming' ? props.upcoming : pro
                     <a :href="next.calendar" class="plain-link">Open in calendar</a>
                 </div>
             </div>
-            <div v-else class="chart-empty">
-                <p>Nothing booked ahead.</p>
-                <ActionButton v-if="canBook" action="book" size="sm" subtle @click="emit('book')">{{ w('Book :visit') }}</ActionButton>
-            </div>
+            <p v-else class="chart-empty">Nothing booked ahead.</p>
         </template>
         <p v-else-if="!past.length" class="chart-empty">{{ w('No :visits yet.') }}</p>
 
@@ -63,7 +57,7 @@ const listed = computed(() => (shown.value === 'upcoming' ? props.upcoming : pro
                 <span class="chart-session-what">
                     <a :href="session.calendar" class="chart-session-when">{{ session.date }} · {{ session.time }}</a>
                     <small>{{ session.what }}<template v-if="session.with"> with {{ session.with }}</template> · {{ session.where }}</small>
-                    <Link v-if="session.together" :href="`/client-groups/${session.group}`" class="chart-together"><i class="ti ti-users" aria-hidden="true"></i> {{ session.together }}</Link>
+                    <Link v-if="session.together" :href="peoplePath(`/together/${session.group}`)" class="chart-together"><i class="ti ti-users" aria-hidden="true"></i> {{ session.together }}</Link>
                 </span>
                 <span class="chart-session-marks">
                     <small v-if="session.missed" class="chart-late">Didn't come</small>
@@ -76,7 +70,7 @@ const listed = computed(() => (shown.value === 'upcoming' ? props.upcoming : pro
 
         <p v-if="total > listed" class="chart-more">
             {{ shown === 'upcoming' ? `The next ${listed} of ${total}.` : `The latest ${listed} of ${total}.` }}
-            <Link :href="`/patients/${patientUlid}?visits=all`" preserve-scroll preserve-state class="plain-link">Show all</Link>
+            <Link :href="peoplePath(`/${patientUlid}?visits=all`)" preserve-scroll preserve-state class="plain-link">Show all</Link>
         </p>
     </Card>
 </template>

@@ -167,7 +167,7 @@ function initLiveSearch() {
         return li;
     };
     const openPage = (url) => (close(), (input.value = ''), router.visit(url));
-    const openChart = (ulid) => openPage(`/patients/${ulid}`);
+    const openChart = (ulid) => openPage(`${input.dataset.peopleUrl}/${ulid}`);
     const seeAll = () => (close(), input.form.requestSubmit());
 
     function show(matches, search) {
@@ -181,7 +181,7 @@ function initLiveSearch() {
         matches.forEach((m, i) => list.append(option(`globalSearch-${i}`, m.name, m.detail, () => openChart(m.ulid))));
         // the couples and families they're seen with: their own page
         const groups = [...new Map(matches.flatMap((m) => m.groups ?? []).map((g) => [g.ulid, g])).values()];
-        groups.forEach((g, i) => list.append(option(`globalSearch-g${i}`, g.name, `${g.kind} · seen together`, () => openPage(`/client-groups/${g.ulid}`))));
+        groups.forEach((g, i) => list.append(option(`globalSearch-g${i}`, g.name, `${g.kind} · seen together`, () => openPage(`${input.dataset.peopleUrl}/together/${g.ulid}`))));
         if (matches.length) list.append(option('globalSearch-all', `${input.dataset.allLabel} “${search}”`, null, seeAll));
         list.hidden = false;
         input.setAttribute('aria-expanded', 'true');

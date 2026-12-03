@@ -14,7 +14,7 @@ const props = defineProps({
     exclude: { type: Array, default: () => [] }, // ulids not to offer (already picked)
 });
 const emit = defineEmits(['pick']);
-const { w, showMrn } = useWords();
+const { w, showMrn, peoplePath } = useWords();
 
 const search = ref('');
 const found = ref([]);
@@ -26,7 +26,7 @@ watch(search, (text) => {
     const mine = ++asked;
     if (text.trim().length < 2) return (found.value = []);
     timer = setTimeout(async () => {
-        const matches = await get_data('/patients/lookup', { search: text }, { loading: false });
+        const matches = await get_data(peoplePath('/lookup'), { search: text }, { loading: false });
         if (mine === asked) found.value = matches;
     }, 300);
 });

@@ -419,3 +419,11 @@
 .client-guardian-consent .form-check {
     margin: 0;
 }
+/* the last session's note on the chart (ChartNotes): when, its format, then the note itself */
+.chart-note-head {
+    display: grid;
+    margin: 0 0 0.5rem;
+}
+.chart-note-head small {
+    color: var(--text-muted);
+}

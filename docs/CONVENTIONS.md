@@ -28,7 +28,7 @@ The rules every module in this project follows. When in doubt, copy how an exist
 | Event | Past tense | `AppointmentBooked`, `AppointmentCancelled` |
 | Listener / Job | Imperative | `SendAppointmentReminder` |
 | Route names | `{plural}.{action}` | `patients.index`, `appointments.check-in` |
-| URLs | kebab-case plurals | `/patients/{patient}/insurance-policies` |
+| URLs | kebab-case plurals; the people the clinic sees are under its own word (`{people}`: `/clients/…` or `/patients/…`, `UseClinicPeopleWord`), made by `route('patients.…')` or `peoplePath('/…')` (useWords), never written out | `/clients/{patient}/insurance-policies` |
 | Inertia pages | `resources/js/pages/{module}/{Action}.vue` | `pages/patients/Index.vue`, `Inertia::render('patients/Index')` |
 | Vue components | PascalCase, by purpose | `Card.vue`, `StatusBadge.vue`, `index/IndexTable.vue` |
 | Composables | `use{Thing}.js` | `useIndexFilters.js` |

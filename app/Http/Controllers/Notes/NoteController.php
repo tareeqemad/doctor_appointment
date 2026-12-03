@@ -22,6 +22,7 @@ use App\Models\ProgressNote;
 use App\Models\ProgressNoteAddendum;
 use App\Models\Provider;
 use App\Services\Pulse\PulseModel;
+use App\Support\Patients\ClientNotes;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -86,24 +87,14 @@ class NoteController extends Controller
         $note = $appointment->note;
         $recordAuditEvent->handle(AuditAction::View, $note ?? $appointment);
 
-        // beside a couple or family session: that group's earlier notes; beside an individual one: only the
-        // person's own individual notes (a partner never reads the other's individual sessions here)
-        $earlier = ProgressNote::query()
-            ->whereNotNull('progress_notes.signed_at')
+        // that group's earlier notes beside a session together, the client's own beside theirs (ClientNotes)
+        $notes = ClientNotes::beside($request->user(), $appointment);
+        $earlier = $notes->open($notes->signed()
             ->where('progress_notes.id', '<>', $note?->id ?? 0)
-            ->join('appointments', 'appointments.id', '=', 'progress_notes.appointment_id')
-            ->when(
-                $appointment->patient_group_id,
-                fn (Builder $q) => $q->where('appointments.patient_group_id', $appointment->patient_group_id),
-                fn (Builder $q) => $q->where('progress_notes.patient_id', $appointment->patient_id)->whereNull('appointments.patient_group_id'),
-            )
             ->where('appointments.starts_at', '<', $appointment->starts_at)
-            ->orderByDesc('appointments.starts_at')
-            ->select('progress_notes.*', 'appointments.starts_at as visit_at')
             ->with('provider')
             ->limit(self::EARLIER_NOTES)
-            ->get();
-        $earlier->each(fn (ProgressNote $shown) => $recordAuditEvent->handle(AuditAction::View, $shown));
+            ->get());
 
         // a new note starts in the format this provider last used for this client, else the clinic's
         $format = $note?->format

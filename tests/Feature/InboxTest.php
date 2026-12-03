@@ -250,19 +250,19 @@ class InboxTest extends TestCase
         $jordan = $this->patientOn('+18015550100', 'Jordan', 'Lee');
 
         $this->postJson("/inbox/tasks/{$task->ulid}")->assertJsonCount(0, 'candidates');   // their chart has another number
-        $this->post("/inbox/tasks/{$task->ulid}/patient", ['patient' => $jordan->ulid])->assertSessionHas('success', 'Linked to Jordan Lee.');
+        $this->post("/inbox/tasks/{$task->ulid}/chart", ['patient' => $jordan->ulid])->assertSessionHas('success', 'Linked to Jordan Lee.');
 
         $this->assertSame($jordan->id, $task->refresh()->patient_id);
         $this->assertSame(1, AuditLog::where('action', AuditAction::Update)->where('subject_id', $task->id)->count());
         $this->postJson("/inbox/tasks/{$task->ulid}")->assertJsonPath('patient.name', 'Jordan Lee')->assertJsonPath('callback_not_on_chart', true);
         $this->get('/inbox?tab=callbacks')->assertInertia(fn (Assert $page) => $page->where('items.data.0.who', 'Jordan Lee')->where('items.data.0.who_is_unverified', false));
 
-        $this->delete("/inbox/tasks/{$task->ulid}/patient")->assertSessionHas('success');
+        $this->delete("/inbox/tasks/{$task->ulid}/chart")->assertSessionHas('success');
         $this->assertNull($task->refresh()->patient_id);
 
         $other = Organization::factory()->create();
         $stranger = Patient::factory()->for($other)->create();
-        $this->post("/inbox/tasks/{$task->ulid}/patient", ['patient' => $stranger->ulid])->assertSessionHasErrors('patient');   // another clinic's chart
+        $this->post("/inbox/tasks/{$task->ulid}/chart", ['patient' => $stranger->ulid])->assertSessionHasErrors('patient');   // another clinic's chart
     }
 
     public function test_a_callback_that_looks_off_is_confirmed_with_a_code_texted_to_the_charts_phone(): void

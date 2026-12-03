@@ -13,6 +13,7 @@ use App\Http\Middleware\ResolveOrganization;
 use App\Http\Middleware\ResolvePatientLink;
 use App\Http\Middleware\ResolveSmsClinic;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\UseClinicPeopleWord;
 use App\Http\Responses\ApiError;
 use App\Http\Responses\ErrorPage;
 use App\Services\Pulse\ToolDenied;
@@ -46,12 +47,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'own-password' => RequireOwnPassword::class,
             'unlocked' => EnsureScreenUnlocked::class,
             'feature' => EnsureFeature::class,
+            'people' => UseClinicPeopleWord::class,
         ]);
 
         // The clinic (or, in the platform console, the platform connection) must be known before
         // route-model binding and permission checks run.
         $middleware->appendToPriorityList(AuthenticatesRequests::class, ResolveOrganization::class);
         $middleware->appendToPriorityList(AuthenticatesRequests::class, EnsurePlatformStaff::class);
+        // the clinic's word for its people (its addresses): known once the clinic is
+        $middleware->appendToPriorityList(ResolveOrganization::class, UseClinicPeopleWord::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveApiClient::class);
 
         $middleware->api(prepend: [AssignRequestId::class]);

@@ -15,7 +15,7 @@ import FilterField from '@/components/index/FilterField.vue';
 import { useForm } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 const open = defineModel({ type: Boolean, default: false });
 const emit = defineEmits(['ended']);
@@ -36,7 +36,7 @@ watch(
 watch(open, (isOpen) => isOpen && (form.reset(), form.clearErrors(), (hasVisitsAhead.value = false), (form.task = props.task ?? null)));
 
 const endCare = () =>
-    form.delete(`/patients/${props.client.ulid}/care`, {
+    form.delete(peoplePath(`/${props.client.ulid}/care`), {
         preserveScroll: true,
         onSuccess: () => ((open.value = false), emit('ended')),
         onError: () => focus_first_error(),

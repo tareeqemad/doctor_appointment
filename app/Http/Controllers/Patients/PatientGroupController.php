@@ -7,16 +7,16 @@ use App\Actions\Clients\SeeTogether;
 use App\Actions\Clients\StopSeeingTogether;
 use App\Enums\Attendance;
 use App\Enums\AuditAction;
-use App\Enums\PatientGroupKind;
 use App\Enums\NoteState;
+use App\Enums\PatientGroupKind;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Patients\AddPatientGroupMemberRequest;
 use App\Http\Requests\Patients\StorePatientGroupRequest;
 use App\Models\Appointment;
 use App\Models\AppointmentAttendee;
-use App\Models\PatientGroup;
 use App\Models\OrganizationSettings;
 use App\Models\Patient;
+use App\Models\PatientGroup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -76,7 +76,7 @@ class PatientGroupController extends Controller
     {
         $group = $seeTogether->handle($patient, $request->others(), PatientGroupKind::from($request->validated('kind')));
 
-        return to_route('client-groups.show', $group)->with('success', "{$group->load('members')->name}: sessions together can be booked now.");
+        return to_route('patients.together.show', $group)->with('success', "{$group->load('members')->name}: sessions together can be booked now.");
     }
 
     public function addMember(AddPatientGroupMemberRequest $request, PatientGroup $patientGroup, SeeTogether $seeTogether): RedirectResponse

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PeopleTerm;
 use App\Http\Controllers\Account\RecoveryCodeController;
 use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\TwoFactorController;
@@ -149,7 +150,7 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
     Route::post('/clinics/{ulid}', [ClinicChoiceController::class, 'store'])->name('clinics.switch');
 
     // Clinic workspace: every route below runs inside one clinic (see ResolveOrganization).
-    Route::middleware('tenant')->group(function () use ($accountRoutes) {
+    Route::middleware(['tenant', 'people'])->group(function () use ($accountRoutes) {
         Route::redirect('/', '/dashboard');
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
         $accountRoutes();
@@ -167,8 +168,8 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
             Route::post('/inbox/tasks/text-times', [TextTimesController::class, 'sendToMany'])->name('inbox.tasks.text-times.many');
             Route::post('/inbox/tasks/{task:ulid}/texts', [TaskTextController::class, 'store'])->name('inbox.tasks.texts.store');
             Route::middleware('can:patients.view')->group(function () {
-                Route::post('/inbox/tasks/{task:ulid}/patient', [TaskController::class, 'linkPatient'])->name('inbox.tasks.patient.link');
-                Route::delete('/inbox/tasks/{task:ulid}/patient', [TaskController::class, 'unlinkPatient'])->name('inbox.tasks.patient.unlink');
+                Route::post('/inbox/tasks/{task:ulid}/chart', [TaskController::class, 'linkPatient'])->name('inbox.tasks.patient.link');
+                Route::delete('/inbox/tasks/{task:ulid}/chart', [TaskController::class, 'unlinkPatient'])->name('inbox.tasks.patient.unlink');
                 Route::post('/inbox/tasks/{task:ulid}/code', [CallerCodeController::class, 'send'])->name('inbox.tasks.code.send');
                 Route::post('/inbox/tasks/{task:ulid}/code/check', [CallerCodeController::class, 'check'])->name('inbox.tasks.code.check');
             });
@@ -199,46 +200,54 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
             Route::patch('/appointments/{appointment:ulid}/attendance', MarkAttendanceController::class)->name('appointments.attendance');
         });
 
-        Route::middleware('can:patients.view')->group(function () {
-            Route::post('/patients/lookup', LookUpPatientsController::class)->name('patients.lookup');   // the header search, booking, couples
-            Route::get('/patients', [PatientController::class, 'index'])->name('patients.index');
-            Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
-            Route::get('/patients/{patient}', [PatientController::class, 'show'])->whereUlid('patient')->name('patients.show');
-            Route::get('/patients/journey', ClientJourneyController::class)->name('patients.journey');
-            Route::get('/client-groups/{patientGroup}', [PatientGroupController::class, 'show'])->whereUlid('patientGroup')->middleware('feature:seeing_together')->name('client-groups.show');
-        });
-        Route::patch('/patients/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('patients.referral');
-        Route::post('/patients/{patient}/payments', [PatientPaymentController::class, 'store'])->middleware('can:billing.charge')->name('patients.payments.store');
-        Route::patch('/patients/{patient}/message-privacy', UpdateMessagePrivacyController::class)->middleware('can:patients.edit')->name('patients.message-privacy');
-        Route::post('/patients/{patient}/email-consent', [EmailConsentController::class, 'store'])->middleware('can:patients.edit')->name('patients.email-consent.store');
-        Route::delete('/patients/{patient}/email-consent', [EmailConsentController::class, 'destroy'])->middleware('can:patients.edit')->name('patients.email-consent.destroy');
-        Route::post('/patients/{patient}/reach-out', ReachOutToClientController::class)->middleware('can:tasks.work')->name('patients.reach-out');
-        Route::middleware('can:patients.edit')->group(function () {
-            // a client's details: a new chart (the charts they may already have looked up as they're typed), or changes to one
-            Route::post('/patients', [ClientDetailsController::class, 'store'])->name('patients.store');
-            Route::post('/patients/matches', [ClientDetailsController::class, 'matches'])->middleware('throttle:60,1')->name('patients.matches');
-            Route::put('/patients/{patient:ulid}', [ClientDetailsController::class, 'update'])->name('patients.update');
-            Route::post('/patients/{patient}/care', [ClientCareController::class, 'store'])->name('patients.care.resume');
-            Route::delete('/patients/{patient}/care', [ClientCareController::class, 'destroy'])->name('patients.care.end');
-            // couples and families seen together: for clinics whose specialty sees people together
-            Route::middleware('feature:seeing_together')->group(function () {
-                Route::post('/patients/{patient}/groups', [PatientGroupController::class, 'store'])->name('patients.groups.store');
-                Route::post('/client-groups/{patientGroup}/members', [PatientGroupController::class, 'addMember'])->name('client-groups.members.store');
-                Route::delete('/client-groups/{patientGroup}', [PatientGroupController::class, 'destroy'])->name('client-groups.destroy');
+        // The people the clinic sees, under its own word: /clients/… or /patients/… (UseClinicPeopleWord).
+        // Named patients.*; route() and peoplePath() make the address, never a written-out word.
+        Route::prefix('{people}')->whereIn('people', PeopleTerm::paths())->name('patients.')->group(function () {
+            Route::middleware('can:patients.view')->group(function () {
+                Route::post('/lookup', LookUpPatientsController::class)->name('lookup');   // the header search, booking, couples
+                Route::get('/', [PatientController::class, 'index'])->name('index');
+                Route::post('/filter', [PatientController::class, 'filter'])->name('filter');
+                Route::get('/{patient}', [PatientController::class, 'show'])->whereUlid('patient')->name('show');
+                Route::get('/journey', ClientJourneyController::class)->name('journey');
             });
-            // intake forms: sent, texted again, taken back
-            Route::post('/patients/{patient}/forms', [PatientFormController::class, 'store'])->name('patients.forms.store');
-            Route::post('/patients/{patient}/forms/resend', [PatientFormController::class, 'resend'])->name('patients.forms.resend');
-            Route::delete('/patients/{patient}/forms/{form}', [PatientFormController::class, 'destroy'])->name('patients.forms.destroy');
-        });
-        // a completed form is clinical: whoever reads notes
-        Route::get('/patients/{patient}/forms/{form}', [PatientFormController::class, 'show'])->middleware('can:notes.write')->name('patients.forms.show');
+            Route::patch('/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('referral');
+            Route::post('/{patient}/payments', [PatientPaymentController::class, 'store'])->middleware('can:billing.charge')->name('payments.store');
+            Route::patch('/{patient}/message-privacy', UpdateMessagePrivacyController::class)->middleware('can:patients.edit')->name('message-privacy');
+            Route::post('/{patient}/email-consent', [EmailConsentController::class, 'store'])->middleware('can:patients.edit')->name('email-consent.store');
+            Route::delete('/{patient}/email-consent', [EmailConsentController::class, 'destroy'])->middleware('can:patients.edit')->name('email-consent.destroy');
+            Route::post('/{patient}/reach-out', ReachOutToClientController::class)->middleware('can:tasks.work')->name('reach-out');
+            Route::middleware('can:patients.edit')->group(function () {
+                // a client's details: a new chart (the charts they may already have looked up as they're typed), or changes to one
+                Route::post('/', [ClientDetailsController::class, 'store'])->name('store');
+                Route::post('/matches', [ClientDetailsController::class, 'matches'])->middleware('throttle:60,1')->name('matches');
+                Route::put('/{patient:ulid}', [ClientDetailsController::class, 'update'])->name('update');
+                Route::post('/{patient}/care', [ClientCareController::class, 'store'])->name('care.resume');
+                Route::delete('/{patient}/care', [ClientCareController::class, 'destroy'])->name('care.end');
+                // a couple or family started from a client's chart
+                Route::post('/{patient}/groups', [PatientGroupController::class, 'store'])->middleware('feature:seeing_together')->name('groups.store');
+                // intake forms: sent, texted again, taken back
+                Route::post('/{patient}/forms', [PatientFormController::class, 'store'])->name('forms.store');
+                Route::post('/{patient}/forms/resend', [PatientFormController::class, 'resend'])->name('forms.resend');
+                Route::delete('/{patient}/forms/{form}', [PatientFormController::class, 'destroy'])->name('forms.destroy');
+            });
+            // a completed form is clinical: whoever reads notes
+            Route::get('/{patient}/forms/{form}', [PatientFormController::class, 'show'])->middleware('can:notes.write')->name('forms.show');
 
-        // Possible duplicate charts: merged or set aside by a person
-        Route::prefix('patients/duplicates')->name('patients.duplicates.')->middleware('can:patients.edit')->group(function () {
-            Route::get('/', [PatientDuplicateController::class, 'index'])->name('index');
-            Route::post('merge', [PatientDuplicateController::class, 'merge'])->name('merge');
-            Route::post('dismiss', [PatientDuplicateController::class, 'dismiss'])->name('dismiss');
+            // Couples and families seen together (/clients/together/{group}): for clinics whose specialty sees people together
+            Route::prefix('together')->name('together.')->middleware('feature:seeing_together')->group(function () {
+                Route::get('/{patientGroup}', [PatientGroupController::class, 'show'])->whereUlid('patientGroup')->middleware('can:patients.view')->name('show');
+                Route::middleware('can:patients.edit')->group(function () {
+                    Route::post('/{patientGroup}/members', [PatientGroupController::class, 'addMember'])->name('members.store');
+                    Route::delete('/{patientGroup}', [PatientGroupController::class, 'destroy'])->name('destroy');
+                });
+            });
+
+            // Possible duplicate charts: merged or set aside by a person
+            Route::prefix('duplicates')->name('duplicates.')->middleware('can:patients.edit')->group(function () {
+                Route::get('/', [PatientDuplicateController::class, 'index'])->name('index');
+                Route::post('merge', [PatientDuplicateController::class, 'merge'])->name('merge');
+                Route::post('dismiss', [PatientDuplicateController::class, 'dismiss'])->name('dismiss');
+            });
         });
 
         Route::prefix('providers')->name('providers.')->middleware('can:staff.manage')->group(function () {

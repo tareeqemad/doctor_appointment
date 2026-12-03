@@ -14,7 +14,7 @@ import { Link, router, useForm } from '@inertiajs/vue3';
 import { clockLabel, zonedIso } from '@/composables/useZonedTime';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-const { w } = useWords();
+const { w, peoplePath } = useWords();
 
 const props = defineProps({
     view: String,
@@ -812,7 +812,7 @@ function setStatus(status) {
                             <ul class="visit-people">
                                 <li v-for="person in visit.people" :key="person.ulid">
                                     <span>
-                                        <Link :href="`/patients/${person.ulid}`" class="plain-link">{{ person.name }}</Link>
+                                        <Link :href="peoplePath(`/${person.ulid}`)" class="plain-link">{{ person.name }}</Link>
                                         <small v-if="person.ulid === visit.patient_ulid" class="text-muted">
                                             · main contact<template v-if="visit.phone"> · <a :href="`tel:${visit.phone}`" class="plain-link">{{ visit.phone }}</a></template>
                                         </small>
@@ -835,14 +835,14 @@ function setStatus(status) {
                                 </li>
                             </ul>
                             <small v-if="visit.status.value !== 'completed' && visit.is_active" class="text-muted">Once it's held, mark anyone who didn't come.</small>
-                            <Link :href="`/client-groups/${visit.group_ulid}`" class="visit-link"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}'s page</Link>
+                            <Link :href="peoplePath(`/together/${visit.group_ulid}`)" class="visit-link"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}'s page</Link>
                         </dd>
                     </template>
                     <template v-else>
                         <dt>{{ w(':Person') }}</dt>
                         <dd>
                             {{ visit.patient_detail }}<template v-if="visit.phone"> · <a :href="`tel:${visit.phone}`" class="plain-link">{{ visit.phone }}</a></template>
-                            <Link :href="`/patients/${visit.patient_ulid}`" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
+                            <Link :href="peoplePath(`/${visit.patient_ulid}`)" class="visit-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
                         </dd>
                     </template>
                     <template v-if="visit.forms_waiting.length">
