@@ -22,6 +22,8 @@ class AppointmentTypeResource extends JsonResource
                 'is_referral_required', 'is_prior_auth_required', 'can_agent_book', 'can_patient_book', 'is_active'),
             'category' => $this->category->value,
             'category_label' => $this->category->label(),
+            'specialty' => $this->specialty?->code,
+            'specialty_label' => $this->specialty?->name,
             'audience' => $this->audience->value,
             'audience_label' => $this->audience->label(),
             'has_sessions' => (bool) ($this->has_sessions ?? false),   // then who it's for stays as it is

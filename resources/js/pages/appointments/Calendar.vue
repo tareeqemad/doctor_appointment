@@ -465,12 +465,11 @@ function setStatus(status) {
 </script>
 
 <template>
-    <AppPage title="Calendar" :breadcrumbs="[{ label: w(':Visits') }]" trail>
-        <template #actions>
-            <ActionButton v-if="canBook" action="add" @click="openBooking()">{{ w('Book :visit') }}</ActionButton>
-        </template>
-
-        <Card class="calendar-card" flush>
+    <AppPage title="Calendar" :breadcrumbs="[{ label: w(':Visits') }]">
+        <Card class="calendar-card" title="Calendar" flush>
+            <template v-if="canBook" #actions>
+                <ActionButton action="add" size="sm" @click="openBooking()">{{ w('Book :visit') }}</ActionButton>
+            </template>
             <div class="calendar-toolbar">
                 <div class="calendar-nav">
                     <ActionButton action="previous" size="sm" icon-only :label="`Previous ${unit}`" @click="go({ date: day.previous })" />

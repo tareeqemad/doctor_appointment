@@ -8,6 +8,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\Attendance;
 use App\Enums\Channel;
 use App\Enums\Direction;
+use App\Enums\Feature;
 use App\Enums\MessageAuthor;
 use App\Enums\MessagePrivacy;
 use App\Enums\MessageStatus;
@@ -82,7 +83,8 @@ final class PatientChart
             'consents' => $this->consents(),
             'tasks' => $this->tasks(),
             'forms' => $this->forms(),
-            'groups' => fn () => $this->groups(),
+            // couples and families: only where the clinic's specialty sees people together
+            'groups' => fn () => clinic_has(Feature::SeeingTogether) ? $this->groups() : null,
             'texts' => $this->messages(),
             'payments' => fn () => $this->viewer->can('billing.view') ? $this->payments() : null,
             'mergedFrom' => Patient::onlyTrashed()->where('merged_into_patient_id', $this->chart->id)->orderBy('merged_at')->get()

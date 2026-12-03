@@ -49,7 +49,7 @@ final class SettingsMap
                 self::page('security', 'Security', 'ti-lock', null, 'Two-step verification for everyone, session length.', ['mfa', '2fa', 'password', 'session'], []),
             ]],
             ['key' => 'data', 'label' => 'Data', 'icon' => 'ti-database', 'pages' => [
-                self::page('lookup-lists', 'Lookup lists', 'ti-list', 'settings.constants.index', 'The choices in forms: languages, relationships, reasons.', ['constants', 'dropdown', 'options', 'languages', 'specialties'], []),
+                self::page('lookup-lists', 'Lookup lists', 'ti-list', 'settings.constants.index', 'The choices in forms: languages, relationships, reasons.', ['constants', 'dropdown', 'options', 'languages', 'disciplines'], []),
                 self::page('import', clinic_words('Import :people'), 'ti-file-import', 'settings.import.index', clinic_words('Bring your :person list from another system (a CSV file).'), ['csv', 'excel', 'spreadsheet', 'migrate', 'import', 'clients', 'patients'], []),
                 self::page('audit-log', 'Audit log', 'ti-history', null, 'Who saw or changed what, for HIPAA.', ['hipaa', 'audit', 'access log'], []),
             ]],

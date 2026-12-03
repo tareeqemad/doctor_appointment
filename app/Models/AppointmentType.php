@@ -13,6 +13,7 @@ use Database\Factories\AppointmentTypeFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -47,6 +48,12 @@ class AppointmentType extends Model
     public function scopeFor(Builder $query, TypeAudience $audience): void
     {
         $query->where('audience', $audience);
+    }
+
+    /** The line of care it belongs to: its visits' notes are this specialty's records. @return BelongsTo<Specialty, $this> */
+    public function specialty(): BelongsTo
+    {
+        return $this->belongsTo(Specialty::class);
     }
 
     /** @return BelongsToMany<Provider, $this> */

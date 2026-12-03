@@ -1,30 +1,7 @@
 /* ======================================================================
-   5b. Page header: title, one line of context, actions (or the page bar)
+   5b. Page bar: the breadcrumb, and a short note on its right
    ====================================================================== */
-.page-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 0.75rem 1.5rem;
-    margin-bottom: 1.25rem;
-}
-.page-head h1 {
-    margin: 0;
-    font-size: 1.375rem;
-    line-height: 1.3;
-}
-.page-head .page-subtitle {
-    margin: 0.2rem 0 0;
-    color: var(--text-muted);
-    font-size: 0.8125rem;
-}
-.page-head-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-/* page bar (trail pages): breadcrumb on the left, date / actions on the right */
+/* page bar: breadcrumb on the left, a short note (date) on the right */
 .page-bar {
     display: flex;
     flex-wrap: wrap;
@@ -35,12 +12,6 @@
 }
 .page-bar .crumbs ol {
     margin: 0;
-}
-.page-bar-aside {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
 }
 .page-bar-note {
     display: inline-flex;

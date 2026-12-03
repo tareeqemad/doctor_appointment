@@ -55,7 +55,7 @@ const results = computed(() => {
 </script>
 
 <template>
-    <AppPage :title="home ? 'Settings' : title" :breadcrumbs="crumbs" trail>
+    <AppPage :title="home ? 'Settings' : title" :breadcrumbs="crumbs">
         <div class="settings-shell" :class="{ 'is-home': home }">
             <nav class="settings-nav" aria-label="Settings">
                 <div class="settings-search">
@@ -98,7 +98,7 @@ const results = computed(() => {
                 <slot v-if="bare || home" />
                 <Card v-else :title="title" flush class="settings-card">
                     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-                    <p v-if="description" class="settings-card-intro">{{ description }}</p>
+                    <p v-if="description" class="card-intro">{{ description }}</p>
                     <slot />
                 </Card>
             </main>

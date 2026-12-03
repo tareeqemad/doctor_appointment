@@ -8,6 +8,18 @@ import { danger_msg } from '@/helpers';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref } from 'vue';
 
+const props = defineProps({
+    // why they were just signed out (App\Actions\Auth\SignOut): Pulse says goodbye, or why
+    signedOut: { type: String, default: null },
+});
+
+/** Pulse's line, and the card's, right after signing out. */
+const GOODBYES = {
+    you: { bubble: 'See you soon! Everything is put away safely.', sub: 'You’re signed out. Sign in again whenever you’re ready.' },
+    tries: { bubble: 'Too many wrong passwords, so I signed you out to be safe.', sub: 'For safety we signed you out. Sign in again to carry on.' },
+};
+const goodbye = GOODBYES[props.signedOut] ?? null;
+
 const form = useForm({ email: '', password: '', remember: false });
 const showPassword = ref(false);
 const signedIn = ref(false);
@@ -39,6 +51,7 @@ const bubbles = {
 const message = computed(() => {
     if (pulse.poked.value && !signedIn.value) return "That tickles! I'm here day and night.";
     if (pulse.focused.value === 'password' && pulse.capsLock.value) return 'Caps Lock is on!';
+    if (goodbye && !pulse.busy.value && !form.hasErrors && !signedIn.value && !form.isDirty) return goodbye.bubble;
     if (!pulse.busy.value && !form.hasErrors && !signedIn.value && scene.value) return scene.value.message;
     return bubbles[mood.value] ?? bubbles.idle;
 });
@@ -76,8 +89,8 @@ function submit() {
         </template>
 
         <form novalidate @submit.prevent="submit">
-            <h1>Welcome back</h1>
-            <p class="login-sub">Sign in to your clinic workspace.</p>
+            <h1>{{ goodbye ? 'See you soon' : 'Welcome back' }}</h1>
+            <p class="login-sub">{{ goodbye?.sub ?? 'Sign in to your clinic workspace.' }}</p>
 
             <label class="login-field" :class="{ 'has-error': form.errors.email }">
                 <span>Email</span>

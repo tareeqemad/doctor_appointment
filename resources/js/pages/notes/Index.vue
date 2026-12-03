@@ -24,7 +24,7 @@ const write = (row) => router.get(`/visits/${row.ulid}/note`);
 </script>
 
 <template>
-    <AppPage title="Notes" trail>
+    <AppPage title="Notes">
         <template v-if="providers.length > 1" #actions>
             <select class="form-select notes-provider" aria-label="Whose notes" :value="provider" @change="pickProvider($event.target.value)">
                 <option value="all">Everyone's notes</option>

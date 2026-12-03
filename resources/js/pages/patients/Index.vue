@@ -38,7 +38,7 @@ const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 </script>
 
 <template>
-    <AppPage :title="w(':People')" trail>
+    <AppPage :title="w(':People')">
         <template v-if="canAdd" #actions>
             <ActionButton action="add" size="sm" :disabled="opening" @click="addClient">{{ w('New :person') }}</ActionButton>
         </template>

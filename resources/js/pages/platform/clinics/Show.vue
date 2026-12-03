@@ -75,46 +75,44 @@ function toggleSuspension() {
 </script>
 
 <template>
-    <AppPage
-        :title="clinic.name"
-        :subtitle="`${clinic.locations.join(' · ') || 'No location yet'} · ${clinic.timezone} time · joined ${clinic.joined_on}`"
-        :breadcrumbs="[{ label: 'Clinics', url: '/platform/clinics' }]"
-    >
-        <template #actions>
-            <ActionButton v-if="can.support" :action="clinic.is_active ? 'suspend' : 'restore'" @click="toggleSuspension">{{ clinic.is_active ? 'Suspend clinic' : 'Reactivate clinic' }}</ActionButton>
-        </template>
-
-        <div class="kpi-row kpi-row-3x2">
-            <div class="kpi">
-                <div class="kpi-label">Status</div>
-                <div class="kpi-value fs-13 pt-1">
-                    <span v-if="!clinic.is_active" class="status tone-danger">Suspended</span>
-                    <StatusBadge v-else-if="clinic.status" :status="clinic.status" />
-                    <span v-else class="text-muted">No subscription</span>
+    <AppPage :title="clinic.name" :breadcrumbs="[{ label: 'Clinics', url: '/platform/clinics' }]">
+        <Card :title="clinic.name" flush>
+            <template v-if="can.support" #actions>
+                <ActionButton :action="clinic.is_active ? 'suspend' : 'restore'" size="sm" @click="toggleSuspension">{{ clinic.is_active ? 'Suspend clinic' : 'Reactivate clinic' }}</ActionButton>
+            </template>
+            <p class="card-intro">{{ clinic.locations.join(' · ') || 'No location yet' }} · {{ clinic.timezone }} time · joined {{ clinic.joined_on }}</p>
+            <div class="kpi-row is-flat kpi-row-3x2">
+                <div class="kpi">
+                    <div class="kpi-label">Status</div>
+                    <div class="kpi-value fs-13 pt-1">
+                        <span v-if="!clinic.is_active" class="status tone-danger">Suspended</span>
+                        <StatusBadge v-else-if="clinic.status" :status="clinic.status" />
+                        <span v-else class="text-muted">No subscription</span>
+                    </div>
+                    <div class="kpi-foot">{{ clinic.trial_ends_on ? `Trial until ${clinic.trial_ends_on}` : clinic.plan ? `${clinic.plan} plan` : '' }}</div>
                 </div>
-                <div class="kpi-foot">{{ clinic.trial_ends_on ? `Trial until ${clinic.trial_ends_on}` : clinic.plan ? `${clinic.plan} plan` : '' }}</div>
-            </div>
-            <KpiTile label="Monthly revenue" :value="money(clinic.monthly_revenue_cents, { whole: true })" :hint="clinic.status?.value === 'trialing' ? 'Free during the trial' : 'At current seats'" />
-            <div class="kpi">
-                <div class="kpi-label">Providers</div>
-                <div class="kpi-value">{{ clinic.active_providers }}</div>
-                <div class="kpi-foot"><Meter :used="clinic.active_providers" :limit="clinic.provider_seats" label="seats used" /></div>
-            </div>
-            <div class="kpi">
-                <div class="kpi-label">Health</div>
-                <div class="kpi-value fs-13 pt-1"><StatusBadge :status="health.health" /></div>
-                <div class="kpi-foot">{{ health.last_sign_in ? `Last sign-in ${health.last_sign_in}` : 'Nobody has signed in yet' }}</div>
-            </div>
-            <div class="kpi">
-                <div class="kpi-label">Texting</div>
-                <div class="kpi-value fs-13 pt-1">
-                    <StatusBadge v-if="health.texting" :status="health.texting" />
-                    <span v-else class="text-muted">Not connected</span>
+                <KpiTile label="Monthly revenue" :value="money(clinic.monthly_revenue_cents, { whole: true })" :hint="clinic.status?.value === 'trialing' ? 'Free during the trial' : 'At current seats'" />
+                <div class="kpi">
+                    <div class="kpi-label">Providers</div>
+                    <div class="kpi-value">{{ clinic.active_providers }}</div>
+                    <div class="kpi-foot"><Meter :used="clinic.active_providers" :limit="clinic.provider_seats" label="seats used" /></div>
                 </div>
-                <div class="kpi-foot">{{ health.texting_paused_reason ?? (health.texting ? 'Their own Twilio account' : 'Clients get email or a call') }}</div>
+                <div class="kpi">
+                    <div class="kpi-label">Health</div>
+                    <div class="kpi-value fs-13 pt-1"><StatusBadge :status="health.health" /></div>
+                    <div class="kpi-foot">{{ health.last_sign_in ? `Last sign-in ${health.last_sign_in}` : 'Nobody has signed in yet' }}</div>
+                </div>
+                <div class="kpi">
+                    <div class="kpi-label">Texting</div>
+                    <div class="kpi-value fs-13 pt-1">
+                        <StatusBadge v-if="health.texting" :status="health.texting" />
+                        <span v-else class="text-muted">Not connected</span>
+                    </div>
+                    <div class="kpi-foot">{{ health.texting_paused_reason ?? (health.texting ? 'Their own Twilio account' : 'Clients get email or a call') }}</div>
+                </div>
+                <KpiTile label="Staff accounts" :value="clinic.staff_count" hint="Active sign-ins" />
             </div>
-            <KpiTile label="Staff accounts" :value="clinic.staff_count" hint="Active sign-ins" />
-        </div>
+        </Card>
 
         <div class="row g-3 mb-3">
             <div class="col-xl-5">

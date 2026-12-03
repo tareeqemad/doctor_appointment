@@ -63,6 +63,7 @@ class WiseMindClinicSeeder extends Seeder
         Plan::exists() || $this->call(PlanSeeder::class);   // on a new server, the plans come first
 
         $clinic = Organization::create(['name' => self::NAME, 'timezone' => self::TIMEZONE]);
+        $clinic->offerSpecialty('behavioral_health');
         app(TenantContext::class)->enter($clinic->id);
         (new InstallDefaultConstants)->handle($clinic);
         (new InstallDefaultEscalationRules)->handle($clinic);
@@ -85,7 +86,7 @@ class WiseMindClinicSeeder extends Seeder
 
         $danielle = Provider::create([
             'user_id' => $danielleUser->id, 'first_name' => 'Danielle', 'last_name' => 'Szasz', 'credential_suffix' => 'LMFT',
-            'specialty' => 'marriage_family_therapy', 'color' => '#2EC4B6',
+            'discipline' => 'marriage_family_therapy', 'color' => '#2EC4B6',
         ]);
         $danielle->licenses()->createMany([['state' => 'UT', 'license_number' => '12426463-3902'], ['state' => 'CA', 'license_number' => '96675']]);
         $elijah = Provider::create(['first_name' => 'Elijah', 'last_name' => 'Szasz', 'credential_suffix' => 'PRT Coach', 'color' => '#7C5CFF']);

@@ -18,6 +18,9 @@
     border-width: 0 0 1px;
     border-radius: 0;
 }
+.card-body > .kpi-row.is-flat:last-child {
+    border-bottom-width: 0;
+}
 .kpi-row-2x2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }

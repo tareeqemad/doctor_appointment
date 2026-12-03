@@ -107,4 +107,19 @@ class LoginTest extends TestCase
 
         $this->assertTrue(Hash::check('Correct-Horse-42', $user->fresh()->password));
     }
+
+    public function test_a_password_set_from_the_emailed_link_is_never_asked_for_again(): void
+    {
+        $user = $this->signInToClinic();
+        $user->forceFill(['password' => 'Handed-Over-2026', 'is_password_temporary' => true])->save();
+        Auth::logout();
+
+        $this->post('/reset-password', [
+            'token' => Password::createToken($user), 'email' => $user->email, 'password' => 'Only-Mine-2026x', 'password_confirmation' => 'Only-Mine-2026x',
+        ])->assertRedirect('/login');
+
+        $this->assertFalse($user->fresh()->is_password_temporary);
+        $this->post('/login', ['email' => $user->email, 'password' => 'Only-Mine-2026x'])->assertRedirect('/dashboard');
+        $this->get('/dashboard')->assertOk();
+    }
 }

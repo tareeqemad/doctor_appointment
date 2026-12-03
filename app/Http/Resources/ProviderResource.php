@@ -19,7 +19,7 @@ class ProviderResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            ...$this->only('ulid', 'first_name', 'last_name', 'credential_suffix', 'specialty', 'npi', 'color', 'target_panel_size', 'is_bookable', 'is_active'),
+            ...$this->only('ulid', 'first_name', 'last_name', 'credential_suffix', 'discipline', 'npi', 'color', 'target_panel_size', 'is_bookable', 'is_active'),
             'name' => $this->display_name,
             'initials' => mb_strtoupper(mb_substr($this->first_name, 0, 1).mb_substr($this->last_name, 0, 1)),
             'new_patient_policy' => $this->new_patient_policy->value,

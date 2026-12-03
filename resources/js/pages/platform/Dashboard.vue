@@ -26,7 +26,7 @@ const open = (row) => router.visit(`/platform/clinics/${row.ulid}`);
 </script>
 
 <template>
-    <AppPage title="Overview" :subtitle="today" trail>
+    <AppPage title="Overview" :subtitle="today">
         <div class="row g-3 mb-3">
             <div class="col-xl-5">
                 <Card title="Monthly recurring revenue" class="h-100 mb-0">

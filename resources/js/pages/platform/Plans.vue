@@ -68,13 +68,13 @@ function save() {
 </script>
 
 <template>
-    <AppPage title="Plans" subtitle="What clinics pay: a price per provider per month, with AI minutes and texts included.">
-        <template #actions>
-            <ActionButton action="add" @click="open()">New plan</ActionButton>
-        </template>
-
-        <Card v-if="plans.length" flush>
-            <div class="data-table-wrap">
+    <AppPage title="Plans">
+        <Card title="Plans" flush>
+            <template #actions>
+                <ActionButton action="add" size="sm" @click="open()">New plan</ActionButton>
+            </template>
+            <p class="card-intro">What clinics pay: a price per provider per month, with AI minutes and texts included.</p>
+            <div v-if="plans.length" class="data-table-wrap">
                 <table class="data-table plan-table">
                     <thead>
                         <tr>
@@ -125,9 +125,8 @@ function save() {
                     </tbody>
                 </table>
             </div>
+            <p v-else class="card-intro">No plans yet. Add the first one with New plan.</p>
         </Card>
-
-        <p v-else class="text-muted">No plans yet. Add the first one with New plan.</p>
 
         <Modal v-model="isOpen" :title="title" size="lg">
             <form id="planForm" class="form-grid" novalidate @submit.prevent="save">

@@ -72,9 +72,9 @@
                     @endif
                     <li><hr class="dropdown-divider"></li>
                     <li>
-                        <form method="POST" action="{{ route('logout') }}">
+                        <form method="POST" action="{{ route('logout') }}" data-sign-out>
                             @csrf
-                            <button type="submit" class="dropdown-item is-danger"><i class="ti ti-logout" aria-hidden="true"></i>Sign out</button>
+                            <button type="submit" class="dropdown-item is-danger"><i class="ti ti-logout" aria-hidden="true"></i><span data-sign-out-label>Sign out</span></button>
                         </form>
                     </li>
                 </ul>

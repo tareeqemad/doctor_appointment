@@ -26,8 +26,11 @@ class MergePatients
     public const MOVES = [
         'agent_conversations', 'appointment_attendees', 'appointment_series', 'appointments', 'patient_group_members', 'patient_payments', 'follow_up_requests', 'patient_forms', 'identity_verifications',
         'insurance_policies', 'patient_access_tokens', 'patient_addresses', 'patient_contacts', 'patient_documents', 'patient_emails',
-        'patient_identifiers', 'patient_phones', 'payment_customers', 'progress_notes', 'tasks', 'verification_codes', 'waitlist_entries',
+        'patient_identifiers', 'patient_phones', 'payment_customers', 'tasks', 'verification_codes', 'waitlist_entries',
     ];
+
+    /** Moved by the database with their visit (ON UPDATE CASCADE): a merge needs no right to read them. */
+    public const FOLLOW_THEIR_VISIT = ['progress_notes'];
 
     /** Left on the merged chart: history written about it (append-only), and the pairs people said were not duplicates. */
     public const STAYS = ['appointment_reminder_recipients', 'audit_logs', 'patient_consents', 'patient_messages', 'patient_duplicate_dismissals'];

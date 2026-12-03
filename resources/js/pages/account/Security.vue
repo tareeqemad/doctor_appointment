@@ -83,7 +83,7 @@ function downloadCodes() {
 </script>
 
 <template>
-    <AppPage title="Sign-in security" subtitle="How you prove it's you when you sign in.">
+    <AppPage title="Sign-in security">
         <div class="security-page">
             <Card title="Two-step verification">
                 <template #actions><StatusBadge :status="status" /></template>

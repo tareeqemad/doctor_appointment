@@ -24,17 +24,17 @@ const props = defineProps({
     statuses: Array,
     locations: Array,
     credentials: Array,
-    specialties: Array,
+    disciplines: Array,
     policies: Array,
     colors: Array,
     states: Object,
     figures: Array,
 });
 
-const filters = useIndexFilters('/providers/filter', props.filters, ['search', 'location', 'specialty', 'status']);
+const filters = useIndexFilters('/providers/filter', props.filters, ['search', 'location', 'discipline', 'status']);
 const hasFilters = computed(() => Object.keys(props.filters).length > 0);
 
-const specialtyName = (code) => props.specialties.find((s) => s.value === code)?.label ?? code;
+const disciplineName = (code) => props.disciplines.find((s) => s.value === code)?.label ?? code;
 
 // ── Add / edit, one modal ────────────────────────────────────────────────
 const editing = ref(null); // the provider being edited, or {} for a new one
@@ -51,7 +51,7 @@ const toForm = (provider = {}) => ({
     first_name: provider.first_name ?? '',
     last_name: provider.last_name ?? '',
     credential_suffix: provider.credential_suffix ?? '',
-    specialty: provider.specialty ?? '',
+    discipline: provider.discipline ?? '',
     npi: provider.npi ?? '',
     color: provider.color ?? props.colors[props.providers.data.length % props.colors.length],
     new_patient_policy: provider.new_patient_policy ?? props.policies[0].value,
@@ -80,7 +80,7 @@ const save = () => {
     const data = (d) => ({
         ...d,
         credential_suffix: d.credential_suffix || null,
-        specialty: d.specialty || null,
+        discipline: d.discipline || null,
         target_panel_size: d.target_panel_size || null,
     });
     isNew.value ? form.transform(data).post('/providers', options) : form.transform(data).put(`/providers/${editing.value.ulid}`, options);
@@ -88,7 +88,7 @@ const save = () => {
 </script>
 
 <template>
-    <AppPage title="Providers" trail>
+    <AppPage title="Providers">
         <Card class="index-card" flush>
             <template #actions>
                 <ActionButton action="add" @click="open()">New provider</ActionButton>
@@ -110,8 +110,8 @@ const save = () => {
                 <FilterField label="Location" for="filterLocation" :error="filters.form.errors.location">
                     <SearchSelect id="filterLocation" v-model="filters.form.location" :options="locations" empty-label="Any location" />
                 </FilterField>
-                <FilterField label="Specialty" for="filterSpecialty" :error="filters.form.errors.specialty">
-                    <SearchSelect id="filterSpecialty" v-model="filters.form.specialty" :options="specialties" empty-label="Any specialty" />
+                <FilterField label="Discipline" for="filterDiscipline" :error="filters.form.errors.discipline">
+                    <SearchSelect id="filterDiscipline" v-model="filters.form.discipline" :options="disciplines" empty-label="Any discipline" />
                 </FilterField>
                 <FilterField label="Status" for="filterStatus" :error="filters.form.errors.status">
                     <select id="filterStatus" v-model="filters.form.status" class="form-select">
@@ -146,7 +146,7 @@ const save = () => {
                             <div>
                                 <span class="cell-main">{{ row.name }}</span>
                                 <span class="cell-sub"
-                                    >{{ row.specialty ? specialtyName(row.specialty) : 'No specialty set'
+                                    >{{ row.discipline ? disciplineName(row.discipline) : 'No discipline set'
                                     }}<template v-if="row.licenses.length"> · Licensed in {{ row.licenses.map((l) => l.state).join(', ') }}</template></span
                                 >
                             </div>
@@ -181,8 +181,8 @@ const save = () => {
                         </option>
                     </select>
                 </FilterField>
-                <FilterField label="Specialty" for="providerSpecialty" :error="form.errors.specialty">
-                    <SearchSelect id="providerSpecialty" v-model="form.specialty" :options="specialties" empty-label="None" :invalid="Boolean(form.errors.specialty)" />
+                <FilterField label="Discipline" for="providerDiscipline" :error="form.errors.discipline">
+                    <SearchSelect id="providerDiscipline" v-model="form.discipline" :options="disciplines" empty-label="None" :invalid="Boolean(form.errors.discipline)" />
                 </FilterField>
                 <FilterField label="NPI" for="providerNpi" :error="form.errors.npi">
                     <input

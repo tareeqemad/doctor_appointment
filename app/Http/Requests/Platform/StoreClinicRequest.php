@@ -24,6 +24,8 @@ class StoreClinicRequest extends FormRequest
             'admin_email' => ['required', 'email', 'max:255'],
             'plan_id' => ['required', Rule::exists('plans', 'id')->where('is_active', true)],
             'provider_seats' => ['required', 'integer', 'min:1', 'max:500'],
+            'specialties' => ['required', 'array', 'min:1'],
+            'specialties.*' => ['distinct', Rule::exists('specialties', 'code')],
         ];
     }
 }

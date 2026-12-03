@@ -68,44 +68,47 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
 </script>
 
 <template>
-    <AppPage :title="patient.name" :subtitle="identity" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]">
-        <template #actions>
-            <StatusBadge v-if="patient.minor" :status="patient.minor" />
-            <StatusBadge :status="patient.status" />
-            <template v-if="canEdit">
-                <ActionButton action="edit" size="sm" subtle :disabled="opening" @click="editDetails">Edit details</ActionButton>
-                <ActionButton v-if="patient.status.value === 'active'" action="close" size="sm" subtle @click="endingCare = true">End care</ActionButton>
-                <ActionButton v-else-if="patient.status.value === 'inactive'" action="restore" size="sm" subtle @click="resumeCare">Resume care</ActionButton>
+    <AppPage :title="patient.name" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]">
+        <Card :title="patient.name" class="chart-summary">
+            <template #actions>
+                <StatusBadge v-if="patient.minor" :status="patient.minor" />
+                <StatusBadge :status="patient.status" />
+                <template v-if="canEdit">
+                    <ActionButton action="edit" size="sm" subtle :disabled="opening" @click="editDetails">Edit details</ActionButton>
+                    <ActionButton v-if="patient.status.value === 'active'" action="close" size="sm" subtle @click="endingCare = true">End care</ActionButton>
+                    <ActionButton v-else-if="patient.status.value === 'inactive'" action="restore" size="sm" subtle @click="resumeCare">Resume care</ActionButton>
+                </template>
+                <ActionButton v-if="canBook" action="book" size="sm" @click="book">{{ w('Book :visit') }}</ActionButton>
             </template>
-            <ActionButton v-if="canBook" action="book" size="sm" @click="book">{{ w('Book :visit') }}</ActionButton>
-        </template>
 
-        <!-- what they've been through with the clinic, and what needs someone now -->
-        <ul class="chart-glance" :aria-label="w('Their :visits')">
-            <li>
-                <b>{{ glance.completed }}</b> {{ glance.completed === 1 ? w(':visit held') : w(':visits held') }}
-            </li>
-            <li v-if="glance.no_shows" class="is-flag"><b>{{ glance.no_shows }}</b> missed</li>
-            <li v-if="glance.late_cancels" class="is-flag"><b>{{ glance.late_cancels }}</b> cancelled late</li>
-        </ul>
-        <div v-if="endedCare || glance.follow_up || tasks.length" class="chart-attention">
-            <p v-if="endedCare" class="notice is-inline tone-secondary">
-                <i class="ti ti-door-exit" aria-hidden="true"></i>
-                <span><b>Care ended {{ endedCare.on }}.</b> {{ endedCare.why }}</span>
-            </p>
-            <p v-if="glance.follow_up" class="notice is-inline tone-warning">
-                <i class="ti ti-calendar-time" aria-hidden="true"></i>
-                <span><b>Due a follow-up.</b> {{ glance.follow_up }}</span>
-            </p>
-            <p v-if="tasks.length" class="notice is-inline tone-info">
-                <i class="ti ti-inbox" aria-hidden="true"></i>
-                <span>
-                    <b>{{ tasks.length === 1 ? 'Open in the inbox:' : `${tasks.length} open in the inbox:` }}</b>
-                    {{ tasks.map((task) => `${task.title}${task.due ? ` (due ${task.due})` : ''}`).join(' · ') }}
-                </span>
-                <Link href="/inbox" class="plain-link">Open the inbox</Link>
-            </p>
-        </div>
+            <p class="form-note mt-0">{{ identity }}</p>
+            <!-- what they've been through with the clinic, and what needs someone now -->
+            <ul class="chart-glance" :aria-label="w('Their :visits')">
+                <li>
+                    <b>{{ glance.completed }}</b> {{ glance.completed === 1 ? w(':visit held') : w(':visits held') }}
+                </li>
+                <li v-if="glance.no_shows" class="is-flag"><b>{{ glance.no_shows }}</b> missed</li>
+                <li v-if="glance.late_cancels" class="is-flag"><b>{{ glance.late_cancels }}</b> cancelled late</li>
+            </ul>
+            <div v-if="endedCare || glance.follow_up || tasks.length" class="chart-attention">
+                <p v-if="endedCare" class="notice is-inline tone-secondary">
+                    <i class="ti ti-door-exit" aria-hidden="true"></i>
+                    <span><b>Care ended {{ endedCare.on }}.</b> {{ endedCare.why }}</span>
+                </p>
+                <p v-if="glance.follow_up" class="notice is-inline tone-warning">
+                    <i class="ti ti-calendar-time" aria-hidden="true"></i>
+                    <span><b>Due a follow-up.</b> {{ glance.follow_up }}</span>
+                </p>
+                <p v-if="tasks.length" class="notice is-inline tone-info">
+                    <i class="ti ti-inbox" aria-hidden="true"></i>
+                    <span>
+                        <b>{{ tasks.length === 1 ? 'Open in the inbox:' : `${tasks.length} open in the inbox:` }}</b>
+                        {{ tasks.map((task) => `${task.title}${task.due ? ` (due ${task.due})` : ''}`).join(' · ') }}
+                    </span>
+                    <Link href="/inbox" class="plain-link">Open the inbox</Link>
+                </p>
+            </div>
+        </Card>
 
         <div class="chart-layout">
             <div class="chart-main">
@@ -133,7 +136,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
                     :privacy-levels="privacyLevels"
                     :referral-sources="referralSources"
                 />
-                <SeenTogether :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
+                <SeenTogether v-if="groups" :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
                 <ChartForms :patient="patient" :forms="forms" :templates="formTemplates" :can-edit="canEdit" :can-read="canReadForms" />
                 <ChartPayments v-if="payments" :patient="patient" :payments="payments" />
             </aside>

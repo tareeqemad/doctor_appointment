@@ -24,10 +24,10 @@ onBeforeUnmount(() => clearInterval(timer));
 </script>
 
 <template>
-    <AppPage title="System health" subtitle="The parts that work in the background. Names and counts only: never a patient's details.">
-        <template #actions><StatusBadge :status="state" /></template>
-
+    <AppPage title="System health">
         <Card title="Checks" flush>
+            <template #actions><StatusBadge :status="state" /></template>
+            <p class="card-intro">The parts that work in the background. Names and counts only: never a patient's details.</p>
             <div class="data-table-wrap">
                 <table class="data-table">
                     <thead>

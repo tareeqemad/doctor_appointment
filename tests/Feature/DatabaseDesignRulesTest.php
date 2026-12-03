@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -25,6 +27,9 @@ class DatabaseDesignRulesTest extends TestCase
         'data_import_rows.record_id' => 'Polymorphic: the record an import row created (record_type names the table)',
         'tasks.subject_id' => 'Polymorphic: what the task is about (subject_type names the table)',
     ];
+
+    /** Clinical records: who may read them follows their specialty (RowLevelSecurity::clinical). */
+    private const CLINICAL_TABLES = ['progress_notes', 'progress_note_addenda'];
 
     /** Tables whose ids are kept as plain values: the audit trail outlives the rows it describes. */
     private const TABLES_WITHOUT_FOREIGN_KEYS = ['audit_logs'];
@@ -98,6 +103,51 @@ class DatabaseDesignRulesTest extends TestCase
         SQL);
 
         $this->assertSame([], array_column($undescribed, 'name'), 'Add $table->comment(\'...\') to the table\'s migration: what one row is.');
+    }
+
+    public function test_inside_a_clinic_a_specialty_is_always_one_the_clinic_offers(): void
+    {
+        $unchecked = DB::select(<<<'SQL'
+            SELECT c.relname AS name FROM pg_class c
+            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+              AND c.relname <> 'organization_specialties'
+              AND EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'specialty_id' AND NOT a.attisdropped)
+              AND EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'organization_id' AND NOT a.attisdropped)
+              AND NOT EXISTS (
+                  SELECT FROM pg_constraint fk
+                  WHERE fk.conrelid = c.oid AND fk.contype = 'f' AND fk.confrelid = 'organization_specialties'::regclass
+                    AND (SELECT array_agg(attname::text ORDER BY attname) FROM pg_attribute WHERE attrelid = c.oid AND attnum = ANY (fk.conkey)) = ARRAY['organization_id', 'specialty_id']
+              )
+            ORDER BY 1
+        SQL);
+
+        $this->assertSame([], array_column($unchecked, 'name'), 'Point (organization_id, specialty_id) at organization_specialties, so the database keeps a clinic to its own specialties.');
+    }
+
+    public function test_clinical_records_are_read_only_by_who_their_specialty_allows(): void
+    {
+        $policies = collect(DB::select(<<<'SQL'
+            SELECT c.relname AS name, string_agg(pg_get_expr(p.polqual, p.polrelid), ' | ') AS rules, count(*) AS policies
+            FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+            GROUP BY c.relname
+        SQL))->keyBy('name');
+
+        foreach (self::CLINICAL_TABLES as $table) {
+            $this->assertTrue(Schema::hasColumn($table, 'specialty_id'), "{$table} carries its specialty.");
+            $this->assertSame(1, (int) $policies[$table]->policies, "{$table} has one policy: RowLevelSecurity::clinical().");
+            $this->assertStringContainsString('can_see_specialty(specialty_id)', $policies[$table]->rules, "{$table}: RowLevelSecurity::clinical().");
+        }
+
+        $clinicalElsewhere = $policies->filter(fn (object $policy) => str_contains($policy->rules, 'can_see_specialty'))->keys()->diff(self::CLINICAL_TABLES)->values()->all();
+        $this->assertSame([], $clinicalElsewhere, 'A new clinical table: add it to CLINICAL_TABLES.');
+    }
+
+    public function test_the_features_table_and_the_feature_enum_name_the_same_features(): void
+    {
+        $inDatabase = DB::table('features')->orderBy('code')->pluck('is_plan_gated', 'code')->map(fn ($gated) => (bool) $gated)->all();
+        $inCode = collect(Feature::cases())->sortBy('value')->mapWithKeys(fn (Feature $feature) => [$feature->value => $feature->isPlanGated()])->all();
+
+        $this->assertSame($inCode, $inDatabase, 'Add the feature to both the features migration and App\Enums\Feature.');
     }
 
     public function test_every_tenant_table_has_row_level_security_and_a_policy(): void

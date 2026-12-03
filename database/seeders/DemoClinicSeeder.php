@@ -96,6 +96,7 @@ class DemoClinicSeeder extends Seeder
             'legal_name' => 'Sunrise Family Clinic, PLLC',
             'timezone' => self::TIMEZONE,
         ]);
+        $clinic->offerSpecialty('primary_care');
         app(TenantContext::class)->organizationId = $clinic->id;
         (new InstallDefaultConstants)->handle($clinic);
         (new InstallDefaultEscalationRules)->handle($clinic);
@@ -119,7 +120,7 @@ class DemoClinicSeeder extends Seeder
 
             $provider = Provider::create([
                 'user_id' => $user->id, 'first_name' => $first, 'last_name' => $last, 'credential_suffix' => $credential,
-                'specialty' => 'family_medicine', 'npi' => Npi::complete(fake()->unique()->numerify('1########')), 'color' => $color,
+                'discipline' => 'family_medicine', 'npi' => Npi::complete(fake()->unique()->numerify('1########')), 'color' => $color,
             ]);
             $provider->locations()->attach(collect($locations)->mapWithKeys(fn (Location $location) => [$location->id => ['organization_id' => $clinic->id]]));
 
@@ -384,14 +385,15 @@ class DemoClinicSeeder extends Seeder
     private function otherClinics(): void
     {
         $clinics = [
-            ['Lakeside Pediatrics', 'starter', SubscriptionStatus::Trialing, 2],
-            ['Harbor Internal Medicine', 'practice', SubscriptionStatus::PastDue, 6],
-            ['Maple Street Dermatology', 'growth', SubscriptionStatus::Active, 3],
-            ['Pine Valley Urgent Care', 'starter', SubscriptionStatus::Cancelled, 2],
+            ['Lakeside Pediatrics', 'pediatrics', 'starter', SubscriptionStatus::Trialing, 2],
+            ['Harbor Internal Medicine', 'primary_care', 'practice', SubscriptionStatus::PastDue, 6],
+            ['Maple Street Dermatology', 'dermatology', 'growth', SubscriptionStatus::Active, 3],
+            ['Pine Valley Urgent Care', 'primary_care', 'starter', SubscriptionStatus::Cancelled, 2],
         ];
 
-        foreach ($clinics as [$name, $plan, $status, $seats]) {
+        foreach ($clinics as [$name, $specialty, $plan, $status, $seats]) {
             $clinic = Organization::create(['name' => $name, 'timezone' => self::TIMEZONE]);
+            $clinic->offerSpecialty($specialty);
             app(TenantContext::class)->organizationId = $clinic->id;
             (new InstallDefaultConstants)->handle($clinic);
             Location::create(['name' => 'Main office', 'timezone' => self::TIMEZONE]);

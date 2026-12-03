@@ -3,21 +3,23 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Actions\Auth\CompleteSignIn;
+use App\Actions\Auth\SignOut;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Services\TwoFactorService;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class AuthenticatedSessionController extends Controller
 {
-    public function create(): Response
+    /** `signedOut`: why they were just signed out (SignOut), so Pulse can say goodbye or explain. */
+    public function create(Request $request): Response
     {
-        return Inertia::render('auth/Login');
+        return Inertia::render('auth/Login', [
+            'signedOut' => $request->session()->get('signed_out'),
+        ]);
     }
 
     /** The password is right: sign in, or first ask for the two-step code (unless this device is trusted). */
@@ -34,13 +36,11 @@ class AuthenticatedSessionController extends Controller
         return $completeSignIn->handle($request, $user, $request->boolean('remember'));
     }
 
-    public function destroy(Request $request): RedirectResponse
+    /** A whole page load to the sign-in page: nothing of the app (its menu, its names) stays on screen. */
+    public function destroy(Request $request, SignOut $signOut): HttpResponse
     {
-        Auth::guard('web')->logout();
+        $signOut->handle($request);
 
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return redirect()->route('login');
+        return Inertia::location(route('login'));
     }
 }

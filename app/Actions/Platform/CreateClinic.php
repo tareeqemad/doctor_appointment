@@ -21,7 +21,8 @@ use Illuminate\Support\Str;
 
 /**
  * Signs a new clinic up from the platform console: the clinic and its first location, its admin
- * (invited by email to set a password), built-in roles, default lookup lists and a trial subscription.
+ * (invited by email to set a password), the specialties it offers, built-in roles, default lookup lists
+ * and a trial subscription.
  */
 class CreateClinic
 {
@@ -32,12 +33,15 @@ class CreateClinic
     ) {}
 
     /**
-     * @param  array{name: string, timezone: string, location_name: string, admin_name: string, admin_email: string, plan_id: int, provider_seats: int}  $data
+     * @param  array{name: string, timezone: string, location_name: string, admin_name: string, admin_email: string, plan_id: int, provider_seats: int, specialties: list<string>}  $data
      */
     public function handle(array $data): Organization
     {
         [$organization, $admin] = DB::transaction(function () use ($data) {
             $organization = Organization::create(['name' => $data['name'], 'timezone' => $data['timezone']]);
+            foreach ($data['specialties'] as $specialty) {
+                $organization->offerSpecialty($specialty);
+            }
 
             Location::create([
                 'organization_id' => $organization->id,

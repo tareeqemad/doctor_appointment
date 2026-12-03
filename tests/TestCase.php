@@ -22,6 +22,10 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        // Tests travel in time to age data (a text that expired, a day that passed), not to leave the
+        // screen: the lock screen is off here, and ScreenLockTest turns it on to test it.
+        config(['session.lock_after' => 0]);
+
         Http::preventStrayRequests();
         Http::fake(['api.pwnedpasswords.com/range/*' => function (Request $request) {
             $prefix = substr($request->url(), -5);

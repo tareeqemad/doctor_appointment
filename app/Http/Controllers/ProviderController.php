@@ -39,7 +39,7 @@ class ProviderController extends Controller
             'locations' => fn () => Location::query()->orderByDesc('is_active')->orderBy('name')->get()
                 ->map(fn (Location $location) => ['value' => $location->ulid, 'label' => $location->name, 'is_active' => $location->is_active]),
             'credentials' => fn () => constants('provider_credentials'),
-            'specialties' => fn () => constants('specialties'),
+            'disciplines' => fn () => constants('disciplines'),
             'policies' => enum_options(NewPatientPolicy::class),
             'colors' => config('ui.calendar_colors'),
             'states' => config('ui.us_states'),

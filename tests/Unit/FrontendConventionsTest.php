@@ -47,6 +47,25 @@ class FrontendConventionsTest extends TestCase
         $this->assertSame([], $without);
     }
 
+    /** Breadcrumb, then cards: the page has no header or buttons of its own; a button sits in the header of the card it acts on. */
+    public function test_a_page_is_its_breadcrumb_then_cards_with_their_buttons_in_the_card_header(): void
+    {
+        $appPage = file_get_contents(dirname(__DIR__, 2).'/resources/js/components/AppPage.vue');
+        $this->assertDoesNotMatchRegularExpression('/<slot name="actions"|class="page-head\b/', $appPage, 'AppPage draws only the breadcrumb bar.');
+
+        $pages = (new Finder)->files()->in(dirname(__DIR__, 2).'/resources/js/pages')->name('*.vue');
+
+        $withoutCards = collect(iterator_to_array($pages))
+            ->filter(fn ($file) => preg_match('/<AppPage\b|<SettingsLayout\b(?:[^>"]|"[^"]*")*\s(bare|home)\b/', $file->getContents()))
+            ->reject(fn ($file) => preg_match('/<Card\b/', $file->getContents()))
+            ->map(fn ($file) => str_replace('\\', '/', $file->getRelativePathname()))
+            ->values()
+            ->all();
+
+        $this->assertSame([], $withoutCards, 'Put the page in <Card title> (a SettingsLayout page that is not bare gets one).');
+        $this->assertSame([], $this->filesContaining('/<AppPage\b[^>]*\btrail\b/s'), 'There is one page layout: drop trail.');
+    }
+
     /** @return list<string> Vue files under resources/js whose source matches the pattern, with forward slashes on every OS */
     private function filesContaining(string $pattern): array
     {

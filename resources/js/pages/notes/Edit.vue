@@ -138,19 +138,15 @@ const opened = ref(0); // the earlier note shown in full
         :title="`Note: ${client.name}`"
         :subtitle="`${visit.when} · ${visit.what} #${visit.session}${visit.together ? ' together' : ''}`"
         :breadcrumbs="[{ label: 'Notes', url: '/notes' }]"
-        trail
     >
-        <template #actions>
-            <StatusBadge :status="visit.status" />
-            <Link v-if="visit.group" :href="`/client-groups/${visit.group}`" class="plain-link"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}'s page</Link>
-            <Link v-else :href="`/patients/${client.ulid}`" class="plain-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
-        </template>
-
         <div class="row g-3">
             <div class="col-xl-8">
                 <Card :title="isSigned ? 'Signed note' : 'Progress note'">
-                    <template v-if="!isSigned && canWrite" #actions>
-                        <div class="segmented" role="group" aria-label="Note format">
+                    <template #actions>
+                        <StatusBadge :status="visit.status" />
+                        <Link v-if="visit.group" :href="`/client-groups/${visit.group}`" class="plain-link"><i class="ti ti-users" aria-hidden="true"></i> {{ visit.together }}'s page</Link>
+                        <Link v-else :href="`/patients/${client.ulid}`" class="plain-link"><i class="ti ti-id" aria-hidden="true"></i> Chart</Link>
+                        <div v-if="!isSigned && canWrite" class="segmented" role="group" aria-label="Note format">
                             <button
                                 v-for="f in formats"
                                 :key="f.value"

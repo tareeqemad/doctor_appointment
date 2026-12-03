@@ -5,6 +5,7 @@ use App\Support\Database\Stamps;
 use App\Support\Tenancy\RowLevelSecurity;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -16,6 +17,7 @@ return new class extends Migration
             $table->tenant();
             $table->string('name', 100);
             $table->string('code', 20);
+            $table->unsignedBigInteger('specialty_id')->comment('the line of care it belongs to: decides its clinical record and who may read it');
             $table->string('category', 20)->comment('new_patient | follow_up | procedure | annual | same_day');
             $table->string('audience', 10)->default('individual')->comment('TypeAudience: individual | couple | family (who its sessions are for)');
             $table->smallInteger('default_duration_minutes');
@@ -35,6 +37,8 @@ return new class extends Migration
             $table->auditColumns();
 
             $table->unique(['organization_id', 'code']);
+            $table->foreign(['organization_id', 'specialty_id'])->references(['organization_id', 'specialty_id'])->on('organization_specialties')->restrictOnDelete();
+            $table->index(['organization_id', 'specialty_id']);
 
             $table->comment('What can be booked (intake, follow-up, couples session...), with length and who it is for.');
         });
@@ -49,6 +53,24 @@ return new class extends Migration
         Constraint::check('appointment_types', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');
         Constraint::check('appointment_types', 'valid_window', 'min_notice_minutes >= 0 AND max_days_ahead > 0');
 
+        // A clinic with one specialty never has to name it: a new visit type takes it. A clinic with
+        // several names it, or the type is refused with a sentence instead of a NOT NULL error.
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION scheduling_pkg.appointment_types_take_the_specialty() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
+            BEGIN
+                IF NEW.specialty_id IS NULL THEN
+                    SELECT min(specialty_id) INTO NEW.specialty_id FROM organization_specialties
+                    WHERE organization_id = NEW.organization_id HAVING count(*) = 1;
+                    IF NEW.specialty_id IS NULL THEN
+                        RAISE EXCEPTION 'Choose the specialty this visit type belongs to' USING ERRCODE = 'check_violation';
+                    END IF;
+                END IF;
+                RETURN NEW;
+            END $$
+        SQL);
+        DB::statement("COMMENT ON FUNCTION scheduling_pkg.appointment_types_take_the_specialty IS 'Trigger: a visit type with no specialty takes the clinic''s only one; with several, it must name one.'");
+        DB::statement('CREATE TRIGGER appointment_types_take_the_specialty BEFORE INSERT OR UPDATE OF specialty_id ON appointment_types FOR EACH ROW EXECUTE FUNCTION scheduling_pkg.appointment_types_take_the_specialty()');
+
         RowLevelSecurity::enable('appointment_types');
         Stamps::on('appointment_types');
     }
@@ -56,5 +78,6 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('appointment_types');
+        DB::statement('DROP FUNCTION IF EXISTS scheduling_pkg.appointment_types_take_the_specialty()');
     }
 };

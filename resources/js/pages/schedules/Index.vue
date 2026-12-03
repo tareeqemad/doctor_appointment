@@ -12,6 +12,7 @@ import IndexFigures from '@/components/index/IndexFigures.vue';
 import IndexFilters from '@/components/index/IndexFilters.vue';
 import IndexTable from '@/components/index/IndexTable.vue';
 import { useIndexFilters } from '@/composables/useIndexFilters';
+import { localToday } from '@/dates';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
@@ -96,7 +97,7 @@ const toForm = (template = {}) => ({
     provider: template.provider?.ulid ?? '',
     location: template.location?.ulid ?? '',
     name: template.name ?? 'Regular week',
-    starts_on: template.starts_on ?? new Date().toISOString().slice(0, 10),
+    starts_on: template.starts_on ?? localToday(),
     ends_on: template.ends_on ?? '',
     repeat_every_weeks: template.repeat_every_weeks ?? 1,
     blocks: template.blocks ? template.blocks.map(copyBlock) : standardWeek(),
@@ -158,7 +159,7 @@ const save = () => {
 </script>
 
 <template>
-    <AppPage title="Schedules" trail>
+    <AppPage title="Schedules">
         <Card class="index-card" flush>
             <template #actions>
                 <ActionButton action="add" @click="open()">New schedule</ActionButton>

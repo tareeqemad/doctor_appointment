@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('first_name', 100);
             $table->string('last_name', 100);
             $table->string('credential_suffix', 30)->nullable()->comment('MD, DO, NP, PA (code from constants: provider_credentials)');
-            $table->string('specialty', 100)->nullable()->comment('code from constants: specialties');
+            $table->string('discipline', 100)->nullable()->comment('their field within a specialty, e.g. marriage and family therapy (code from constants: disciplines); the specialties themselves are provider_specialties');
             $table->string('npi', 10)->nullable();
             $table->char('color', 7)->nullable();
             $table->boolean('is_bookable')->default(true);

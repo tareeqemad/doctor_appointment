@@ -23,6 +23,7 @@ const props = defineProps({
     categories: Array,
     modes: Array,
     audiences: Array,
+    specialties: Array,
     approvalPolicies: Array,
     colors: Array,
     providers: Array,
@@ -50,6 +51,7 @@ const toForm = (type = {}) => ({
     name: type.name ?? '',
     code: type.code ?? '',
     category: type.category ?? props.categories[0].value,
+    specialty: type.specialty ?? props.specialties[0]?.value ?? null,
     audience: type.audience ?? props.audiences[0].value,
     allowed_visit_mode: type.allowed_visit_mode ?? props.modes[0].value,
     default_duration_minutes: type.default_duration_minutes ?? 30,
@@ -223,6 +225,11 @@ const save = () => {
                         <option v-for="category in categories" :key="category.value" :value="category.value">
                             {{ category.label }}
                         </option>
+                    </select>
+                </FilterField>
+                <FilterField v-if="specialties.length > 1" label="Specialty" for="typeSpecialty" :error="form.errors.specialty">
+                    <select id="typeSpecialty" v-model="form.specialty" class="form-select" :class="{ 'is-invalid': form.errors.specialty }">
+                        <option v-for="specialty in specialties" :key="specialty.value" :value="specialty.value">{{ specialty.label }}</option>
                     </select>
                 </FilterField>
                 <FilterField label="Who it's for" for="typeAudience" :error="form.errors.audience">

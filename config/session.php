@@ -32,8 +32,11 @@ return [
     |
     */
 
-    // Patient data on screen: a session ends after 15 idle minutes (HIPAA automatic logoff).
-    'lifetime' => (int) env('SESSION_LIFETIME', 15),
+    // Patient data on screen: after `lock_after` idle minutes the screen locks (the password opens it
+    // again, App\Support\Auth\ScreenLock); after `lifetime` idle minutes the session ends altogether.
+    'lifetime' => (int) env('SESSION_LIFETIME', 60),
+
+    'lock_after' => (int) env('SESSION_LOCK_AFTER', 30),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 

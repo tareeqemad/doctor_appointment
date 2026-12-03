@@ -1,12 +1,13 @@
 /*
  | Behaviour of the app shell (resources/views/app.blade.php and its layout components):
  | light / dark, the sidebar (collapse on desktop, slide in on phones), menu groups,
- | back to top, and "/" to search patients. The sign-in pages use setThemeMode only.
+ | back to top, "/" to search patients, and signing out. The sign-in pages use setThemeMode only.
  */
 
 // Bootstrap's dropdown (the user menu, data-bs-toggle="dropdown"): the only Bootstrap script we use.
 import 'bootstrap/js/dist/dropdown';
 import { router } from '@inertiajs/vue3';
+import { forgetSharedActivity, tellOtherTabs } from './session';
 
 const THEME_KEY = 'clinic-theme-mode';
 const SIDEBAR_KEY = 'clinic-sidebar';
@@ -223,8 +224,29 @@ function initLiveSearch() {
     router.on('navigate', close);
 }
 
+/**
+ * Sign out (the user menu and the sidebar, form[data-sign-out]): the button says it is on its way
+ * while the sign-in page loads, can't be pressed twice, and every other tab goes to sign-in too.
+ */
+function initSignOut() {
+    document.querySelectorAll('form[data-sign-out]').forEach((form) =>
+        form.addEventListener('submit', () => {
+            tellOtherTabs('signed-out');
+            forgetSharedActivity();
+            document.querySelectorAll('form[data-sign-out] button').forEach((button) => {
+                button.disabled = true;
+                button.classList.add('is-signing-out');
+                button.querySelector('.ti')?.classList.replace('ti-logout', 'ti-loader');
+                const label = button.querySelector('[data-sign-out-label]');
+                if (label) label.textContent = 'Signing out…';
+            });
+        }),
+    );
+}
+
 initThemeSwitch();
 initSidebar();
+initSignOut();
 initMenuGroups();
 initBackToTop();
 initSearchShortcut();

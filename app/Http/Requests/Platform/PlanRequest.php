@@ -44,7 +44,7 @@ class PlanRequest extends FormRequest
             'sort_order' => ['required', 'integer', 'min:0', 'max:1000'],
             'is_active' => ['boolean'],
             'features' => ['array'],
-            'features.*' => [Rule::enum(Feature::class)],
+            'features.*' => [Rule::enum(Feature::class)->only(Feature::planGated())],
         ];
     }
 

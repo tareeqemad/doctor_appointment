@@ -23,6 +23,7 @@ const props = defineProps({
     statuses: Array,
     plans: Array,
     timezones: Object,
+    specialties: Array,
     figures: Array,
 });
 
@@ -41,6 +42,7 @@ const blankClinic = () => ({
     admin_email: '',
     plan_id: props.plans[0]?.value ?? '',
     provider_seats: 1,
+    specialties: ['behavioral_health'],
 });
 const form = useForm(blankClinic());
 
@@ -59,7 +61,7 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
 </script>
 
 <template>
-    <AppPage title="Clinics" trail>
+    <AppPage title="Clinics">
         <Card class="index-card" title="Clinics" flush>
             <template #actions>
                 <ActionButton v-if="$page.props.platformCan.support" action="add" @click="isCreating = true">New clinic</ActionButton>
@@ -145,6 +147,15 @@ const open = (clinic) => router.visit(`/platform/clinics/${clinic.ulid}`);
                     <select id="clinicTimezone" v-model="form.timezone" class="form-select" :class="{ 'is-invalid': form.errors.timezone }">
                         <option v-for="(label, zone) in timezones" :key="zone" :value="zone">{{ label }}</option>
                     </select>
+                </FilterField>
+
+                <FilterField label="Specialties" for="clinicSpecialties" :error="form.errors.specialties" class="is-wide">
+                    <div id="clinicSpecialties" class="d-flex flex-wrap gap-3">
+                        <label v-for="specialty in specialties" :key="specialty.value" class="form-check mb-0">
+                            <input v-model="form.specialties" type="checkbox" class="form-check-input" :value="specialty.value" />
+                            <span class="form-check-label">{{ specialty.label }}</span>
+                        </label>
+                    </div>
                 </FilterField>
 
                 <h3 class="form-section-title">Clinic admin</h3>

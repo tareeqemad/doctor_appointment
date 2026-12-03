@@ -42,21 +42,24 @@ const all = computed(() => [...props.upcoming, ...props.past]);
 const sameOf = (field) => (all.value.length && all.value.every((s) => s[field] === all.value[0][field]) ? all.value[0][field] : null);
 const sameWhat = computed(() => sameOf('what'));
 const sameWith = computed(() => sameOf('with'));
+/** What they're seen for, with whom, and since when they no longer are: under the group's name. */
+const about = computed(() =>
+    [sameWhat.value ?? props.group.kind, sameWith.value && !oneProvider() ? `with ${sameWith.value}` : null, props.group.ended ? `not seen together since ${props.group.ended}` : null]
+        .filter(Boolean)
+        .join(' · '),
+);
 const sessionLine = (session) => [!sameWhat.value && session.what, !sameWith.value && !oneProvider() && `with ${session.with}`].filter(Boolean).join(' ');
 </script>
 
 <template>
-    <AppPage :title="group.name" :subtitle="[sameWhat ?? group.kind, sameWith && !oneProvider() ? `with ${sameWith}` : null, group.ended ? `not seen together since ${group.ended}` : null].filter(Boolean).join(' · ')" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]" trail>
-        <template #actions>
-            <ActionButton v-if="canBook" action="book" size="sm" @click="router.visit(bookTogether())">{{ w('Book :a_visit together') }}</ActionButton>
-        </template>
-
+    <AppPage :title="group.name" :breadcrumbs="[{ label: w(':People'), url: '/patients' }]">
         <div class="row g-3">
             <div class="col-xl-4">
-                <Card title="People">
+                <Card :title="group.name">
                     <template v-if="canEdit && !group.ended" #actions>
                         <ActionButton action="add" size="sm" subtle @click="adding = true">Add someone</ActionButton>
                     </template>
+                    <p class="form-note mt-0">{{ about }}</p>
                     <ul class="together-members">
                         <li v-for="person in group.members" :key="person.ulid">
                             <Link :href="`/patients/${person.ulid}`" class="plain-link"><b>{{ person.name }}</b></Link>
@@ -76,6 +79,9 @@ const sessionLine = (session) => [!sameWhat.value && session.what, !sameWith.val
 
             <div class="col-xl-8">
                 <Card :title="w('Upcoming :visits')">
+                    <template v-if="canBook" #actions>
+                        <ActionButton action="book" size="sm" @click="router.visit(bookTogether())">{{ w('Book :a_visit together') }}</ActionButton>
+                    </template>
                     <ul v-if="upcoming.length" class="chart-list">
                         <li v-for="session in upcoming" :key="session.ulid">
                             <span><b>{{ session.when }}</b><template v-if="sessionLine(session)"> · {{ sessionLine(session) }}</template></span>

@@ -8,10 +8,11 @@ use App\Models\User;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
 
 /**
  * Every sign-in attempt goes in the audit trail: the ones that work, the ones that fail and the
- * lock-outs. No clinic is chosen yet, so the lines have none. The email typed is kept (encrypted,
+ * lock-outs; and every sign-out. No clinic is chosen yet, so the lines have none. The email typed is kept (encrypted,
  * in `changes`) so an attack on an address that has no account still shows up.
  */
 class RecordSignIn
@@ -33,5 +34,12 @@ class RecordSignIn
     public function handleLockout(Lockout $event): void
     {
         $this->recordAuditEvent->handle(AuditAction::Lockout, changes: ['email' => $event->request->input('email')]);
+    }
+
+    public function handleLogout(Logout $event): void
+    {
+        if ($event->user instanceof User) {
+            $this->recordAuditEvent->handle(AuditAction::Logout, $event->user);
+        }
     }
 }

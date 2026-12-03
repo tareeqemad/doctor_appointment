@@ -15,6 +15,7 @@ use App\Http\Controllers\Auth\ClinicChoiceController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\OwnPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\ScreenLockController;
 use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Booking\BookingCodeController;
 use App\Http\Controllers\Booking\BookingController;
@@ -129,8 +130,17 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:password-reset')->name('password.store');
 });
 
-Route::middleware(['auth', 'own-password'])->group(function () use ($accountRoutes) {
+// Signing out and the lock screen stay open while the screen is locked (EnsureScreenUnlocked).
+Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+    Route::get('/locked', [ScreenLockController::class, 'show'])->name('screen.locked');
+    Route::post('/locked', [ScreenLockController::class, 'store'])->name('screen.lock');
+    Route::post('/locked/unlock', [ScreenLockController::class, 'unlock'])->name('screen.unlock');
+});
+
+Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use ($accountRoutes) {
+    // the browser, while someone is using it: keeps the session going (and says whether it is locked)
+    Route::post('/still-here', fn () => response()->noContent())->name('screen.ping');
     // a password someone handed them: they choose their own before anything else (RequireOwnPassword)
     Route::get('/account/password', [OwnPasswordController::class, 'create'])->name('password.choose');
     Route::post('/account/password', [OwnPasswordController::class, 'store'])->name('password.choose.store');
@@ -195,7 +205,7 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::post('/patients/filter', [PatientController::class, 'filter'])->name('patients.filter');
             Route::get('/patients/{patient}', [PatientController::class, 'show'])->whereUlid('patient')->name('patients.show');
             Route::get('/patients/journey', ClientJourneyController::class)->name('patients.journey');
-            Route::get('/client-groups/{patientGroup}', [PatientGroupController::class, 'show'])->whereUlid('patientGroup')->name('client-groups.show');
+            Route::get('/client-groups/{patientGroup}', [PatientGroupController::class, 'show'])->whereUlid('patientGroup')->middleware('feature:seeing_together')->name('client-groups.show');
         });
         Route::patch('/patients/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('patients.referral');
         Route::post('/patients/{patient}/payments', [PatientPaymentController::class, 'store'])->middleware('can:billing.charge')->name('patients.payments.store');
@@ -210,10 +220,12 @@ Route::middleware(['auth', 'own-password'])->group(function () use ($accountRout
             Route::put('/patients/{patient:ulid}', [ClientDetailsController::class, 'update'])->name('patients.update');
             Route::post('/patients/{patient}/care', [ClientCareController::class, 'store'])->name('patients.care.resume');
             Route::delete('/patients/{patient}/care', [ClientCareController::class, 'destroy'])->name('patients.care.end');
-            // couples and families seen together
-            Route::post('/patients/{patient}/groups', [PatientGroupController::class, 'store'])->name('patients.groups.store');
-            Route::post('/client-groups/{patientGroup}/members', [PatientGroupController::class, 'addMember'])->name('client-groups.members.store');
-            Route::delete('/client-groups/{patientGroup}', [PatientGroupController::class, 'destroy'])->name('client-groups.destroy');
+            // couples and families seen together: for clinics whose specialty sees people together
+            Route::middleware('feature:seeing_together')->group(function () {
+                Route::post('/patients/{patient}/groups', [PatientGroupController::class, 'store'])->name('patients.groups.store');
+                Route::post('/client-groups/{patientGroup}/members', [PatientGroupController::class, 'addMember'])->name('client-groups.members.store');
+                Route::delete('/client-groups/{patientGroup}', [PatientGroupController::class, 'destroy'])->name('client-groups.destroy');
+            });
             // intake forms: sent, texted again, taken back
             Route::post('/patients/{patient}/forms', [PatientFormController::class, 'store'])->name('patients.forms.store');
             Route::post('/patients/{patient}/forms/resend', [PatientFormController::class, 'resend'])->name('patients.forms.resend');

@@ -1,6 +1,5 @@
 <?php
 
-use App\Support\Database\Constraint;
 use App\Support\Database\Stamps;
 use App\Support\Tenancy\RowLevelSecurity;
 use Illuminate\Database\Migrations\Migration;
@@ -18,11 +17,11 @@ return new class extends Migration
             $table->string('feature', 30);
             $table->auditColumns();
 
+            $table->foreign('feature')->references('code')->on('features')->cascadeOnUpdate()->restrictOnDelete();
             $table->unique(['plan_id', 'feature']);
 
             $table->comment('The features each plan unlocks.');
         });
-        Constraint::in('plan_features', 'feature', ['voice_agent', 'sms_agent', 'web_booking', 'data_import', 'api_access']);
 
         DB::statement('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON plan_features FROM '.RowLevelSecurity::RUNTIME_ROLE);   // kept by the platform console: clinics only read it
         Stamps::on('plan_features');

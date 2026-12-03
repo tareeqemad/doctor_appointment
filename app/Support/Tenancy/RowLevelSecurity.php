@@ -2,6 +2,7 @@
 
 namespace App\Support\Tenancy;
 
+use App\Support\Database\ClinicalPkg;
 use App\Support\Database\CorePkg;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,20 @@ class RowLevelSecurity
         DB::statement("CREATE POLICY tenant_insert ON {$table} FOR INSERT TO {$role} WITH CHECK ({$own})");
         DB::statement("CREATE POLICY tenant_update ON {$table} FOR UPDATE TO {$role} USING ({$own}) WITH CHECK ({$own})");
         DB::statement("CREATE POLICY tenant_delete ON {$table} FOR DELETE TO {$role} USING ({$own})");
+    }
+
+    /**
+     * Clinical records: rows of the current organization that the acting user may read for their
+     * specialty (clinical_pkg.can_see_specialty: a sensitive specialty is for its own clinicians only).
+     * The table carries specialty_id, filled by the database from the visit.
+     */
+    public static function clinical(string $table): void
+    {
+        $visible = 'organization_id = '.CorePkg::CURRENT_ORGANIZATION.' AND '.ClinicalPkg::CAN_SEE_ROW_SPECIALTY;
+
+        self::reset($table);
+        DB::statement("ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY");
+        DB::statement('CREATE POLICY clinical_access ON '.$table.' TO '.self::RUNTIME_ROLE." USING ({$visible}) WITH CHECK ({$visible})");
     }
 
     public static function disable(string $table): void

@@ -34,9 +34,9 @@ class ConstantSettingsTest extends TestCase
                 ->component('settings/Constants')
                 ->has('lists.data', count(InstallDefaultConstants::DEFAULTS))
                 ->where('total', count(InstallDefaultConstants::DEFAULTS))
-                ->where('lists.data.4.code', 'languages')
-                ->has('lists.data.4.values', 9)
-                ->where('lists.data.4.values.0', ['code' => 'en', 'name' => 'English', 'is_active' => true]));
+                ->where('lists.data.5.code', 'languages')
+                ->has('lists.data.5.values', 9)
+                ->where('lists.data.5.values.0', ['code' => 'en', 'name' => 'English', 'is_active' => true]));
     }
 
     public function test_values_of_another_clinic_are_not_shown(): void

@@ -253,7 +253,7 @@ watch(
 </script>
 
 <template>
-    <AppPage title="Inbox" trail>
+    <AppPage title="Inbox">
         <div class="inbox">
             <button v-if="crisis && tab !== 'urgent'" type="button" class="inbox-crisis" @click="go('urgent')">
                 <i class="ti ti-alert-triangle" aria-hidden="true"></i>

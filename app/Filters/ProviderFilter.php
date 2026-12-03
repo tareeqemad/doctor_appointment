@@ -24,7 +24,7 @@ final class ProviderFilter extends QueryFilter
         return [
             'search' => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'size:26'],
-            'specialty' => ['nullable', 'string', 'max:50'],
+            'discipline' => ['nullable', 'string', 'max:50'],
             'status' => ['nullable', Rule::in(array_keys(self::STATUSES))],
         ];
     }
@@ -44,9 +44,9 @@ final class ProviderFilter extends QueryFilter
         $query->whereHas('locations', fn (Builder $locations) => $locations->where('locations.ulid', $value));
     }
 
-    protected function specialty(Builder $query, string $value): void
+    protected function discipline(Builder $query, string $value): void
     {
-        $query->where('specialty', $value);
+        $query->where('discipline', $value);
     }
 
     protected function status(Builder $query, string $value): void

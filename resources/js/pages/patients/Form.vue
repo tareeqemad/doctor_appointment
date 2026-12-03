@@ -15,14 +15,13 @@ const print = () => window.print();
 </script>
 
 <template>
-    <AppPage :title="form.name" :subtitle="`Sent ${form.completed}`" :breadcrumbs="[{ label: w(':People'), url: '/patients' }, { label: patient.name, url: `/patients/${patient.ulid}` }]" trail>
-        <template #actions>
-            <ActionButton action="download" size="sm" class="form-print-hide" @click="print">Print or save as PDF</ActionButton>
-        </template>
-
+    <AppPage :title="form.name" :subtitle="`Sent ${form.completed}`" :breadcrumbs="[{ label: w(':People'), url: '/patients' }, { label: patient.name, url: `/patients/${patient.ulid}` }]">
         <div class="row g-3">
             <div class="col-xl-8">
                 <Card title="Answers">
+                    <template #actions>
+                        <ActionButton action="download" size="sm" class="form-print-hide" @click="print">Print or save as PDF</ActionButton>
+                    </template>
                     <dl class="form-answers">
                         <template v-for="(field, index) in form.fields" :key="index">
                             <dd v-if="field.type === 'text'" class="form-answers-text">{{ field.label }}</dd>

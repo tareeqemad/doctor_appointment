@@ -5,9 +5,11 @@ namespace App\Http\Requests\Settings;
 use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
 use App\Enums\ApprovalPolicy;
+use App\Enums\Feature;
 use App\Enums\TypeAudience;
 use App\Models\AppointmentType;
 use App\Models\Provider;
+use App\Models\Specialty;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -31,7 +33,8 @@ class AppointmentTypeRequest extends FormRequest
             'name' => ['required', 'string', 'max:100'],
             'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9-]+$/', Rule::unique('appointment_types')->where('organization_id', tenant_id())->ignore($type instanceof AppointmentType ? $type->id : null)],
             'category' => ['required', Rule::enum(AppointmentCategory::class)],
-            'audience' => ['required', Rule::enum(TypeAudience::class)],
+            'specialty' => ['nullable', Rule::in(Specialty::offered()->pluck('code')->all())],
+            'audience' => ['required', clinic_has(Feature::SeeingTogether) ? Rule::enum(TypeAudience::class) : Rule::in([TypeAudience::Individual->value])],
             'allowed_visit_mode' => ['required', Rule::enum(AllowedVisitMode::class)],
             'default_duration_minutes' => ['required', 'integer', 'min:5', 'max:480'],
             'buffer_before_minutes' => ['required', 'integer', 'min:0', 'max:120'],
@@ -85,7 +88,9 @@ class AppointmentTypeRequest extends FormRequest
         $flags = ['is_referral_required', 'is_prior_auth_required', 'can_agent_book', 'can_patient_book', 'is_active'];
 
         return [
-            ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours', 'approve_waiting']),
+            ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours', 'approve_waiting', 'specialty']),
+            // a clinic with one specialty never names it: the database gives the type that one
+            ...$this->filled('specialty') ? ['specialty_id' => Specialty::idFor($this->input('specialty'))] : [],
             ...collect($flags)->mapWithKeys(fn (string $flag) => [$flag => $this->boolean($flag, in_array($flag, ['can_agent_book', 'is_active'], true))])->all(),
             'min_notice_minutes' => (int) $this->input('min_notice_hours') * 60,
         ];

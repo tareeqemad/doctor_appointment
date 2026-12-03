@@ -118,14 +118,7 @@
     max-width: 60rem;
     padding-bottom: 5rem; /* room for the save bar */
 }
-/* a page is one <Card>: its title in the header, then its subjects divided by thin lines */
-.settings-card-intro {
-    margin: 0;
-    padding: 1rem 1.5rem;
-    border-bottom: 1px solid var(--default-border);
-    color: var(--text-muted);
-    font-size: 0.88rem;
-}
+/* a page is one <Card>: its title in the header, a .card-intro, then its subjects divided by thin lines */
 .settings-section {
     display: grid;
     grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);

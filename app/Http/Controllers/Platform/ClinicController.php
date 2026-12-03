@@ -20,6 +20,7 @@ use App\Models\OrganizationMessagingAccount;
 use App\Models\OrganizationUser;
 use App\Models\Patient;
 use App\Models\Plan;
+use App\Models\Specialty;
 use App\Models\UsageRecord;
 use App\Support\Platform\ClinicHealthReport;
 use App\Support\Settings\SetupChecklist;
@@ -60,6 +61,7 @@ class ClinicController extends Controller
             'filters' => $filters->values(),
             'statuses' => ClinicFilter::statusOptions(),
             'plans' => fn () => $this->planOptions(),
+            'specialties' => fn () => Specialty::orderBy('name')->get(['code', 'name'])->map(fn (Specialty $specialty) => ['value' => $specialty->code, 'label' => $specialty->name]),
             'timezones' => config('ui.timezones'),
             'figures' => fn () => [
                 ['label' => 'Clinics', 'value' => Organization::count()],

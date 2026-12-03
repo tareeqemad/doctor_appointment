@@ -8,8 +8,10 @@
 */
 
 use App\Contracts\HasBadge;
+use App\Enums\Feature;
 use App\Models\ConstantDetail;
 use App\Models\Patient;
+use App\Support\Database\CorePkg;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Number;
 
@@ -93,6 +95,17 @@ if (! function_exists('patient_id_line')) {
     function patient_id_line(Patient $patient): string
     {
         return "DOB {$patient->date_of_birth->format('m/d/Y')}".(app('clinic.display')['showMrn'] ? " · MRN {$patient->mrn}" : '');
+    }
+}
+
+if (! function_exists('clinic_has')) {
+    /**
+     * Whether the current clinic has a feature (CorePkg::featureEnabled). The one way the code asks what a
+     * clinic gets: never by its id, name or specialty, so every difference between clinics is data.
+     */
+    function clinic_has(Feature $feature): bool
+    {
+        return tenant_id() !== null && CorePkg::featureEnabled($feature);
     }
 }
 

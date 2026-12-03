@@ -81,7 +81,7 @@ return new class extends Migration
 
         DB::statement('CREATE TRIGGER audit_logs_chain BEFORE INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION audit_pkg.audit_logs_chain()');
 
-        Constraint::in('audit_logs', 'action', ['view', 'search', 'create', 'update', 'delete', 'export', 'login', 'login_failed', 'lockout', 'mfa_enabled', 'mfa_disabled', 'mfa_failed', 'recovery_code_used']);
+        Constraint::in('audit_logs', 'action', ['view', 'search', 'create', 'update', 'delete', 'export', 'login', 'login_failed', 'lockout', 'mfa_enabled', 'mfa_disabled', 'mfa_failed', 'recovery_code_used', 'logout', 'session_locked', 'session_unlocked']);
 
         // Sign-in events have no organization yet, so the log accepts rows with organization_id NULL
         // (written, never read back by tenants). Partitions are only reachable through the parent.

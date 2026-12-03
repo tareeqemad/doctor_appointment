@@ -13,10 +13,10 @@ defineProps({
 </script>
 
 <template>
-    <AppPage title="Security" :subtitle="`Sign-ins and two-step verification across every clinic, the last ${days} days. Who and from where, never what they opened.`">
-        <IndexFigures :items="totals" />
-
+    <AppPage title="Security" :subtitle="`Last ${days} days`">
         <Card title="What deserves a look" flush>
+            <p class="card-intro">Sign-ins and two-step verification across every clinic. Who and from where, never what they opened.</p>
+            <IndexFigures :items="totals" />
             <div class="data-table-wrap">
                 <table class="data-table">
                     <thead>

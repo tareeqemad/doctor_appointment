@@ -95,8 +95,8 @@ class InstallDefaultConstants
                 'RN' => 'RN',
             ],
         ],
-        'specialties' => [
-            'name' => 'Specialties',
+        'disciplines' => [
+            'name' => 'Disciplines',
             'values' => [
                 'family_medicine' => 'Family medicine',
                 'internal_medicine' => 'Internal medicine',

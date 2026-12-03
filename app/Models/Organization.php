@@ -85,6 +85,23 @@ class Organization extends Model
             ->withTimestamps();
     }
 
+    /**
+     * The specialties it offers. Add one with offerSpecialty(); what the code may do depends on features
+     * (clinic_has()), never on which specialty this is.
+     *
+     * @return BelongsToMany<Specialty, $this>
+     */
+    public function specialties(): BelongsToMany
+    {
+        return $this->belongsToMany(Specialty::class, 'organization_specialties')->using(OrganizationSpecialty::class)->withPivot('id')->withTimestamps();
+    }
+
+    /** Starts offering a specialty (by code); offering it twice changes nothing. */
+    public function offerSpecialty(string $code): void
+    {
+        $this->specialties()->syncWithPivotValues([Specialty::idFor($code)], ['organization_id' => $this->id], detaching: false);
+    }
+
     /** @return HasMany<Role, $this> */
     public function roles(): HasMany
     {

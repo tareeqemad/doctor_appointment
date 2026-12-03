@@ -64,6 +64,17 @@ class Provider extends Model
         return $this->belongsToMany(Location::class, 'location_provider')->using(LocationProvider::class)->withTimestamps();
     }
 
+    /**
+     * The specialties they practise, from those their clinic offers (provider_specialties). A sensitive
+     * specialty's records are theirs to read (clinical_pkg.can_see_specialty).
+     *
+     * @return BelongsToMany<Specialty, $this>
+     */
+    public function specialties(): BelongsToMany
+    {
+        return $this->belongsToMany(Specialty::class, 'provider_specialties')->using(ProviderSpecialty::class)->withPivot('organization_id')->withTimestamps();
+    }
+
     /** Where their working day is told in: their first open location's time zone (their time off is entered in it), else the clinic's. */
     public function timezone(): string
     {

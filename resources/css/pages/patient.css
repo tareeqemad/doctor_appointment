@@ -48,6 +48,13 @@
 .chart-attention .notice {
     margin: 0;
 }
+/* the card at the top of the chart: who they are, then their visits at a glance */
+.chart-summary .chart-glance {
+    margin: 0 0 0.75rem;
+}
+.chart-summary .card-body > :last-child {
+    margin-bottom: 0;
+}
 
 /* the next session, set apart above the rest */
 .chart-next {

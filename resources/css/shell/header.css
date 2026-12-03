@@ -236,6 +236,19 @@ html[data-theme-mode='dark'] .theme-switch [data-theme-set='dark'] {
 .user-menu .dropdown-item.is-danger i {
     color: rgb(var(--danger-rgb));
 }
+/* signing out (shell.js initSignOut): the user menu's and the sidebar's button while the sign-in page loads */
+.is-signing-out {
+    cursor: progress;
+    opacity: 0.7;
+}
+.is-signing-out .ti-loader {
+    animation: sign-out-spin 0.8s linear infinite;
+}
+@keyframes sign-out-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
 .user-menu .dropdown-divider {
     margin: 0.3rem 0;
     border-color: var(--default-border);

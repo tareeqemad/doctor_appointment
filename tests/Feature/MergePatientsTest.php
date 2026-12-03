@@ -49,7 +49,7 @@ class MergePatientsTest extends TestCase
             ->reject(fn (string $table) => str_starts_with($table, 'audit_logs_'))   // partitions of audit_logs
             ->sort()->values();
 
-        $this->assertSame([], $tables->diff([...MergePatients::MOVES, ...MergePatients::STAYS])->values()->all(), 'A new table names a patient: add it to MergePatients::MOVES or ::STAYS.');
+        $this->assertSame([], $tables->diff([...MergePatients::MOVES, ...MergePatients::FOLLOW_THEIR_VISIT, ...MergePatients::STAYS])->values()->all(), 'A new table names a patient: add it to MergePatients::MOVES, ::FOLLOW_THEIR_VISIT or ::STAYS.');
     }
 
     public function test_possible_duplicates_are_shown_and_can_be_set_aside(): void

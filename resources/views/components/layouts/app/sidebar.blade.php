@@ -45,7 +45,7 @@
                 <b>{{ $user->name }}</b>
                 <small>{{ $roleLabel ?: $user->email }}</small>
             </span>
-            <form method="POST" action="{{ route('logout') }}">
+            <form method="POST" action="{{ route('logout') }}" data-sign-out>
                 @csrf
                 <button type="submit" class="sidebar-user-out" title="Sign out" aria-label="Sign out"><i class="ti ti-logout" aria-hidden="true"></i></button>
             </form>

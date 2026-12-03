@@ -25,11 +25,12 @@ class NewPasswordController extends Controller
         ]);
     }
 
+    /** The password chosen here is their own, so a temporary one they were handed is done with too. */
     public function store(ResetPasswordRequest $request): RedirectResponse
     {
         $status = Password::broker($request->boolean('invited') ? 'invites' : null)->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
-            fn (User $user, string $password) => $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save(),
+            fn (User $user, string $password) => $user->forceFill(['password' => $password, 'is_password_temporary' => false, 'remember_token' => Str::random(60)])->save(),
         );
 
         if ($status !== Password::PASSWORD_RESET) {

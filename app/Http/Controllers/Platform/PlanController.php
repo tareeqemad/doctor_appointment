@@ -30,7 +30,7 @@ class PlanController extends Controller
                     'features' => $plan->features->pluck('feature'),
                     'has_prices_locked' => $plan->subscriptions_exists,
                 ]),
-            'features' => enum_options(Feature::class),
+            'features' => array_map(fn (Feature $feature) => ['value' => $feature->value, 'label' => $feature->label()], Feature::planGated()),
         ]);
     }
 

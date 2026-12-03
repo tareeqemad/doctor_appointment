@@ -31,7 +31,7 @@ const rows = computed(() => (provider.value ? props.schedule.filter((row) => row
 </script>
 
 <template>
-    <AppPage title="Dashboard" :subtitle="today" trail>
+    <AppPage title="Dashboard" :subtitle="today">
         <!-- Needs you: what's waiting for this person, each a way straight to it -->
         <section class="needs-you" aria-label="Needs you">
             <Link v-for="item in needs" :key="item.key" :href="item.url" class="needs-item" :class="`tone-${item.tone}`">

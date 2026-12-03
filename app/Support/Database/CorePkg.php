@@ -2,6 +2,7 @@
 
 namespace App\Support\Database;
 
+use App\Enums\Feature;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -54,6 +55,18 @@ class CorePkg
     public static function lookupName(string $list, ?string $code): ?string
     {
         return $code === null ? null : DB::selectOne('SELECT core_pkg.lookup_name(?, ?) AS name', [$list, $code])?->name;
+    }
+
+    /** Whether the current clinic has a feature: its own exception, else its plan and its specialties. */
+    public static function featureEnabled(Feature $feature): bool
+    {
+        return (bool) DB::selectOne('SELECT core_pkg.feature_enabled(?) AS enabled', [$feature->value])?->enabled;
+    }
+
+    /** Whether the current clinic offers a specialty (by code). The app asks for features instead; this is for setup and reports. */
+    public static function specialtyOffered(string $code): bool
+    {
+        return (bool) DB::selectOne('SELECT core_pkg.specialty_offered(?) AS offered', [$code])?->offered;
     }
 
     /** The clinic of an active API token (by its SHA-256), or null. */

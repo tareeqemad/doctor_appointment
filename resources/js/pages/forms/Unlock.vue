@@ -12,7 +12,6 @@ const props = defineProps({
 
 const form = useForm({ date_of_birth: '' });
 const unlock = () => form.post(`/f/${props.token}/unlock`, { preserveScroll: true });
-const today = new Date().toISOString().slice(0, 10);
 </script>
 
 <template>
@@ -29,7 +28,7 @@ const today = new Date().toISOString().slice(0, 10);
         <form class="w-100" novalidate @submit.prevent="unlock">
             <label class="login-field">
                 <span>Date of birth</span>
-                <div class="login-input booking-date"><DateInput v-model="form.date_of_birth" :max-date="today" /></div>
+                <div class="login-input booking-date"><DateInput v-model="form.date_of_birth" max-date="today" /></div>
             </label>
             <p v-if="form.errors.date_of_birth" class="booking-hint is-error">{{ form.errors.date_of_birth }}</p>
             <AuthSubmit :state="form.processing ? 'loading' : 'idle'" :labels="{ idle: 'Open my forms', loading: 'Checking' }" />

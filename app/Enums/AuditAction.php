@@ -14,6 +14,9 @@ enum AuditAction: string implements HasBadge
     case Export = 'export';
     case Login = 'login';
     case LoginFailed = 'login_failed';
+    case Logout = 'logout';
+    case SessionLocked = 'session_locked';
+    case SessionUnlocked = 'session_unlocked';
     case Lockout = 'lockout';
     case MfaEnabled = 'mfa_enabled';
     case MfaDisabled = 'mfa_disabled';
@@ -37,6 +40,9 @@ enum AuditAction: string implements HasBadge
             self::Export => 'Exported',
             self::Login => 'Signed in',
             self::LoginFailed => 'Wrong password',
+            self::Logout => 'Signed out',
+            self::SessionLocked => 'Screen locked',
+            self::SessionUnlocked => 'Screen unlocked',
             self::Lockout => 'Locked out',
             self::MfaEnabled => 'Two-step verification on',
             self::MfaDisabled => 'Two-step verification off',

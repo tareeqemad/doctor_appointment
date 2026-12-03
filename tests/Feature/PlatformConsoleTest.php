@@ -15,7 +15,9 @@ use App\Models\Subscription;
 use App\Models\UsageRecord;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -65,6 +67,7 @@ class PlatformConsoleTest extends TestCase
             'admin_email' => 'Dana@Sunrise.test',
             'plan_id' => $plan->id,
             'provider_seats' => 4,
+            'specialties' => ['behavioral_health', 'ophthalmology'],
         ])->assertRedirect();
 
         $clinic = Organization::where('name', 'Sunrise Family Clinic')->firstOrFail();
@@ -72,6 +75,7 @@ class PlatformConsoleTest extends TestCase
         $subscription = $clinic->currentSubscription;
 
         $this->assertSame(['Main office'], $clinic->locations()->pluck('name')->all());
+        $this->assertEqualsCanonicalizing(['behavioral_health', 'ophthalmology'], $clinic->specialties()->pluck('code')->all());
         $this->assertSame(SubscriptionStatus::Trialing, $subscription->status);
         $this->assertSame(4, $subscription->provider_seats);
         $this->assertTrue($subscription->trial_ends_on->isSameDay(today()->addDays(14)));
@@ -167,6 +171,26 @@ class PlatformConsoleTest extends TestCase
 
         config(['services.stripe.enabled' => true]);
         $this->get("/platform/clinics/{$clinic->ulid}")->assertInertia(fn (Assert $page) => $page->where('online_payments', true));
+    }
+
+    /** The runtime login sees no clinic before one is chosen: the console finds the clinic in the URL on its own connection. */
+    public function test_the_console_looks_up_the_clinic_in_the_url_on_its_own_connection(): void
+    {
+        $clinic = Organization::factory()->create();
+        config(['database.connections.platform_own' => config('database.connections.migrator'), 'database.platform' => 'platform_own']);
+        DB::connection('platform_own')->setPdo(DB::connection()->getPdo());
+
+        $lookups = [];
+        DB::listen(function (QueryExecuted $query) use (&$lookups): void {
+            if (str_contains($query->sql, 'from "organizations" where "ulid"')) {
+                $lookups[] = $query->connectionName;
+            }
+        });
+
+        $this->get(route('platform.clinics.show', $clinic))->assertOk();
+
+        $this->assertNotEmpty($lookups);
+        $this->assertSame(['platform_own'], array_values(array_unique($lookups)));
     }
 
     public function test_clinic_staff_cannot_open_the_console(): void

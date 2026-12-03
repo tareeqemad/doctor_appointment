@@ -7,6 +7,7 @@ use App\Enums\Permission;
 use App\Enums\PlatformAbility;
 use App\Models\OrganizationEmailAccount;
 use App\Models\OrganizationMessagingAccount;
+use App\Support\Auth\ScreenLock;
 use App\Support\Settings\SettingsMap;
 use App\Support\WaitingWork;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class HandleInertiaRequests extends Middleware
     /** Pages before the app (sign-in) and those a patient opens from a text or the booking link have no shell: a bare page (resources/views/guest.blade.php). */
     public function rootView(Request $request): string
     {
-        return $request->routeIs('login*', 'password.*', 'two-factor.*', 'clinics.choose', 'booking.*', 'visit-link.*', 'times-link.*', 'forms-link.*') ? 'guest' : $this->rootView;
+        return $request->routeIs('login*', 'password.*', 'two-factor.*', 'clinics.choose', 'screen.locked', 'booking.*', 'visit-link.*', 'times-link.*', 'forms-link.*') ? 'guest' : $this->rootView;
     }
 
     /**
@@ -47,6 +48,10 @@ class HandleInertiaRequests extends Middleware
             // what platform staff may change, by their role (the routes check it too): buttons they can't use stay hidden
             'platformCan' => fn () => $request->routeIs('platform.*') && $request->user()
                 ? collect(PlatformAbility::cases())->mapWithKeys(fn (PlatformAbility $ability) => [Str::after($ability->value, 'platform.') => Gate::allows($ability->value)])->all()
+                : null,
+            // inside the app: who is signed in and after how many idle minutes the screen locks (components/auth/ScreenLock.vue)
+            'screenLock' => fn () => $request->user() && $this->rootView($request) === $this->rootView
+                ? ['minutes' => ScreenLock::idleMinutes(), 'name' => $request->user()->name, 'email' => $request->user()->email]
                 : null,
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),

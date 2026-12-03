@@ -21,7 +21,7 @@ class ProviderFactory extends Factory
             'first_name' => fake()->firstName(),
             'last_name' => fake()->lastName(),
             'credential_suffix' => fake()->randomElement(['MD', 'DO', 'NP', 'PA']),
-            'specialty' => 'family_medicine',
+            'discipline' => 'family_medicine',
             'npi' => Npi::complete(fake()->numerify('1########')),
         ];
     }

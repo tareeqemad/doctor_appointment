@@ -7,6 +7,7 @@ use App\Enums\AllowedVisitMode;
 use App\Enums\AppointmentCategory;
 use App\Enums\AppointmentStatus;
 use App\Enums\ApprovalPolicy;
+use App\Enums\Feature;
 use App\Enums\TypeAudience;
 use App\Filters\AppointmentTypeFilter;
 use App\Http\Controllers\Controller;
@@ -15,6 +16,7 @@ use App\Http\Resources\Settings\AppointmentTypeResource;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\Provider;
+use App\Models\Specialty;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +32,7 @@ class AppointmentTypeController extends Controller
         $filters = AppointmentTypeFilter::current();
 
         $query = AppointmentType::query()
-            ->with(['providers' => fn ($providers) => $providers->orderBy('last_name')])
+            ->with(['providers' => fn ($providers) => $providers->orderBy('last_name'), 'specialty:id,code,name'])
             // what a looser approval policy could approve at once (offered when the policy changes)
             ->withCount(['appointments as waiting_requests' => fn ($visits) => $visits->where('status', AppointmentStatus::Requested)->where('starts_at', '>', now())])
             ->withExists('appointments as has_sessions')
@@ -48,7 +50,10 @@ class AppointmentTypeController extends Controller
             'statuses' => collect(AppointmentTypeFilter::STATUSES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'categories' => enum_options(AppointmentCategory::class),
             'modes' => enum_options(AllowedVisitMode::class),
-            'audiences' => enum_options(TypeAudience::class),
+            // couples and families only where the clinic's specialty sees people together
+            'audiences' => clinic_has(Feature::SeeingTogether) ? enum_options(TypeAudience::class) : [['value' => TypeAudience::Individual->value, 'label' => TypeAudience::Individual->label()]],
+            // the clinic's specialties: a type names one only when the clinic offers several
+            'specialties' => fn () => Specialty::offered()->orderBy('name')->get(['code', 'name'])->map(fn (Specialty $specialty) => ['value' => $specialty->code, 'label' => $specialty->name]),
             'approvalPolicies' => collect(ApprovalPolicy::cases())->map(fn (ApprovalPolicy $policy) => ['value' => $policy->value, 'label' => $policy->label(), 'description' => $policy->description()]),
             'colors' => config('ui.calendar_colors'),
             'providers' => fn () => Provider::query()->where('is_active', true)->orderBy('last_name')->get()

@@ -36,7 +36,7 @@ class ProviderManagementTest extends TestCase
             'first_name' => 'Maya',
             'last_name' => 'Rivera',
             'credential_suffix' => 'MD',
-            'specialty' => 'pediatrics',
+            'discipline' => 'pediatrics',
             'npi' => '1234567893',
             'color' => config('ui.calendar_colors')[0],
             'new_patient_policy' => 'anyone',

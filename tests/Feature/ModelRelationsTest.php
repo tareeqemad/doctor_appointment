@@ -85,6 +85,11 @@ class ModelRelationsTest extends TestCase
                     continue;
                 }
 
+                // kept by a foreign key to the features table instead, which DatabaseDesignRulesTest matches to the enum
+                if ("{$model->getTable()}.{$column}" === 'plan_features.feature') {
+                    continue;
+                }
+
                 $definition = DB::scalar(
                     'SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = ?',
                     ["{$model->getTable()}_{$column}_enum"],

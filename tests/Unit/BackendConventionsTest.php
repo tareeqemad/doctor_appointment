@@ -41,6 +41,16 @@ class BackendConventionsTest extends TestCase
         );
     }
 
+    public function test_the_code_never_decides_by_which_clinic_or_specialty_it_is(): void
+    {
+        $this->assertSame(
+            [],
+            $this->appFilesMatching("/(organization_id|tenant_id\(\))\s*[!=]==?\s*\d|'(behavioral_health|primary_care|pediatrics|ophthalmology|cardiology|dermatology)'/", except: ['Actions/Settings/InstallDefaultConstants.php']),
+            // InstallDefaultConstants: the disciplines lookup list shares some words, not a decision
+            'Ask clinic_has(Feature::…): what a clinic gets is data (its plan, specialties and exceptions), never an id or a specialty in the code.',
+        );
+    }
+
     public function test_a_migration_describes_a_column_in_the_database_not_in_a_php_comment(): void
     {
         $files = (new Finder)->files()->in(dirname(__DIR__, 2).'/database/migrations')->name('*.php');

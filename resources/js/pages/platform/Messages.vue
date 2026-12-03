@@ -34,8 +34,9 @@ function use(version) {
 </script>
 
 <template>
-    <AppPage title="Message wording" subtitle="The words every clinic’s messages to clients say until it writes its own. A save reaches those clinics at once; the others are told.">
-        <Card flush>
+    <AppPage title="Message wording">
+        <Card title="Message wording" flush>
+            <p class="card-intro">The words every clinic’s messages to clients say until it writes its own. A save reaches those clinics at once; the others are told.</p>
             <div class="data-table-wrap">
                 <table class="data-table">
                     <thead>
