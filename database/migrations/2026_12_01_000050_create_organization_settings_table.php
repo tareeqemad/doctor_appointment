@@ -57,6 +57,19 @@ return new class extends Migration
             $table->string('minor_messages_child', 10)->default('guardian')->comment('under teen_from_age');
             $table->string('minor_messages_teen', 10)->default('both')->comment('from teen_from_age to 17');
             $table->smallInteger('teen_from_age')->default(12);
+            // Superbills: what they print and when they are made (SuperbillSettings)
+            $table->string('billing_email', 255)->nullable()->comment('printed on superbills (NULL: the clinic mailbox\'s)');
+            $table->string('billing_address_line1', 200)->nullable()->comment('the address superbills print (NULL: the clinic\'s first location\'s)');
+            $table->string('billing_address_line2', 200)->nullable();
+            $table->string('billing_city', 100)->nullable();
+            $table->char('billing_state', 2)->nullable();
+            $table->string('billing_postal_code', 10)->nullable();
+            $table->string('superbill_pay_to', 10)->default('practice')->comment('SuperbillPayTo: who the insurer pays (practice | provider | none = not printed)');
+            $table->string('superbill_footer', 300)->nullable()->comment('a line printed at the bottom of every superbill');
+            $table->boolean('superbill_signature')->default(true)->comment('superbills carry the provider\'s name as signature, with the date');
+            $table->char('telehealth_place_of_service', 2)->default('10')->comment('place of service for a video session: 10 the client at home, 02 elsewhere');
+            $table->smallInteger('superbill_monthly_day')->default(0)->comment('day of the month the last month\'s superbills are made for clients who get one monthly (0 = off; 29-31 = the month\'s last day)');
+            $table->smallInteger('superbill_share_after_hours')->nullable()->comment('a monthly superbill goes to the client\'s portal this long after it is made (NULL = staff share it by hand)');
             $table->auditColumns();
 
             $table->comment('How a clinic works: one row per organization, a typed column per setting with its default.');
@@ -84,6 +97,11 @@ return new class extends Migration
         Constraint::in('organization_settings', 'minor_messages_child', self::WHO);
         Constraint::in('organization_settings', 'minor_messages_teen', self::WHO);
         Constraint::check('organization_settings', 'teen_age_between', 'teen_from_age BETWEEN 10 AND 17');
+        Constraint::in('organization_settings', 'superbill_pay_to', ['practice', 'provider', 'none']);
+        Constraint::in('organization_settings', 'telehealth_place_of_service', ['02', '10']);
+        Constraint::check('organization_settings', 'valid_superbill_day', 'superbill_monthly_day BETWEEN 0 AND 31');
+        Constraint::check('organization_settings', 'valid_superbill_share_after', 'superbill_share_after_hours IS NULL OR superbill_share_after_hours BETWEEN 0 AND 168');
+        Constraint::check('organization_settings', 'billing_address_whole', 'billing_address_line1 IS NULL OR (billing_city IS NOT NULL AND billing_state IS NOT NULL AND billing_postal_code IS NOT NULL)');
 
         RowLevelSecurity::enable('organization_settings');
         Stamps::on('organization_settings');

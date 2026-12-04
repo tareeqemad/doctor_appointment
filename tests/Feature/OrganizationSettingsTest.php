@@ -5,9 +5,9 @@ namespace Tests\Feature;
 use App\Enums\IdentityCheck;
 use App\Enums\UnansweredRequest;
 use App\Models\ApiClient;
-use App\Models\OrganizationSettings;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationSettings;
 use App\Services\SmsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -52,8 +52,8 @@ class OrganizationSettingsTest extends TestCase
             ->where('summaries.texts.text', 'Reminder 24 hours before each visit')
             ->where('summaries.crisis-alerts.attention', true)
             ->where('settingsNav.0.pages.0.url', route('settings.profile'))
-            ->where('settingsNav.4.pages.0.url', route('settings.staff.index'))
-            ->where('settingsNav.4.pages.1.url', null));   // Security: coming soon
+            ->where('settingsNav.5.pages.0.url', route('settings.staff.index'))
+            ->where('settingsNav.5.pages.1.url', null));   // Security: coming soon
 
         $this->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('settingsNav', null));   // the menu only travels with settings pages
     }

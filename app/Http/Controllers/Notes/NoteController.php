@@ -124,8 +124,9 @@ class NoteController extends Controller
                 'procedure_label' => $appointment->procedure_code === null ? null : constant_name('procedure_codes', $appointment->procedure_code),
                 'fee' => $appointment->fee_cents === null ? null : number_format($appointment->fee_cents / 100, 2, '.', ''),
                 'fee_label' => $appointment->fee_cents === null ? null : money($appointment->fee_cents),
-                // what it is billed for: the client's diagnoses in effect on the day of the session, the primary first
-                'diagnoses' => $appointment->patient->diagnoses()->inEffectOn($appointment->localStart()->toDateString())->with('diagnosisCode')->orderByDesc('is_primary')->orderBy('diagnosed_on')->get()
+                // what it is billed for: the diagnoses kept when the note was signed (PointDiagnoses), else the
+                // client's diagnoses in effect on the day of the session, the primary first
+                'diagnoses' => $appointment->billedDiagnoses()
                     ->map(fn (PatientDiagnosis $diagnosis) => ['code' => $diagnosis->diagnosisCode->code, 'description' => $diagnosis->diagnosisCode->description, 'is_primary' => $diagnosis->is_primary])->all(),
             ],
             'procedureCodes' => fn () => constants('procedure_codes'),

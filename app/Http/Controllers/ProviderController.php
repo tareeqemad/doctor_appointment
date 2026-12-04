@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\NewPatientPolicy;
+use App\Enums\SuperbillShows;
 use App\Filters\ProviderFilter;
 use App\Http\Requests\Providers\ProviderRequest;
 use App\Http\Resources\ProviderResource;
@@ -22,7 +23,7 @@ class ProviderController extends Controller
         $filters = ProviderFilter::current();
 
         $query = Provider::query()
-            ->with(['locations' => fn ($locations) => $locations->orderBy('name'), 'licenses'])
+            ->with(['locations' => fn ($locations) => $locations->orderBy('name'), 'licenses', 'supervisor:id,ulid'])
             ->filter($filters)
             ->orderByDesc('is_active')
             ->orderBy('last_name')
@@ -41,6 +42,10 @@ class ProviderController extends Controller
             'credentials' => fn () => constants('provider_credentials'),
             'disciplines' => fn () => constants('disciplines'),
             'policies' => enum_options(NewPatientPolicy::class),
+            // a pre-licensed clinician's supervisor, printed on their superbills
+            'supervisors' => fn () => Provider::query()->orderBy('last_name')->orderBy('first_name')->get()
+                ->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => $provider->display_name, 'is_active' => $provider->is_active]),
+            'superbillShows' => enum_options(SuperbillShows::class),
             'colors' => config('ui.calendar_colors'),
             'states' => config('ui.us_states'),
             'figures' => fn () => [

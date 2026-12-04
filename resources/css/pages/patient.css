@@ -466,3 +466,26 @@
 .diagnosis-resolved summary { cursor: pointer; color: var(--text-muted); }
 .diagnosis-resolved .diagnosis-list { margin-top: 0.6rem; }
 .chart-balance { margin: 0 0 0.6rem; font-weight: 600; color: rgb(var(--warning-rgb)); }
+
+/* Superbills: the chart's list, and the window a new one is shaped in */
+.chart-list li.is-voided .cell-main { color: var(--text-muted); text-decoration: line-through; }
+.chart-row-actions { display: inline-flex; align-items: center; gap: 0.35rem; }
+.superbill-query { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.superbill-query > * { flex: 1 1 10rem; }
+.superbill-block { margin-bottom: 1.25rem; }
+.superbill-heading { margin: 0 0 0.5rem; color: var(--app-heading); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.superbill-sessions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.superbill-session { padding: 0.3rem 0.65rem; border: 1px solid var(--field-border); border-radius: var(--app-radius-sm); background: var(--card-bg); color: var(--text-muted); font-size: 0.85rem; }
+.superbill-session.is-chosen { border-color: rgba(var(--primary-rgb), 0.5); background: rgba(var(--primary-rgb), 0.08); color: var(--text); }
+.superbill-lines { margin: 0; font-size: 0.875rem; }
+.superbill-lines td, .superbill-lines th { padding: 0.4rem 0.6rem; vertical-align: middle; white-space: nowrap; }
+.superbill-lines .form-select { min-width: 12rem; }
+.superbill-lines tfoot td { font-weight: 600; }
+.superbill-modifiers { width: 5.5rem; text-transform: uppercase; }
+.superbill-paid { width: 6rem; margin-left: auto; text-align: right; }
+.superbill-diagnoses { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.superbill-diagnoses strong { display: inline-block; width: 1.25rem; }
+.superbill-missing { margin: 0 0 1rem; padding: 0.75rem 1rem; border-radius: var(--app-radius-sm); background: rgba(var(--warning-rgb), 0.12); font-size: 0.875rem; }
+.superbill-missing ul { margin: 0; padding-left: 1.1rem; }
+.superbill-ready { margin: 0; color: rgb(var(--success-rgb)); font-size: 0.875rem; }
+.superbill-monthly { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--default-border); }

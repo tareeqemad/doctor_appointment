@@ -7,6 +7,7 @@ use App\Actions\Appointments\AnswerOverdueRequests;
 use App\Actions\Appointments\EscalateRequests;
 use App\Actions\Appointments\ExpireHolds;
 use App\Actions\Appointments\SendDueReminders;
+use App\Actions\Billing\IssueMonthlySuperbills;
 use App\Actions\Clients\QueueClientFollowUps;
 use App\Actions\Email\WatchEmail;
 use App\Actions\Messages\SendQueuedMessages;
@@ -28,6 +29,7 @@ enum ClinicChore: string
     case QueueClientFollowUps = 'queue_client_follow_ups';
     case CheckTexting = 'check_texting';
     case CheckEmail = 'check_email';
+    case IssueMonthlySuperbills = 'issue_monthly_superbills';
 
     /** The artisan command that queues it for every clinic. */
     public function command(): string
@@ -42,6 +44,7 @@ enum ClinicChore: string
             self::QueueClientFollowUps => 'clients:queue-follow-ups',
             self::CheckTexting => 'texting:check',
             self::CheckEmail => 'email:check',
+            self::IssueMonthlySuperbills => 'superbills:issue-monthly',
         };
     }
 
@@ -57,6 +60,7 @@ enum ClinicChore: string
             self::QueueClientFollowUps => 'Put the clients due a follow-up in each clinic\'s inbox',
             self::CheckTexting => "Check each clinic's Twilio account: balance, registration, paused or back on",
             self::CheckEmail => "Sign in to each clinic's own mailbox: paused or back on",
+            self::IssueMonthlySuperbills => "Make last month's superbills for clients who get one monthly, and share them when each clinic asks",
         };
     }
 
@@ -70,6 +74,7 @@ enum ClinicChore: string
             self::QueueClientFollowUps => $event->dailyAt('12:43'),   // UTC: early morning across the US, waiting when the desk opens
             self::CheckTexting => $event->hourlyAt(23),
             self::CheckEmail => $event->dailyAt('11:37'),   // UTC: before the desk opens across the US
+            self::IssueMonthlySuperbills => $event->hourlyAt(41),   // each clinic's own day starts at its own midnight; sharing waits whole hours
         };
     }
 
@@ -92,6 +97,7 @@ enum ClinicChore: string
             self::QueueClientFollowUps => QueueClientFollowUps::class,
             self::CheckTexting => WatchTexting::class,
             self::CheckEmail => WatchEmail::class,
+            self::IssueMonthlySuperbills => IssueMonthlySuperbills::class,
         })->handle();
     }
 }

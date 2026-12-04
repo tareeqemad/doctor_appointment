@@ -36,6 +36,7 @@ return new class extends Migration
             $table->string('message_privacy', 10)->nullable()->comment('MessagePrivacy for this client (NULL: the clinic\'s)');
             $table->string('minor_messages', 10)->nullable()->comment('under 18: who their messages go to, guardian | both | client (NULL: the clinic\'s default for their age)');
             $table->tenantForeignId('primary_provider_id', 'providers')->nullable();
+            $table->boolean('has_monthly_superbill')->default(false)->comment('a superbill for the last month\'s sessions is made on the clinic\'s day (organization_settings.superbill_monthly_day)');
             $table->string('referral_source', 40)->nullable()->comment('how they found the clinic: code from constants: referral_sources');
             $table->text('referral_note')->nullable()->comment('encrypted: who referred them, in the clinic\'s words');
             $table->string('status', 20)->default('active');

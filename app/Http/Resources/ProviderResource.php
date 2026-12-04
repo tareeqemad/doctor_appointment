@@ -27,6 +27,9 @@ class ProviderResource extends JsonResource
             'locations' => $this->locations->map(fn (Location $location) => $location->only('ulid', 'name')),
             'has_sign_in' => $this->user_id !== null,
             'telehealth_url' => $this->telehealth_url,
+            'taxonomy_code' => $this->taxonomy_code,
+            'supervisor' => $this->supervisor?->ulid,
+            'superbill_shows' => $this->superbill_shows->value,
             'licenses' => $this->licenses->map(fn (ProviderLicense $license) => [
                 'state' => $license->state,
                 'license_number' => $license->license_number,

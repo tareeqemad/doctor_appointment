@@ -11,6 +11,7 @@ import ChartForms from '@/components/patients/ChartForms.vue';
 import ChartNotes from '@/components/patients/ChartNotes.vue';
 import ChartPayments from '@/components/patients/ChartPayments.vue';
 import ChartPortal from '@/components/patients/ChartPortal.vue';
+import ChartSuperbills from '@/components/patients/ChartSuperbills.vue';
 import ChartSessions from '@/components/patients/ChartSessions.vue';
 import ClientDetailsModal from '@/components/patients/ClientDetailsModal.vue';
 import { useWords } from '@/composables/useWords';
@@ -35,6 +36,7 @@ const props = defineProps({
     groups: Array,
     texts: Array,
     payments: Object,
+    superbills: Object, // their superbills, for whoever sees billing
     mergedFrom: Array,
     endedCare: Object,
     canEdit: Boolean,
@@ -149,6 +151,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
                 <ChartPortal v-if="portal" :patient="patient" :portal="portal" :can-edit="canEdit" />
                 <ChartForms :patient="patient" :forms="forms" :templates="formTemplates" :can-edit="canEdit" :can-read="canReadForms" />
                 <ChartPayments v-if="payments" :patient="patient" :payments="payments" />
+                <ChartSuperbills v-if="superbills" :patient="patient" :superbills="superbills" />
             </aside>
         </div>
 

@@ -16,6 +16,8 @@ const props = defineProps({
     to_do: Array,
     done: Array,
     sessions: Array,
+    /** how many documents the clinic shared (superbills): 0 hides the section */
+    documents: Number,
 });
 
 const left = computed(() => props.to_do.length + (props.needs_details ? 1 : 0));
@@ -72,6 +74,22 @@ const left = computed(() => props.to_do.length + (props.needs_details ? 1 : 0));
                 </li>
             </ul>
             <p v-else class="portal-empty"><i class="ti ti-calendar" aria-hidden="true" /> No sessions booked yet. Your clinic will set them up with you.</p>
+        </section>
+
+        <section v-if="documents" class="portal-section" aria-labelledby="portalDocuments">
+            <h2 id="portalDocuments" class="portal-section-title">Documents</h2>
+            <ul class="forms-list">
+                <li>
+                    <Link href="/portal/documents" class="forms-list-item portal-item">
+                        <span class="portal-item-icon"><i class="ti ti-file-invoice" aria-hidden="true" /></span>
+                        <span class="portal-item-text">
+                            Superbills
+                            <small>{{ documents === 1 ? '1 document' : `${documents} documents` }} for your insurance company</small>
+                        </span>
+                        <span class="forms-list-go">Open <i class="ti ti-arrow-right" aria-hidden="true" /></span>
+                    </Link>
+                </li>
+            </ul>
         </section>
 
         <section v-if="!needs_details || done.length" class="portal-section" aria-labelledby="portalDone">

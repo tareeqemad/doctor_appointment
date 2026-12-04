@@ -102,6 +102,9 @@ The split between PHP and the database (the hybrid rule):
 | `clinical_pkg` | `progress_notes_signed_is_final()` | trigger | A signed progress note can't be changed or deleted; corrections are addenda. |
 | | `patient_diagnoses_take_the_specialty()` | trigger | A diagnosis takes its provider's specialty (else the clinic's only one), so who reads it follows the clinical policy. |
 | | `patient_diagnoses_move(p_from_patient_id, p_to_patient_id)` | SECURITY DEFINER | A merged chart's diagnoses move to the kept chart (codes it has already and a second primary are dropped), unseen by the merging user. |
+| | `appointment_diagnoses_take_the_diagnosis()` | trigger, SECURITY DEFINER | A session's diagnosis pointer names a diagnosis of someone the session saw, and takes its specialty (so it reads like the diagnosis). |
+| `billing_pkg` | `superbills_take_a_number()` | trigger | A superbill is numbered per clinic (SB-0001…), under a lock so two issued at once never share a number. |
+| | `superbill_lines_once_per_session()` | trigger | A session is on one issued superbill at most; voiding the superbill frees it. |
 | `agent_pkg` | `agent_conversations_number_location()` | trigger | A conversation takes its location from the number called. |
 | `audit_pkg` | `audit_logs_chain()` | trigger, SECURITY DEFINER | Hash-chains each audit line to the previous line of its clinic. |
 | `platform_pkg` | `plans_lock_prices_in_use()` | trigger, SECURITY DEFINER | A plan's prices are locked once a clinic is on it. |
@@ -361,6 +364,27 @@ Other tables store the **code**, never the id:
 **Diagnosis codes are not a constant list.** ICD-10-CM is a national code set of thousands of lines that no clinic edits: `diagnosis_codes` holds the behavioral part of the CMS release (F, R45, Z55-Z73 and a few more), shared by every clinic and read-only to the app. A chart's diagnoses are `patient_diagnoses` (clinical, so only its clinicians read them): one current line per code, at most one primary, a resolved line stays as history.
 
 **What a session is billed as** is copied from its type when it is booked (`procedure_code`, `fee_cents`, by `scheduling_pkg.appointments_take_the_billing`, however it is booked) and its provider may change it beside the note. A code or fee given to a type later reaches the sessions that have none yet.
+
+**Superbills** (Phase 2): what an out-of-network client sends their insurer.
+
+```mermaid
+erDiagram
+  patients ||--o{ superbills : "issued for"
+  providers ||--o{ superbills : "rendering"
+  superbills ||--o{ superbill_diagnoses : "lists A to L"
+  patient_diagnoses ||--o{ superbill_diagnoses : "as"
+  superbills ||--o{ superbill_lines : "bills"
+  appointments ||--o{ superbill_lines : "billed on"
+  superbill_lines ||--o{ superbill_line_modifiers : "up to 4"
+  superbill_lines ||--o{ superbill_line_diagnoses : "points at (up to 4)"
+  superbill_diagnoses ||--o{ superbill_line_diagnoses : "pointed at"
+  appointments ||--o{ appointment_diagnoses : "addressed (clinical)"
+```
+
+- `superbills` is the issued document: period, totals, status (`issued | voided`), who issued it (`staff | system` for the monthly run), when it went to the client's portal (`shared_at`), and `snapshot`, encrypted: everything it prints, as it was. The PDF is drawn from the snapshot (`layout`, `layout_version` name the Blade view), so a later change to the chart or settings never changes an issued superbill, and no file is stored. Only `status`, `shared_at` and the void columns may change (`RowLevelSecurity::appendOnly`).
+- Lines are plain rows so reports, statements and later claims read them without the snapshot: one line per session and code billed (an add-on code is its own line), its modifiers and its diagnosis pointers rows of their own, in order. The letters (A, AB) are computed from positions, never stored.
+- `appointment_diagnoses` keeps the diagnoses a session addressed, filled when its note is signed (or the superbill issued) from the diagnoses in effect that day. It is clinical, like the diagnoses: billing staff who are not the client's clinicians can't read behavioral-health diagnoses, so the monthly run issues each superbill as its provider (`CorePkg::actAs`).
+- Settings on `organization_settings` (billing address, pay to, footer, signature, telehealth place of service, monthly day and auto-share), `providers` (taxonomy, supervisor, `superbill_shows`) and `patients.has_monthly_superbill`.
 
 **Enum or constant?** If the code branches on the value (`appointments.status`, `block_type`, `booked_by_type`), it is a PHP enum. If it is only shown, picked and reported on, and clinics may want their own values, it is a constant list.
 

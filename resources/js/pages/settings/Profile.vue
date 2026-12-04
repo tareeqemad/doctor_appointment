@@ -30,7 +30,7 @@ const zoneName = (value) => props.timezones.find((z) => z.value === value)?.labe
             />
         </template>
 
-        <SettingsSection title="Clinic" description="The name is on every text, the booking page and Pulse's greeting. The legal name and NPI go on claims.">
+        <SettingsSection title="Clinic" description="The name is on every text, the booking page and Pulse's greeting. The legal name, NPI and tax id go on superbills and claims.">
             <div class="form-grid">
                 <FilterField :label="w('Name :people see')" for="profileName" :error="form.errors.name">
                     <input id="profileName" v-model="form.name" v-autofocus class="form-control" :class="{ 'is-invalid': form.errors.name }" maxlength="150" />
@@ -54,6 +54,17 @@ const zoneName = (value) => props.timezones.find((z) => z.value === value)?.labe
                         inputmode="numeric"
                         maxlength="10"
                         placeholder="10 digits"
+                    />
+                </FilterField>
+                <FilterField label="Tax id (EIN)" for="profileEin" :error="form.errors.ein">
+                    <input
+                        id="profileEin"
+                        v-model="form.ein"
+                        class="form-control"
+                        :class="{ 'is-invalid': form.errors.ein }"
+                        inputmode="numeric"
+                        maxlength="10"
+                        placeholder="12-3456789"
                     />
                 </FilterField>
             </div>

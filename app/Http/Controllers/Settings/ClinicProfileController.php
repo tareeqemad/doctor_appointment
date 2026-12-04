@@ -14,7 +14,7 @@ class ClinicProfileController extends Controller
 {
     use RendersSettingsPage;
 
-    private const LABELS = ['name' => 'Name', 'legal_name' => 'Legal name', 'npi' => 'NPI', 'timezone' => 'Time zone'];
+    private const LABELS = ['name' => 'Name', 'legal_name' => 'Legal name', 'npi' => 'NPI', 'ein' => 'Tax id (EIN)', 'timezone' => 'Time zone'];
 
     public function show(): Response
     {

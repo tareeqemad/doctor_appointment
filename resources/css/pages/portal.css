@@ -431,3 +431,11 @@ html[data-theme-mode='light'] .portal-welcome {
         flex-wrap: wrap;
     }
 }
+/* a superbill the clinic cancelled: still there to explain, quieter */
+.portal-item.is-voided .portal-item-text {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+.portal-item.is-voided .portal-item-text small {
+    text-decoration: none;
+}

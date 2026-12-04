@@ -36,8 +36,11 @@ class MergePatients
     /** Clinical records with no visit, moved by the database (ClinicalPkg::moveDiagnoses): unread, like the notes. */
     public const MOVED_BY_THE_DATABASE = ['patient_diagnoses'];
 
-    /** Left on the merged chart: history written about it (append-only), and the pairs people said were not duplicates. */
-    public const STAYS = ['appointment_reminder_recipients', 'audit_logs', 'patient_consents', 'patient_messages', 'patient_duplicate_dismissals'];
+    /**
+     * Left on the merged chart: history written about it (append-only), superbills issued for it (a document
+     * already given out reads as issued), and the pairs people said were not duplicates.
+     */
+    public const STAYS = ['appointment_reminder_recipients', 'audit_logs', 'patient_consents', 'patient_messages', 'patient_duplicate_dismissals', 'superbills'];
 
     public function __construct(private RecordAuditEvent $recordAuditEvent) {}
 

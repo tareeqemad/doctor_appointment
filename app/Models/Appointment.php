@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 /** A booked visit. Overlaps are blocked by the database (appointments_no_overlap). */
 class Appointment extends Model
@@ -86,6 +87,36 @@ class Appointment extends Model
     public function attendees(): HasMany
     {
         return $this->hasMany(AppointmentAttendee::class);
+    }
+
+    /**
+     * The diagnoses this session addressed, A first (clinical: the database shows them to the specialty's clinicians).
+     *
+     * @return HasMany<AppointmentDiagnosis, $this>
+     */
+    public function diagnoses(): HasMany
+    {
+        return $this->hasMany(AppointmentDiagnosis::class)->orderBy('rank');
+    }
+
+    /**
+     * What this session is billed for, A first: the diagnoses kept for it (PointDiagnoses), else those of the
+     * people it saw in effect on its day, the primary first. Only the ones the acting user may read (clinical RLS).
+     *
+     * @return Collection<int, PatientDiagnosis>
+     */
+    public function billedDiagnoses(): Collection
+    {
+        $kept = $this->diagnoses()->with('patientDiagnosis.diagnosisCode')->get()->pluck('patientDiagnosis')->filter()->values();
+
+        return $kept->isNotEmpty() ? $kept : PatientDiagnosis::query()->whereIn('patient_id', $this->attendees()->select('patient_id'))
+            ->inEffectOn($this->localStart()->toDateString())->with('diagnosisCode')->orderByDesc('is_primary')->orderBy('diagnosed_on')->orderBy('id')->get();
+    }
+
+    /** @return HasMany<SuperbillLine, $this> the superbills it was put on (issued or voided) */
+    public function superbillLines(): HasMany
+    {
+        return $this->hasMany(SuperbillLine::class);
     }
 
     /** @return BelongsTo<PatientGroup, $this> a couple or family session: the group seen together */

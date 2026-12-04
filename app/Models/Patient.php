@@ -47,6 +47,7 @@ class Patient extends Model
             'message_privacy' => MessagePrivacy::class,
             'minor_messages' => MinorMessages::class,
             'date_of_birth' => 'date',
+            'has_monthly_superbill' => 'boolean',
             'sex_at_birth' => SexAtBirth::class,
             'status' => PatientStatus::class,
             'deceased_on' => 'date',
@@ -294,6 +295,12 @@ class Patient extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(PatientPayment::class);
+    }
+
+    /** @return HasMany<Superbill, $this> */
+    public function superbills(): HasMany
+    {
+        return $this->hasMany(Superbill::class);
     }
 
     /** @return HasMany<PatientMessage, $this> */

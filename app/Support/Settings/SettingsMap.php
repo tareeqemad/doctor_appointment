@@ -21,7 +21,7 @@ final class SettingsMap
     {
         return [
             ['key' => 'clinic', 'label' => 'Clinic', 'icon' => 'ti-building-hospital', 'pages' => [
-                self::page('profile', 'Clinic profile', 'ti-building', 'settings.profile', 'Name, legal name, NPI and time zone.', ['name', 'npi', 'legal', 'time zone', 'timezone'], ['Clinic', 'Time zone']),
+                self::page('profile', 'Clinic profile', 'ti-building', 'settings.profile', 'Name, legal name, NPI, tax id and time zone.', ['name', 'npi', 'legal', 'time zone', 'timezone', 'ein', 'tax id', 'tin'], ['Clinic', 'Time zone']),
                 self::page('display', 'Words & display', 'ti-typography', 'settings.display', 'Patient or client, visit or session, on every screen; and whether record numbers (MRN) show.', ['patient', 'client', 'visit', 'session', 'appointment', 'wording', 'terminology', 'mrn', 'record number', 'display'], ['What you call them', 'What you call a booked time', 'Record numbers']),
                 self::page('locations', 'Locations', 'ti-map-pin', 'settings.locations.index', clinic_words('Where :people are seen: address, phone, time zone.'), ['address', 'office', 'site', 'branch'], []),
             ]],
@@ -32,6 +32,9 @@ final class SettingsMap
                 self::page('notes', 'Progress notes', 'ti-notes', 'settings.notes', clinic_words('The format new notes start in, and which :visits need a note.'), ['note', 'notes', 'soap', 'dap', 'birp', 'documentation', 'progress', 'sign'], ['Note format', clinic_words('Which :visits need a note')]),
                 self::page('forms', 'Intake forms', 'ti-forms', 'settings.forms.index', clinic_words('Questionnaires, consents and policies :people fill in and sign before their first :visit.'), ['intake', 'form', 'consent', 'signature', 'e-sign', 'esign', 'questionnaire', 'policy', 'hipaa', 'paperwork'], []),
                 self::page('visit-types', clinic_words(':Visit types'), 'ti-list-details', 'settings.visit-types.index', 'What can be booked, how long it takes, who offers it, who waits for approval.', ['appointment type', 'duration', 'length', 'telehealth', 'approval', 'new patients'], []),
+            ]],
+            ['key' => 'billing', 'label' => 'Billing', 'icon' => 'ti-receipt', 'pages' => [
+                self::page('billing', 'Superbills', 'ti-file-invoice', 'settings.billing', clinic_words('What superbills print, how :visits by video are billed, and monthly superbills for :people.'), ['superbill', 'insurance', 'out of network', 'oon', 'reimbursement', 'billing address', 'place of service', 'pos', 'telehealth', 'monthly', 'pay to', 'signature', 'footer'], ['On every superbill', clinic_words(':Visits by video'), 'Monthly superbills']),
             ]],
             ['key' => 'connections', 'label' => 'Connected accounts', 'icon' => 'ti-plug-connected', 'pages' => [
                 self::page('email', 'Email (your mailbox)', 'ti-mail', 'settings.email', clinic_words('Your own email address: emails to :people go from your mailbox, and replies come back to it.'), ['email', 'mailbox', 'gmail', 'outlook', 'smtp', 'sender', 'from address', 'reply', 'connect'], []),

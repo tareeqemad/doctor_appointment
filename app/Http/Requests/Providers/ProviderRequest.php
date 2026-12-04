@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Providers;
 
 use App\Enums\NewPatientPolicy;
+use App\Enums\SuperbillShows;
 use App\Models\Appointment;
 use App\Models\Location;
 use App\Models\Provider;
@@ -43,6 +44,13 @@ class ProviderRequest extends FormRequest
             'is_bookable' => ['boolean'],
             'is_active' => ['boolean'],
             'telehealth_url' => ['nullable', 'url:https', 'max:255'],
+            'taxonomy_code' => ['nullable', 'regex:/^[0-9]{3}[0-9A-Z]{6}X$/'],
+            'supervisor' => [
+                'nullable',
+                Rule::exists('providers', 'ulid')->where('organization_id', tenant_id()),
+                Rule::notIn($provider instanceof Provider ? [$provider->ulid] : []),
+            ],
+            'superbill_shows' => ['required', Rule::enum(SuperbillShows::class)],
             'licenses' => ['array', 'max:60'],
             'licenses.*.state' => ['required', 'distinct', Rule::in(array_keys(config('ui.us_states')))],
             'licenses.*.license_number' => ['nullable', 'string', 'max:50'],
@@ -59,6 +67,8 @@ class ProviderRequest extends FormRequest
             'locations.required' => 'Choose at least one location.',
             'telehealth_url.url' => 'Use the full https:// link to the video room.',
             'licenses.*.state.distinct' => 'This state is listed twice.',
+            'taxonomy_code.regex' => 'A taxonomy code is 10 characters ending in X, like 101YM0800X.',
+            'supervisor.not_in' => 'A provider can\'t supervise themself.',
         ];
     }
 
@@ -66,7 +76,15 @@ class ProviderRequest extends FormRequest
     {
         $npi = preg_replace('/\D+/', '', (string) $this->input('npi'));
 
-        $this->merge(['npi' => $npi === '' ? null : $npi]);
+        $taxonomy = strtoupper(trim((string) $this->input('taxonomy_code')));
+
+        $this->merge([
+            'npi' => $npi === '' ? null : $npi,
+            'taxonomy_code' => $taxonomy === '' ? null : $taxonomy,
+            'supervisor' => $this->input('supervisor') ?: null,
+            // without a supervisor, a superbill can only show the provider themself
+            'superbill_shows' => $this->input('supervisor') ? $this->input('superbill_shows', SuperbillShows::Self->value) : SuperbillShows::Self->value,
+        ]);
     }
 
     /**
@@ -93,7 +111,8 @@ class ProviderRequest extends FormRequest
     public function providerAttributes(): array
     {
         return [
-            ...$this->safe()->except(['locations', 'licenses', 'is_bookable', 'is_active']),
+            ...$this->safe()->except(['locations', 'licenses', 'is_bookable', 'is_active', 'supervisor']),
+            'supervising_provider_id' => $this->filled('supervisor') ? Provider::query()->where('ulid', $this->input('supervisor'))->value('id') : null,
             'is_bookable' => $this->boolean('is_bookable', true),
             'is_active' => $this->boolean('is_active', true),
         ];

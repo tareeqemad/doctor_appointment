@@ -19,6 +19,7 @@ use App\Enums\PatientFormStatus;
 use App\Enums\PatientGroupKind;
 use App\Enums\PatientPaymentStatus;
 use App\Enums\PatientStatus;
+use App\Enums\SuperbillStatus;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\FormTemplate;
@@ -37,6 +38,7 @@ use App\Models\PatientMessage;
 use App\Models\PatientPayment;
 use App\Models\PatientPhone;
 use App\Models\ProgressNoteAddendum;
+use App\Models\Superbill;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\SmsService;
@@ -64,6 +66,8 @@ final class PatientChart
     private const MESSAGES_SHOWN = 30;
 
     private const PAYMENTS_SHOWN = 10;
+
+    private const SUPERBILLS_SHOWN = 10;
 
     /** Resolved diagnoses shown on the chart, the latest first (with how many there are in all). */
     private const RESOLVED_SHOWN = 10;
@@ -100,6 +104,7 @@ final class PatientChart
             'groups' => fn () => clinic_has(Feature::SeeingTogether) ? $this->groups() : null,
             'texts' => $this->messages(),
             'payments' => fn () => $this->viewer->can('billing.view') ? $this->payments() : null,
+            'superbills' => fn () => $this->viewer->can('billing.view') ? $this->superbills() : null,
             'mergedFrom' => Patient::onlyTrashed()->where('merged_into_patient_id', $this->chart->id)->orderBy('merged_at')->get()
                 ->map(fn (Patient $merged) => ['mrn' => $merged->mrn, 'when' => $merged->merged_at?->format('M j, Y')]),
             'endedCare' => $this->chart->ended_care_on ? [
@@ -367,6 +372,36 @@ final class PatientChart
             'since' => $day($grant?->accepted_at),
             'off' => $day($grant?->revoked_at),
             'needs_details' => $this->chart->date_of_birth === null,
+        ];
+    }
+
+    /**
+     * Their superbills, the latest first (issued or voided, never deleted), and what this user may do with them.
+     *
+     * @return array{list: Collection<int, array<string, mixed>>, count: int, can_issue: bool, can_share: bool}
+     */
+    private function superbills(): array
+    {
+        $canCharge = $this->viewer->can('billing.charge');
+        $usesPortal = clinic_has(Feature::ClientPortal) && PatientAccessGrant::where('patient_id', $this->chart->id)->live()->exists();
+
+        return [
+            'list' => $this->chart->superbills()->latest('id')->limit(self::SUPERBILLS_SHOWN)->get()->map(fn (Superbill $superbill) => [
+                'ulid' => $superbill->ulid,
+                'number' => $superbill->number(),
+                'period' => $superbill->starts_on->format('M j').' – '.$superbill->ends_on->format('M j, Y'),
+                'total_cents' => $superbill->total_fee_cents,
+                'status' => badge($superbill->status),
+                'is_voided' => $superbill->status === SuperbillStatus::Voided,
+                'void_reason' => $superbill->void_reason,
+                'shared' => $superbill->shared_at?->copy()->setTimezone($this->timezone)->format('M j, Y'),
+            ]),
+            'count' => $this->chart->superbills()->count(),
+            'can_issue' => $canCharge,
+            'can_share' => $canCharge && $usesPortal,
+            'monthly' => $this->chart->has_monthly_superbill,
+            // the clinic's day for monthly superbills (0: the clinic doesn't make them)
+            'monthly_day' => OrganizationSettings::current()->superbill_monthly_day,
         ];
     }
 

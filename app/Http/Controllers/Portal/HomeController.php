@@ -42,6 +42,7 @@ class HomeController extends Controller
             'first_name' => $patient->preferred_name ?: $patient->first_name,
             'clinics' => $request->user('portal')->clinics()->count(),
             'needs_details' => $patient->date_of_birth === null,
+            'documents' => $patient->superbills()->whereNotNull('shared_at')->count(),
             'to_do' => $forms->filter(fn (PatientForm $form) => $form->status->isOpen())->values()->map(fn (PatientForm $form) => [
                 'ulid' => $form->ulid,
                 'name' => $form->template->name,

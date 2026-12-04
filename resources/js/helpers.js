@@ -89,6 +89,13 @@ export const app_name = import.meta.env.VITE_APP_NAME || 'Vistora';
 export const num_format = (number, decimals = 2) =>
     Number(number).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
+/** 1 → "1st", 12 → "12th", 22 → "22nd" (a day of the month). */
+export const ordinal = (n) => {
+    const tens = n % 100;
+    const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th');
+    return `${n}${suffix}`;
+};
+
 /** Integer cents → "$12.50" (money is stored in cents). whole: true → "$2,094" for summaries and KPIs. */
 export const money = (cents, { whole = false } = {}) =>
     (Number(cents) / 100).toLocaleString('en-US', {

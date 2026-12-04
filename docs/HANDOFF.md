@@ -45,6 +45,21 @@ Staff add a client with only a name and an email ("Invite to the client portal",
 
 Feature `client_portal` (on for every clinic, not plan-gated). Watch out: on portal routes `auth:portal` makes `portal` the default guard, so staff code reached from there must ask `auth('web')`. Tests: `tests/Feature/PortalTest.php` (including two clinics under the runtime role).
 
+## 3c. Superbills (Phase 2, branch `superbills`, not merged yet)
+
+What Sessions Health does, with what it lacks: a client's held, coded sessions with one provider, billed as an insurer reads them, issued only when nothing is missing, frozen once issued.
+
+| Area | What | Where |
+|---|---|---|
+| Tables | `superbills` (snapshot encrypted, numbered per clinic, issued or voided), `superbill_lines` (one per session and code), `superbill_diagnoses` (A to L), `superbill_line_modifiers`, `superbill_line_diagnoses`, `appointment_diagnoses` (clinical: a session's pointers, filled at note signing). Package `billing_pkg` | migrations `000528`, `000925`–`000929`; DATABASE.md §5.8 |
+| Issue | Chart, Superbills card, New superbill: provider, period (last month by default), sessions; each line's place of service (11 office; video 10 or 02 from Settings, Billing, plus modifier 95) and paid can be changed; a "Before it can be issued" list (EIN, billing address, NPI, license, supervisor's NPI, date of birth, address, a diagnosis per session) | `SuperbillController`, `SuperbillDraft`, `IssueSuperbill`, `SuperbillModal.vue`, `ChartSuperbills.vue` |
+| PDF | dompdf (`barryvdh/laravel-dompdf`, pure PHP), US Letter, drawn from the snapshot; a voided one says so across the page. Each download is audited (Export) | `SuperbillPdf`, `resources/views/superbills/standard.blade.php` |
+| Void, share | Void with a reason frees its sessions. Share puts it in the client's portal (Documents) and emails a notice with no health information | `VoidSuperbill`, `ShareSuperbill`, `Portal/DocumentController`, `pages/portal/Documents.vue` |
+| Settings | Clinic profile: tax id (EIN). Settings, Billing, Superbills: billing address and email, pay to, footer, signature, video place of service, monthly day and auto-share. Providers: taxonomy, supervisor, whose details superbills show. Chart: "Monthly superbill" switch | `BillingSettingsController`, `settings/Billing.vue`, `ProviderRequest` |
+| Monthly | Clinic chore `superbills:issue-monthly`, hourly: from the clinic's day on, last month's sessions for clients marked monthly, one per provider, once a month (a voided one isn't remade); each issued as its provider so behavioral diagnoses are readable; shared after N hours when the clinic asks | `IssueMonthlySuperbills`, `ClinicChore` |
+
+Who may: `billing.charge` (clinic admin, billing role) issues, voids and shares; `billing.view` downloads. A billing-role user who is not the client's clinician can't read behavioral-health diagnoses (clinical RLS), so for those clients the clinician (or the admin who is the provider) issues it. Tests: `tests/Feature/SuperbillTest.php`.
+
 ## 4. Deploying to staging
 
 Only with Tareq's go-ahead, one deploy at a time, and only `main`:
@@ -129,7 +144,7 @@ Rehearsed on a copy built from the old migrations: the result matched a fresh bu
 ### Phases (agreed order; Phase 1 done)
 
 1. ~~Diagnoses, CPT codes and fees~~ (on main and staging).
-2. **Superbill**: a PDF per session or per month for out-of-network clients: practice and provider (NPI, license, tax id), client, date, CPT, fee, paid, diagnoses. It needs **diagnosis pointers**: an `appointment_diagnoses` table (session, patient diagnosis, rank 1–4) filled from the day's diagnoses when the session is billed, so a superbill names the primary of that day even after the chart changes (today "primary" is the current flag).
+2. **Superbill**: built on branch `superbills` (§3c); to merge, then deploy with the server SQL for the in-place column changes.
 3. **Treatment plan**: problems (from the diagnoses), goals, objectives, interventions, review date, signed like a note.
 4. **Measures**: PHQ-9 and GAD-7 sent as forms, scored, charted over time on the chart.
 5. **Video join**: a session's join link for telehealth, for the client and the provider.
@@ -137,7 +152,8 @@ Rehearsed on a copy built from the old migrations: the result matched a fresh bu
 ### Smaller follow-ups
 
 - Danielle's session types still have no CPT code and no fee: what she bills and her fees are hers to set (Settings, Session types). A clinic adds a code the default list lacks in Settings, Lookup lists, Procedure codes (CPT): the code is typed and checked (CPT or HCPCS, `Constant::ENTERED_CODES`), and any code can be turned off.
-- Add-on codes (90785 interactive complexity, 90840 crisis, each added 30 min) and modifiers (95 for telehealth) bill beside a session's main code: the Superbill's lines carry them (a session has one code today).
+- Add-on codes (90785 interactive complexity, 90840 crisis): superbill lines are one per code already, but a session holds one `procedure_code` today; add-ons need a session-level list (`appointment_procedures`) feeding the draft.
+- Superbills: reorder a session's diagnosis pointers on the note's Billing card (filled automatically today).
 
 - A full history view for a chart with more than 10 resolved diagnoses (the chart says "the latest 10" and the count).
 - Late-cancellation and no-show fees (sessions not held owe nothing today).

@@ -47,12 +47,14 @@ use App\Http\Controllers\Patients\PatientPaymentController;
 use App\Http\Controllers\Patients\PortalAccessController;
 use App\Http\Controllers\Patients\ReachOutToClientController;
 use App\Http\Controllers\Patients\SearchDiagnosisCodesController;
+use App\Http\Controllers\Patients\SuperbillController;
 use App\Http\Controllers\Patients\UpdateMessagePrivacyController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
 use App\Http\Controllers\Platform;
 use App\Http\Controllers\Portal\AccountController as PortalAccountController;
 use App\Http\Controllers\Portal\ClinicController as PortalClinicController;
 use App\Http\Controllers\Portal\DetailsController as PortalDetailsController;
+use App\Http\Controllers\Portal\DocumentController as PortalDocumentController;
 use App\Http\Controllers\Portal\FormController as PortalFormController;
 use App\Http\Controllers\Portal\HomeController as PortalHomeController;
 use App\Http\Controllers\Portal\InvitationController as PortalInvitationController;
@@ -61,6 +63,7 @@ use App\Http\Controllers\Portal\SignInController as PortalSignInController;
 use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\ScheduleTemplateController;
 use App\Http\Controllers\Settings\AppointmentTypeController;
+use App\Http\Controllers\Settings\BillingSettingsController;
 use App\Http\Controllers\Settings\BookingSettingsController;
 use App\Http\Controllers\Settings\CalendarImportController;
 use App\Http\Controllers\Settings\CallerIdentityController;
@@ -162,6 +165,8 @@ Route::prefix('portal')->name('portal.')->group(function () {
             Route::post('forms/{form}/submit', [PortalFormController::class, 'submit'])->name('forms.submit');
             Route::get('account', [PortalAccountController::class, 'edit'])->name('account');
             Route::put('account/password', [PortalAccountController::class, 'update'])->name('account.password');
+            Route::get('documents', [PortalDocumentController::class, 'index'])->name('documents');
+            Route::get('documents/{superbill}/pdf', [PortalDocumentController::class, 'pdf'])->name('documents.pdf');
         });
     });
 });
@@ -261,6 +266,15 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
             });
             Route::patch('/{patient}/referral', UpdatePatientReferralController::class)->middleware('can:patients.edit')->name('referral');
             Route::post('/{patient}/payments', [PatientPaymentController::class, 'store'])->middleware('can:billing.charge')->name('payments.store');
+            // superbills: seen and downloaded by billing, previewed, issued, shared and voided by whoever may charge
+            Route::get('/{patient}/superbills/{superbill}/pdf', [SuperbillController::class, 'pdf'])->middleware('can:billing.view')->scopeBindings()->name('superbills.pdf');
+            Route::middleware('can:billing.charge')->group(function () {
+                Route::post('/{patient}/superbills/preview', [SuperbillController::class, 'preview'])->name('superbills.preview');
+                Route::post('/{patient}/superbills', [SuperbillController::class, 'store'])->name('superbills.store');
+                Route::put('/{patient}/superbills/monthly', [SuperbillController::class, 'monthly'])->name('superbills.monthly');
+                Route::post('/{patient}/superbills/{superbill}/share', [SuperbillController::class, 'share'])->middleware('feature:client_portal')->scopeBindings()->name('superbills.share');
+                Route::post('/{patient}/superbills/{superbill}/void', [SuperbillController::class, 'void'])->scopeBindings()->name('superbills.void');
+            });
             Route::patch('/{patient}/message-privacy', UpdateMessagePrivacyController::class)->middleware('can:patients.edit')->name('message-privacy');
             Route::post('/{patient}/email-consent', [EmailConsentController::class, 'store'])->middleware('can:patients.edit')->name('email-consent.store');
             Route::delete('/{patient}/email-consent', [EmailConsentController::class, 'destroy'])->middleware('can:patients.edit')->name('email-consent.destroy');
@@ -347,6 +361,8 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
             Route::patch('notes', [NotesSettingsController::class, 'update'])->name('notes.update');
             Route::get('texts', [PatientTextsController::class, 'show'])->name('texts');
             Route::patch('texts', [PatientTextsController::class, 'update'])->name('texts.update');
+            Route::get('billing', [BillingSettingsController::class, 'show'])->name('billing');
+            Route::patch('billing', [BillingSettingsController::class, 'update'])->name('billing.update');
             Route::get('payments', [PaymentsController::class, 'show'])->name('payments');
             Route::post('payments/connect', [PaymentsController::class, 'connect'])->name('payments.connect');
             Route::post('payments/sync', [PaymentsController::class, 'sync'])->name('payments.sync');

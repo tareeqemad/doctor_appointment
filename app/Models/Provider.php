@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\NewPatientPolicy;
+use App\Enums\SuperbillShows;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\Filterable;
 use App\Models\Concerns\HasPublicUlid;
@@ -27,6 +28,7 @@ class Provider extends Model
     {
         return [
             'new_patient_policy' => NewPatientPolicy::class,
+            'superbill_shows' => SuperbillShows::class,
             'is_bookable' => 'boolean',
             'is_active' => 'boolean',
         ];
@@ -40,6 +42,16 @@ class Provider extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * A pre-licensed clinician's supervisor (superbills may print theirs).
+     *
+     * @return BelongsTo<Provider, $this>
+     */
+    public function supervisor(): BelongsTo
+    {
+        return $this->belongsTo(Provider::class, 'supervising_provider_id');
     }
 
     /** @return HasMany<ProviderLicense, $this> */

@@ -7,6 +7,7 @@ use App\Enums\MessagePrivacy;
 use App\Enums\MinorMessages;
 use App\Enums\NoteFormat;
 use App\Enums\PeopleTerm;
+use App\Enums\SuperbillPayTo;
 use App\Enums\UnansweredRequest;
 use App\Enums\VisitTerm;
 use App\Models\Concerns\BelongsToOrganization;
@@ -57,6 +58,14 @@ use RuntimeException;
  * @property int $online_request_limit
  * @property ?string $request_alert_phone E.164
  * @property int $request_alert_minutes
+ * @property ?string $billing_email printed on superbills (null: the clinic mailbox's)
+ * @property ?string $billing_address_line1 printed on superbills (null: the first location's)
+ * @property SuperbillPayTo $superbill_pay_to
+ * @property ?string $superbill_footer
+ * @property bool $superbill_signature
+ * @property string $telehealth_place_of_service '10' or '02'
+ * @property int $superbill_monthly_day 0 = off
+ * @property ?int $superbill_share_after_hours null = staff share by hand
  */
 class OrganizationSettings extends Model
 {
@@ -152,6 +161,10 @@ class OrganizationSettings extends Model
             'auto_approve_upcoming_limit' => 'integer',
             'online_request_limit' => 'integer',
             'request_alert_minutes' => 'integer',
+            'superbill_pay_to' => SuperbillPayTo::class,
+            'superbill_signature' => 'boolean',
+            'superbill_monthly_day' => 'integer',
+            'superbill_share_after_hours' => 'integer',
         ];
     }
 

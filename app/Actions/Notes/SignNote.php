@@ -3,6 +3,7 @@
 namespace App\Actions\Notes;
 
 use App\Actions\Appointments\ChangeAppointmentStatus;
+use App\Actions\Billing\PointDiagnoses;
 use App\Enums\AppointmentStatus;
 use App\Models\ProgressNote;
 use Illuminate\Support\Facades\DB;
@@ -11,10 +12,11 @@ use Illuminate\Validation\ValidationException;
 /**
  * Signs a note: every section written, then final (the database refuses any later change). A visit
  * still marked confirmed or checked in is completed with it: the note is the record that it happened.
+ * The session keeps the diagnoses it addressed that day (PointDiagnoses), for its superbill or claim.
  */
 class SignNote
 {
-    public function __construct(private ChangeAppointmentStatus $changeStatus) {}
+    public function __construct(private ChangeAppointmentStatus $changeStatus, private PointDiagnoses $pointDiagnoses) {}
 
     public function handle(ProgressNote $note): ProgressNote
     {
@@ -32,6 +34,7 @@ class SignNote
             $note->update(['content' => array_intersect_key($note->content, $note->format->sections()), 'signed_at' => now(), 'signed_by_user_id' => auth()->id()]);
 
             $visit = $note->appointment;
+            $this->pointDiagnoses->handle($visit);
             if ($visit->status === AppointmentStatus::Confirmed) {
                 $this->changeStatus->handle($visit, AppointmentStatus::CheckedIn);
             }

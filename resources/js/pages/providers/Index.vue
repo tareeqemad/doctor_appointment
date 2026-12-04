@@ -29,7 +29,12 @@ const props = defineProps({
     colors: Array,
     states: Object,
     figures: Array,
+    supervisors: Array,
+    superbillShows: Array,
 });
+
+/** Anyone active but the provider being edited can supervise them (and the one they have, even if inactive since). */
+const supervisorChoices = computed(() => (props.supervisors ?? []).filter((s) => s.value !== editing.value?.ulid && (s.is_active || s.value === form.supervisor)));
 
 const filters = useIndexFilters('/providers/filter', props.filters, ['search', 'location', 'discipline', 'status']);
 const hasFilters = computed(() => Object.keys(props.filters).length > 0);
@@ -59,6 +64,9 @@ const toForm = (provider = {}) => ({
     is_bookable: provider.is_bookable ?? true,
     is_active: provider.is_active ?? true,
     telehealth_url: provider.telehealth_url ?? '',
+    taxonomy_code: provider.taxonomy_code ?? '',
+    supervisor: provider.supervisor ?? '',
+    superbill_shows: provider.superbill_shows ?? props.superbillShows[0].value,
     licenses: provider.licenses?.map(({ state, license_number, expires_on }) => ({ state, license_number: license_number ?? '', expires_on: expires_on ?? '' })) ?? [],
     locations: provider.locations?.map((l) => l.ulid) ?? (props.locations.filter((l) => l.is_active).length === 1 ? [props.locations[0].value] : []),
 });
@@ -265,6 +273,28 @@ const save = () => {
                         <small class="text-muted">{{ w('Telehealth :visits are only booked for :people living in these states. Leave empty to skip the check.') }}</small>
                     </div>
                 </FilterField>
+
+                <h3 class="form-section-title">On superbills</h3>
+                <FilterField label="Taxonomy code (optional)" for="providerTaxonomy" :error="form.errors.taxonomy_code">
+                    <input
+                        id="providerTaxonomy"
+                        v-model="form.taxonomy_code"
+                        class="form-control text-uppercase"
+                        :class="{ 'is-invalid': form.errors.taxonomy_code }"
+                        maxlength="10"
+                        placeholder="101YM0800X"
+                        autocomplete="off"
+                    />
+                </FilterField>
+                <FilterField label="Supervisor (pre-licensed)" for="providerSupervisor" :error="form.errors.supervisor">
+                    <SearchSelect id="providerSupervisor" v-model="form.supervisor" :options="supervisorChoices" empty-label="None" :invalid="Boolean(form.errors.supervisor)" />
+                </FilterField>
+                <FilterField v-if="form.supervisor" label="Superbills show" for="providerShows" :error="form.errors.superbill_shows">
+                    <select id="providerShows" v-model="form.superbill_shows" class="form-select">
+                        <option v-for="option in superbillShows" :key="option.value" :value="option.value">{{ option.label }}</option>
+                    </select>
+                </FilterField>
+                <small v-if="form.supervisor" class="text-muted is-wide">Many insurers only pay for a pre-licensed clinician's sessions under their supervisor's NPI and license.</small>
 
                 <label class="form-check form-switch">
                     <input v-model="form.is_bookable" class="form-check-input" type="checkbox" role="switch" />

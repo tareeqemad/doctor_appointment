@@ -17,6 +17,7 @@ return new class extends Migration
         'core_pkg' => 'General functions every table uses: the current clinic, the updated_at clock, same-clinic checks, finding the clinic of a request',
         'scheduling_pkg' => 'Appointments: the time a visit blocks, who attends a session, a session type fits its people',
         'clinical_pkg' => 'Clinical records: who may read them, a signed progress note is final, the diagnoses of a merged chart move',
+        'billing_pkg' => 'Billing: superbills numbered per clinic, a session on one issued superbill at most',
         'agent_pkg' => 'Pulse, the AI agent: a conversation takes its location from the number called',
         'audit_pkg' => 'The HIPAA audit trail: each row hash-chained to the previous row of its clinic',
         'platform_pkg' => 'The platform business: plan prices locked once sold, every subscription change kept',
