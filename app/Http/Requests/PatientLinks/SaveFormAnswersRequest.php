@@ -9,12 +9,12 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Answers on one of the person's own open forms, from their forms link: each answer what its question
+ * Answers on one of the person's own open forms, from their forms link or the client portal: each answer what its question
  * takes; sent (not just saved), every required one, and their name and signature when it asks for them.
  */
 class SaveFormAnswersRequest extends FormRequest
 {
-    /** The link (patient-link middleware) and its unlock (FormsLinkController) are checked before. */
+    /** The link (patient-link middleware) and its unlock (FormsLinkController), or the portal sign-in ('portal' middleware), are checked before. */
     public function authorize(): bool
     {
         return true;
@@ -52,13 +52,16 @@ class SaveFormAnswersRequest extends FormRequest
     /** Sent to the clinic (done), not only saved for later. */
     public function isFinal(): bool
     {
-        return $this->routeIs('forms-link.submit');
+        return $this->routeIs('forms-link.submit', 'portal.forms.submit');
     }
 
     /** One of the link's person's own forms still to fill in. */
     public function form(): PatientForm
     {
-        return once(fn () => PatientForm::toFillIn($this->attributes->get('patient_link'), (string) $this->route('form'))->firstOrFail());
+        // from a forms link, its person; in the portal, the signed-in client's own chart
+        $patientId = $this->attributes->get('patient_link')?->patient_id ?? $this->attributes->get('portal_grant')->patient_id;
+
+        return once(fn () => PatientForm::toFillIn($patientId, (string) $this->route('form'))->firstOrFail());
     }
 
     /** @return array{name: string, signature: string, as: ?Signer}|null */

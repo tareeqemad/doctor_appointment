@@ -21,6 +21,7 @@ return new class extends Migration
         'data_import' => ['Data import', true],
         'api_access' => ['API access', true],
         'seeing_together' => ['Couples, families and groups', false],
+        'client_portal' => ['Client portal', false],
     ];
 
     public function up(): void

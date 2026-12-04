@@ -10,6 +10,7 @@ enum ConsentSource: string
     case PatientLink = 'patient_link';
     case SmsReply = 'sms_reply';
     case Import = 'import';
+    case Portal = 'portal';
 
     public function label(): string
     {
@@ -19,6 +20,7 @@ enum ConsentSource: string
             self::PatientLink => 'online',
             self::SmsReply => 'by text',
             self::Import => 'import',
+            self::Portal => 'the client portal',
         };
     }
 }

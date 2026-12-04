@@ -30,6 +30,9 @@ class SaveClientRequest extends FormRequest
     {
         $client = $this->route('patient');
         $isNew = $client === null;
+        // invited to the portal with a name and an email, they give the rest themselves (and until they have, staff needn't either)
+        $theyFillIn = $this->theyFillIn();
+        $needed = $theyFillIn ? 'nullable' : 'required';
         // a choice the clinic since took off its lists stays valid for the client who has it
         $listed = fn (string $list, ?string ...$kept) => Rule::in([...constant_codes($list), ...array_filter($kept)]);
 
@@ -39,17 +42,17 @@ class SaveClientRequest extends FormRequest
             'last_name' => ['required', 'string', 'max:100'],
             'preferred_name' => ['nullable', 'string', 'max:100'],
             'pronouns' => ['nullable', 'string', 'max:40'],
-            'date_of_birth' => ['required', 'date_format:Y-m-d', 'before_or_equal:today', 'after:1900-01-01'],
-            'sex_at_birth' => ['required', Rule::enum(SexAtBirth::class)],
+            'date_of_birth' => [$needed, 'date_format:Y-m-d', 'before_or_equal:today', 'after:1900-01-01'],
+            'sex_at_birth' => [$needed, Rule::enum(SexAtBirth::class)],
             'gender_identity' => ['nullable', $listed('gender_identities', $client?->gender_identity)],
-            'preferred_language' => ['required', $listed('languages', $client?->preferred_language)],
+            'preferred_language' => [$needed, $listed('languages', $client?->preferred_language)],
             'provider' => ['nullable', 'string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())],
 
-            'phones' => ['required', 'array', 'min:1', 'max:4'],
+            'phones' => $theyFillIn ? ['array', 'max:4'] : ['required', 'array', 'min:1', 'max:4'],
             'phones.*.number' => ['required', 'string', 'regex:/^\+1\d{10}$/', 'distinct'],
             'phones.*.type' => ['required', $listed('phone_types', ...($client?->phones()->pluck('phone_type')->all() ?? []))],
             'phones.*.texts' => ['boolean'],
-            'main' => ['required', 'integer', 'min:0', 'lt:'.count((array) $this->input('phones'))],
+            'main' => [filled($this->input('phones')) ? 'required' : 'nullable', 'integer', 'min:0', 'lt:'.count((array) $this->input('phones'))],
 
             'address.line1' => ['nullable', 'string', 'max:200'],
             'address.line2' => ['nullable', 'string', 'max:200'],
@@ -71,8 +74,9 @@ class SaveClientRequest extends FormRequest
             'guardians.*.emails' => ['boolean'],
             'minor_messages' => ['nullable', Rule::enum(MinorMessages::class)],
 
-            'email' => $isNew ? ['nullable', 'email:rfc', 'max:254'] : ['prohibited'],   // after that, on the chart, with their agreement
+            'email' => $isNew ? [$this->boolean('invite') ? 'required' : 'nullable', 'email:rfc', 'max:254'] : ['prohibited'],   // after that, on the chart, with their agreement
             'email_agreed' => ['boolean'],
+            'invite' => [$isNew ? 'boolean' : 'prohibited'],
             'confirm_new' => ['boolean'],
             'version' => [$isNew ? 'prohibited' : 'required', 'string'],
         ];
@@ -91,6 +95,7 @@ class SaveClientRequest extends FormRequest
             'emergency.relationship.required_with' => 'How are they related?',
             'date_of_birth.before_or_equal' => 'A date of birth can’t be in the future.',
             'address.postal_code.regex' => 'A 5-digit ZIP code.',
+            'email.required' => 'Their email: the invitation goes there.',
         ];
     }
 
@@ -98,6 +103,14 @@ class SaveClientRequest extends FormRequest
     public function attributes(): array
     {
         return ['date_of_birth' => 'date of birth', 'emergency.relationship' => 'relationship'];
+    }
+
+    /** A new client invited to the portal, or a chart whose client hasn't given their details yet: the details they give themselves may wait. */
+    public function theyFillIn(): bool
+    {
+        $client = $this->route('patient');
+
+        return $client === null ? $this->boolean('invite') : $client->date_of_birth === null;
     }
 
     /**

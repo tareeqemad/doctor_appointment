@@ -26,6 +26,12 @@ class BlindIndex
         return self::hash(mb_strtolower(trim($email)), $organizationId);
     }
 
+    /** A client portal account's email: one key of its own, as an account belongs to no clinic (patient_accounts.email_hash). */
+    public static function accountEmail(string $email): string
+    {
+        return self::hash(mb_strtolower(trim($email)), 'patient_accounts');
+    }
+
     public static function value(string $value, ?int $organizationId = null): string
     {
         return self::hash(mb_strtoupper(trim($value)), $organizationId);
@@ -43,11 +49,12 @@ class BlindIndex
         };
     }
 
-    private static function hash(string $normalized, ?int $organizationId): string
+    /** @param  int|string|null  $scope  the organization (the current one when null), or the name of a store that belongs to none */
+    private static function hash(string $normalized, int|string|null $scope): string
     {
-        $organizationId ??= tenant_id() ?? throw new RuntimeException('A blind index needs an organization.');
+        $scope ??= tenant_id() ?? throw new RuntimeException('A blind index needs an organization.');
         $key = (string) config('app.blind_index_key') ?: throw new RuntimeException('BLIND_INDEX_KEY is not set.');
 
-        return hash_hmac('sha256', $normalized, hash_hmac('sha256', (string) $organizationId, $key, true));
+        return hash_hmac('sha256', $normalized, hash_hmac('sha256', (string) $scope, $key, true));
     }
 }

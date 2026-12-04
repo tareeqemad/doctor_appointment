@@ -113,6 +113,17 @@ class CorePkg
         return collect(DB::select('SELECT * FROM core_pkg.organizations_for_user(?)', [$userId]));
     }
 
+    /**
+     * The clinics a client portal account may open, and its chart at each (its active grants), before
+     * any clinic is entered.
+     *
+     * @return Collection<int, object{patient_access_grant_id: int, organization_id: int, ulid: string, name: string, patient_id: int}>
+     */
+    public static function grantsForPatientAccount(int $patientAccountId): Collection
+    {
+        return collect(DB::select('SELECT * FROM core_pkg.grants_for_patient_account(?)', [$patientAccountId]));
+    }
+
     private static function set(string $setting, ?int $value, bool $untilTransactionEnds): void
     {
         DB::select('SELECT set_config(?, ?, ?)', [$setting, (string) $value, $untilTransactionEnds]);

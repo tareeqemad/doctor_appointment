@@ -1,12 +1,12 @@
 # Handoff: where we are and what is left
 
-Last updated 2026-12-04 (afternoon). Read this first, then `CLAUDE.md`, `docs/CONVENTIONS.md` and `docs/DATABASE.md`.
+Last updated 2026-12-04 (evening). Read this first, then `CLAUDE.md`, `docs/CONVENTIONS.md` and `docs/DATABASE.md`.
 
 ## 1. Where the code is
 
-- **`main`** holds Phase 1 (merged in PR #1, `e10e0ec`). Work on a branch, merge to main by pull request.
-- **Staging** (AWS, Stockholm, `https://app.vistorahealth.com`) runs **main only**: today `e10e0ec`, Phase 1 included. The client portal comes next from the other session.
-- Pilot user: Danielle (LMFT, The Wise Mind Group) has a real account on staging. **Never re-seed or rebuild staging**: deploy main's code and `migrate --force` only (section 4).
+- Everything is on **`main`**: Phase 1 (PR #1) and the client portal (section 3b).
+- **Staging** (AWS, Stockholm, `https://app.vistorahealth.com`) runs **main only**, deployed with `docs/staging/deploy.sh` (section 4). Sections 4a and 4b record how Phase 1 and the client portal reached it.
+- Pilot user: Danielle (LMFT, The Wise Mind Group) has a real account on staging. **Never re-seed or rebuild staging**: deploy code and `migrate --force` only, after a backup.
 
 ## 2. Getting it running on another machine
 
@@ -30,7 +30,20 @@ php artisan test --parallel --processes=2
 | Payments | Each session says what it still owes; the chart says the balance (held sessions' fees minus succeeded payments) | `PatientChart::payments()`, `ChartPayments.vue` |
 | Performance | Clinical RLS asks `clinical_pkg.visible_specialties()` once per query instead of a function per row (626 ms to 36 ms over 14,000 rows; a 3,500-line chart from 10 s to under 1 s) | `ClinicalPkg::CAN_SEE_ROW_SPECIALTY`, migration `000510` |
 
-Tests: `tests/Feature/DiagnosesAndBillingTest.php`, `VisitTypeSettingsTest`, `CalendarTest`, `MergePatientsTest`. The whole suite passes (541).
+Tests: `tests/Feature/DiagnosesAndBillingTest.php`, `VisitTypeSettingsTest`, `CalendarTest`, `MergePatientsTest`.
+
+## 3b. The client portal
+
+Staff add a client with only a name and an email ("Invite to the client portal", ticked by default in New client) and the client fills in the rest at `/portal`. With the invite ticked, date of birth, sex and phone are optional, so `patients.date_of_birth` is nullable and every reader copes with a missing one.
+
+| Area | What | Where |
+|---|---|---|
+| Accounts | `patient_accounts` (one per email, across clinics, not tenant-owned), `patient_account_codes` (emailed 6-digit sign-in codes, hash only), `patient_access_grants` (tenant: which chart an account opens; `invited`, `active`, `revoked`). The invitation is a `patient_access_tokens` row with purpose `portal_invite` and its grant | migrations `000135`, `000136`, `000165`; `PatientAccount`, `PatientAccessGrant` |
+| Sign-in | Separate `portal` guard. Password, or "Email me a code" (10 minutes, 5 tries), which also replaces forgot-password. Throttled and audited with `audit_logs.patient_account_id`. Clinics an account may open come from `core_pkg.grants_for_patient_account` (`CorePkg::grantsForPatientAccount`); the chosen one is entered through `CorePkg::enterOrganization`, so RLS holds | `app/Actions/Portal`, `app/Http/Controllers/Portal`, `ResolvePortalClinic` |
+| Client side | Set up from the invitation (or "Sign in to add {clinic}" for an email that already has an account), Home (to do, upcoming sessions, done), Your details (saved straight to the chart through `SaveClient`, consents with source `portal`, a `portal_intake` task for the front desk), forms, account. No AI mascot in the portal: it is the clinic's space | `resources/js/pages/portal`, `PortalShell.vue`, `resources/css/pages/portal.css` |
+| Staff side | The chart's Client portal card: invite, send again, turn off, "Details missing" | `ChartPortal.vue`, `PatientChart::portal()` |
+
+Feature `client_portal` (on for every clinic, not plan-gated). Watch out: on portal routes `auth:portal` makes `portal` the default guard, so staff code reached from there must ask `auth('web')`. Tests: `tests/Feature/PortalTest.php` (including two clinics under the runtime role).
 
 ## 4. Deploying to staging
 
@@ -52,9 +65,64 @@ bash docs/staging/deploy.sh fix.sql         # when a migration that already ran 
 
 The server ends up with **the live release only, one backup, no script**, and S3 keeps only the live release.
 
-It refuses to start when another deploy is running, or when a migration that already ran on the server was edited in place and no SQL file is given. A migration can be edited in place before launch (the repo rule), but the server already ran it, so the same change goes into a guarded SQL file: `ADD COLUMN IF NOT EXISTS`, `DO $$ … IF NOT EXISTS (SELECT FROM pg_constraint …)`, `CREATE OR REPLACE FUNCTION`, `DROP POLICY IF EXISTS` then `CREATE POLICY`. Copy functions and policies from the migration itself, so the two never drift.
+It refuses to start when another deploy is running, or when a migration that already ran on the server was edited in place and no SQL file is given. A migration can be edited in place before launch (the repo rule), but the server already ran it, so the same change goes into a guarded SQL file: `ADD COLUMN IF NOT EXISTS`, `DO $$ … IF NOT EXISTS (SELECT FROM pg_constraint …)`, `CREATE OR REPLACE FUNCTION`, `DROP POLICY IF EXISTS` then `CREATE POLICY`. Copy functions and policies from the migration itself, so the two never drift (4a and 4b are worked examples). A step that must run **after** `migrate` (a column on a table that migrate creates) goes in a second deploy, or into the migration itself.
 
 Server facts: SMS stays on the `log` driver (the script refuses otherwise); there is no `migrator` login there (the app's login owns the tables); `php artisan tinker` runs as `www-data` with `HOME=/tmp`.
+
+## 4a. Phase 1 on staging (deployed 2026-12-04, `e10e0ec`): how it was done
+
+Migrations `000042`, `000290`, `000430` and `000510` were edited in place and already ran on staging, so their changes must be applied by hand, **before** `php artisan migrate --force` (the new migrations `000525` and `000527` then run normally). In the deploy script, after the `pg_dump` backup:
+
+```sql
+BEGIN;
+-- session types and sessions: what they are billed as
+ALTER TABLE appointment_types ADD COLUMN IF NOT EXISTS procedure_code varchar(10), ADD COLUMN IF NOT EXISTS fee_cents integer;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS procedure_code varchar(10), ADD COLUMN IF NOT EXISTS fee_cents integer;
+COMMENT ON COLUMN appointment_types.procedure_code IS 'billed as by default: a CPT code from the clinic procedure_codes list (90837); each session keeps its own copy';
+COMMENT ON COLUMN appointment_types.fee_cents IS 'the full fee for one session, US cents; each session keeps its own copy';
+COMMENT ON COLUMN appointments.procedure_code IS 'billed as: copied from the type at booking, the provider may change it (a shorter session)';
+COMMENT ON COLUMN appointments.fee_cents IS 'the fee for this session, US cents: copied from the type at booking';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conname = 'appointment_types_valid_fee') THEN
+    ALTER TABLE appointment_types ADD CONSTRAINT appointment_types_valid_fee CHECK (fee_cents IS NULL OR fee_cents >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conname = 'appointments_valid_fee') THEN
+    ALTER TABLE appointments ADD CONSTRAINT appointments_valid_fee CHECK (fee_cents IS NULL OR fee_cents >= 0);
+  END IF;
+END $$;
+COMMIT;
+```
+
+Then the functions and policies, copied **from the migrations themselves** so they never drift:
+
+1. `scheduling_pkg.appointments_take_the_billing()`, its comment and `CREATE TRIGGER appointments_take_the_billing`, from `2026_12_01_000430_create_appointments_table.php`.
+2. `clinical_pkg.visible_specialties()` and its comment, from `2026_12_01_000510_create_progress_notes_table.php`. Then, for `progress_notes` and `progress_note_addenda`: `DROP POLICY IF EXISTS clinical_access ON <table>;` and create it again with `organization_id = core_pkg.current_organization_id() AND specialty_id = ANY ((SELECT clinical_pkg.visible_specialties())::bigint[])` in both `USING` and `WITH CHECK`, `TO app_runtime`. Finally `DROP FUNCTION IF EXISTS clinical_pkg.can_see_specialty(bigint);`.
+
+After `migrate --force`:
+
+```bash
+# every clinic gets the new procedure_codes (CPT) list; safe to run twice (firstOrCreate)
+php artisan tinker --execute 'App\Models\Organization::all()->each(fn ($clinic) => (new App\Actions\Settings\InstallDefaultConstants)->handle($clinic));'
+```
+
+Optional, with Danielle's OK: the CPT codes on her session types, as the seeder sets them (`WiseMindClinicSeeder::BILLING`: INTAKE 90791, THERAPY 90837, COUPLES 90847, CONSULT fee $0). Her fees are hers to enter (Settings, Session types); no fee is invented.
+
+Check after the deploy: `/up`, a client chart (Diagnoses card), Settings, Session types (Billed as column), a session's note (Billing card).
+
+## 4b. The client portal on staging
+
+The portal edited four migrations that already ran there, so after the backup and **before** `migrate --force`, in one transaction as the tables' owner (`SET LOCAL ROLE app_migrator`), each step guarded so it can run twice:
+
+- `patients.date_of_birth` drops NOT NULL (and its comment);
+- the CHECKs `patient_consents_source_enum` (+ `portal`), `tasks_task_type_enum` (+ `portal_intake`) and `patient_access_tokens_purpose_enum` (+ `portal_invite`) are dropped and added again with their column comments;
+- the `features` row `client_portal` is inserted if missing.
+
+`migrate --force` then creates `patient_accounts`, `patient_account_codes` and `patient_access_grants`. After it, the same way:
+
+- `patient_access_tokens.patient_access_grant_id` (bigint, comment), its tenant FK `patient_access_tokens_organization_id_patient_access_grant_id_f` to `patient_access_grants (organization_id, id)` ON DELETE RESTRICT, its index `..._i`, and the CHECK `patient_access_tokens_invite_names_grant`;
+- `core_pkg.grants_for_patient_account(bigint)` copied **from** `2026_12_01_000940_create_core_pkg_tenant_lookups.php` (same text, so the schema matches a fresh build), `REVOKE ALL … FROM PUBLIC`, `GRANT EXECUTE … TO app_runtime`, its comment.
+
+Rehearsed on a copy built from the old migrations: the result matched a fresh build column for column, constraint for constraint and function for function. Staging sends real email (SMTP), so an invitation reaches whoever's address is typed; invitations hold no health information.
 
 ## 5. What is left
 
@@ -68,12 +136,15 @@ Server facts: SMS stays on the `log` driver (the script refuses otherwise); ther
 
 ### Smaller follow-ups
 
-- Danielle's session types still have no CPT code and no fee: what she bills (INTAKE 90791, THERAPY 90837, COUPLES 90847 in the seeder) and her fees are hers to set, in Settings, Session types. A clinic adds a code the default list lacks in Settings, Lookup lists, Procedure codes (CPT): the code is typed and checked (CPT or HCPCS), and any code can be turned off.
+- Danielle's session types still have no CPT code and no fee: what she bills and her fees are hers to set (Settings, Session types). A clinic adds a code the default list lacks in Settings, Lookup lists, Procedure codes (CPT): the code is typed and checked (CPT or HCPCS, `Constant::ENTERED_CODES`), and any code can be turned off.
 - Add-on codes (90785 interactive complexity, 90840 crisis, each added 30 min) and modifiers (95 for telehealth) bill beside a session's main code: the Superbill's lines carry them (a session has one code today).
 
 - A full history view for a chart with more than 10 resolved diagnoses (the chart says "the latest 10" and the count).
 - Late-cancellation and no-show fees (sessions not held owe nothing today).
 - A patient ledger (`patient_ledger_entries`, planned for P3) when refunds, adjustments and insurance come in; the balance is computed from sessions and payments until then.
+- Portal: a warning before the idle timeout, so a client filling in their details doesn't lose what they typed.
+- Portal: staff can't remove a client's email address while a portal grant points at it (the FK refuses); the page should say why, or offer to move the grant to another address.
+- Portal, later slices: cancel or reschedule, messages, payments, guardian access (`relationship = guardian` is reserved).
 
 ### Before real patient data
 

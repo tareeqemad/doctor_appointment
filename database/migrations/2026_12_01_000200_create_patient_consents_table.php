@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('purpose', 20)->nullable()->comment('appointment | care | billing | marketing');
             $table->boolean('is_granted')->comment('false = the patient said no or withdrew');
             $table->string('disclosure_version', 20)->nullable()->comment('the wording they agreed to (required when granted)');
-            $table->string('source', 20)->comment('staff | agent | patient_link | sms_reply | import');
+            $table->string('source', 20)->comment('staff | agent | patient_link | sms_reply | import | portal');
             $table->timestampTz('decided_at');
             $table->unsignedBigInteger('evidence_patient_message_id')->nullable()->comment('FK added once patient_messages exists');
             $table->auditColumns();
@@ -33,7 +33,7 @@ return new class extends Migration
         });
         Constraint::in('patient_consents', 'consent_type', ['sms', 'email', 'voice_calls', 'call_recording', 'ai_communication', 'privacy_notice']);
         Constraint::in('patient_consents', 'purpose', ['appointment', 'care', 'billing', 'marketing']);
-        Constraint::in('patient_consents', 'source', ['staff', 'agent', 'patient_link', 'sms_reply', 'import']);
+        Constraint::in('patient_consents', 'source', ['staff', 'agent', 'patient_link', 'sms_reply', 'import', 'portal']);
         Constraint::check('patient_consents', 'granted_has_disclosure', 'NOT is_granted OR disclosure_version IS NOT NULL');
 
         RowLevelSecurity::enable('patient_consents');
