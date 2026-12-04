@@ -138,6 +138,28 @@ class InstallDefaultConstants
                 'other' => 'Other',
             ],
         ],
+        // what a session is billed as (CPT): the code is the value, the name is the clinic's own short words
+        'procedure_codes' => [
+            'name' => 'Procedure codes (CPT)',
+            'values' => [
+                '90791' => 'Diagnostic evaluation (intake)',
+                '90832' => 'Psychotherapy, 16-37 min',
+                '90834' => 'Psychotherapy, 38-52 min',
+                '90837' => 'Psychotherapy, 53 min or more',
+                '90846' => 'Family or couples therapy, without the client',
+                '90847' => 'Family or couples therapy, with the client',
+                '90853' => 'Group therapy',
+                '90839' => 'Crisis psychotherapy, first 60 min',
+                '90840' => 'Crisis psychotherapy, each added 30 min',
+                '99202' => 'New patient office visit, low',
+                '99203' => 'New patient office visit, moderate',
+                '99204' => 'New patient office visit, high',
+                '99212' => 'Established patient office visit, straightforward',
+                '99213' => 'Established patient office visit, low',
+                '99214' => 'Established patient office visit, moderate',
+                '99215' => 'Established patient office visit, high',
+            ],
+        ],
     ];
 
     public function handle(Organization $organization): void

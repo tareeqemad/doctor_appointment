@@ -46,7 +46,7 @@ class RowLevelSecurity
 
     /**
      * Clinical records: rows of the current organization that the acting user may read for their
-     * specialty (clinical_pkg.can_see_specialty: a sensitive specialty is for its own clinicians only).
+     * specialty (clinical_pkg.visible_specialties: a sensitive specialty is for its own clinicians only).
      * The table carries specialty_id, filled by the database from the visit.
      */
     public static function clinical(string $table): void

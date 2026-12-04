@@ -28,6 +28,7 @@
     border-radius: 99px;
     background: var(--provider-color, var(--default-border));
 }
+.type-no-fee { color: rgb(var(--warning-rgb)); }   /* its sessions can't say what a client owes */
 .provider-stack {
     display: inline-flex;
     vertical-align: middle;

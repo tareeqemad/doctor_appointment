@@ -50,6 +50,8 @@ class AppointmentTypeRequest extends FormRequest
             'can_agent_book' => ['boolean'],
             'can_patient_book' => ['boolean'],
             'has_new_patient_forms' => ['boolean'],
+            'procedure_code' => ['nullable', Rule::in(constant_codes('procedure_codes'))],
+            'fee' => ['nullable', 'numeric', 'min:0', 'max:99999'],   // dollars, as typed
             'is_active' => ['boolean'],
             'providers' => ['array'],
             'providers.*' => ['string', Rule::exists('providers', 'ulid')->where('organization_id', tenant_id())],
@@ -89,7 +91,8 @@ class AppointmentTypeRequest extends FormRequest
         $flags = ['is_referral_required', 'is_prior_auth_required', 'can_agent_book', 'can_patient_book', 'has_new_patient_forms', 'is_active'];
 
         return [
-            ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours', 'approve_waiting', 'specialty']),
+            ...$this->safe()->except([...$flags, 'providers', 'min_notice_hours', 'approve_waiting', 'specialty', 'fee']),
+            'fee_cents' => $this->filled('fee') ? to_cents($this->input('fee')) : null,
             // a clinic with one specialty never names it: the database gives the type that one
             ...$this->filled('specialty') ? ['specialty_id' => Specialty::idFor($this->input('specialty'))] : [],
             ...collect($flags)->mapWithKeys(fn (string $flag) => [$flag => $this->boolean($flag, in_array($flag, ['can_agent_book', 'has_new_patient_forms', 'is_active'], true))])->all(),

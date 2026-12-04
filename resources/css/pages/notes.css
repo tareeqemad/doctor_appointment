@@ -214,3 +214,16 @@
     font-size: 0.72rem;
     font-weight: 600;
 }
+
+/* What the session is billed as, beside its note */
+.note-billing { display: grid; gap: 0.4rem; margin: 0; }
+.note-billing + .note-billing { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--default-border); }
+.note-billing-label { font-weight: 600; font-size: 0.85rem; }
+.note-billing dd { margin: 0 0 0.4rem; }
+.note-billing .btn, .note-billing .plain-link { justify-self: start; }
+.note-billing .btn { margin-top: 0.3rem; }
+.note-billing-diagnoses { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; font-size: 0.875rem; }
+.note-billing-diagnoses li { display: flex; gap: 0.5rem; align-items: baseline; }
+.note-billing-diagnoses .constant-code { flex: none; min-width: 3.9rem; text-align: center; }
+.note-billing-diagnoses .is-primary .constant-code { border-color: rgba(var(--primary-rgb), 0.45); color: rgb(var(--primary-rgb)); }
+.note-billing-missing { margin: 0; color: rgb(var(--warning-rgb)); font-size: 0.875rem; }

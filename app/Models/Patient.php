@@ -284,6 +284,12 @@ class Patient extends Model
         return $this->paymentCustomers()->whereNotNull('external_payment_method_id')->latest('synced_at')->first();
     }
 
+    /** @return HasMany<PatientDiagnosis, $this> current and resolved; only the specialty's clinicians read them */
+    public function diagnoses(): HasMany
+    {
+        return $this->hasMany(PatientDiagnosis::class);
+    }
+
     /** @return HasMany<PatientPayment, $this> */
     public function payments(): HasMany
     {

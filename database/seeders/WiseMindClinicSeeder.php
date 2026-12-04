@@ -123,6 +123,19 @@ class WiseMindClinicSeeder extends Seeder
         return [$user, "{$email} / {$password}".(env('WISE_MIND_PASSWORD') ? '' : ' (temporary: they choose their own at first sign-in)')];
     }
 
+    /**
+     * What each type is billed as. The fees are the practice's own to enter (Settings, Visit types); only the
+     * free consultation's is known. An intensive, a short check-in and coaching have no code of their own here.
+     *
+     * @var array<string, array{procedure_code?: string, fee_cents?: int}>
+     */
+    public const BILLING = [
+        'CONSULT' => ['fee_cents' => 0],
+        'INTAKE' => ['procedure_code' => '90791'],
+        'THERAPY' => ['procedure_code' => '90837'],
+        'COUPLES' => ['procedure_code' => '90847'],
+    ];
+
     /** @return array<string, AppointmentType> by code */
     private function visitTypes(Organization $clinic, Provider $danielle, Provider $elijah): array
     {
@@ -144,6 +157,7 @@ class WiseMindClinicSeeder extends Seeder
                 'name' => $name, 'code' => $code, 'category' => $category, 'default_duration_minutes' => $minutes,
                 'allowed_visit_mode' => AllowedVisitMode::Telehealth, 'can_patient_book' => $online, 'can_agent_book' => $pulse, 'approval_policy' => $approval, 'audience' => $audience,
                 'has_new_patient_forms' => $code !== 'CONSULT',   // a free consultation comes before they are a client: no intake forms yet
+                ...self::BILLING[$code] ?? [],
             ]);
             $type->providers()->attach(collect($who)->mapWithKeys(fn (Provider $p) => [$p->id => ['organization_id' => $clinic->id]]));
 

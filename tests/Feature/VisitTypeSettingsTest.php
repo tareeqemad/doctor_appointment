@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\ApprovalPolicy;
 use App\Enums\TypeAudience;
 use App\Models\Appointment;
@@ -77,6 +78,20 @@ class VisitTypeSettingsTest extends TestCase
         $this->assertEquals([$provider->id], $type->providers()->pluck('providers.id')->all());
     }
 
+    public function test_a_type_is_billed_as_a_code_from_the_clinics_list_at_its_fee(): void
+    {
+        (new InstallDefaultConstants)->handle($this->clinic);
+
+        $this->post('/settings/visit-types', $this->validType(['procedure_code' => '99999', 'fee' => -5]))->assertSessionHasErrors(['procedure_code', 'fee']);
+        $this->post('/settings/visit-types', $this->validType(['procedure_code' => '90791', 'fee' => '180.50']))->assertSessionHasNoErrors();
+
+        $type = AppointmentType::firstWhere('code', 'NP-60');
+        $this->assertSame(['90791', 18050], [$type->procedure_code, $type->fee_cents]);
+        $this->get('/settings/visit-types')->assertInertia(fn (Assert $page) => $page
+            ->where('types.data.0.fee_label', '$180.50')
+            ->where('procedureCodes.0', ['value' => '90791', 'label' => 'Diagnostic evaluation (intake)']));
+    }
+
     public function test_codes_are_unique_in_a_clinic_and_providers_must_be_its_own(): void
     {
         AppointmentType::factory()->for($this->clinic)->create(['code' => 'NP-60']);
@@ -84,6 +99,19 @@ class VisitTypeSettingsTest extends TestCase
 
         $this->post('/settings/visit-types', $this->validType(['providers' => [$theirs->ulid], 'default_duration_minutes' => 0]))
             ->assertSessionHasErrors(['code', 'providers.0', 'default_duration_minutes']);
+    }
+
+    public function test_a_fee_set_later_reaches_the_sessions_that_have_none_yet(): void
+    {
+        (new InstallDefaultConstants)->handle($this->clinic);
+        $type = AppointmentType::factory()->for($this->clinic)->create(['code' => 'FU']);
+        $before = Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id]);
+        $changed = Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id, 'procedure_code' => '90834', 'fee_cents' => 12000]);   // its provider said so
+
+        $this->put('/settings/visit-types/FU', $this->validType(['code' => 'FU', 'procedure_code' => '90837', 'fee' => 150]))->assertSessionHasNoErrors();
+
+        $this->assertSame(['90837', 15000], [$before->fresh()->procedure_code, $before->fresh()->fee_cents]);
+        $this->assertSame(['90834', 12000], [$changed->fresh()->procedure_code, $changed->fresh()->fee_cents]);
     }
 
     public function test_editing_retires_a_type_and_changes_who_offers_it(): void

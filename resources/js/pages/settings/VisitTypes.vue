@@ -27,6 +27,7 @@ const props = defineProps({
     approvalPolicies: Array,
     colors: Array,
     providers: Array,
+    procedureCodes: Array, // the clinic's procedure_codes list (CPT): what a type is billed as
     figures: Array,
 });
 
@@ -68,6 +69,8 @@ const toForm = (type = {}) => ({
     can_agent_book: type.can_agent_book ?? true,
     can_patient_book: type.can_patient_book ?? false,
     has_new_patient_forms: type.has_new_patient_forms ?? true,
+    procedure_code: type.procedure_code ?? '',
+    fee: type.fee ?? '',
     is_active: type.is_active ?? true,
     providers: type.providers?.map((p) => p.ulid) ?? props.providers.map((p) => p.value),
 });
@@ -91,6 +94,8 @@ const save = () => {
     const data = (d) => ({
         ...d,
         recall_interval_days: d.recall_interval_days || null,
+        procedure_code: d.procedure_code || null,
+        fee: d.fee === '' ? null : d.fee,
     });
     isNew.value ? form.transform(data).post('/settings/visit-types', options) : form.transform(data).put(`/settings/visit-types/${editing.value.code}`, options);
 };
@@ -143,7 +148,7 @@ const save = () => {
                 row-key="code"
                 :total="total"
                 :noun="w(':visit type')"
-                :columns="[w(':Visit type'), { label: 'Length', numeric: true }, 'How', 'Providers', 'Booking', 'Status']"
+                :columns="[w(':Visit type'), { label: 'Length', numeric: true }, 'Billed as', 'How', 'Providers', 'Booking', 'Status']"
                 :filtered="hasFilters"
                 empty-icon="ti ti-calendar-plus"
                 :empty-message="w('No :visit types yet. Add the first one with New :visit type.')"
@@ -168,6 +173,11 @@ const save = () => {
                         <span v-if="row.buffer_before_minutes || row.buffer_after_minutes" class="cell-sub"
                             >+{{ row.buffer_before_minutes + row.buffer_after_minutes }} buffer</span
                         >
+                    </td>
+                    <td class="text-nowrap">
+                        <code v-if="row.procedure_code" class="constant-code">{{ row.procedure_code }}</code>
+                        <span v-else class="text-muted">No code</span>
+                        <span class="cell-sub" :class="{ 'type-no-fee': !row.fee_label }">{{ row.fee_label ?? 'No fee yet' }}</span>
                     </td>
                     <td>{{ row.allowed_visit_mode_label }}</td>
                     <td>
@@ -342,6 +352,18 @@ const save = () => {
                         }"
                         placeholder="e.g. 365 for a yearly physical"
                     />
+                </FilterField>
+
+                <h3 class="form-section-title">Billing</h3>
+                <FilterField label="Billed as (CPT, optional)" for="typeProcedure" :error="form.errors.procedure_code">
+                    <select id="typeProcedure" v-model="form.procedure_code" class="form-select" :class="{ 'is-invalid': form.errors.procedure_code }">
+                        <option value="">Not set</option>
+                        <option v-for="code in procedureCodes" :key="code.value" :value="code.value">{{ code.value }} · {{ code.label }}</option>
+                    </select>
+                </FilterField>
+                <FilterField label="Fee (USD, optional)" for="typeFee" :error="form.errors.fee">
+                    <input id="typeFee" v-model="form.fee" type="number" min="0" max="99999" step="0.01" inputmode="decimal" class="form-control" :class="{ 'is-invalid': form.errors.fee }" placeholder="150.00" />
+                    <small class="form-note">{{ w(":Visits booked before a fee is set take it when you save.") }}</small>
                 </FilterField>
 
                 <h3 class="form-section-title">Who offers it</h3>

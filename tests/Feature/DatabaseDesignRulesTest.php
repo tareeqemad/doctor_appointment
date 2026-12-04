@@ -29,7 +29,7 @@ class DatabaseDesignRulesTest extends TestCase
     ];
 
     /** Clinical records: who may read them follows their specialty (RowLevelSecurity::clinical). */
-    private const CLINICAL_TABLES = ['progress_notes', 'progress_note_addenda'];
+    private const CLINICAL_TABLES = ['progress_notes', 'progress_note_addenda', 'patient_diagnoses'];
 
     /** Tables whose ids are kept as plain values: the audit trail outlives the rows it describes. */
     private const TABLES_WITHOUT_FOREIGN_KEYS = ['audit_logs'];
@@ -135,10 +135,10 @@ class DatabaseDesignRulesTest extends TestCase
         foreach (self::CLINICAL_TABLES as $table) {
             $this->assertTrue(Schema::hasColumn($table, 'specialty_id'), "{$table} carries its specialty.");
             $this->assertSame(1, (int) $policies[$table]->policies, "{$table} has one policy: RowLevelSecurity::clinical().");
-            $this->assertStringContainsString('can_see_specialty(specialty_id)', $policies[$table]->rules, "{$table}: RowLevelSecurity::clinical().");
+            $this->assertStringContainsString('clinical_pkg.visible_specialties()', $policies[$table]->rules, "{$table}: RowLevelSecurity::clinical().");
         }
 
-        $clinicalElsewhere = $policies->filter(fn (object $policy) => str_contains($policy->rules, 'can_see_specialty'))->keys()->diff(self::CLINICAL_TABLES)->values()->all();
+        $clinicalElsewhere = $policies->filter(fn (object $policy) => str_contains($policy->rules, 'visible_specialties'))->keys()->diff(self::CLINICAL_TABLES)->values()->all();
         $this->assertSame([], $clinicalElsewhere, 'A new clinical table: add it to CLINICAL_TABLES.');
     }
 

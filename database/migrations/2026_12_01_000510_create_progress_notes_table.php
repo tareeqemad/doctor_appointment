@@ -73,20 +73,22 @@ return new class extends Migration
         DB::statement('CREATE TRIGGER progress_notes_signed_is_final BEFORE UPDATE OR DELETE ON progress_notes FOR EACH ROW EXECUTE FUNCTION clinical_pkg.progress_notes_signed_is_final()');
 
         // Who may read a clinical record: anyone in the clinic for most specialties; for a sensitive one
-        // (behavioral health), only the clinic's providers who practise it. The policy of every clinical table.
+        // (behavioral health), only the clinic's providers who practise it. The policy of every clinical
+        // table asks it once per query (a sub-select), not once per row: a chart, a search or a count over
+        // years of records costs one look-up, however many rows it reads.
         DB::statement(<<<'SQL'
-            CREATE OR REPLACE FUNCTION clinical_pkg.can_see_specialty(p_specialty_id bigint) RETURNS boolean
+            CREATE OR REPLACE FUNCTION clinical_pkg.visible_specialties() RETURNS bigint[]
             LANGUAGE sql STABLE SET search_path = public AS $$
-                SELECT NOT specialty.is_sensitive OR EXISTS (
+                SELECT coalesce(array_agg(specialty.id), '{}') FROM specialties specialty
+                WHERE NOT specialty.is_sensitive OR EXISTS (
                     SELECT FROM provider_specialties practised
                     JOIN providers provider ON provider.organization_id = practised.organization_id AND provider.id = practised.provider_id
-                    WHERE practised.organization_id = core_pkg.current_organization_id() AND practised.specialty_id = p_specialty_id
+                    WHERE practised.organization_id = core_pkg.current_organization_id() AND practised.specialty_id = specialty.id
                       AND provider.user_id = core_pkg.current_user_id() AND provider.is_active
                 )
-                FROM specialties specialty WHERE specialty.id = p_specialty_id
             $$
         SQL);
-        DB::statement("COMMENT ON FUNCTION clinical_pkg.can_see_specialty IS 'Whether the acting user may read clinical records of a specialty: anyone in the clinic, or for a sensitive specialty only its active providers. Used by every clinical policy.'");
+        DB::statement("COMMENT ON FUNCTION clinical_pkg.visible_specialties IS 'The specialties whose clinical records the acting user may read: every one that is not sensitive, and a sensitive one only for its active providers. Used by every clinical policy, once per query.'");
 
         // A clinical record takes its specialty from where it comes from: a note from its visit's type,
         // an addendum from its note. Whatever the code sends is replaced.
@@ -129,7 +131,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::statement('DROP FUNCTION IF EXISTS clinical_pkg.can_see_specialty(bigint) CASCADE');
+        DB::statement('DROP FUNCTION IF EXISTS clinical_pkg.visible_specialties() CASCADE');
         Schema::dropIfExists('progress_notes');
         DB::statement('DROP FUNCTION IF EXISTS clinical_pkg.progress_notes_signed_is_final()');
     }

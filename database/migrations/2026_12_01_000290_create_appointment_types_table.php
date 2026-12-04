@@ -34,6 +34,8 @@ return new class extends Migration
             $table->boolean('can_agent_book')->default(true);
             $table->boolean('can_patient_book')->default(false)->comment('offered on the clinic\'s online booking page');
             $table->boolean('has_new_patient_forms')->default(true)->comment('a new client booked for it gets the forms marked for new clients (off: a free consultation, before they are a client)');
+            $table->string('procedure_code', 10)->nullable()->comment('billed as by default: a CPT code from the clinic procedure_codes list (90837); each session keeps its own copy');
+            $table->integer('fee_cents')->nullable()->comment('the full fee for one session, US cents; each session keeps its own copy');
             $table->boolean('is_active')->default(true);
             $table->auditColumns();
 
@@ -51,6 +53,7 @@ return new class extends Migration
         Constraint::check('appointment_types', 'online_for_one', "audience = 'individual' OR NOT can_patient_book");
         Constraint::check('appointment_types', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
         Constraint::check('appointment_types', 'positive_duration', 'default_duration_minutes > 0');
+        Constraint::check('appointment_types', 'valid_fee', 'fee_cents IS NULL OR fee_cents >= 0');
         Constraint::check('appointment_types', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');
         Constraint::check('appointment_types', 'valid_window', 'min_notice_minutes >= 0 AND max_days_ahead > 0');
 
