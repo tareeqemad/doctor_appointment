@@ -16,7 +16,7 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->ulid('ulid')->unique();
-            $table->string('task_type', 30)->comment('agent_handoff | booking_approval | callback | waitlist_offer | follow_up_outreach | import_review …');
+            $table->string('task_type', 30)->comment('agent_handoff | booking_approval | callback | waitlist_offer | follow_up_outreach | import_review | portal_intake …');
             // covered by the queue index below
             $table->tenantForeignId('work_queue_id', 'work_queues', index: false)->nullable();
             $table->foreignId('assigned_to_user_id')->nullable()->constrained('users')->restrictOnDelete();
@@ -57,7 +57,7 @@ return new class extends Migration
         DB::statement("CREATE INDEX tasks_open_approvals ON tasks (organization_id, due_at) WHERE task_type = 'booking_approval' AND status IN ('open', 'claimed', 'waiting')");
         // Approvals → "Approved by rules": decided approvals, the latest first.
         DB::statement("CREATE INDEX tasks_decided_approvals ON tasks (organization_id, completed_at) WHERE task_type = 'booking_approval' AND status = 'done'");
-        Constraint::in('tasks', 'task_type', ['agent_handoff', 'booking_approval', 'callback', 'waitlist_offer', 'follow_up_outreach', 'import_review']);
+        Constraint::in('tasks', 'task_type', ['agent_handoff', 'booking_approval', 'callback', 'waitlist_offer', 'follow_up_outreach', 'import_review', 'portal_intake']);
         Constraint::in('tasks', 'status', ['open', 'claimed', 'waiting', 'done', 'cancelled']);
         Constraint::in('tasks', 'priority', ['stat', 'high', 'normal', 'low']);
         Constraint::in('tasks', 'created_by_type', ['staff', 'agent', 'patient_link', 'system']);

@@ -23,6 +23,10 @@ final class LinkStepUp
     /** @return string|null why it didn't open (null: it did) */
     public static function attempt(Request $request, PatientAccessToken $link, string $dateOfBirth): ?string
     {
+        // a chart without a date of birth has nothing to check against: never opened by a guess (the portal is their way in)
+        if ($link->patient->date_of_birth === null) {
+            return 'This link can’t open yet: ask the clinic to invite you to its client portal.';
+        }
         if ($link->patient->date_of_birth->toDateString() === $dateOfBirth) {
             $request->session()->put(self::key($link), true);
             $link->forceFill(['stepped_up_at' => now()])->save();

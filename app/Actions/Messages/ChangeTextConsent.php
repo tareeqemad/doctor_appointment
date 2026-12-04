@@ -59,8 +59,8 @@ class ChangeTextConsent
 
     public const STAFF_DISCLOSURE_VERSION = 'sms-staff-2026-12';
 
-    /** A client told staff they agree to texts on this number, or no longer do: kept with who recorded it and when. */
-    public function byStaff(PatientPhone $phone, bool $takesTexts): void
+    /** A client told staff they agree to texts on this number, or no longer do (or said so themselves, on the portal): kept with who recorded it and when. */
+    public function byStaff(PatientPhone $phone, bool $takesTexts, ConsentSource $source = ConsentSource::Staff): void
     {
         $phone->update(['can_receive_sms' => $takesTexts]);
         $phone->patient->consents()->create([
@@ -68,7 +68,7 @@ class ChangeTextConsent
             'purpose' => ConsentPurpose::Appointment,
             'is_granted' => $takesTexts,
             'disclosure_version' => $takesTexts ? self::STAFF_DISCLOSURE_VERSION : null,
-            'source' => ConsentSource::Staff,
+            'source' => $source,
             'decided_at' => now(),
         ]);
     }

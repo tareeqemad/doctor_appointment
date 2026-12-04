@@ -77,6 +77,10 @@ class AppServiceProvider extends ServiceProvider
         'mailbox-connect' => 10,   // each signs in to the clinic's mail server: never so often it locks the mailbox
         'note-drafts' => 10,   // a model call each
         'sms-webhook' => 600,   // a provider posts from a few addresses, for every clinic
+        'portal-invite' => 30,   // an invitation opened and accepted
+        'portal-code' => 5,   // codes emailed (each is an email; SendPortalCode also limits per account)
+        'portal-code-check' => 10,   // codes typed (CheckPortalCode also limits each code's tries)
+        'portal' => 120,   // a signed-in client's pages and saves
     ];
 
     /** Commands besides migrate* that build or fill the schema, so they run as its owner. */
@@ -90,8 +94,9 @@ class AppServiceProvider extends ServiceProvider
         URL::defaults(['people' => PeopleTerm::Patient->path()]);
 
         // The database knows who is acting (core_pkg.current_user_id) and stamps authors from it.
-        Event::listen(Authenticated::class, fn (Authenticated $event) => CorePkg::actAs((int) $event->user->getAuthIdentifier()));
-        Event::listen(Logout::class, fn () => CorePkg::actAs(null));
+        // Only staff are users: a client in the portal (guard portal) acts as nobody, and the audit trail names their account.
+        Event::listen(Authenticated::class, fn (Authenticated $event) => $event->user instanceof User ? CorePkg::actAs((int) $event->user->getAuthIdentifier()) : null);
+        Event::listen(Logout::class, fn (Logout $event) => $event->user instanceof User ? CorePkg::actAs(null) : null);
 
         // The app works as its runtime login (RLS applies); building the schema and seeding it is the owner's
         // job, so those commands switch to the migrator connection (config/database.php).
@@ -211,6 +216,9 @@ class AppServiceProvider extends ServiceProvider
             'patient' => Models\Patient::class,
             'patient_duplicate_dismissal' => Models\PatientDuplicateDismissal::class,
             'patient_access_token' => Models\PatientAccessToken::class,
+            'patient_access_grant' => Models\PatientAccessGrant::class,
+            'patient_account' => Models\PatientAccount::class,
+            'patient_account_code' => Models\PatientAccountCode::class,
             'patient_address' => Models\PatientAddress::class,
             'patient_consent' => Models\PatientConsent::class,
             'progress_note' => Models\ProgressNote::class,

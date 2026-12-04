@@ -60,9 +60,9 @@ class PatientForm extends Model
      *
      * @param  Builder<self>  $query
      */
-    public function scopeToFillIn(Builder $query, PatientAccessToken $link, string $ulid): void
+    public function scopeToFillIn(Builder $query, int $patientId, string $ulid): void
     {
-        $query->with('version', 'template')->where('ulid', $ulid)->where('patient_id', $link->patient_id)->open();
+        $query->with('version', 'template')->where('ulid', $ulid)->where('patient_id', $patientId)->open();
     }
 
     /** @param  Builder<self>  $query */

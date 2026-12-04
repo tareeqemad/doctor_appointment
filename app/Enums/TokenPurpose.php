@@ -10,4 +10,5 @@ enum TokenPurpose: string
     case Intake = 'intake';
     case CheckIn = 'check_in';
     case FollowUpBooking = 'follow_up_booking';
+    case PortalInvite = 'portal_invite';
 }

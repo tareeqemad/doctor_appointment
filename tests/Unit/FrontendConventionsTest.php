@@ -33,13 +33,13 @@ class FrontendConventionsTest extends TestCase
         $this->assertSame([], $this->filesContaining('/<(Card|Modal)\b[^>]*\bsubtitle=/s'), 'Card and modal headers carry only the title (and actions).');
     }
 
-    /** SettingsLayout is AppPage with the Settings menu around it. */
+    /** SettingsLayout is AppPage with the Settings menu around it; PortalShell is GuestShell with the client portal's bar. */
     public function test_every_page_starts_with_app_page_or_the_guest_shell(): void
     {
         $pages = (new Finder)->files()->in(dirname(__DIR__, 2).'/resources/js/pages')->name('*.vue');
 
         $without = collect(iterator_to_array($pages))
-            ->reject(fn ($file) => preg_match('/<(AppPage|GuestShell|SettingsLayout)\b/', $file->getContents()))
+            ->reject(fn ($file) => preg_match('/<(AppPage|GuestShell|SettingsLayout|PortalShell)\b/', $file->getContents()))
             ->map(fn ($file) => $file->getRelativePathname())
             ->values()
             ->all();

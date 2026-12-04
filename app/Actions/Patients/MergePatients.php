@@ -25,7 +25,7 @@ class MergePatients
     /** Moved to the chart kept. */
     public const MOVES = [
         'agent_conversations', 'appointment_attendees', 'appointment_series', 'appointments', 'patient_group_members', 'patient_payments', 'follow_up_requests', 'patient_forms', 'identity_verifications',
-        'insurance_policies', 'patient_access_tokens', 'patient_addresses', 'patient_contacts', 'patient_documents', 'patient_emails',
+        'insurance_policies', 'patient_access_grants', 'patient_access_tokens', 'patient_addresses', 'patient_contacts', 'patient_documents', 'patient_emails',
         'patient_identifiers', 'patient_phones', 'payment_customers', 'tasks', 'verification_codes', 'waitlist_entries',
     ];
 
@@ -69,6 +69,12 @@ class MergePatients
      */
     private function resolveClashes(Patient $keep, Patient $duplicate): void
     {
+        // one way into the portal per chart: the kept chart's stays, the duplicate's is turned off
+        if (DB::table('patient_access_grants')->where('patient_id', $keep->id)->where('relationship', 'self')->where('status', '<>', 'revoked')->exists()) {
+            DB::table('patient_access_grants')->where('patient_id', $duplicate->id)->where('status', '<>', 'revoked')
+                ->update(['status' => 'revoked', 'revoked_at' => now()]);
+        }
+
         DB::table('patient_phones')->where('patient_id', $duplicate->id)
             ->whereIn('number_hash', DB::table('patient_phones')->where('patient_id', $keep->id)->select('number_hash'))
             ->delete();

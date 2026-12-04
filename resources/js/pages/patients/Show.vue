@@ -9,6 +9,7 @@ import ChartContact from '@/components/patients/ChartContact.vue';
 import ChartForms from '@/components/patients/ChartForms.vue';
 import ChartNotes from '@/components/patients/ChartNotes.vue';
 import ChartPayments from '@/components/patients/ChartPayments.vue';
+import ChartPortal from '@/components/patients/ChartPortal.vue';
 import ChartSessions from '@/components/patients/ChartSessions.vue';
 import ClientDetailsModal from '@/components/patients/ClientDetailsModal.vue';
 import { useWords } from '@/composables/useWords';
@@ -28,6 +29,7 @@ const props = defineProps({
     consents: Array,
     tasks: Array,
     forms: Array,
+    portal: Object, // their way into the client portal (null where the clinic hasn't it)
     groups: Array,
     texts: Array,
     payments: Object,
@@ -50,8 +52,8 @@ const identity = computed(() =>
     [
         props.patient.preferred_name && `Goes by ${props.patient.preferred_name}`,
         props.patient.pronouns,
-        `Age ${props.patient.age} · born ${props.patient.born}`,
-        props.patient.gender ?? props.patient.sex,
+        props.patient.born ? `Age ${props.patient.age} · born ${props.patient.born}` : 'Date of birth not given yet',
+        props.patient.gender ?? (props.patient.born ? props.patient.sex : null), // "Unknown" until a client invited with a name and an email says
         props.patient.provider ? `with ${props.patient.provider}` : 'No provider yet',
         showMrn() && props.patient.mrn,
     ]
@@ -140,6 +142,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
                     :referral-sources="referralSources"
                 />
                 <SeenTogether v-if="groups" :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
+                <ChartPortal v-if="portal" :patient="patient" :portal="portal" :can-edit="canEdit" />
                 <ChartForms :patient="patient" :forms="forms" :templates="formTemplates" :can-edit="canEdit" :can-read="canReadForms" />
                 <ChartPayments v-if="payments" :patient="patient" :payments="payments" />
             </aside>

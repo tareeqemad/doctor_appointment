@@ -10,6 +10,7 @@ use App\Enums\Attendance;
 use App\Enums\Channel;
 use App\Enums\Direction;
 use App\Enums\Feature;
+use App\Enums\GrantStatus;
 use App\Enums\MessageAuthor;
 use App\Enums\MessagePrivacy;
 use App\Enums\MessageStatus;
@@ -25,6 +26,7 @@ use App\Models\Organization;
 use App\Models\OrganizationPaymentAccount;
 use App\Models\OrganizationSettings;
 use App\Models\Patient;
+use App\Models\PatientAccessGrant;
 use App\Models\PatientConsent;
 use App\Models\PatientContact;
 use App\Models\PatientEmail;
@@ -38,6 +40,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\SmsService;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 
@@ -86,6 +89,8 @@ final class PatientChart
             'consents' => $this->consents(),
             'tasks' => $this->tasks(),
             'forms' => $this->forms(),
+            // the client portal: their way in (invited, in use, turned off), where the clinic has it
+            'portal' => fn () => clinic_has(Feature::ClientPortal) ? $this->portal() : null,
             // couples and families: only where the clinic's specialty sees people together
             'groups' => fn () => clinic_has(Feature::SeeingTogether) ? $this->groups() : null,
             'texts' => $this->messages(),
@@ -123,7 +128,7 @@ final class PatientChart
             'name' => $chart->full_name,
             'mrn' => $chart->mrn,
             'age' => $chart->age,
-            'born' => $chart->date_of_birth->format('m/d/Y'),
+            'born' => $chart->date_of_birth?->format('m/d/Y'),
             'sex' => $chart->sex_at_birth->label(),
             'gender' => constant_name('gender_identities', $chart->gender_identity),
             'preferred_name' => $chart->preferred_name,
@@ -337,6 +342,27 @@ final class PatientChart
                 'is_open' => $form->status->isOpen(),
                 'when' => ($form->completed_at ?? $form->created_at)->setTimezone($this->timezone)->format('M j, Y'),
             ]);
+    }
+
+    /**
+     * Their way into the client portal: the latest grant (a live one, or the last turned off), the address
+     * an invitation goes to, and whether they still owe their details (invited with only a name and an email).
+     *
+     * @return array{status: array<string, string>|null, email: string|null, invited: string|null, since: string|null, off: string|null, needs_details: bool}
+     */
+    private function portal(): array
+    {
+        $grant = PatientAccessGrant::where('patient_id', $this->chart->id)->with('email')->orderByRaw("status = 'revoked'")->latest('id')->first();
+        $day = fn (?CarbonInterface $at) => $at?->copy()->setTimezone($this->timezone)->format('M j, Y');
+
+        return [
+            'status' => $grant ? badge($grant->status) : null,
+            'email' => $grant && $grant->status !== GrantStatus::Revoked ? $grant->email?->email : $this->chart->emails->sortByDesc('is_primary')->first()?->email,
+            'invited' => $day($grant?->invited_at),
+            'since' => $day($grant?->accepted_at),
+            'off' => $day($grant?->revoked_at),
+            'needs_details' => $this->chart->date_of_birth === null,
+        ];
     }
 
     /** @return Collection<int, array<string, mixed>> the couples and families they're seen in */

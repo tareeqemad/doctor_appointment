@@ -11,6 +11,7 @@ use App\Http\Middleware\ResolveApiClient;
 use App\Http\Middleware\ResolveBookingClinic;
 use App\Http\Middleware\ResolveOrganization;
 use App\Http\Middleware\ResolvePatientLink;
+use App\Http\Middleware\ResolvePortalClinic;
 use App\Http\Middleware\ResolveSmsClinic;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\UseClinicPeopleWord;
@@ -26,6 +27,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -48,12 +50,19 @@ return Application::configure(basePath: dirname(__DIR__))
             'unlocked' => EnsureScreenUnlocked::class,
             'feature' => EnsureFeature::class,
             'people' => UseClinicPeopleWord::class,
+            'portal' => ResolvePortalClinic::class,
         ]);
+
+        // A client who isn't signed in goes to the portal's own sign-in, never the staff one.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('portal', 'portal/*') ? route('portal.login') : route('login'));
+        // signed in already: the portal's sign-in goes to the portal's home, the staff one to the dashboard (Laravel's default)
+        $middleware->redirectUsersTo(fn (Request $request) => $request->is('portal', 'portal/*') ? route('portal.home') : (Route::has('dashboard') ? route('dashboard') : '/'));
 
         // The clinic (or, in the platform console, the platform connection) must be known before
         // route-model binding and permission checks run.
         $middleware->appendToPriorityList(AuthenticatesRequests::class, ResolveOrganization::class);
         $middleware->appendToPriorityList(AuthenticatesRequests::class, EnsurePlatformStaff::class);
+        $middleware->appendToPriorityList(AuthenticatesRequests::class, ResolvePortalClinic::class);
         // the clinic's word for its people (its addresses): known once the clinic is
         $middleware->appendToPriorityList(ResolveOrganization::class, UseClinicPeopleWord::class);
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveApiClient::class);

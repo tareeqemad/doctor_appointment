@@ -29,7 +29,7 @@ class PatientResource extends JsonResource
             'full_name' => $this->full_name,
             'initials' => $this->initials,
             'mrn' => $this->mrn,
-            'date_of_birth' => $this->date_of_birth->format('m/d/Y'),
+            'date_of_birth' => $this->date_of_birth?->format('m/d/Y'),
             'age' => $this->age,
             'phone' => $this->primaryPhone?->formatted,
             'status' => badge($this->status),

@@ -94,7 +94,9 @@ if (! function_exists('patient_id_line')) {
     /** What tells two people of the same name apart on a screen: "DOB 03/12/1990 · MRN-123", the MRN only when the clinic shows it. */
     function patient_id_line(Patient $patient): string
     {
-        return "DOB {$patient->date_of_birth->format('m/d/Y')}".(app('clinic.display')['showMrn'] ? " · MRN {$patient->mrn}" : '');
+        $born = $patient->date_of_birth?->format('m/d/Y') ?? 'not given yet';
+
+        return "DOB {$born}".(app('clinic.display')['showMrn'] ? " · MRN {$patient->mrn}" : '');
     }
 }
 

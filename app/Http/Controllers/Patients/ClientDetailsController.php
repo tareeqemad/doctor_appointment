@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Patients;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Patients\SaveClient;
+use App\Actions\Portal\InviteToPortal;
 use App\Enums\AuditAction;
+use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Patients\SaveClientRequest;
@@ -25,20 +27,26 @@ use Illuminate\Validation\ValidationException;
 class ClientDetailsController extends Controller
 {
     /** A new client: not made while they may already have a chart, unless staff looked and said it's someone else. */
-    public function store(SaveClientRequest $request, SaveClient $save): RedirectResponse
+    public function store(SaveClientRequest $request, SaveClient $save, InviteToPortal $invite): RedirectResponse
     {
         if (! $request->boolean('confirm_new') && ($matches = $this->possibleCharts($request->validated()))->isNotEmpty()) {
-            throw ValidationException::withMessages(['confirm_new' => clinic_words('They may already have a chart: ').$matches->map(fn (Patient $chart) => "{$chart->full_name}, born {$chart->date_of_birth->format('m/d/Y')}")->join('; ').'.']);
+            throw ValidationException::withMessages(['confirm_new' => clinic_words('They may already have a chart: ').$matches->map(fn (Patient $chart) => $chart->full_name.($chart->date_of_birth ? ", born {$chart->date_of_birth->format('m/d/Y')}" : ''))->join('; ').'.']);
         }
 
         $patient = $save->handle(null, $request->validated());
+        // invited with only a name and an email: they fill in the rest themselves (the chart says so until they have)
+        $invited = $request->boolean('invite') && clinic_has(Feature::ClientPortal);
+        if ($invited) {
+            $invite->handle($patient);
+        }
+        $ready = $invited ? "{$patient->full_name}'s chart is ready, and their portal invitation is on its way." : "{$patient->full_name}'s chart is ready.";
 
         // "Create and book": straight on to their first session, with them picked
         if ($request->input('then') === 'book' && $request->user()->can(Permission::AppointmentsBook->value)) {
-            return to_route('appointments.calendar', ['view' => 'week', 'book' => $patient->ulid])->with('success', "{$patient->full_name}'s chart is ready. Pick a time for their first session.");
+            return to_route('appointments.calendar', ['view' => 'week', 'book' => $patient->ulid])->with('success', "{$ready} Pick a time for their first session.");
         }
 
-        return to_route('patients.show', $patient->ulid)->with('success', "{$patient->full_name}'s chart is ready.");
+        return to_route('patients.show', $patient->ulid)->with('success', $ready);
     }
 
     /** Changes as entered, unless someone else changed the details since the form opened: theirs aren't undone. */
@@ -67,14 +75,24 @@ class ClientDetailsController extends Controller
         return response()->json($this->possibleCharts($details)->map(fn (Patient $chart) => [
             'ulid' => $chart->ulid,
             'name' => $chart->full_name,
-            'born' => $chart->date_of_birth->format('m/d/Y'),
+            'born' => $chart->date_of_birth?->format('m/d/Y'),
             'status' => badge($chart->status),
         ]));
     }
 
-    /** @param  array<string, mixed>  $details */
+    /**
+     * The same date of birth and last name or phone; without a date of birth (invited to the portal), the same email.
+     *
+     * @param  array<string, mixed>  $details
+     */
     private function possibleCharts(array $details): Collection
     {
+        if (blank($details['date_of_birth'] ?? null)) {
+            return filled($details['email'] ?? null)
+                ? Patient::whereNull('merged_into_patient_id')->whereHas('emails', fn ($query) => $query->where('email_hash', BlindIndex::email($details['email'])))->limit(5)->get()
+                : collect();
+        }
+
         $numbers = collect($details['phones'] ?? [])->map(fn ($phone) => is_array($phone) ? ($phone['number'] ?? null) : $phone)
             ->filter(fn (?string $number) => $number !== null && strlen((string) preg_replace('/\D/', '', $number)) >= 10);
 

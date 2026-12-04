@@ -4,6 +4,7 @@ namespace App\Support\Patients;
 
 use App\Actions\Messages\ChangeEmailConsent;
 use App\Actions\Messages\ChangeTextConsent;
+use App\Enums\Feature;
 use App\Enums\MinorMessages;
 use App\Enums\Permission;
 use App\Enums\SexAtBirth;
@@ -54,9 +55,11 @@ final class ClientForm
             'states' => collect(config('ui.us_states'))->map(fn (string $name, string $code) => ['value' => $code, 'label' => $name])->values()->all(),
             'providers' => Provider::options(),
             // a therapist adding a client: theirs by default (the front desk picks)
-            'me' => auth()->user()?->provider?->ulid,
+            'me' => auth('web')->user()?->provider?->ulid,
             // "Create and book": the booking opens with the new client picked
-            'canBook' => (bool) auth()->user()?->can(Permission::AppointmentsBook->value),
+            'canBook' => (bool) auth('web')->user()?->can(Permission::AppointmentsBook->value),
+            // a new client with only a name and an email: invited to the client portal, they give the rest themselves
+            'canInvite' => clinic_has(Feature::ClientPortal),
             'pronouns' => ['she/her', 'he/him', 'they/them'],   // suggestions; they say their own
             // a client under 18: who their messages go to, as the clinic sets it for their age (the form shows it as the default)
             'minorChoices' => MinorMessages::options(),
@@ -106,7 +109,7 @@ final class ClientForm
             'last_name' => $patient->last_name,
             'preferred_name' => $patient->preferred_name ?? '',
             'pronouns' => $patient->pronouns ?? '',
-            'date_of_birth' => $patient->date_of_birth->toDateString(),
+            'date_of_birth' => $patient->date_of_birth?->toDateString(),
             'sex_at_birth' => $patient->sex_at_birth->value,
             'gender_identity' => $patient->gender_identity ?? '',
             'preferred_language' => $patient->preferred_language,
