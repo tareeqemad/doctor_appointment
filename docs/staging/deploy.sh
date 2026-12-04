@@ -14,6 +14,8 @@ BUCKET=vistora-staging-deploy-362928919816
 SQL_FILE="${1:-}"
 cd "$(git rev-parse --show-toplevel)"
 WORK=$(mktemp -d)
+# the AWS CLI is a Windows program under Git Bash: it reads C:/... paths, not /tmp/... (cygpath exists only there)
+FILES=$(command -v cygpath >/dev/null && cygpath -m "$WORK" || echo "$WORK")
 trap 'rm -rf "$WORK"' EXIT
 
 on_server() { # runs a short command on the server and prints its output
@@ -21,8 +23,8 @@ on_server() { # runs a short command on the server and prints its output
   json=$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g') # one line, JSON-escaped
   printf '{"commands":["%s"]}' "$json" > "$WORK/p.json"
   id=$(aws ssm send-command --region $REGION --instance-ids $INSTANCE --document-name AWS-RunShellScript \
-       --parameters "file://$WORK/p.json" --query Command.CommandId --output text)
-  wait_for "$id" 60 >/dev/null
+       --parameters "file://$FILES/p.json" --query Command.CommandId --output text) || return 1
+  [ "$(wait_for "$id" 60)" = "Success" ] || return 1
   aws ssm get-command-invocation --region $REGION --command-id "$id" --instance-id $INSTANCE --query StandardOutputContent --output text
 }
 wait_for() { # waits for an SSM command; prints its status
@@ -40,9 +42,12 @@ git fetch -q origin main
 RELEASE=$(git rev-parse --short origin/main)
 
 echo "== is a deploy already running?"
-if [ -n "$(on_server "pgrep -f 'deploy-code|artisan migrate' || true")" ]; then echo "Another deploy is running on the server: try later."; exit 1; fi
+RUNNING=$(on_server "pgrep -f 'deploy-code|artisan migrate' || true") || { echo "Could not ask the server: nothing done."; exit 1; }
+[ -n "$RUNNING" ] && { echo "Another deploy is running on the server: try later."; exit 1; }
 
-LIVE=$(on_server 'basename "$(readlink -f /var/www/vistora/current)" | cut -d- -f1' | tr -d '[:space:]')
+LIVE=$(on_server 'basename "$(readlink -f /var/www/vistora/current)" | cut -d- -f1') || { echo "Could not ask the server: nothing done."; exit 1; }
+LIVE=$(printf '%s' "$LIVE" | tr -d '[:space:]')
+[ -n "$LIVE" ] || { echo "The server has no live release: nothing done."; exit 1; }
 echo "== live: $LIVE, deploying main: $RELEASE"
 [ "$LIVE" = "$RELEASE" ] && { echo "main is already live."; exit 0; }
 
@@ -82,7 +87,7 @@ echo "== deploy (a few minutes)"
 printf '{"commands":["curl -fsSL \\"%s\\" -o /root/deploy-code-%s.sh && bash /root/deploy-code-%s.sh"],"executionTimeout":["1800"]}' \
   "$SCRIPT" "$RELEASE" "$RELEASE" > "$WORK/deploy.json"
 ID=$(aws ssm send-command --region $REGION --instance-ids $INSTANCE --document-name AWS-RunShellScript \
-     --comment "deploy $RELEASE" --parameters "file://$WORK/deploy.json" --timeout-seconds 1800 --query Command.CommandId --output text)
+     --comment "deploy $RELEASE" --parameters "file://$FILES/deploy.json" --timeout-seconds 1800 --query Command.CommandId --output text)
 STATUS=$(wait_for "$ID" 360)
 aws ssm get-command-invocation --region $REGION --command-id "$ID" --instance-id $INSTANCE \
   --query '[StandardOutputContent,StandardErrorContent]' --output text | grep -v 'X-Amz-'
