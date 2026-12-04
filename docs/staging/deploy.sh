@@ -14,6 +14,7 @@ BUCKET=vistora-staging-deploy-362928919816
 SQL_FILE="${1:-}"
 cd "$(git rev-parse --show-toplevel)"
 WORK=$(mktemp -d)
+WORK=$(cygpath -m "$WORK" 2>/dev/null || echo "$WORK")   # Git Bash on Windows: the AWS CLI reads file://C:/..., not /tmp/...
 # the AWS CLI is a Windows program under Git Bash: it reads C:/... paths, not /tmp/... (cygpath exists only there)
 FILES=$(command -v cygpath >/dev/null && cygpath -m "$WORK" || echo "$WORK")
 trap 'rm -rf "$WORK"' EXIT
