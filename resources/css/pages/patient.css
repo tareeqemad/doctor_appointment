@@ -353,6 +353,29 @@
 .chart-card.is-expired {
     color: rgb(var(--danger-rgb));
 }
+/* what they paid in Stripe in all, read from Stripe after the chart shows */
+.chart-stripe-total {
+    margin: 0 0 0.25rem;
+    color: var(--app-heading);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+.chart-stripe-note {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin: 0 0 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+.chart-stripe-note .is-warning,
+.chart-stripe-note.is-warning {
+    color: rgb(var(--warning-rgb));
+}
+.chart-stripe-all li {
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--default-border);
+}
 
 /* the client details form (components/patients/ClientDetailsModal) */
 .client-phones {

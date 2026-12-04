@@ -366,6 +366,7 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
             Route::get('payments', [PaymentsController::class, 'show'])->name('payments');
             Route::post('payments/connect', [PaymentsController::class, 'connect'])->name('payments.connect');
             Route::post('payments/sync', [PaymentsController::class, 'sync'])->name('payments.sync');
+            Route::post('payments/check', [PaymentsController::class, 'check'])->middleware('throttle:payments-check')->name('payments.check');
             Route::patch('payments/customers/{customer}', [PaymentsController::class, 'match'])->whereNumber('customer')->name('payments.customers.match');
             Route::delete('payments', [PaymentsController::class, 'destroy'])->name('payments.destroy');
             Route::get('email', [EmailController::class, 'show'])->name('email');

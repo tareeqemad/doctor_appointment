@@ -51,9 +51,13 @@ class OrganizationSettingsTest extends TestCase
             ->where('checklist.1.done', true)
             ->where('summaries.texts.text', 'Reminder 24 hours before each visit')
             ->where('summaries.crisis-alerts.attention', true)
+            ->where('summaries.email', ['text' => 'Email not connected', 'attention' => false])
             ->where('settingsNav.0.pages.0.url', route('settings.profile'))
-            ->where('settingsNav.5.pages.0.url', route('settings.staff.index'))
-            ->where('settingsNav.5.pages.1.url', null));   // Security: coming soon
+            ->where('settingsNav.3.key', 'pulse')   // the five places: Pulse's four pages live in one
+            ->has('settingsNav.3.pages', 4)
+            ->where('settingsNav.4.pages.0.url', route('settings.staff.index'))
+            ->where('settingsNav.4.pages.1.url', null)   // Security: coming soon
+            ->where('settingsNav.5.tools', true));
 
         $this->get('/inbox')->assertInertia(fn (Assert $page) => $page->where('settingsNav', null));   // the menu only travels with settings pages
     }

@@ -37,6 +37,7 @@ const props = defineProps({
     texts: Array,
     payments: Object,
     superbills: Object, // their superbills, for whoever sees billing
+    stripeHistory: Object, // their whole history in the clinic's Stripe (deferred: read after the chart shows)
     mergedFrom: Array,
     endedCare: Object,
     canEdit: Boolean,
@@ -150,7 +151,7 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
                 <SeenTogether v-if="groups" :patient="patient" :groups="groups" :kinds="groupKinds" :can-edit="canEdit" />
                 <ChartPortal v-if="portal" :patient="patient" :portal="portal" :can-edit="canEdit" />
                 <ChartForms :patient="patient" :forms="forms" :templates="formTemplates" :can-edit="canEdit" :can-read="canReadForms" />
-                <ChartPayments v-if="payments" :patient="patient" :payments="payments" />
+                <ChartPayments v-if="payments" :patient="patient" :payments="payments" :stripe-history="stripeHistory" />
                 <ChartSuperbills v-if="superbills" :patient="patient" :superbills="superbills" />
             </aside>
         </div>

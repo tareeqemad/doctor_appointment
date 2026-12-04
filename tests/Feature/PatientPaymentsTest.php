@@ -2,17 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Payments\WatchPayments;
 use App\Enums\PatientPaymentStatus;
+use App\Enums\StripePermission;
 use App\Models\Appointment;
-use App\Models\PatientPayment;
-use App\Models\OrganizationPaymentAccount;
 use App\Models\Organization;
+use App\Models\OrganizationPaymentAccount;
 use App\Models\Patient;
+use App\Models\PatientPayment;
 use App\Models\PaymentCustomer;
+use App\Notifications\ConnectionNeedsAttention;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -25,6 +29,9 @@ class PatientPaymentsTest extends TestCase
     private const KEY = 'rk_'.'live_'.'0123456789abcdefABCDEF';
 
     private const API = 'https://api.stripe.com/v1';
+
+    /** What Stripe answers a restricted key for something it may not do (403). */
+    private const REFUSED = ['error' => ['message' => 'The provided key does not have the required permissions for this endpoint.']];
 
     private Organization $clinic;
 
@@ -49,6 +56,8 @@ class PatientPaymentsTest extends TestCase
             self::API.'/customers?limit=1' => Http::response(['data' => []]),
             self::API.'/customers?*' => Http::response(['data' => $customers, 'has_more' => false]),
             self::API.'/payment_methods?*' => Http::response(['data' => []]),
+            self::API.'/charges?*' => Http::response(['data' => [], 'has_more' => false]),
+            self::API.'/payment_intents?*' => Http::response(['data' => []]),   // the permission check's read
             self::API.'/payment_intents' => Http::response(['id' => 'pi_1', 'status' => 'succeeded']),
         ], $overrides));
     }
@@ -126,6 +135,113 @@ class PatientPaymentsTest extends TestCase
         $this->post("/patients/{$this->jordan->ulid}/payments", ['amount' => '150'])->assertSessionHas('warning');
 
         $this->assertSame([PatientPaymentStatus::Failed, PatientPaymentStatus::NeedsClient], PatientPayment::orderBy('id')->pluck('status')->all());
+    }
+
+    /** @return array<string, mixed> a charge as Stripe lists it */
+    private function charge(string $id, int $amount, string $created, array $overrides = []): array
+    {
+        return [
+            'id' => $id, 'amount' => $amount, 'amount_refunded' => 0, 'status' => 'succeeded', 'disputed' => false, 'payment_intent' => null,
+            'created' => CarbonImmutable::parse($created, 'UTC')->getTimestamp(), 'description' => null, 'failure_message' => null, 'receipt_url' => "https://pay.stripe.com/receipts/{$id}",
+            'payment_method_details' => ['card' => ['brand' => 'visa', 'last4' => '4242']],
+            ...$overrides,
+        ];
+    }
+
+    public function test_the_chart_shows_everything_the_client_paid_in_stripe_however_it_was_made(): void
+    {
+        $this->connected();
+        $session = Appointment::factory()->for($this->clinic)->create(['patient_id' => $this->jordan->id, 'starts_at' => CarbonImmutable::parse('2027-03-03 17:00', 'UTC')]);
+        PatientPayment::create(['organization_id' => $this->clinic->id, 'patient_id' => $this->jordan->id, 'appointment_id' => $session->id, 'payment_customer_id' => PaymentCustomer::sole()->id,
+            'amount_cents' => 15000, 'status' => PatientPaymentStatus::Succeeded, 'external_payment_id' => 'pi_vistora', 'card_brand' => 'visa', 'card_last4' => '4242']);
+        $this->stripe([], [self::API.'/charges?*' => Http::response(['has_more' => false, 'data' => [
+            $this->charge('ch_3', 15000, '2027-03-03 18:00', ['payment_intent' => 'pi_vistora']),
+            $this->charge('ch_2', 9000, '2027-02-10 18:00', ['status' => 'failed', 'failure_message' => 'Your card was declined.']),
+            $this->charge('ch_1', 20000, '2026-11-20 18:00', ['amount_refunded' => 5000, 'description' => 'Invoice 0042']),
+        ]])]);
+
+        $this->get("/patients/{$this->jordan->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->missing('stripeHistory')   // read from Stripe after the chart shows
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('stripeHistory.error', null)
+                ->where('stripeHistory.summary.paid_cents', 30000)   // $150 + $200, less $50 refunded; the decline paid nothing
+                ->where('stripeHistory.summary.refunded_cents', 5000)
+                ->where('stripeHistory.summary.payments', 2)
+                ->where('stripeHistory.summary.since', 'Nov 20, 2026')
+                ->has('stripeHistory.payments', 3)
+                ->where('stripeHistory.payments.0.by', 'Charged in Vistora by '.auth()->user()->name)
+                ->where('stripeHistory.payments.0.what', 'For the Mar 3 visit')
+                ->where('stripeHistory.payments.1.state.value', 'failed')
+                ->where('stripeHistory.payments.1.failure', 'Your card was declined.')
+                ->where('stripeHistory.payments.2.by', 'In Stripe')
+                ->where('stripeHistory.payments.2.what', 'Invoice 0042')
+                ->where('stripeHistory.payments.2.state.value', 'partly_refunded')));
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/charges?') && $request['customer'] === 'cus_jordan');
+    }
+
+    public function test_a_key_without_charges_read_is_kept_and_the_chart_shows_only_what_was_charged_in_vistora(): void
+    {
+        Notification::fake();
+        $this->connected();
+        $this->stripe([], [self::API.'/charges?*' => Http::response(self::REFUSED, 403)]);
+
+        $chart = fn () => $this->get("/patients/{$this->jordan->ulid}")->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('payments.card', 'Visa ···· 4242, expires 08/29')
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('stripeHistory.needs_permission', true)
+                ->where('stripeHistory.can_fix', true)
+                ->where('stripeHistory.summary', null)   // no partial numbers
+                ->where('stripeHistory.error', null)));
+        $chart();
+        $chart();
+
+        $this->assertTrue(OrganizationPaymentAccount::sole()->lacks(StripePermission::Charges));
+        $this->assertCount(1, Http::recorded(fn (Request $request) => str_contains($request->url(), '/charges?')));   // once refused, Stripe isn't asked again
+        Notification::assertSentToTimes(auth()->user(), ConnectionNeedsAttention::class, 1);
+    }
+
+    public function test_a_key_missing_a_permission_is_not_connected_and_says_what_to_give_it(): void
+    {
+        $this->stripe([], [
+            self::API.'/customers?limit=1' => Http::response(['data' => [['id' => 'cus_jordan']]]),
+            self::API.'/charges?*' => Http::response(self::REFUSED, 403),
+            self::API.'/payment_methods?*' => Http::response(self::REFUSED, 403),
+        ]);
+
+        $this->post('/settings/payments/connect', ['secret_key' => self::KEY])->assertSessionHasErrors(['secret_key' => 'The Vistora key in Stripe is missing PaymentMethods: Read and Charges: Read.'
+            .' In Stripe, edit the key and give it PaymentMethods: Read and Charges: Read, then paste it again.']);
+        $this->assertSame(0, OrganizationPaymentAccount::count());
+    }
+
+    public function test_the_daily_check_notes_a_permission_taken_away_tells_the_admins_once_and_the_settings_show_it(): void
+    {
+        Notification::fake();
+        $this->connected();
+        $this->stripe([], [self::API.'/payment_intents?*' => Http::response(self::REFUSED, 403)]);
+
+        $this->assertSame(1, app(WatchPayments::class)->handle());
+        $this->assertSame(1, app(WatchPayments::class)->handle());
+
+        $this->assertSame([StripePermission::PaymentIntents], OrganizationPaymentAccount::sole()->missing_permissions->all());
+        Notification::assertSentToTimes(auth()->user(), ConnectionNeedsAttention::class, 1);
+        $this->get('/settings')->assertInertia(fn (Assert $page) => $page->where('summaries.payments', ['text' => 'Stripe key missing PaymentIntents: Write', 'attention' => true]));
+        $this->get('/settings/payments')->assertInertia(fn (Assert $page) => $page
+            ->where('account.permissions.3.label', 'PaymentIntents: Write')->where('account.permissions.3.has', false)
+            ->where('account.permissions.2.has', true));
+    }
+
+    public function test_check_again_clears_what_was_given_and_stripe_out_of_reach_decides_nothing(): void
+    {
+        $this->connected();
+        OrganizationPaymentAccount::sole()->update(['missing_permissions' => [StripePermission::Charges]]);
+        $this->stripe([], [self::API.'/customers?limit=1' => Http::sequence()->pushFailedConnection()->push(['data' => []])]);
+
+        $this->post('/settings/payments/check')->assertSessionHas('warning', "Couldn't reach Stripe. Try again in a minute.");
+        $this->assertTrue(OrganizationPaymentAccount::sole()->lacks(StripePermission::Charges));
+
+        $this->post('/settings/payments/check')->assertSessionHas('success', 'The key has every permission Vistora needs.');
+        $this->assertTrue(OrganizationPaymentAccount::sole()->missing_permissions->isEmpty());
     }
 
     public function test_only_staff_who_may_charge_can_and_a_session_must_be_the_clients_own(): void

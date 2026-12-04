@@ -73,6 +73,7 @@ class AppServiceProvider extends ServiceProvider
         'pulse-connections' => 10,
         'crisis-alert-test' => 10,
         'texting-test' => 10,
+        'payments-check' => 10,   // each check is four calls to the clinic's Stripe
         'email-test' => 10,
         'mailbox-connect' => 10,   // each signs in to the clinic's mail server: never so often it locks the mailbox
         'note-drafts' => 10,   // a model call each

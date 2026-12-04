@@ -10,7 +10,7 @@ import SettingsSection from '@/components/settings/SettingsSection.vue';
 import { focus_first_error } from '@/autofocus';
 import { useWords } from '@/composables/useWords';
 import { router, useForm } from '@inertiajs/vue3';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const { w } = useWords();
 
@@ -25,6 +25,10 @@ const replacing = ref(false);
 const connect = () => connectForm.post('/settings/payments/connect', { preserveScroll: true, onSuccess: () => ((replacing.value = false), connectForm.reset()), onError: () => focus_first_error() });
 
 const sync = () => router.post('/settings/payments/sync', {}, { preserveScroll: true });
+
+const checking = ref(false);
+const check = () => router.post('/settings/payments/check', {}, { preserveScroll: true, onStart: () => (checking.value = true), onFinish: () => (checking.value = false) });
+const missing = computed(() => props.account?.permissions.filter((permission) => !permission.has) ?? []);
 
 /** While Stripe's customers are being read: ask only whether it's done, then show what came in. */
 let timer = null;
@@ -54,10 +58,10 @@ const STRIPE_KEYS = 'https://dashboard.stripe.com/apikeys';
             <ActionButton action="retry" size="sm" :disabled="account.is_syncing" @click="sync">{{ account.is_syncing ? 'Reading…' : 'Read customers again' }}</ActionButton>
         </template>
 
-        <SettingsSection v-if="!account" title="Connect your Stripe account" description="With a key you make for Vistora: it can read your customers and their saved cards, and charge them. Nothing else.">
+        <SettingsSection v-if="!account" title="Connect your Stripe account" description="With a key you make for Vistora: it can read your customers, their saved cards and what they paid, and charge them. Nothing else.">
             <ol class="payments-steps">
                 <li>Open <a :href="STRIPE_KEYS" target="_blank" rel="noopener" class="plain-link">Stripe → Developers → API keys <i class="ti ti-external-link" aria-hidden="true"></i></a> and choose <b>Create restricted key</b>.</li>
-                <li>Name it <b>Vistora</b>. Give it <b>Customers: Read</b>, <b>PaymentMethods: Read</b> and <b>PaymentIntents: Write</b>; leave the rest at None.</li>
+                <li>Name it <b>Vistora</b>. Give it <b>Customers: Read</b>, <b>PaymentMethods: Read</b>, <b>Charges: Read</b> and <b>PaymentIntents: Write</b>; leave the rest at None.</li>
                 <li>Copy the key (it starts with <code>rk_live_</code>) and paste it here.</li>
             </ol>
             <form class="form-grid mt-3" novalidate @submit.prevent="connect">
@@ -89,6 +93,26 @@ const STRIPE_KEYS = 'https://dashboard.stripe.com/apikeys';
                         <ActionButton action="clear" size="sm" subtle @click="setAside(customer)">Not a client</ActionButton>
                     </li>
                 </ul>
+            </SettingsSection>
+
+            <SettingsSection title="What the key may do" description="Checked with Stripe every day, and whenever you ask. One missing stops only what needs it.">
+                <ul class="payments-permissions">
+                    <li v-for="permission in account.permissions" :key="permission.key" :class="{ 'is-missing': !permission.has }">
+                        <i class="ti" :class="permission.has ? 'ti-circle-check' : 'ti-alert-triangle'" aria-hidden="true"></i>
+                        <span class="payments-who">
+                            <b>{{ permission.label }}</b>
+                            <small v-if="!permission.has">Missing: {{ permission.without }}.</small>
+                        </span>
+                    </li>
+                </ul>
+                <p v-if="missing.length" class="form-note mt-3">
+                    <i class="ti ti-info-circle" aria-hidden="true"></i>
+                    <span>In <a :href="STRIPE_KEYS" target="_blank" rel="noopener" class="plain-link">Stripe → Developers → API keys <i class="ti ti-external-link" aria-hidden="true"></i></a>, open the Vistora key, choose <b>Edit</b>, and give it {{ missing.map((permission) => permission.label).join(' and ') }}. Then check again.</span>
+                </p>
+                <div class="connect-actions mt-3">
+                    <ActionButton action="retry" subtle :disabled="checking" @click="check">{{ checking ? 'Checking…' : 'Check again' }}</ActionButton>
+                    <span class="text-muted small">{{ account.checked ? `Checked ${account.checked}` : 'Not checked yet' }}</span>
+                </div>
             </SettingsSection>
 
             <SettingsSection title="Account" description="Charges go to this account; refunds and payouts stay in Stripe, as now.">
