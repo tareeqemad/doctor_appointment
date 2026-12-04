@@ -5,6 +5,7 @@ namespace App\Actions\Patients;
 use App\Actions\Messages\ChangeEmailConsent;
 use App\Actions\Messages\ChangeTextConsent;
 use App\Enums\Channel;
+use App\Enums\ConsentSource;
 use App\Models\Patient;
 use App\Models\Provider;
 use App\Support\BlindIndex;
@@ -22,21 +23,28 @@ class SaveClient
 {
     public function __construct(private ChangeTextConsent $textConsent, private ChangeEmailConsent $emailConsent) {}
 
-    /** @param  array<string, mixed>  $details  as SaveClientRequest validated them */
-    public function handle(?Patient $patient, array $details): Patient
+    /** @param  array<string, mixed>  $details  as SaveClientRequest (staff) or SavePortalDetailsRequest (the client, $source portal) validated them */
+    public function handle(?Patient $patient, array $details, ConsentSource $source = ConsentSource::Staff): Patient
     {
-        return DB::transaction(function () use ($patient, $details) {
+        return DB::transaction(function () use ($patient, $details, $source) {
             $isNew = $patient === null;
             $patient ??= new Patient(['mrn' => Mrn::next(), 'preferred_contact_channel' => Channel::Sms]);
             $patient->fill([
-                ...array_intersect_key($details, array_flip(['first_name', 'middle_name', 'last_name', 'preferred_name', 'pronouns', 'date_of_birth', 'sex_at_birth', 'gender_identity', 'preferred_language', 'minor_messages'])),
-                'primary_provider_id' => $details['provider'] ? Provider::where('ulid', $details['provider'])->value('id') : null,
-            ])->save();
+                // what they give themselves on the portal may not be known yet: the chart keeps its defaults
+                ...array_filter(array_intersect_key($details, array_flip(['sex_at_birth', 'preferred_language'])), fn ($value) => $value !== null),
+                ...array_intersect_key($details, array_flip(['first_name', 'middle_name', 'last_name', 'preferred_name', 'pronouns', 'date_of_birth', 'gender_identity', 'minor_messages'])),
+            ]);
+            if (array_key_exists('provider', $details)) {   // staff choose it; the client's own details (the portal) never do
+                $patient->primary_provider_id = $details['provider'] ? Provider::where('ulid', $details['provider'])->value('id') : null;
+            }
+            $patient->save();
 
-            $this->keepPhones($patient, $details['phones'], (int) $details['main']);
+            $this->keepPhones($patient, $details['phones'] ?? [], (int) ($details['main'] ?? 0), $source);
             $this->keepAddress($patient, $details['address'] ?? []);
             $this->keepEmergencyContact($patient, $details['emergency'] ?? []);
-            $this->keepGuardians($patient, $details['guardians'] ?? []);
+            if (array_key_exists('guardians', $details)) {
+                $this->keepGuardians($patient, $details['guardians']);
+            }
             if ($isNew && filled($details['email'] ?? null)) {
                 ($details['email_agreed'] ?? false)
                     ? $this->emailConsent->agree($patient, $details['email'], insteadOfTexts: false)
@@ -48,7 +56,7 @@ class SaveClient
     }
 
     /** @param  list<array{number: string, type: string, texts?: bool}>  $phones */
-    private function keepPhones(Patient $patient, array $phones, int $main): void
+    private function keepPhones(Patient $patient, array $phones, int $main, ConsentSource $source): void
     {
         $kept = $patient->phones()->get()->keyBy('number_hash');
         $hashes = array_map(fn (array $phone) => BlindIndex::phone($phone['number'], $patient->organization_id), $phones);
@@ -63,7 +71,7 @@ class SaveClient
 
             $agrees = (bool) ($row['texts'] ?? false);
             if ($agrees !== $phone->can_receive_sms) {
-                $this->textConsent->byStaff($phone->setRelation('patient', $patient), $agrees);
+                $this->textConsent->byStaff($phone->setRelation('patient', $patient), $agrees, $source);
             }
         }
     }

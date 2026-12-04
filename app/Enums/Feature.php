@@ -14,11 +14,12 @@ enum Feature: string
     case DataImport = 'data_import';
     case ApiAccess = 'api_access';
     case SeeingTogether = 'seeing_together';
+    case ClientPortal = 'client_portal';
 
     /** Only a plan can include it (features.is_plan_gated); the others come with a specialty or for everyone. */
     public function isPlanGated(): bool
     {
-        return $this !== self::SeeingTogether;
+        return ! in_array($this, [self::SeeingTogether, self::ClientPortal], true);
     }
 
     /** @return list<self> what the platform console offers when a plan is set up */
@@ -36,6 +37,7 @@ enum Feature: string
             self::DataImport => 'Data import',
             self::ApiAccess => 'API access',
             self::SeeingTogether => 'Couples, families and groups',
+            self::ClientPortal => 'Client portal',
         };
     }
 }

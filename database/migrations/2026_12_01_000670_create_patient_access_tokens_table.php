@@ -19,10 +19,11 @@ return new class extends Migration
             $table->id();
             $table->tenant();
             $table->char('token_hash', 64)->unique();
-            $table->string('purpose', 25)->comment('appointment_action | slot_offer | intake | check_in | follow_up_booking');
+            $table->string('purpose', 25)->comment('appointment_action | slot_offer | intake | check_in | follow_up_booking | portal_invite');
             $table->tenantForeignId('patient_id', 'patients');
             $table->tenantForeignId('appointment_id', 'appointments')->nullable();
             $table->tenantForeignId('follow_up_request_id', 'follow_up_requests')->nullable();
+            $table->tenantForeignId('patient_access_grant_id', 'patient_access_grants')->nullable()->comment('portal_invite: the grant it opens');
             $table->jsonb('scopes');
             $table->boolean('is_step_up_required')->default(false);
             $table->timestampTz('stepped_up_at')->nullable();
@@ -50,8 +51,9 @@ return new class extends Migration
                 ->deferrable()->initiallyImmediate();   // a merge (MergePatients) moves both and drops a person counted twice, checked at commit (no action, not restrict)
         });
 
-        Constraint::in('patient_access_tokens', 'purpose', ['appointment_action', 'slot_offer', 'intake', 'check_in', 'follow_up_booking']);
+        Constraint::in('patient_access_tokens', 'purpose', ['appointment_action', 'slot_offer', 'intake', 'check_in', 'follow_up_booking', 'portal_invite']);
         Constraint::in('patient_access_tokens', 'created_by_type', ['staff', 'agent', 'patient_link', 'system']);
+        Constraint::check('patient_access_tokens', 'invite_names_grant', "(purpose = 'portal_invite') = (patient_access_grant_id IS NOT NULL)");
         Constraint::check('patient_access_tokens', 'valid_failed_step_ups', 'failed_step_ups >= 0');
         Constraint::check('patient_access_tokens', 'uses_within_limit', 'max_uses IS NULL OR use_count <= max_uses');
 

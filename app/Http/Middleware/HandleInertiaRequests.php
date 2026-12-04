@@ -23,7 +23,7 @@ class HandleInertiaRequests extends Middleware
     /** Pages before the app (sign-in) and those a patient opens from a text or the booking link have no shell: a bare page (resources/views/guest.blade.php). */
     public function rootView(Request $request): string
     {
-        return $request->routeIs('login*', 'password.*', 'two-factor.*', 'clinics.choose', 'screen.locked', 'booking.*', 'visit-link.*', 'times-link.*', 'forms-link.*') ? 'guest' : $this->rootView;
+        return $request->routeIs('login*', 'password.*', 'two-factor.*', 'clinics.choose', 'screen.locked', 'booking.*', 'visit-link.*', 'times-link.*', 'forms-link.*', 'portal.*') ? 'guest' : $this->rootView;
     }
 
     /**
@@ -33,25 +33,28 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        // the client portal is a client's page: nothing of a staff member who is signed in in the same browser goes to it
+        $staff = $request->routeIs('portal.*') ? null : $request->user();
+
         return [
             ...parent::share($request),
             // the Settings menu and search, on Settings pages only (what this person may open)
-            'settingsNav' => fn () => $request->routeIs('settings.*') && $request->user() ? SettingsMap::forUser($request->user()) : null,
+            'settingsNav' => fn () => $request->routeIs('settings.*') && $staff ? SettingsMap::forUser($staff) : null,
             // the sidebar counts, refreshed on every visit (resources/js/shell.js puts them in the Blade menu)
-            'waiting' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app(WaitingWork::class)->badges() : null,
+            'waiting' => fn () => $staff && tenant_id() !== null && ! $request->routeIs('platform.*') ? app(WaitingWork::class)->badges() : null,
             // the clinic's word for the people it sees, and whether record numbers show (useWords.js)
-            'display' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') ? app('clinic.display') : null,
+            'display' => fn () => $staff && tenant_id() !== null && ! $request->routeIs('platform.*') ? app('clinic.display') : null,
             // the clinic's own accounts that paused (texting, email), why: its admins see them on every page until they're back on
-            'connectionsPaused' => fn () => $request->user() && tenant_id() !== null && ! $request->routeIs('platform.*') && $request->user()->can(Permission::SettingsManage->value)
+            'connectionsPaused' => fn () => $staff && tenant_id() !== null && ! $request->routeIs('platform.*') && $staff->can(Permission::SettingsManage->value)
                 ? $this->connectionsPaused($request)
                 : [],
             // what platform staff may change, by their role (the routes check it too): buttons they can't use stay hidden
-            'platformCan' => fn () => $request->routeIs('platform.*') && $request->user()
+            'platformCan' => fn () => $request->routeIs('platform.*') && $staff
                 ? collect(PlatformAbility::cases())->mapWithKeys(fn (PlatformAbility $ability) => [Str::after($ability->value, 'platform.') => Gate::allows($ability->value)])->all()
                 : null,
             // inside the app: who is signed in and after how many idle minutes the screen locks (components/auth/ScreenLock.vue)
-            'screenLock' => fn () => $request->user() && $this->rootView($request) === $this->rootView
-                ? ['minutes' => ScreenLock::idleMinutes(), 'name' => $request->user()->name, 'email' => $request->user()->email]
+            'screenLock' => fn () => $staff && $this->rootView($request) === $this->rootView
+                ? ['minutes' => ScreenLock::idleMinutes(), 'name' => $staff->name, 'email' => $staff->email]
                 : null,
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),

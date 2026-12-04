@@ -15,6 +15,8 @@ const props = defineProps({
     today: String,
     /** a client under 18: who signs, they or their guardian for them */
     minor: Object,
+    /** where its links and buttons go ({ back, save, submit }): the client portal's; else the forms link's (token) */
+    urls: Object,
 });
 
 /** Every question starts with what they saved before (a list for "any of several"). */
@@ -26,8 +28,9 @@ const answered = computed(() => questions.value.filter((f) => (Array.isArray(she
 const errorOf = (field) => sheet.errors[`answers.${field.key}`];
 
 const base = `/f/${props.token}/${props.form.ulid}`;
-const saveForLater = () => sheet.transform((d) => ({ answers: d.answers })).post(`${base}/save`, { preserveScroll: true });
-const send = () => sheet.transform((d) => d).post(`${base}/submit`, { preserveScroll: true, onError: () => focus_first_error() });
+const to = props.urls ?? { back: `/f/${props.token}`, save: `${base}/save`, submit: `${base}/submit` };
+const saveForLater = () => sheet.transform((d) => ({ answers: d.answers })).post(to.save, { preserveScroll: true });
+const send = () => sheet.transform((d) => d).post(to.submit, { preserveScroll: true, onError: () => focus_first_error() });
 </script>
 
 <template>
@@ -38,7 +41,7 @@ const send = () => sheet.transform((d) => d).post(`${base}/submit`, { preserveSc
             </div>
         </template>
 
-        <Link :href="`/f/${token}`" class="login-link booking-back"><i class="ti ti-arrow-left" aria-hidden="true"></i> Your forms</Link>
+        <Link :href="to.back" class="login-link booking-back"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{ urls ? 'Back to your portal' : 'Your forms' }}</Link>
         <h1>{{ form.name }}</h1>
         <p class="login-sub">Your answers go only to {{ clinic }}.</p>
 

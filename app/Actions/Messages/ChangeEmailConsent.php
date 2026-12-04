@@ -26,15 +26,15 @@ class ChangeEmailConsent
 
     public const DISCLOSURE_VERSION = 'email-staff-2026-12';
 
-    public function agree(Patient $patient, string $email, bool $insteadOfTexts): PatientEmail
+    public function agree(Patient $patient, string $email, bool $insteadOfTexts, ConsentSource $source = ConsentSource::Staff): PatientEmail
     {
-        return DB::transaction(function () use ($patient, $email, $insteadOfTexts) {
+        return DB::transaction(function () use ($patient, $email, $insteadOfTexts, $source) {
             $email = Str::lower(trim($email));
             $address = $patient->emails()->where('email_hash', BlindIndex::email($email, $patient->organization_id))->first()
                 ?? $patient->emails()->create(['email' => $email, 'is_primary' => ! $patient->emails()->exists()]);
             $address->update(['can_receive_email' => true]);
 
-            $this->record($patient, true);
+            $this->record($patient, true, $source);
             if ($insteadOfTexts) {
                 $patient->update(['preferred_contact_channel' => Channel::Email]);
             }
@@ -43,25 +43,25 @@ class ChangeEmailConsent
         });
     }
 
-    public function stop(Patient $patient): void
+    public function stop(Patient $patient, ConsentSource $source = ConsentSource::Staff): void
     {
-        DB::transaction(function () use ($patient) {
+        DB::transaction(function () use ($patient, $source) {
             $patient->emails()->where('can_receive_email', true)->get()->each(fn (PatientEmail $address) => $address->update(['can_receive_email' => false]));
-            $this->record($patient, false);
+            $this->record($patient, false, $source);
             if ($patient->preferred_contact_channel === Channel::Email) {
                 $patient->update(['preferred_contact_channel' => null]);
             }
         });
     }
 
-    private function record(Patient $patient, bool $agrees): void
+    private function record(Patient $patient, bool $agrees, ConsentSource $source): void
     {
         $patient->consents()->create([
             'consent_type' => ConsentType::Email,
             'purpose' => ConsentPurpose::Appointment,
             'is_granted' => $agrees,
             'disclosure_version' => $agrees ? self::DISCLOSURE_VERSION : null,
-            'source' => ConsentSource::Staff,
+            'source' => $source,
             'decided_at' => now(),
         ]);
     }

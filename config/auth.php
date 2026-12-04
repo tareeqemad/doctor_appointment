@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\PatientAccount;
 use App\Models\User;
 
 return [
@@ -44,6 +45,11 @@ return [
             // "Keep me signed in" lasts one working shift (minutes), not Laravel's five years.
             'remember' => (int) env('AUTH_REMEMBER_MINUTES', 720),
         ],
+        // The client portal (/portal): clients sign in with their own accounts, never as staff.
+        'portal' => [
+            'driver' => 'session',
+            'provider' => 'patient_accounts',
+        ],
     ],
 
     /*
@@ -67,6 +73,10 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+        'patient_accounts' => [
+            'driver' => 'eloquent',
+            'model' => PatientAccount::class,
         ],
 
         // 'users' => [

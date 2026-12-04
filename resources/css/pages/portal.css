@@ -1,0 +1,433 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   Client portal (pages/portal/*, components/portal/*): the sign-in look for clients.
+   Pulse beside the card; once signed in, the portal's bar on top of the card.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* beside the card: their clinic and what the portal is for, calm and plain (no Pulse here) */
+.portal-welcome {
+    width: min(24rem, 100%);
+    margin: auto;
+    color: #fff;
+}
+html[data-theme-mode='light'] .portal-welcome {
+    color: var(--text);
+}
+.portal-welcome-mark {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-bottom: 1.25rem;
+    border-radius: 1rem;
+    background: #1e3a8a;
+    color: #fff;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    box-shadow: 0 12px 28px -12px rgba(30, 58, 138, 0.8);
+}
+.portal-welcome-clinic {
+    margin: 0 0 0.25rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    opacity: 0.8;
+}
+.portal-welcome-title {
+    margin: 0 0 1.5rem;
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+}
+.portal-welcome-points {
+    display: grid;
+    gap: 0.85rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+.portal-welcome-points li {
+    display: flex;
+    gap: 0.65rem;
+    align-items: flex-start;
+}
+.portal-welcome-points i {
+    color: var(--brand-accent);
+    font-size: 1.2rem;
+}
+/* on a phone the card comes first: its bar already names the clinic */
+@media (max-width: 960px) {
+    .portal-welcome {
+        display: none;
+    }
+}
+
+/* the bar: their clinic, then Home · My account · Sign out */
+.portal-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin: -1rem 0 1.5rem;
+    padding: 0 0 0.9rem;
+    border-bottom: 1px solid var(--card-border);
+    font-size: 0.85rem;
+}
+.portal-bar-clinic {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    color: var(--text);
+    font-weight: 650;
+}
+.portal-bar-clinic i {
+    color: var(--brand-accent);
+    font-size: 1.1rem;
+}
+.portal-bar-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+}
+.portal-bar-links .login-link[aria-current='page'] {
+    color: var(--text);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.3rem;
+}
+.portal-foot span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+/* small lines over a heading: "{Clinic} invited you", "← Back to your portal" */
+.portal-kicker,
+.portal-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0 0 0.75rem;
+    font-size: 0.85rem;
+}
+.portal-kicker {
+    padding: 0.3rem 0.7rem;
+    border-radius: 2rem;
+    background: color-mix(in srgb, var(--brand-accent) 16%, transparent);
+    color: var(--text);
+    font-weight: 600;
+}
+.portal-kicker i {
+    color: var(--brand-accent);
+}
+
+/* a field the client can't change (the email they were invited with) */
+.login-input.is-fixed {
+    background: transparent;
+    border-color: var(--field-border);
+}
+.login-input.is-fixed input {
+    color: var(--muted);
+}
+.login-field > span small,
+.portal-section-title small {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+/* sign in: "or", then the code as the other way in */
+.portal-or {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 1.25rem 0;
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+.portal-or::before,
+.portal-or::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--card-border);
+}
+.portal-alt {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    width: 100%;
+    padding: 0.85rem 1rem;
+    border: 1.5px solid var(--field-border);
+    border-radius: 0.9rem;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 0.2s,
+        background 0.2s;
+}
+.portal-alt:hover:not(:disabled),
+.portal-alt:focus-visible {
+    border-color: var(--accent);
+    background: var(--field-fill);
+    outline: 0;
+}
+.portal-alt:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
+.portal-alt > i {
+    color: var(--accent);
+    font-size: 1.5rem;
+}
+.portal-alt b,
+.portal-alt small {
+    display: block;
+}
+.portal-alt small {
+    margin-top: 0.1rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+.portal-code-links {
+    margin: 1rem 0 0.75rem;
+}
+
+/* home: to do, sessions, done */
+.portal-section {
+    margin-bottom: 1.5rem;
+}
+.portal-section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.65rem;
+    padding: 0;
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 700;
+}
+.portal-count {
+    display: grid;
+    place-items: center;
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.4rem;
+    border-radius: 1rem;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.75rem;
+}
+.portal-item {
+    justify-content: flex-start;
+}
+.portal-item.is-first {
+    outline: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.portal-item-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 0.7rem;
+    background: color-mix(in srgb, var(--accent) 14%, var(--card-bg));
+    color: var(--accent);
+    font-size: 1.2rem;
+}
+.is-done .portal-item-icon {
+    background: color-mix(in srgb, #0f9f6e 14%, var(--card-bg));
+    color: #0f9f6e;
+}
+.portal-item-text {
+    flex: 1;
+    min-width: 0;
+}
+.portal-item-text small {
+    display: block;
+    margin-top: 0.1rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+.portal-empty {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.85rem 1rem;
+    border: 1.5px dashed var(--field-border);
+    border-radius: 0.9rem;
+    color: var(--muted);
+    font-size: 0.88rem;
+}
+.portal-empty i {
+    color: var(--accent);
+    font-size: 1.15rem;
+}
+.portal-sessions {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.portal-session {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-radius: 0.9rem;
+    background: var(--field-fill);
+    color: var(--text);
+}
+.portal-item-text small.portal-tag {
+    display: inline-block;
+    margin-top: 0.3rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 1rem;
+    background: color-mix(in srgb, #f59e0b 18%, transparent);
+    color: var(--text);
+}
+.portal-join {
+    flex: none;
+    font-size: 0.85rem;
+}
+.portal-clinics {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+/* details: sections of fields, phones with their switches */
+.portal-form {
+    display: grid;
+    gap: 0.5rem;
+}
+.portal-fieldset {
+    min-width: 0;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    border: 0;
+}
+.portal-fieldset > legend {
+    float: none;
+    width: 100%;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--card-border);
+}
+.portal-phone {
+    margin-bottom: 0.75rem;
+    padding: 0.85rem 0.85rem 0.25rem;
+    border-radius: 0.9rem;
+    background: color-mix(in srgb, var(--field-fill) 55%, transparent);
+}
+.portal-phone-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8.5rem auto;
+    gap: 0 0.6rem;
+    align-items: start; /* a number's message under it leaves the type beside it where it was */
+}
+.portal-phone-row:not(:has(.portal-remove)) {
+    grid-template-columns: minmax(0, 1fr) 8.5rem;
+}
+.portal-remove {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 3.1rem;
+    margin-top: 1.7rem; /* level with the inputs, under their labels */
+    border: 0;
+    border-radius: 0.9rem;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1.1rem;
+    cursor: pointer;
+}
+.portal-remove:hover,
+.portal-remove:focus-visible {
+    background: color-mix(in srgb, var(--rose) 14%, transparent);
+    color: var(--rose);
+    outline: 0;
+}
+.portal-phone-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin: -0.25rem 0 0.75rem;
+    font-size: 0.85rem;
+}
+.portal-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--muted);
+    cursor: pointer;
+}
+.portal-main input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--accent);
+}
+.portal-add {
+    justify-self: start;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    font-size: 0.88rem;
+}
+.portal-note {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.9rem;
+    background: color-mix(in srgb, var(--accent) 10%, var(--card-bg));
+    color: var(--text);
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+.portal-note i {
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+.portal-switch-note {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--muted);
+}
+/* a field's own message, right under it (also when two fields share a row) */
+.login-field .portal-field-error {
+    display: block;
+    margin: 0.35rem 0 0;
+}
+.login-switch.has-error .login-switch-track {
+    outline: 2px solid var(--rose);
+    outline-offset: 2px;
+}
+
+/* phones: one column; the bar's links under the clinic */
+@media (max-width: 560px) {
+    .portal-form .booking-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .portal-phone-row,
+    .portal-phone-row:not(:has(.portal-remove)) {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .portal-phone-type {
+        grid-column: 1;
+    }
+    .portal-remove {
+        grid-row: 1;
+        grid-column: 2;
+    }
+    .portal-session {
+        flex-wrap: wrap;
+    }
+}

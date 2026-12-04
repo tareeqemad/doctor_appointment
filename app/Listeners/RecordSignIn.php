@@ -4,6 +4,7 @@ namespace App\Listeners;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
+use App\Models\PatientAccount;
 use App\Models\User;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
@@ -26,7 +27,7 @@ class RecordSignIn
 
     public function handleFailed(Failed $event): void
     {
-        $this->recordAuditEvent->handle(AuditAction::LoginFailed, $event->user instanceof User ? $event->user : null, [
+        $this->recordAuditEvent->handle(AuditAction::LoginFailed, $event->user instanceof User || $event->user instanceof PatientAccount ? $event->user : null, [
             'email' => $event->credentials['email'] ?? null,
         ]);
     }
@@ -38,7 +39,7 @@ class RecordSignIn
 
     public function handleLogout(Logout $event): void
     {
-        if ($event->user instanceof User) {
+        if ($event->user instanceof User || $event->user instanceof PatientAccount) {
             $this->recordAuditEvent->handle(AuditAction::Logout, $event->user);
         }
     }

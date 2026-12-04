@@ -44,11 +44,20 @@ use App\Http\Controllers\Patients\PatientDiagnosisController;
 use App\Http\Controllers\Patients\PatientFormController;
 use App\Http\Controllers\Patients\PatientGroupController;
 use App\Http\Controllers\Patients\PatientPaymentController;
+use App\Http\Controllers\Patients\PortalAccessController;
 use App\Http\Controllers\Patients\ReachOutToClientController;
 use App\Http\Controllers\Patients\SearchDiagnosisCodesController;
 use App\Http\Controllers\Patients\UpdateMessagePrivacyController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
 use App\Http\Controllers\Platform;
+use App\Http\Controllers\Portal\AccountController as PortalAccountController;
+use App\Http\Controllers\Portal\ClinicController as PortalClinicController;
+use App\Http\Controllers\Portal\DetailsController as PortalDetailsController;
+use App\Http\Controllers\Portal\FormController as PortalFormController;
+use App\Http\Controllers\Portal\HomeController as PortalHomeController;
+use App\Http\Controllers\Portal\InvitationController as PortalInvitationController;
+use App\Http\Controllers\Portal\SignInCodeController as PortalSignInCodeController;
+use App\Http\Controllers\Portal\SignInController as PortalSignInController;
 use App\Http\Controllers\ProviderController;
 use App\Http\Controllers\ScheduleTemplateController;
 use App\Http\Controllers\Settings\AppointmentTypeController;
@@ -120,6 +129,41 @@ Route::prefix('f/{token}')->name('forms-link.')->middleware(['patient-link:intak
 Route::prefix('t/{token}')->name('times-link.')->middleware(['patient-link:slot_offer', 'throttle:times-link'])->group(function () {
     Route::get('/', [TimesLinkController::class, 'show'])->name('show');
     Route::post('pick', [TimesLinkController::class, 'pick'])->name('pick');
+});
+
+// The client portal (/portal): a client's own account. The invitation link is public (its token); the rest
+// needs the client's sign-in (guard portal), and the 'portal' middleware opens their own chart at their clinic.
+Route::prefix('portal')->name('portal.')->group(function () {
+    Route::middleware(['patient-link:portal_invite', 'throttle:portal-invite'])->group(function () {
+        Route::get('invite/{token}', [PortalInvitationController::class, 'show'])->name('invite');
+        Route::post('invite/{token}', [PortalInvitationController::class, 'store'])->name('invite.accept');
+    });
+
+    Route::middleware('guest:portal')->group(function () {
+        Route::get('login', [PortalSignInController::class, 'create'])->name('login');
+        Route::post('login', [PortalSignInController::class, 'store'])->name('login.store');
+        Route::post('code', [PortalSignInCodeController::class, 'store'])->middleware('throttle:portal-code')->name('code.send');
+        Route::get('code', [PortalSignInCodeController::class, 'show'])->name('code');
+        Route::post('code/check', [PortalSignInCodeController::class, 'check'])->middleware('throttle:portal-code-check')->name('code.check');
+    });
+
+    Route::middleware('auth:portal')->group(function () {
+        Route::post('logout', [PortalSignInController::class, 'destroy'])->name('logout');
+        Route::get('clinics', [PortalClinicController::class, 'index'])->name('clinics');
+        Route::post('clinics/{clinic}', [PortalClinicController::class, 'store'])->name('clinics.choose');
+        Route::get('no-clinic', [PortalClinicController::class, 'none'])->name('none');
+
+        Route::middleware(['portal', 'throttle:portal'])->group(function () {
+            Route::get('/', [PortalHomeController::class, 'index'])->name('home');
+            Route::get('details', [PortalDetailsController::class, 'edit'])->name('details');
+            Route::put('details', [PortalDetailsController::class, 'update'])->name('details.update');
+            Route::get('forms/{form}', [PortalFormController::class, 'edit'])->name('forms.edit');
+            Route::post('forms/{form}/save', [PortalFormController::class, 'save'])->name('forms.save');
+            Route::post('forms/{form}/submit', [PortalFormController::class, 'submit'])->name('forms.submit');
+            Route::get('account', [PortalAccountController::class, 'edit'])->name('account');
+            Route::put('account/password', [PortalAccountController::class, 'update'])->name('account.password');
+        });
+    });
 });
 
 Route::middleware('guest')->group(function () {
@@ -234,6 +278,9 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
                 Route::post('/{patient}/forms', [PatientFormController::class, 'store'])->name('forms.store');
                 Route::post('/{patient}/forms/resend', [PatientFormController::class, 'resend'])->name('forms.resend');
                 Route::delete('/{patient}/forms/{form}', [PatientFormController::class, 'destroy'])->name('forms.destroy');
+                // the client portal: invited (or sent again), or turned off
+                Route::post('/{patient}/portal', [PortalAccessController::class, 'store'])->middleware('feature:client_portal')->name('portal.store');
+                Route::delete('/{patient}/portal', [PortalAccessController::class, 'destroy'])->middleware('feature:client_portal')->name('portal.destroy');
             });
             // a completed form is clinical: whoever reads notes
             Route::get('/{patient}/forms/{form}', [PatientFormController::class, 'show'])->middleware('can:notes.write')->name('forms.show');

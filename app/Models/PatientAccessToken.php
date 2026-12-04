@@ -49,6 +49,12 @@ class PatientAccessToken extends Model
         return $this->hasMany(SlotOffer::class)->orderBy('starts_at');
     }
 
+    /** @return BelongsTo<PatientAccessGrant, $this> a portal invitation's grant */
+    public function grant(): BelongsTo
+    {
+        return $this->belongsTo(PatientAccessGrant::class, 'patient_access_grant_id');
+    }
+
     /** @return BelongsTo<FollowUpRequest, $this> */
     public function followUpRequest(): BelongsTo
     {

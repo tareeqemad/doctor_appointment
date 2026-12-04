@@ -28,7 +28,7 @@ return new class extends Migration
             $table->string('last_name', 100);
             $table->string('preferred_name', 100)->nullable();
             $table->string('pronouns', 40)->nullable();
-            $table->date('date_of_birth');
+            $table->date('date_of_birth')->nullable()->comment('NULL until known: a client invited to the portal with only their name and email gives it there');
             $table->string('sex_at_birth', 20)->default('unknown');
             $table->string('gender_identity', 50)->nullable()->comment('code from constants: gender_identities');
             $table->string('preferred_language', 10)->default('en')->comment('code from constants: languages');

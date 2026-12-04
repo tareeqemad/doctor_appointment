@@ -4,14 +4,14 @@ Last updated 2026-12-04. Read this first, then `CLAUDE.md`, `docs/CONVENTIONS.md
 
 ## 1. Where the code is
 
-- Branch **`claude/amazing-fermi-pef1l2`** (pushed). `main` is at `676bc94`; this branch adds Phase 1 (`70e1e66`) and this note.
-- **Staging** (AWS, Stockholm) runs `676bc94`: Phase 1 is **not** deployed yet (section 4).
+- Everything is on **`main`**: Phase 1 (PR #1) and the client portal (section 3b).
+- **Staging** (AWS, Stockholm) runs main. Phase 1 was deployed on 2026-12-04 (`e10e0ec`, section 4); the client portal follows the same pattern (section 4b).
 - Pilot user: Danielle (LMFT, The Wise Mind Group) has a real account on staging. **Never re-seed or rebuild staging**: deploy code and `migrate --force` only, after a backup.
 
 ## 2. Getting it running on another machine
 
 ```bash
-git fetch origin && git switch claude/amazing-fermi-pef1l2
+git fetch origin && git switch main && git pull
 composer install && npm install && npm run build
 php artisan migrate:fresh --seed     # local demo data only: migrations are edited in place before launch
 php artisan test --parallel --processes=2
@@ -30,9 +30,22 @@ php artisan test --parallel --processes=2
 | Payments | Each session says what it still owes; the chart says the balance (held sessions' fees minus succeeded payments) | `PatientChart::payments()`, `ChartPayments.vue` |
 | Performance | Clinical RLS asks `clinical_pkg.visible_specialties()` once per query instead of a function per row (626 ms to 36 ms over 14,000 rows; a 3,500-line chart from 10 s to under 1 s) | `ClinicalPkg::CAN_SEE_ROW_SPECIALTY`, migration `000510` |
 
-Tests: `tests/Feature/DiagnosesAndBillingTest.php`, `VisitTypeSettingsTest`, `CalendarTest`, `MergePatientsTest`. The whole suite passes (541).
+Tests: `tests/Feature/DiagnosesAndBillingTest.php`, `VisitTypeSettingsTest`, `CalendarTest`, `MergePatientsTest`.
 
-## 4. Next step: deploy Phase 1 to staging (needs Tareq's go-ahead)
+## 3b. The client portal
+
+Staff add a client with only a name and an email ("Invite to the client portal", ticked by default in New client) and the client fills in the rest at `/portal`. With the invite ticked, date of birth, sex and phone are optional, so `patients.date_of_birth` is nullable and every reader copes with a missing one.
+
+| Area | What | Where |
+|---|---|---|
+| Accounts | `patient_accounts` (one per email, across clinics, not tenant-owned), `patient_account_codes` (emailed 6-digit sign-in codes, hash only), `patient_access_grants` (tenant: which chart an account opens; `invited`, `active`, `revoked`). The invitation is a `patient_access_tokens` row with purpose `portal_invite` and its grant | migrations `000135`, `000136`, `000165`; `PatientAccount`, `PatientAccessGrant` |
+| Sign-in | Separate `portal` guard. Password, or "Email me a code" (10 minutes, 5 tries), which also replaces forgot-password. Throttled and audited with `audit_logs.patient_account_id`. Clinics an account may open come from `core_pkg.grants_for_patient_account` (`CorePkg::grantsForPatientAccount`); the chosen one is entered through `CorePkg::enterOrganization`, so RLS holds | `app/Actions/Portal`, `app/Http/Controllers/Portal`, `ResolvePortalClinic` |
+| Client side | Set up from the invitation (or "Sign in to add {clinic}" for an email that already has an account), Home (to do, upcoming sessions, done), Your details (saved straight to the chart through `SaveClient`, consents with source `portal`, a `portal_intake` task for the front desk), forms, account. No AI mascot in the portal: it is the clinic's space | `resources/js/pages/portal`, `PortalShell.vue`, `resources/css/pages/portal.css` |
+| Staff side | The chart's Client portal card: invite, send again, turn off, "Details missing" | `ChartPortal.vue`, `PatientChart::portal()` |
+
+Feature `client_portal` (on for every clinic, not plan-gated). Watch out: on portal routes `auth:portal` makes `portal` the default guard, so staff code reached from there must ask `auth('web')`. Tests: `tests/Feature/PortalTest.php` (including two clinics under the runtime role).
+
+## 4. Phase 1 on staging (deployed 2026-12-04, `e10e0ec`): how it was done
 
 Migrations `000042`, `000290`, `000430` and `000510` were edited in place and already ran on staging, so their changes must be applied by hand, **before** `php artisan migrate --force` (the new migrations `000525` and `000527` then run normally). In the deploy script, after the `pg_dump` backup:
 
@@ -72,6 +85,21 @@ Optional, with Danielle's OK: the CPT codes on her session types, as the seeder 
 
 Check after the deploy: `/up`, a client chart (Diagnoses card), Settings, Session types (Billed as column), a session's note (Billing card).
 
+## 4b. The client portal on staging
+
+The portal edited four migrations that already ran there, so after the backup and **before** `migrate --force`, in one transaction as the tables' owner (`SET LOCAL ROLE app_migrator`), each step guarded so it can run twice:
+
+- `patients.date_of_birth` drops NOT NULL (and its comment);
+- the CHECKs `patient_consents_source_enum` (+ `portal`), `tasks_task_type_enum` (+ `portal_intake`) and `patient_access_tokens_purpose_enum` (+ `portal_invite`) are dropped and added again with their column comments;
+- the `features` row `client_portal` is inserted if missing.
+
+`migrate --force` then creates `patient_accounts`, `patient_account_codes` and `patient_access_grants`. After it, the same way:
+
+- `patient_access_tokens.patient_access_grant_id` (bigint, comment), its tenant FK `patient_access_tokens_organization_id_patient_access_grant_id_f` to `patient_access_grants (organization_id, id)` ON DELETE RESTRICT, its index `..._i`, and the CHECK `patient_access_tokens_invite_names_grant`;
+- `core_pkg.grants_for_patient_account(bigint)` copied **from** `2026_12_01_000940_create_core_pkg_tenant_lookups.php` (same text, so the schema matches a fresh build), `REVOKE ALL … FROM PUBLIC`, `GRANT EXECUTE … TO app_runtime`, its comment.
+
+Rehearsed on a copy built from the old migrations: the result matched a fresh build column for column, constraint for constraint and function for function. Staging sends real email (SMTP), so an invitation reaches whoever's address is typed; invitations hold no health information.
+
 ## 5. What is left
 
 ### Phases (agreed order; Phase 1 done)
@@ -87,6 +115,9 @@ Check after the deploy: `/up`, a client chart (Diagnoses card), Settings, Sessio
 - A full history view for a chart with more than 10 resolved diagnoses (the chart says "the latest 10" and the count).
 - Late-cancellation and no-show fees (sessions not held owe nothing today).
 - A patient ledger (`patient_ledger_entries`, planned for P3) when refunds, adjustments and insurance come in; the balance is computed from sessions and payments until then.
+- Portal: a warning before the idle timeout, so a client filling in their details doesn't lose what they typed.
+- Portal: staff can't remove a client's email address while a portal grant points at it (the FK refuses); the page should say why, or offer to move the grant to another address.
+- Portal, later slices: cancel or reschedule, messages, payments, guardian access (`relationship = guardian` is reserved).
 
 ### Before real patient data
 

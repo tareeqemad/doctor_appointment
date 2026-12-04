@@ -61,7 +61,7 @@ class FormsLinkController extends Controller
     {
         $link = $this->link($request);
         abort_unless(LinkStepUp::isDone($request, $link), 403);
-        $form = PatientForm::toFillIn($link, (string) $request->route('form'))->firstOrFail();
+        $form = PatientForm::toFillIn($link->patient_id, (string) $request->route('form'))->firstOrFail();
 
         return Inertia::render('forms/Fill', [
             'token' => $request->route('token'),

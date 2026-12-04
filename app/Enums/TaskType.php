@@ -11,6 +11,7 @@ enum TaskType: string
     case WaitlistOffer = 'waitlist_offer';
     case FollowUpOutreach = 'follow_up_outreach';
     case ImportReview = 'import_review';
+    case PortalIntake = 'portal_intake';
 
     public function label(): string
     {
@@ -21,6 +22,7 @@ enum TaskType: string
             self::WaitlistOffer => 'Waitlist offer',
             self::FollowUpOutreach => 'Follow-up',
             self::ImportReview => 'Import review',
+            self::PortalIntake => 'From the portal',
         };
     }
 }

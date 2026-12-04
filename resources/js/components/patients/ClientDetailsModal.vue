@@ -49,6 +49,7 @@ const details = useForm(
         minor_messages: '',
         email: '',
         email_agreed: false,
+        invite: true,
         confirm_new: false,
     },
 );
@@ -78,6 +79,9 @@ const clinicWay = computed(() => {
 });
 const guardianTexts = computed(() => details.guardians.some((guardian) => guardian.texts));
 const guardianEmails = computed(() => details.guardians.some((guardian) => guardian.emails));
+
+// ── a new client invited to the client portal: date of birth, sex, language and phone may wait (they give them there) ──
+const inviting = computed(() => isNew.value && props.form.canInvite && details.invite && details.email.trim() !== '');
 
 const asksTexts = computed(() => details.phones.some((phone) => phone.texts && !agreedBefore.has(digits(phone.number))));
 
@@ -119,12 +123,29 @@ const options = { preserveScroll: true, onSuccess: () => (open.value = false), o
 function save(then = null) {
     if (isNew.value) {
         // the charts were shown (here, or by the server's own look): creating now says it's someone else
-        details.transform((data) => ({ ...data, then, confirm_new: matches.value.length > 0 || Boolean(details.errors.confirm_new) })).post(peoplePath(), options);
+        details
+            .transform((data) => {
+                // a number left blank isn't one (it may wait when they're invited)
+                const phones = inviting.value ? data.phones.filter((phone) => phone.number.trim() !== '') : data.phones;
+                return {
+                    ...data,
+                    then,
+                    invite: inviting.value,
+                    phones,
+                    main: phones.length ? Math.min(data.main, phones.length - 1) : null,
+                    confirm_new: matches.value.length > 0 || Boolean(details.errors.confirm_new),
+                };
+            })
+            .post(peoplePath(), options);
     } else {
         details.put(peoplePath(`/${props.clientUlid}`), options);
     }
 }
-const saveLabel = computed(() => (isNew.value ? (matches.value.length || details.errors.confirm_new ? 'Create a new chart anyway' : 'Create the chart') : 'Save'));
+const saveLabel = computed(() => {
+    if (!isNew.value) return 'Save';
+    if (matches.value.length || details.errors.confirm_new) return 'Create a new chart anyway';
+    return inviting.value ? 'Create and invite' : 'Create the chart';
+});
 </script>
 
 <template>
@@ -140,6 +161,25 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
             <FilterField label="Last name" for="clientLast" required :error="details.errors.last_name">
                 <input id="clientLast" v-model="details.last_name" class="form-control" :class="{ 'is-invalid': details.errors.last_name }" maxlength="100" autocomplete="off" />
             </FilterField>
+            <template v-if="isNew">
+                <FilterField label="Email" for="clientEmail" :required="details.invite && form.canInvite" :error="details.errors.email" class="is-wide">
+                    <input id="clientEmail" v-model="details.email" type="email" class="form-control" :class="{ 'is-invalid': details.errors.email }" maxlength="254" autocomplete="off" />
+                </FilterField>
+                <label v-if="form.canInvite" class="form-check is-wide">
+                    <input v-model="details.invite" type="checkbox" class="form-check-input" />
+                    <span class="form-check-label">
+                        Invite them to the client portal
+                        <small class="d-block text-muted">{{ inviting ? 'An email goes to them now. They fill in their date of birth, phone, address and forms themselves, so those can wait here.' : details.invite ? 'Type their email to send the invitation.' : 'You can invite them later from their chart.' }}</small>
+                    </span>
+                </label>
+                <label v-if="details.email" class="form-check is-wide">
+                    <input v-model="details.email_agreed" type="checkbox" class="form-check-input" />
+                    <span class="form-check-label">
+                        They agreed to the clinic's emails
+                        <small class="d-block text-muted">Read or show them this first: “{{ form.emailDisclosure }}”</small>
+                    </span>
+                </label>
+            </template>
             <FilterField label="Goes by" for="clientPreferred" :error="details.errors.preferred_name">
                 <input id="clientPreferred" v-model="details.preferred_name" class="form-control" maxlength="100" autocomplete="off" />
             </FilterField>
@@ -149,10 +189,10 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
                     <option v-for="pronoun in form.pronouns" :key="pronoun" :value="pronoun" />
                 </datalist>
             </FilterField>
-            <FilterField label="Date of birth" for="clientDob" required :error="details.errors.date_of_birth">
+            <FilterField label="Date of birth" for="clientDob" :required="!inviting" :error="details.errors.date_of_birth">
                 <DateInput id="clientDob" v-model="details.date_of_birth" max-date="today" :class="{ 'is-invalid': details.errors.date_of_birth }" />
             </FilterField>
-            <FilterField label="Sex at birth" for="clientSex" required :error="details.errors.sex_at_birth">
+            <FilterField label="Sex at birth" for="clientSex" :required="!inviting" :error="details.errors.sex_at_birth">
                 <select id="clientSex" v-model="details.sex_at_birth" class="form-select" :class="{ 'is-invalid': details.errors.sex_at_birth }">
                     <option value="" disabled>Choose</option>
                     <option v-for="sex in form.sexes" :key="sex.value" :value="sex.value">{{ sex.label }}</option>
@@ -190,7 +230,7 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
 
             <h3 class="form-section-title">How to reach them</h3>
             <div class="is-wide client-phones" role="group" aria-label="Phone numbers">
-                <div class="filter-field"><label class="form-label mb-0" for="clientPhone0">Phone <span class="required-mark" aria-hidden="true">*</span><span class="visually-hidden-label">(required)</span></label></div>
+                <div class="filter-field"><label class="form-label mb-0" for="clientPhone0">Phone<template v-if="!inviting"> <span class="required-mark" aria-hidden="true">*</span><span class="visually-hidden-label">(required)</span></template></label></div>
                 <div v-for="(phone, index) in details.phones" :key="index" class="client-phone">
                     <input :id="`clientPhone${index}`" v-model="phone.number" class="form-control" :class="{ 'is-invalid': details.errors[`phones.${index}.number`] }" inputmode="tel" autocomplete="off" placeholder="(801) 555-0123" :aria-label="`Phone ${index + 1}`" />
                     <select v-model="phone.type" class="form-select" :aria-label="`Phone ${index + 1} type`">
@@ -215,18 +255,6 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
             </div>
             <p v-if="asksTexts" class="form-note is-wide"><i class="ti ti-info-circle" aria-hidden="true"></i> Before they agree to texts, read or show them this: “{{ form.textsDisclosure }}”</p>
 
-            <template v-if="isNew">
-                <FilterField label="Email" for="clientEmail" :error="details.errors.email" class="is-wide">
-                    <input id="clientEmail" v-model="details.email" type="email" class="form-control" :class="{ 'is-invalid': details.errors.email }" maxlength="254" autocomplete="off" />
-                </FilterField>
-                <label v-if="details.email" class="form-check is-wide">
-                    <input v-model="details.email_agreed" type="checkbox" class="form-check-input" />
-                    <span class="form-check-label">
-                        They agreed to the clinic's emails
-                        <small class="d-block text-muted">Read or show them this first: “{{ form.emailDisclosure }}”</small>
-                    </span>
-                </label>
-            </template>
 
             <template v-if="isMinor">
                 <h3 class="form-section-title">{{ w('Under 18: their guardian') }}</h3>
@@ -317,7 +345,7 @@ const saveLabel = computed(() => (isNew.value ? (matches.value.length || details
             <ActionButton action="cancel" @click="open = false" />
             <template v-if="isNew && form.canBook">
                 <ActionButton action="add" subtle :disabled="details.processing" @click="save()">{{ saveLabel }}</ActionButton>
-                <ActionButton action="book" type="submit" form="clientDetailsForm" :disabled="details.processing">{{ w('Create and book the first :visit') }}</ActionButton>
+                <ActionButton action="book" type="submit" form="clientDetailsForm" :disabled="details.processing">{{ inviting ? w('Create, invite and book') : w('Create and book the first :visit') }}</ActionButton>
             </template>
             <ActionButton v-else :action="isNew ? 'add' : 'save'" type="submit" form="clientDetailsForm" :disabled="details.processing">{{ saveLabel }}</ActionButton>
         </template>
