@@ -25,11 +25,13 @@ use App\Models\AgentEscalationRule;
 use App\Models\AgentHandoff;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
+use App\Models\DiagnosisCode;
 use App\Models\FormTemplate;
 use App\Models\Location;
 use App\Models\Organization;
 use App\Models\OrganizationSettings;
 use App\Models\Patient;
+use App\Models\PatientDiagnosis;
 use App\Models\PatientForm;
 use App\Models\PatientGroup;
 use App\Models\PatientMessage;
@@ -95,6 +97,7 @@ class WiseMindSampleSeeder extends Seeder
         $this->sessions($danielle, $elijah, $online, $types, $clients, $danielleUser);
         $this->couple($danielle, $online, $types['COUPLES'], $danielleUser);
         $this->notes($danielle, $danielleUser);
+        $this->diagnoses($danielle, $danielleUser);
         $clients->get(self::FINISHED)->update(['status' => 'inactive', 'ended_care_on' => now()->subWeeks(6)->toDateString(), 'ended_care_reason' => 'finished_treatment']);
         $this->inbox($clients, $types['INTAKE'], $danielle, $online);
         $this->forms($clients);
@@ -130,6 +133,29 @@ class WiseMindSampleSeeder extends Seeder
                     'created_by_user_id' => $danielleUser->id,
                 ]);
             });
+    }
+
+    /**
+     * The diagnoses Danielle gave her clients at their first session, by what they come for (the themes
+     * of their notes): the first is primary. Coaching is not treatment, so Elijah's clients have none.
+     */
+    private function diagnoses(Provider $danielle, User $danielleUser): void
+    {
+        $byTheme = [['F43.22'], ['F43.23', 'Z63.0'], ['F43.81'], ['F41.1'], ['F43.22', 'Z63.8'], ['F43.23', 'Z73.0']];
+        $codes = DiagnosisCode::whereIn('code', array_merge(...$byTheme))->pluck('id', 'code');
+        $firstSessions = Appointment::query()->where('provider_id', $danielle->id)->where('status', AppointmentStatus::Completed)
+            ->selectRaw('patient_id, min(starts_at) as first_at')->groupBy('patient_id')->pluck('first_at', 'patient_id');
+
+        foreach ($firstSessions as $patientId => $firstAt) {
+            $together = Patient::whereKey($patientId)->where('last_name', 'Brooks')->exists();   // the couple: what they come for together
+            foreach ($together ? ['Z63.0'] : $byTheme[$patientId % count($byTheme)] as $i => $code) {
+                PatientDiagnosis::create([
+                    'patient_id' => $patientId, 'diagnosis_code_id' => $codes[$code], 'provider_id' => $danielle->id,
+                    'is_primary' => $i === 0, 'diagnosed_on' => CarbonImmutable::parse($firstAt)->setTimezone(self::TIMEZONE)->toDateString(),
+                    'created_by_user_id' => $danielleUser->id,
+                ]);
+            }
+        }
     }
 
     /**

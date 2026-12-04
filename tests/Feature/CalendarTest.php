@@ -97,6 +97,15 @@ class CalendarTest extends TestCase
                 ->where('appointments.0.next.0.value', 'checked_in'));
     }
 
+    public function test_a_session_is_billed_as_its_type_said_when_it_was_booked(): void
+    {
+        $this->type->update(['procedure_code' => '90837', 'fee_cents' => 15000]);
+        $this->post('/appointments', $this->booking())->assertSessionHasNoErrors();
+        $this->type->update(['fee_cents' => 17500]);   // a new fee later: the session keeps the one it was booked at
+
+        $this->assertSame(['90837', 15000], [Appointment::sole()->procedure_code, Appointment::sole()->fee_cents]);
+    }
+
     public function test_a_providers_week_has_a_column_per_working_day(): void
     {
         $this->post('/appointments', $this->booking(['starts_at' => $this->nyTime('2027-03-04 10:00')]));

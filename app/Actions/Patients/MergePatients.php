@@ -5,6 +5,7 @@ namespace App\Actions\Patients;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Enums\AuditAction;
 use App\Models\Patient;
+use App\Support\Database\ClinicalPkg;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -32,6 +33,9 @@ class MergePatients
     /** Moved by the database with their visit (ON UPDATE CASCADE): a merge needs no right to read them. */
     public const FOLLOW_THEIR_VISIT = ['progress_notes'];
 
+    /** Clinical records with no visit, moved by the database (ClinicalPkg::moveDiagnoses): unread, like the notes. */
+    public const MOVED_BY_THE_DATABASE = ['patient_diagnoses'];
+
     /** Left on the merged chart: history written about it (append-only), and the pairs people said were not duplicates. */
     public const STAYS = ['appointment_reminder_recipients', 'audit_logs', 'patient_consents', 'patient_messages', 'patient_duplicate_dismissals'];
 
@@ -53,6 +57,7 @@ class MergePatients
                 ->where('organization_id', $keep->organization_id)
                 ->where('patient_id', $duplicate->id)
                 ->update(['patient_id' => $keep->id])])->filter()->all();
+            $moved += array_filter(['patient_diagnoses' => ClinicalPkg::moveDiagnoses($duplicate->id, $keep->id)]);
 
             $duplicate->forceFill(['merged_into_patient_id' => $keep->id, 'merged_at' => now()])->save();
             $duplicate->delete();   // hidden from lists, kept for its history

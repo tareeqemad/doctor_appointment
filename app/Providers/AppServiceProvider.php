@@ -222,6 +222,8 @@ class AppServiceProvider extends ServiceProvider
             'patient_address' => Models\PatientAddress::class,
             'patient_consent' => Models\PatientConsent::class,
             'progress_note' => Models\ProgressNote::class,
+            'patient_diagnosis' => Models\PatientDiagnosis::class,
+            'diagnosis_code' => Models\DiagnosisCode::class,
             'progress_note_addendum' => Models\ProgressNoteAddendum::class,
             'patient_contact' => Models\PatientContact::class,
             'patient_document' => Models\PatientDocument::class,

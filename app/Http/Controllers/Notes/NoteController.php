@@ -18,6 +18,7 @@ use App\Http\Requests\Notes\DraftNoteRequest;
 use App\Http\Requests\Notes\SaveNoteRequest;
 use App\Models\Appointment;
 use App\Models\OrganizationSettings;
+use App\Models\PatientDiagnosis;
 use App\Models\ProgressNote;
 use App\Models\ProgressNoteAddendum;
 use App\Models\Provider;
@@ -117,6 +118,17 @@ class NoteController extends Controller
                 'group' => $appointment->patientGroup?->ulid,   // a session together: its page, not one person's chart
             ],
             'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->shownAs()['name'], 'mrn' => $appointment->patient->mrn],
+            // what the session is billed as: its type's code and fee at booking, until its provider says otherwise
+            'billing' => [
+                'procedure_code' => $appointment->procedure_code,
+                'procedure_label' => $appointment->procedure_code === null ? null : constant_name('procedure_codes', $appointment->procedure_code),
+                'fee' => $appointment->fee_cents === null ? null : number_format($appointment->fee_cents / 100, 2, '.', ''),
+                'fee_label' => $appointment->fee_cents === null ? null : money($appointment->fee_cents),
+                // what it is billed for: the client's diagnoses in effect on the day of the session, the primary first
+                'diagnoses' => $appointment->patient->diagnoses()->inEffectOn($appointment->localStart()->toDateString())->with('diagnosisCode')->orderByDesc('is_primary')->orderBy('diagnosed_on')->get()
+                    ->map(fn (PatientDiagnosis $diagnosis) => ['code' => $diagnosis->diagnosisCode->code, 'description' => $diagnosis->diagnosisCode->description, 'is_primary' => $diagnosis->is_primary])->all(),
+            ],
+            'procedureCodes' => fn () => constants('procedure_codes'),
             'note' => [
                 'format' => $format->value,
                 'content' => $note?->content ?? (object) [],

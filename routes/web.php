@@ -30,6 +30,7 @@ use App\Http\Controllers\Inbox\TextTimesController;
 use App\Http\Controllers\Inbox\VisitRequestController;
 use App\Http\Controllers\Messages\PreviewMessageWordingController;
 use App\Http\Controllers\Notes\NoteController;
+use App\Http\Controllers\Notes\UpdateVisitBillingController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDuplicateController;
 use App\Http\Controllers\PatientLinks\FormsLinkController;
@@ -39,11 +40,13 @@ use App\Http\Controllers\Patients\ClientCareController;
 use App\Http\Controllers\Patients\ClientDetailsController;
 use App\Http\Controllers\Patients\ClientJourneyController;
 use App\Http\Controllers\Patients\EmailConsentController;
+use App\Http\Controllers\Patients\PatientDiagnosisController;
 use App\Http\Controllers\Patients\PatientFormController;
 use App\Http\Controllers\Patients\PatientGroupController;
 use App\Http\Controllers\Patients\PatientPaymentController;
 use App\Http\Controllers\Patients\PortalAccessController;
 use App\Http\Controllers\Patients\ReachOutToClientController;
+use App\Http\Controllers\Patients\SearchDiagnosisCodesController;
 use App\Http\Controllers\Patients\UpdateMessagePrivacyController;
 use App\Http\Controllers\Patients\UpdatePatientReferralController;
 use App\Http\Controllers\Platform;
@@ -229,11 +232,13 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
         // Progress notes: who writes clinical notes (providers, admins) only
         Route::middleware('can:notes.write')->group(function () {
             Route::get('/notes', [NoteController::class, 'index'])->name('notes.index');
+            Route::post('/diagnosis-codes/search', SearchDiagnosisCodesController::class)->name('diagnosis-codes.search');
             Route::get('/visits/{appointment:ulid}/note', [NoteController::class, 'edit'])->name('notes.edit');
             Route::put('/visits/{appointment:ulid}/note', [NoteController::class, 'update'])->name('notes.update');
             Route::post('/visits/{appointment:ulid}/note/sign', [NoteController::class, 'sign'])->name('notes.sign');
             Route::post('/visits/{appointment:ulid}/note/addenda', [NoteController::class, 'addendum'])->name('notes.addenda.store');
             Route::post('/visits/{appointment:ulid}/note/draft', [NoteController::class, 'draft'])->middleware('throttle:note-drafts')->name('notes.draft');
+            Route::patch('/visits/{appointment:ulid}/billing', UpdateVisitBillingController::class)->name('notes.billing');
         });
         Route::get('/appointments/calendar', CalendarController::class)->middleware('can:appointments.view')->name('appointments.calendar');
         Route::middleware('can:appointments.book')->group(function () {
@@ -279,6 +284,11 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
             });
             // a completed form is clinical: whoever reads notes
             Route::get('/{patient}/forms/{form}', [PatientFormController::class, 'show'])->middleware('can:notes.write')->name('forms.show');
+            // diagnoses (ICD-10-CM): their clinicians only, as the database says
+            Route::middleware('can:notes.write')->group(function () {
+                Route::post('/{patient}/diagnoses', [PatientDiagnosisController::class, 'store'])->name('diagnoses.store');
+                Route::patch('/{patient}/diagnoses/{diagnosis}', [PatientDiagnosisController::class, 'update'])->name('diagnoses.update');
+            });
 
             // Couples and families seen together (/clients/together/{group}): for clinics whose specialty sees people together
             Route::prefix('together')->name('together.')->middleware('feature:seeing_together')->group(function () {

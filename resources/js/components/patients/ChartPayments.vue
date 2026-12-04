@@ -9,7 +9,7 @@ import { focus_first_error } from '@/autofocus';
 import { useWords } from '@/composables/useWords';
 import { money } from '@/helpers';
 import { useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const { w, peoplePath } = useWords();
 
@@ -20,11 +20,19 @@ const props = defineProps({
 
 const charging = ref(false);
 const chargeForm = useForm({ amount: '', session: '' });
+/** What a session still owes, in dollars as the field shows them ('' when it has no fee). */
+const dueFor = (ulid) => {
+    const cents = props.payments.sessions.find((s) => s.ulid === ulid)?.due_cents;
+    return cents ? (cents / 100).toFixed(2) : '';
+};
 function startCharge() {
-    chargeForm.defaults({ amount: '', session: props.payments.sessions.find((s) => !s.is_paid)?.ulid ?? '' }).reset();
+    const session = props.payments.sessions.find((s) => !s.is_paid)?.ulid ?? '';
+    chargeForm.defaults({ amount: dueFor(session), session }).reset();
     chargeForm.clearErrors();
     charging.value = true;
 }
+// another session: the amount follows what it owes, unless it has no fee (then what was typed stays)
+watch(() => chargeForm.session, (ulid) => dueFor(ulid) && (chargeForm.amount = dueFor(ulid)));
 const charge = () => chargeForm.post(peoplePath(`/${props.patient.ulid}/payments`), { preserveScroll: true, onSuccess: () => (charging.value = false), onError: () => focus_first_error() });
 const chargeLabel = computed(() => (Number(chargeForm.amount) > 0 ? `Charge ${money(Math.round(Number(chargeForm.amount) * 100))}` : 'Charge'));
 </script>
@@ -38,6 +46,7 @@ const chargeLabel = computed(() => (Number(chargeForm.amount) > 0 ? `Charge ${mo
             <i class="ti ti-credit-card" aria-hidden="true"></i> {{ payments.card }}<template v-if="payments.card_expired"> · expired</template>
         </p>
         <p v-else class="chart-empty">No card saved for them in your Stripe account.</p>
+        <p v-if="payments.balance_cents" class="chart-balance">Owes {{ money(payments.balance_cents) }} {{ w('for :visits held') }}</p>
         <ul v-if="payments.history.length" class="chart-list">
             <li v-for="payment in payments.history" :key="payment.ulid">
                 <span>

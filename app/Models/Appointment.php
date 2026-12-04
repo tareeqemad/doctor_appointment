@@ -57,6 +57,7 @@ class Appointment extends Model
             'is_late_cancellation' => 'boolean',
             'is_overbooked' => 'boolean',
             'is_new_patient' => 'boolean',
+            'fee_cents' => 'integer',
             'patient_note' => 'encrypted',
             'no_show_risk_score' => 'decimal:3',
         ];
