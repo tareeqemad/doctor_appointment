@@ -4,10 +4,10 @@ namespace Tests\Feature;
 
 use App\Enums\PatientPaymentStatus;
 use App\Models\Appointment;
-use App\Models\PatientPayment;
-use App\Models\OrganizationPaymentAccount;
 use App\Models\Organization;
+use App\Models\OrganizationPaymentAccount;
 use App\Models\Patient;
+use App\Models\PatientPayment;
 use App\Models\PaymentCustomer;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -126,6 +126,61 @@ class PatientPaymentsTest extends TestCase
         $this->post("/patients/{$this->jordan->ulid}/payments", ['amount' => '150'])->assertSessionHas('warning');
 
         $this->assertSame([PatientPaymentStatus::Failed, PatientPaymentStatus::NeedsClient], PatientPayment::orderBy('id')->pluck('status')->all());
+    }
+
+    /** @return array<string, mixed> a charge as Stripe lists it */
+    private function charge(string $id, int $amount, string $created, array $overrides = []): array
+    {
+        return [
+            'id' => $id, 'amount' => $amount, 'amount_refunded' => 0, 'status' => 'succeeded', 'disputed' => false, 'payment_intent' => null,
+            'created' => CarbonImmutable::parse($created, 'UTC')->getTimestamp(), 'description' => null, 'failure_message' => null, 'receipt_url' => "https://pay.stripe.com/receipts/{$id}",
+            'payment_method_details' => ['card' => ['brand' => 'visa', 'last4' => '4242']],
+            ...$overrides,
+        ];
+    }
+
+    public function test_the_chart_shows_everything_the_client_paid_in_stripe_however_it_was_made(): void
+    {
+        $this->connected();
+        $session = Appointment::factory()->for($this->clinic)->create(['patient_id' => $this->jordan->id, 'starts_at' => CarbonImmutable::parse('2027-03-03 17:00', 'UTC')]);
+        PatientPayment::create(['organization_id' => $this->clinic->id, 'patient_id' => $this->jordan->id, 'appointment_id' => $session->id, 'payment_customer_id' => PaymentCustomer::sole()->id,
+            'amount_cents' => 15000, 'status' => PatientPaymentStatus::Succeeded, 'external_payment_id' => 'pi_vistora', 'card_brand' => 'visa', 'card_last4' => '4242']);
+        $this->stripe([], [self::API.'/charges?*' => Http::response(['has_more' => false, 'data' => [
+            $this->charge('ch_3', 15000, '2027-03-03 18:00', ['payment_intent' => 'pi_vistora']),
+            $this->charge('ch_2', 9000, '2027-02-10 18:00', ['status' => 'failed', 'failure_message' => 'Your card was declined.']),
+            $this->charge('ch_1', 20000, '2026-11-20 18:00', ['amount_refunded' => 5000, 'description' => 'Invoice 0042']),
+        ]])]);
+
+        $this->get("/patients/{$this->jordan->ulid}")->assertInertia(fn (Assert $page) => $page
+            ->missing('stripeHistory')   // read from Stripe after the chart shows
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('stripeHistory.error', null)
+                ->where('stripeHistory.summary.paid_cents', 30000)   // $150 + $200, less $50 refunded; the decline paid nothing
+                ->where('stripeHistory.summary.refunded_cents', 5000)
+                ->where('stripeHistory.summary.payments', 2)
+                ->where('stripeHistory.summary.since', 'Nov 20, 2026')
+                ->has('stripeHistory.payments', 3)
+                ->where('stripeHistory.payments.0.by', 'Charged in Vistora by '.auth()->user()->name)
+                ->where('stripeHistory.payments.0.what', 'For the Mar 3 visit')
+                ->where('stripeHistory.payments.1.state.value', 'failed')
+                ->where('stripeHistory.payments.1.failure', 'Your card was declined.')
+                ->where('stripeHistory.payments.2.by', 'In Stripe')
+                ->where('stripeHistory.payments.2.what', 'Invoice 0042')
+                ->where('stripeHistory.payments.2.state.value', 'partly_refunded')));
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), '/charges?') && $request['customer'] === 'cus_jordan');
+    }
+
+    public function test_a_key_without_charges_read_says_what_to_add_and_the_chart_still_shows(): void
+    {
+        $this->connected();
+        $this->stripe([], [self::API.'/charges?*' => Http::response(['error' => ['message' => 'The provided key does not have the required permissions']], 403)]);
+
+        $this->get("/patients/{$this->jordan->ulid}")->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('payments.card', 'Visa ···· 4242, expires 08/29')
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('stripeHistory.summary', null)
+                ->where('stripeHistory.error', fn (string $error) => str_contains($error, '"Charges: Read"'))));
     }
 
     public function test_only_staff_who_may_charge_can_and_a_session_must_be_the_clients_own(): void

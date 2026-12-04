@@ -100,6 +100,9 @@ final class PatientChart
             'groups' => fn () => clinic_has(Feature::SeeingTogether) ? $this->groups() : null,
             'texts' => $this->messages(),
             'payments' => fn () => $this->viewer->can('billing.view') ? $this->payments() : null,
+            // their whole history in the clinic's Stripe, read from Stripe after the chart shows (it takes a moment)
+            'stripeHistory' => Inertia::defer(fn () => $this->viewer->can('billing.view') && ($account = OrganizationPaymentAccount::first())
+                ? StripeHistory::for($this->chart, $account) : null),
             'mergedFrom' => Patient::onlyTrashed()->where('merged_into_patient_id', $this->chart->id)->orderBy('merged_at')->get()
                 ->map(fn (Patient $merged) => ['mrn' => $merged->mrn, 'when' => $merged->merged_at?->format('M j, Y')]),
             'endedCare' => $this->chart->ended_care_on ? [

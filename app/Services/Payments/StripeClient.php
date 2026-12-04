@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * A clinic's own Stripe account, through Stripe's REST API (no SDK): what it is, its customers and
- * the cards they saved, and charging a saved card. Every failure is a StripeError.
+ * the cards they saved, a customer's charges, and charging a saved card. Every failure is a StripeError.
  */
 final class StripeClient
 {
@@ -93,6 +93,42 @@ final class StripeClient
         ]));
 
         return ['id' => $intent['id'], 'status' => $intent['status']];
+    }
+
+    /**
+     * Every charge on a customer, newest first, however it was made (from Vistora, an invoice, a
+     * payment link, by hand in Stripe), with what was refunded and whether it is disputed. Up to
+     * $max charges, a hundred a page.
+     *
+     * @return list<array{id: string, payment_intent: ?string, amount_cents: int, refunded_cents: int, status: string, disputed: bool, created: int, description: ?string, card: ?array{brand: ?string, last4: string}, failure: ?string, receipt_url: ?string}>
+     */
+    public function charges(string $customerId, int $max): array
+    {
+        $charges = [];
+        $after = null;
+
+        do {
+            $page = $this->call(fn () => $this->http()->get(self::API.'/charges', array_filter(['customer' => $customerId, 'limit' => 100, 'starting_after' => $after])));
+            foreach ($page['data'] ?? [] as $charge) {
+                $card = $charge['payment_method_details']['card'] ?? null;
+                $charges[] = [
+                    'id' => $charge['id'],
+                    'payment_intent' => is_array($charge['payment_intent'] ?? null) ? $charge['payment_intent']['id'] : ($charge['payment_intent'] ?? null),
+                    'amount_cents' => (int) $charge['amount'],
+                    'refunded_cents' => (int) ($charge['amount_refunded'] ?? 0),
+                    'status' => $charge['status'],
+                    'disputed' => (bool) ($charge['disputed'] ?? false),
+                    'created' => (int) $charge['created'],
+                    'description' => $charge['description'] ?? null,
+                    'card' => $card && isset($card['last4']) ? ['brand' => $card['brand'] ?? null, 'last4' => (string) $card['last4']] : null,
+                    'failure' => $charge['failure_message'] ?? null,
+                    'receipt_url' => $charge['receipt_url'] ?? null,
+                ];
+            }
+            $after = ($page['has_more'] ?? false) && $charges !== [] ? end($charges)['id'] : null;
+        } while ($after !== null && count($charges) < $max);
+
+        return array_slice($charges, 0, $max);
     }
 
     /** @return ?array{id: string, brand: ?string, last4: string, exp_month: ?int, exp_year: ?int} the card set as the customer's default */

@@ -2,13 +2,18 @@
 
 namespace App\Support\Settings;
 
+use App\Enums\ConnectionStatus;
 use App\Models\AgentEscalationRule;
 use App\Models\AppointmentType;
 use App\Models\Constant;
 use App\Models\FormTemplate;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\OrganizationEmailAccount;
+use App\Models\OrganizationMessagingAccount;
+use App\Models\OrganizationPaymentAccount;
 use App\Models\OrganizationSettings;
+use App\Models\OrganizationUser;
 
 /**
  * The Settings home: a line on how each page is set today ("Reminder 24 hours before"), whether it
@@ -38,12 +43,28 @@ final class SettingsOverview
             'pulse-safety' => ['text' => "{$approved} of {$total} rules approved", 'attention' => ! AgentEscalationRule::crisisRulesApproved()],
             'caller-identity' => ['text' => $settings->identity_check->label(), 'attention' => false],
             'crisis-alerts' => ['text' => $settings->urgent_alert_phone ? 'Texts '.phone_format($settings->urgent_alert_phone) : 'No one is alerted', 'attention' => $settings->urgent_alert_phone === null],
+            'notes' => ['text' => 'New notes start as '.$settings->note_format->label(), 'attention' => false],
+            'staff' => ['text' => self::count(OrganizationUser::where('is_active', true)->count(), 'person', 'people').' can sign in', 'attention' => false],
+            'email' => self::connection('Email', OrganizationEmailAccount::first()?->status),
+            'texting' => self::connection('Texting', OrganizationMessagingAccount::first()?->status),
+            'payments' => ['text' => OrganizationPaymentAccount::exists() ? 'Stripe connected' : 'Not connected', 'attention' => false],
             'lookup-lists' => ['text' => self::count(Constant::count(), 'list'), 'attention' => false],
         ];
     }
 
-    private static function count(int $count, string $noun): string
+    /** @return array{text: string, attention: bool} a connected account: on, not on yet, or stopped sending (which needs the clinic) */
+    private static function connection(string $what, ?ConnectionStatus $status): array
     {
-        return $count.' '.$noun.($count === 1 ? '' : 's');
+        return match ($status) {
+            null => ['text' => "{$what} not connected", 'attention' => false],
+            ConnectionStatus::On => ['text' => "{$what} connected and on", 'attention' => false],
+            ConnectionStatus::Off => ['text' => "{$what} connected, not turned on yet", 'attention' => true],
+            ConnectionStatus::Paused => ['text' => "{$what} paused: nothing is sent", 'attention' => true],
+        };
+    }
+
+    private static function count(int $count, string $noun, ?string $plural = null): string
+    {
+        return $count.' '.($count === 1 ? $noun : ($plural ?? $noun.'s'));
     }
 }

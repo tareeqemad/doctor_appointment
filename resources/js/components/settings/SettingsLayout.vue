@@ -1,8 +1,8 @@
 <!--
-    Every Settings page: the Settings menu (groups and pages from App\Support\Settings\SettingsMap,
+    Every Settings page: the Settings menu (five places and the tools, from App\Support\Settings\SettingsMap,
     shared as `settingsNav` on settings routes) with a search on the left, the page on the right, under
-    the breadcrumb (Settings › group › page). On a phone the menu gives way to the page; the
-    breadcrumb leads back to all settings.
+    the breadcrumb (Settings › place › page). A place with several pages shows them as tabs above the
+    page. On a phone the menu gives way to the page; the breadcrumb leads back to all settings.
 
     <SettingsLayout title="Booking & cancellations" description="…">   → one <Card>: the title and actions in its header,
                                                                        the description and sections in its body
@@ -29,13 +29,20 @@ const page = usePage();
 const nav = computed(() => page.props.settingsNav ?? []);
 const here = computed(() => page.url.split('?')[0]);
 const pathOf = (url) => new URL(url, window.location.origin).pathname;
-const isHere = (url) => url && pathOf(url) === here.value;
 
-/** The trail: Settings › the group of this page (a page's own sub-pages, e.g. a location, count as it). */
+/** This page, or the page it belongs to (a location's own page counts as Locations). */
+const isWithin = (url) => url && (here.value === pathOf(url) || here.value.startsWith(`${pathOf(url)}/`));
+const openPages = (group) => group.pages.filter((p) => p.url);
+const places = computed(() => nav.value.filter((g) => !g.tools && openPages(g).length));
+const tools = computed(() => nav.value.find((g) => g.tools && openPages(g).length));
+const currentPlace = computed(() => nav.value.find((g) => g.pages.some((p) => isWithin(p.url))));
+/** The place's pages as tabs, when it has more than one. */
+const tabs = computed(() => (currentPlace.value && !currentPlace.value.tools ? openPages(currentPlace.value) : []));
+
+/** The trail: Settings › the place this page is in. */
 const crumbs = computed(() => {
     if (props.home) return [];
-    const group = nav.value.find((g) => g.pages.some((p) => p.url && (here.value === pathOf(p.url) || here.value.startsWith(`${pathOf(p.url)}/`))));
-    return [{ label: 'Settings', url: '/settings' }, ...(group ? [{ label: group.label }] : [])];
+    return [{ label: 'Settings', url: '/settings' }, ...(currentPlace.value ? [{ label: currentPlace.value.label }] : [])];
 });
 
 /** Search: a page matches on its name, what it's for, its sections or the words people use for it. */
@@ -78,13 +85,22 @@ const results = computed(() => {
 
                 <template v-else>
                     <Link href="/settings" class="settings-nav-link" :class="{ 'is-current': home }" :aria-current="home ? 'page' : null"
-                        ><i class="ti ti-layout-grid" aria-hidden="true"></i> All settings</Link
+                        ><i class="ti ti-layout-grid" aria-hidden="true"></i> Overview</Link
                     >
-                    <section v-for="group in nav.filter((g) => g.pages.some((p) => p.url))" :key="group.key" class="settings-nav-group">
-                        <h2>{{ group.label }}</h2>
+                    <Link
+                        v-for="place in places"
+                        :key="place.key"
+                        :href="openPages(place)[0].url"
+                        class="settings-nav-link"
+                        :class="{ 'is-current': currentPlace?.key === place.key }"
+                        :aria-current="currentPlace?.key === place.key ? 'page' : null"
+                        ><i class="ti" :class="place.icon" aria-hidden="true"></i> {{ place.label }}</Link
+                    >
+                    <section v-if="tools" class="settings-nav-group">
+                        <h2>{{ tools.label }}</h2>
                         <ul>
-                            <li v-for="p in group.pages.filter((p) => p.url)" :key="p.key">
-                                <Link :href="p.url" class="settings-nav-link" :class="{ 'is-current': isHere(p.url) }" :aria-current="isHere(p.url) ? 'page' : null"
+                            <li v-for="p in openPages(tools)" :key="p.key">
+                                <Link :href="p.url" class="settings-nav-link" :class="{ 'is-current': isWithin(p.url) }" :aria-current="isWithin(p.url) ? 'page' : null"
                                     ><i class="ti" :class="p.icon" aria-hidden="true"></i> {{ p.label }}</Link
                                 >
                             </li>
@@ -94,6 +110,17 @@ const results = computed(() => {
             </nav>
 
             <main class="settings-main">
+                <nav v-if="tabs.length > 1" class="settings-tabs" :aria-label="currentPlace.label">
+                    <Link
+                        v-for="p in tabs"
+                        :key="p.key"
+                        :href="p.url"
+                        class="settings-tab"
+                        :class="{ 'is-current': isWithin(p.url) }"
+                        :aria-current="isWithin(p.url) ? 'page' : null"
+                        >{{ p.label }}</Link
+                    >
+                </nav>
                 <!-- a list page (bare) brings its own card; the home lays out cards of its own -->
                 <slot v-if="bare || home" />
                 <Card v-else :title="title" flush class="settings-card">

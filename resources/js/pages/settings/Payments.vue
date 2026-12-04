@@ -54,10 +54,10 @@ const STRIPE_KEYS = 'https://dashboard.stripe.com/apikeys';
             <ActionButton action="retry" size="sm" :disabled="account.is_syncing" @click="sync">{{ account.is_syncing ? 'Reading…' : 'Read customers again' }}</ActionButton>
         </template>
 
-        <SettingsSection v-if="!account" title="Connect your Stripe account" description="With a key you make for Vistora: it can read your customers and their saved cards, and charge them. Nothing else.">
+        <SettingsSection v-if="!account" title="Connect your Stripe account" description="With a key you make for Vistora: it can read your customers, their saved cards and what they paid, and charge them. Nothing else.">
             <ol class="payments-steps">
                 <li>Open <a :href="STRIPE_KEYS" target="_blank" rel="noopener" class="plain-link">Stripe → Developers → API keys <i class="ti ti-external-link" aria-hidden="true"></i></a> and choose <b>Create restricted key</b>.</li>
-                <li>Name it <b>Vistora</b>. Give it <b>Customers: Read</b>, <b>PaymentMethods: Read</b> and <b>PaymentIntents: Write</b>; leave the rest at None.</li>
+                <li>Name it <b>Vistora</b>. Give it <b>Customers: Read</b>, <b>PaymentMethods: Read</b>, <b>Charges: Read</b> and <b>PaymentIntents: Write</b>; leave the rest at None.</li>
                 <li>Copy the key (it starts with <code>rk_live_</code>) and paste it here.</li>
             </ol>
             <form class="form-grid mt-3" novalidate @submit.prevent="connect">
