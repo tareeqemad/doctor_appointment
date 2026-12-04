@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\Payments\CheckPayments;
+use App\Enums\StripePermission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ConnectPaymentsRequest;
 use App\Http\Requests\Settings\MatchPaymentCustomerRequest;
@@ -36,6 +38,14 @@ class PaymentsController extends Controller
                 'is_live' => $account->is_live,
                 'is_syncing' => $account->isSyncing(),
                 'synced' => $account->synced_at?->diffForHumans(),
+                // each permission the key needs, and whether it has it (as last checked)
+                'permissions' => collect(StripePermission::cases())->map(fn (StripePermission $permission) => [
+                    'key' => $permission->value,
+                    'label' => $permission->label(),
+                    'has' => ! $account->lacks($permission),
+                    'without' => $permission->without(),
+                ]),
+                'checked' => $account->checked_at?->diffForHumans(),
             ] : null,
             'counts' => $account ? $this->counts() : null,
             'unmatched' => $account ? PaymentCustomer::unmatched()->orderByDesc('external_payment_method_id')->orderBy('id')->limit(self::UNMATCHED_SHOWN)->get()
@@ -43,28 +53,48 @@ class PaymentsController extends Controller
         ]);
     }
 
-    /** Checks the key with Stripe before keeping it, then reads its customers in. */
+    /**
+     * Checks the key with Stripe before keeping it (a key that lacks a permission Vistora needs is
+     * refused, saying which), then reads its customers in.
+     */
     public function connect(ConnectPaymentsRequest $request): RedirectResponse
     {
+        $key = new StripeClient($request->input('secret_key'));
         try {
-            $stripe = (new StripeClient($request->input('secret_key')))->account();
+            $missing = $key->missingPermissions();   // first: a key Stripe refuses stops here
+            $stripe = $key->account();
         } catch (StripeError $error) {
             throw ValidationException::withMessages(['secret_key' => $error->getMessage()]);
         }
+        if ($missing !== []) {
+            throw ValidationException::withMessages(['secret_key' => CheckPayments::sentence($missing).' In Stripe, edit the key and give it '
+                .collect($missing)->map(fn (StripePermission $permission) => $permission->label())->join(', ', ' and ').', then paste it again.']);
+        }
 
         $account = OrganizationPaymentAccount::firstOrNew();
-        $account->fill(['secret_key' => $request->input('secret_key'), 'external_account_id' => $stripe['id'], 'account_name' => $stripe['name'], 'is_live' => $stripe['is_live']])->save();
+        $account->fill(['secret_key' => $request->input('secret_key'), 'external_account_id' => $stripe['id'], 'account_name' => $stripe['name'], 'is_live' => $stripe['is_live'],
+            'missing_permissions' => [], 'checked_at' => now()])->save();
         $this->readCustomers($account);
 
         return back()->with('success', 'Stripe is connected. Reading your customers and their saved cards…');
     }
 
-    /** Reads the customers again: new clients, new cards. */
-    public function sync(): RedirectResponse
+    /** Reads the customers again: new clients, new cards; and what the key may do, as it is now. */
+    public function sync(CheckPayments $check): RedirectResponse
     {
-        $this->readCustomers(OrganizationPaymentAccount::firstOrFail());
+        $account = OrganizationPaymentAccount::firstOrFail();
+        $check->handle($account);
+        $this->readCustomers($account);
 
         return back()->with('success', 'Reading your customers from Stripe…');
+    }
+
+    /** Asks Stripe again what the key may do (after the clinic edited it there). */
+    public function check(CheckPayments $check): RedirectResponse
+    {
+        $why = $check->handle(OrganizationPaymentAccount::firstOrFail());
+
+        return back()->with($why ? 'warning' : 'success', $why ?? 'The key has every permission Vistora needs.');
     }
 
     /** Links a Stripe customer to its client by hand, or sets it aside. */

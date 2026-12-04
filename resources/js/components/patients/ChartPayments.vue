@@ -12,7 +12,7 @@ import FilterField from '@/components/index/FilterField.vue';
 import { focus_first_error } from '@/autofocus';
 import { useWords } from '@/composables/useWords';
 import { money } from '@/helpers';
-import { Deferred, useForm } from '@inertiajs/vue3';
+import { Deferred, Link, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 const { w, peoplePath } = useWords();
@@ -20,7 +20,7 @@ const { w, peoplePath } = useWords();
 const props = defineProps({
     patient: { type: Object, required: true },
     payments: { type: Object, required: true },
-    /** { error, summary, payments } from Stripe; undefined while it loads, null where there's none to read */
+    /** { error, needs_permission, can_fix, summary, payments } from Stripe; undefined while it loads, null where there's none to read */
     stripeHistory: Object,
 });
 
@@ -70,7 +70,11 @@ const chargeLabel = computed(() => (Number(chargeForm.amount) > 0 ? `Charge ${mo
             <template #fallback>
                 <p class="chart-stripe-note"><i class="ti ti-loader" aria-hidden="true"></i> Reading their history from Stripe…</p>
             </template>
-            <p v-if="stripeHistory?.error" class="chart-stripe-note is-warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ stripeHistory.error }}</p>
+            <p v-if="stripeHistory?.needs_permission" class="chart-stripe-note">
+                <i class="ti ti-lock" aria-hidden="true"></i>
+                <span>Their whole Stripe history needs one more permission on the Vistora key. <Link v-if="stripeHistory.can_fix" href="/settings/payments" class="plain-link">Add it</Link><template v-else>Ask your clinic's admin to add it.</template></span>
+            </p>
+            <p v-else-if="stripeHistory?.error" class="chart-stripe-note is-warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{ stripeHistory.error }}</p>
             <template v-else-if="stripe">
                 <p class="chart-stripe-total">{{ paidLine }}</p>
                 <p v-if="stripe.summary.refunded_cents || stripe.summary.disputed" class="chart-stripe-note">

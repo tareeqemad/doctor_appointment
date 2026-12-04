@@ -10,6 +10,7 @@ use App\Actions\Appointments\SendDueReminders;
 use App\Actions\Clients\QueueClientFollowUps;
 use App\Actions\Email\WatchEmail;
 use App\Actions\Messages\SendQueuedMessages;
+use App\Actions\Payments\WatchPayments;
 use App\Actions\Texting\WatchTexting;
 use Illuminate\Console\Scheduling\Event;
 
@@ -28,6 +29,7 @@ enum ClinicChore: string
     case QueueClientFollowUps = 'queue_client_follow_ups';
     case CheckTexting = 'check_texting';
     case CheckEmail = 'check_email';
+    case CheckPayments = 'check_payments';
 
     /** The artisan command that queues it for every clinic. */
     public function command(): string
@@ -42,6 +44,7 @@ enum ClinicChore: string
             self::QueueClientFollowUps => 'clients:queue-follow-ups',
             self::CheckTexting => 'texting:check',
             self::CheckEmail => 'email:check',
+            self::CheckPayments => 'payments:check',
         };
     }
 
@@ -57,6 +60,7 @@ enum ClinicChore: string
             self::QueueClientFollowUps => 'Put the clients due a follow-up in each clinic\'s inbox',
             self::CheckTexting => "Check each clinic's Twilio account: balance, registration, paused or back on",
             self::CheckEmail => "Sign in to each clinic's own mailbox: paused or back on",
+            self::CheckPayments => "Ask Stripe what each clinic's key may still do",
         };
     }
 
@@ -70,6 +74,7 @@ enum ClinicChore: string
             self::QueueClientFollowUps => $event->dailyAt('12:43'),   // UTC: early morning across the US, waiting when the desk opens
             self::CheckTexting => $event->hourlyAt(23),
             self::CheckEmail => $event->dailyAt('11:37'),   // UTC: before the desk opens across the US
+            self::CheckPayments => $event->dailyAt('11:47'),
         };
     }
 
@@ -92,6 +97,7 @@ enum ClinicChore: string
             self::QueueClientFollowUps => QueueClientFollowUps::class,
             self::CheckTexting => WatchTexting::class,
             self::CheckEmail => WatchEmail::class,
+            self::CheckPayments => WatchPayments::class,
         })->handle();
     }
 }

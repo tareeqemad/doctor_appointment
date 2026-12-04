@@ -3,6 +3,7 @@
 namespace App\Support\Settings;
 
 use App\Enums\ConnectionStatus;
+use App\Enums\StripePermission;
 use App\Models\AgentEscalationRule;
 use App\Models\AppointmentType;
 use App\Models\Constant;
@@ -47,9 +48,19 @@ final class SettingsOverview
             'staff' => ['text' => self::count(OrganizationUser::where('is_active', true)->count(), 'person', 'people').' can sign in', 'attention' => false],
             'email' => self::connection('Email', OrganizationEmailAccount::first()?->status),
             'texting' => self::connection('Texting', OrganizationMessagingAccount::first()?->status),
-            'payments' => ['text' => OrganizationPaymentAccount::exists() ? 'Stripe connected' : 'Not connected', 'attention' => false],
+            'payments' => self::payments(OrganizationPaymentAccount::first()),
             'lookup-lists' => ['text' => self::count(Constant::count(), 'list'), 'attention' => false],
         ];
+    }
+
+    /** @return array{text: string, attention: bool} Stripe: connected, and whether its key lacks a permission */
+    private static function payments(?OrganizationPaymentAccount $account): array
+    {
+        return match (true) {
+            $account === null => ['text' => 'Stripe not connected', 'attention' => false],
+            $account->missing_permissions->isNotEmpty() => ['text' => 'Stripe key missing '.$account->missing_permissions->map(fn (StripePermission $permission) => $permission->label())->join(', ', ' and '), 'attention' => true],
+            default => ['text' => 'Stripe connected', 'attention' => false],
+        };
     }
 
     /** @return array{text: string, attention: bool} a connected account: on, not on yet, or stopped sending (which needs the clinic) */

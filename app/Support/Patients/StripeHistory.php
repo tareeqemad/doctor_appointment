@@ -2,7 +2,9 @@
 
 namespace App\Support\Patients;
 
+use App\Actions\Payments\CheckPayments;
 use App\Enums\StripeChargeState;
+use App\Enums\StripePermission;
 use App\Models\Organization;
 use App\Models\OrganizationPaymentAccount;
 use App\Models\Patient;
@@ -17,7 +19,8 @@ use Carbon\CarbonImmutable;
  * asks for it: every charge on every Stripe customer linked to them, however it was made (from
  * Vistora, an invoice, a payment link, by hand in Stripe), what was refunded, what is disputed. A
  * charge made from Vistora also says which session it paid for and who charged it. Nothing of it is
- * stored: Stripe is where it lives.
+ * stored: Stripe is where it lives. While the clinic's key may not read charges, Stripe isn't asked
+ * (`needs_permission`); a refusal for that reason is kept on the account (CheckPayments).
  */
 final class StripeHistory
 {
@@ -25,22 +28,28 @@ final class StripeHistory
     public const MOST = 500;
 
     /**
-     * @return array{error: ?string, summary: ?array{paid_cents: int, refunded_cents: int, payments: int, since: ?string, disputed: int, is_partial: bool}, payments: list<array<string, mixed>>}
+     * @return array{error: ?string, needs_permission: bool, summary: ?array{paid_cents: int, refunded_cents: int, payments: int, since: ?string, disputed: int, is_partial: bool}, payments: list<array<string, mixed>>}
      */
     public static function for(Patient $patient, OrganizationPaymentAccount $account): array
     {
+        if ($account->lacks(StripePermission::Charges)) {
+            return self::nothing(needsPermission: true);
+        }
         $customerIds = PaymentCustomer::where('patient_id', $patient->id)->pluck('external_customer_id');
         if ($customerIds->isEmpty()) {
-            return ['error' => null, 'summary' => null, 'payments' => []];
+            return self::nothing();
         }
 
         try {
             $stripe = StripeClient::for($account);
             $perCustomer = $customerIds->map(fn (string $id) => $stripe->charges($id, self::MOST));
         } catch (StripeError $error) {
-            return ['error' => $error->httpStatus === 403
-                ? 'To show the full history here, give the Vistora key in Stripe "Charges: Read" as well (Stripe → Developers → API keys → Vistora → Edit).'
-                : $error->getMessage(), 'summary' => null, 'payments' => []];
+            if ($error->httpStatus !== 403) {
+                return [...self::nothing(), 'error' => $error->getMessage()];
+            }
+            app(CheckPayments::class)->lacking($account, StripePermission::Charges);   // the key lost it since the last check
+
+            return self::nothing(needsPermission: true);
         }
 
         $charges = $perCustomer->flatten(1)->sortByDesc('created')->values();
@@ -54,6 +63,7 @@ final class StripeHistory
 
         return [
             'error' => null,
+            'needs_permission' => false,
             'summary' => [
                 'paid_cents' => (int) $paid->sum('amount_cents') - (int) $paid->sum('refunded_cents'),
                 'refunded_cents' => (int) $paid->sum('refunded_cents'),
@@ -79,5 +89,11 @@ final class StripeHistory
                 ];
             })->all(),
         ];
+    }
+
+    /** @return array{error: null, needs_permission: bool, summary: null, payments: list<never>} */
+    private static function nothing(bool $needsPermission = false): array
+    {
+        return ['error' => null, 'needs_permission' => $needsPermission, 'summary' => null, 'payments' => []];
     }
 }

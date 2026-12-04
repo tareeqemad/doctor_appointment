@@ -97,6 +97,29 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* Payments: each permission the Stripe key needs, and what stops while one is missing */
+.payments-permissions {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.payments-permissions li {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+}
+.payments-permissions .ti {
+    margin-top: 0.1rem;
+    color: rgb(var(--success-rgb));
+}
+.payments-permissions li.is-missing .ti {
+    color: rgb(var(--warning-rgb));
+}
+.payments-permissions small {
+    white-space: normal;
+}
 @media (max-width: 768px) {
     .payments-unmatched li {
         grid-template-columns: minmax(0, 1fr);

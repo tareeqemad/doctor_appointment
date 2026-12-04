@@ -2,17 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Payments\WatchPayments;
 use App\Enums\PatientPaymentStatus;
+use App\Enums\StripePermission;
 use App\Models\Appointment;
 use App\Models\Organization;
 use App\Models\OrganizationPaymentAccount;
 use App\Models\Patient;
 use App\Models\PatientPayment;
 use App\Models\PaymentCustomer;
+use App\Notifications\ConnectionNeedsAttention;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -25,6 +29,9 @@ class PatientPaymentsTest extends TestCase
     private const KEY = 'rk_'.'live_'.'0123456789abcdefABCDEF';
 
     private const API = 'https://api.stripe.com/v1';
+
+    /** What Stripe answers a restricted key for something it may not do (403). */
+    private const REFUSED = ['error' => ['message' => 'The provided key does not have the required permissions for this endpoint.']];
 
     private Organization $clinic;
 
@@ -49,6 +56,8 @@ class PatientPaymentsTest extends TestCase
             self::API.'/customers?limit=1' => Http::response(['data' => []]),
             self::API.'/customers?*' => Http::response(['data' => $customers, 'has_more' => false]),
             self::API.'/payment_methods?*' => Http::response(['data' => []]),
+            self::API.'/charges?*' => Http::response(['data' => [], 'has_more' => false]),
+            self::API.'/payment_intents?*' => Http::response(['data' => []]),   // the permission check's read
             self::API.'/payment_intents' => Http::response(['id' => 'pi_1', 'status' => 'succeeded']),
         ], $overrides));
     }
@@ -171,16 +180,68 @@ class PatientPaymentsTest extends TestCase
         Http::assertSent(fn (Request $request) => str_contains($request->url(), '/charges?') && $request['customer'] === 'cus_jordan');
     }
 
-    public function test_a_key_without_charges_read_says_what_to_add_and_the_chart_still_shows(): void
+    public function test_a_key_without_charges_read_is_kept_and_the_chart_shows_only_what_was_charged_in_vistora(): void
     {
+        Notification::fake();
         $this->connected();
-        $this->stripe([], [self::API.'/charges?*' => Http::response(['error' => ['message' => 'The provided key does not have the required permissions']], 403)]);
+        $this->stripe([], [self::API.'/charges?*' => Http::response(self::REFUSED, 403)]);
 
-        $this->get("/patients/{$this->jordan->ulid}")->assertOk()->assertInertia(fn (Assert $page) => $page
+        $chart = fn () => $this->get("/patients/{$this->jordan->ulid}")->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('payments.card', 'Visa ···· 4242, expires 08/29')
             ->loadDeferredProps(fn (Assert $reload) => $reload
-                ->where('stripeHistory.summary', null)
-                ->where('stripeHistory.error', fn (string $error) => str_contains($error, '"Charges: Read"'))));
+                ->where('stripeHistory.needs_permission', true)
+                ->where('stripeHistory.can_fix', true)
+                ->where('stripeHistory.summary', null)   // no partial numbers
+                ->where('stripeHistory.error', null)));
+        $chart();
+        $chart();
+
+        $this->assertTrue(OrganizationPaymentAccount::sole()->lacks(StripePermission::Charges));
+        $this->assertCount(1, Http::recorded(fn (Request $request) => str_contains($request->url(), '/charges?')));   // once refused, Stripe isn't asked again
+        Notification::assertSentToTimes(auth()->user(), ConnectionNeedsAttention::class, 1);
+    }
+
+    public function test_a_key_missing_a_permission_is_not_connected_and_says_what_to_give_it(): void
+    {
+        $this->stripe([], [
+            self::API.'/customers?limit=1' => Http::response(['data' => [['id' => 'cus_jordan']]]),
+            self::API.'/charges?*' => Http::response(self::REFUSED, 403),
+            self::API.'/payment_methods?*' => Http::response(self::REFUSED, 403),
+        ]);
+
+        $this->post('/settings/payments/connect', ['secret_key' => self::KEY])->assertSessionHasErrors(['secret_key' => 'The Vistora key in Stripe is missing PaymentMethods: Read and Charges: Read.'
+            .' In Stripe, edit the key and give it PaymentMethods: Read and Charges: Read, then paste it again.']);
+        $this->assertSame(0, OrganizationPaymentAccount::count());
+    }
+
+    public function test_the_daily_check_notes_a_permission_taken_away_tells_the_admins_once_and_the_settings_show_it(): void
+    {
+        Notification::fake();
+        $this->connected();
+        $this->stripe([], [self::API.'/payment_intents?*' => Http::response(self::REFUSED, 403)]);
+
+        $this->assertSame(1, app(WatchPayments::class)->handle());
+        $this->assertSame(1, app(WatchPayments::class)->handle());
+
+        $this->assertSame([StripePermission::PaymentIntents], OrganizationPaymentAccount::sole()->missing_permissions->all());
+        Notification::assertSentToTimes(auth()->user(), ConnectionNeedsAttention::class, 1);
+        $this->get('/settings')->assertInertia(fn (Assert $page) => $page->where('summaries.payments', ['text' => 'Stripe key missing PaymentIntents: Write', 'attention' => true]));
+        $this->get('/settings/payments')->assertInertia(fn (Assert $page) => $page
+            ->where('account.permissions.3.label', 'PaymentIntents: Write')->where('account.permissions.3.has', false)
+            ->where('account.permissions.2.has', true));
+    }
+
+    public function test_check_again_clears_what_was_given_and_stripe_out_of_reach_decides_nothing(): void
+    {
+        $this->connected();
+        OrganizationPaymentAccount::sole()->update(['missing_permissions' => [StripePermission::Charges]]);
+        $this->stripe([], [self::API.'/customers?limit=1' => Http::sequence()->pushFailedConnection()->push(['data' => []])]);
+
+        $this->post('/settings/payments/check')->assertSessionHas('warning', "Couldn't reach Stripe. Try again in a minute.");
+        $this->assertTrue(OrganizationPaymentAccount::sole()->lacks(StripePermission::Charges));
+
+        $this->post('/settings/payments/check')->assertSessionHas('success', 'The key has every permission Vistora needs.');
+        $this->assertTrue(OrganizationPaymentAccount::sole()->missing_permissions->isEmpty());
     }
 
     public function test_only_staff_who_may_charge_can_and_a_session_must_be_the_clients_own(): void

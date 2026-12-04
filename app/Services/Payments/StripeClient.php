@@ -2,6 +2,7 @@
 
 namespace App\Services\Payments;
 
+use App\Enums\StripePermission;
 use App\Models\OrganizationPaymentAccount;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -30,13 +31,12 @@ final class StripeClient
 
     /**
      * The account: its id and name where the key may read them (a restricted key may not), and
-     * whether the key charges for real. Reading one customer proves the key does what Vistora needs.
+     * whether the key charges for real. Whether the key does what Vistora needs is missingPermissions().
      *
      * @return array{id: ?string, name: ?string, is_live: bool}
      */
     public function account(): array
     {
-        $this->call(fn () => $this->http()->get(self::API.'/customers', ['limit' => 1]));
         $account = rescue(fn () => $this->call(fn () => $this->http()->get(self::API.'/account')), null, report: false);
 
         return [
@@ -93,6 +93,50 @@ final class StripeClient
         ]));
 
         return ['id' => $intent['id'], 'status' => $intent['status']];
+    }
+
+    /**
+     * What the key may not do, of what Vistora needs: each permission tried with a one-item read, side
+     * by side. Stripe answers 403 for a permission the key lacks; any other refusal (a key it won't
+     * take: 401) or Stripe out of reach is a StripeError, which decides nothing. Saved cards are read
+     * through a customer: with no customer yet, that one can't be told and counts as allowed. A key
+     * that may only read payment intents passes here and is refused at its first charge.
+     *
+     * @return list<StripePermission> in the order Stripe's key page lists them
+     */
+    public function missingPermissions(): array
+    {
+        $customers = $this->allowed(fn () => $this->http()->get(self::API.StripePermission::Customers->probe(), ['limit' => 1]));
+        $someone = $customers['data'][0]['id'] ?? null;
+        $probes = [
+            StripePermission::Charges->value => ['limit' => 1],
+            StripePermission::PaymentIntents->value => ['limit' => 1],
+            ...($someone ? [StripePermission::PaymentMethods->value => ['customer' => $someone, 'type' => 'card', 'limit' => 1]] : []),
+        ];
+        $responses = Http::pool(fn (Pool $pool) => collect($probes)->map(fn (array $query, string $permission) => $this->http($pool->as($permission))
+            ->get(self::API.StripePermission::from($permission)->probe(), $query))->all());
+
+        $missing = $customers === null ? [StripePermission::Customers] : [];
+        foreach ($responses as $permission => $response) {
+            if ($this->allowed(fn () => $response instanceof ConnectionException ? throw $response : $response) === null) {
+                $missing[] = StripePermission::from($permission);
+            }
+        }
+
+        return array_values(array_filter(StripePermission::cases(), fn (StripePermission $permission) => in_array($permission, $missing, true)));
+    }
+
+    /**
+     * @param  \Closure(): Response  $request
+     * @return ?array<string, mixed> Stripe's answer; null when the key lacks the permission (403)
+     */
+    private function allowed(\Closure $request): ?array
+    {
+        try {
+            return $this->call($request);
+        } catch (StripeError $error) {
+            return $error->httpStatus === 403 ? null : throw $error;
+        }
     }
 
     /**
