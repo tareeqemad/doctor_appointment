@@ -6,6 +6,7 @@ import EndCareModal from '@/components/EndCareModal.vue';
 import SeenTogether from '@/components/SeenTogether.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import ChartContact from '@/components/patients/ChartContact.vue';
+import ChartDiagnoses from '@/components/patients/ChartDiagnoses.vue';
 import ChartForms from '@/components/patients/ChartForms.vue';
 import ChartNotes from '@/components/patients/ChartNotes.vue';
 import ChartPayments from '@/components/patients/ChartPayments.vue';
@@ -24,6 +25,7 @@ const props = defineProps({
     past: Array,
     visitCounts: Object,
     notes: Object, // where their care stands, for whoever reads notes (null for the front desk)
+    diagnoses: Object, // ICD-10-CM, for their clinicians (null for anyone else)
     phones: Array,
     consents: Array,
     tasks: Array,
@@ -115,6 +117,8 @@ const resumeCare = () => confirm(`Resume ${props.patient.name}'s care?`) && rout
         <div class="chart-layout">
             <div class="chart-main">
                 <ChartSessions :patient-ulid="patient.ulid" :upcoming="upcoming" :past="past" :counts="visitCounts" />
+                <!-- what they are treated for, read before their last note -->
+                <ChartDiagnoses v-if="diagnoses" :patient-ulid="patient.ulid" :diagnoses="diagnoses" />
                 <ChartNotes v-if="notes" :notes="notes" />
 
                 <Card title="Messages">

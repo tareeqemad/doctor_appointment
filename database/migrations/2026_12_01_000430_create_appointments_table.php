@@ -37,6 +37,8 @@ return new class extends Migration
             $table->smallInteger('concurrency_slot')->default(1)->comment('1..max_concurrent of the block (at most 10)');
             $table->boolean('is_overbooked')->default(false);
             $table->boolean('is_new_patient')->default(false);
+            $table->string('procedure_code', 10)->nullable()->comment('billed as: copied from the type at booking, the provider may change it (a shorter session)');
+            $table->integer('fee_cents')->nullable()->comment('the fee for this session, US cents: copied from the type at booking');
             $table->string('continuity_match', 15)->nullable()->comment('own_pcp | care_team | other');
             $table->text('patient_note')->nullable()->comment('encrypted, patient\'s words');
             $table->string('booked_by_type', 15)->comment('staff | agent | patient_link | system (imports)');
@@ -150,6 +152,20 @@ return new class extends Migration
         DB::statement('CREATE TRIGGER appointment_types_audience_stays BEFORE UPDATE OF audience ON appointment_types FOR EACH ROW WHEN (NEW.audience IS DISTINCT FROM OLD.audience) EXECUTE FUNCTION scheduling_pkg.appointments_type_fits()');
         DB::statement('CREATE TRIGGER patient_groups_kind_stays BEFORE UPDATE OF kind ON patient_groups FOR EACH ROW WHEN (NEW.kind IS DISTINCT FROM OLD.kind) EXECUTE FUNCTION scheduling_pkg.appointments_type_fits()');
 
+        // A session is billed as its type says when it is booked, however it is booked (staff, Pulse, a
+        // link, an import): what the booking leaves out comes from the type. Later changes are the provider's.
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION scheduling_pkg.appointments_take_the_billing() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
+            BEGIN
+                SELECT coalesce(NEW.procedure_code, type.procedure_code), coalesce(NEW.fee_cents, type.fee_cents)
+                  INTO NEW.procedure_code, NEW.fee_cents
+                  FROM appointment_types type WHERE type.id = NEW.appointment_type_id;
+                RETURN NEW;
+            END $$
+        SQL);
+        DB::statement("COMMENT ON FUNCTION scheduling_pkg.appointments_take_the_billing IS 'Trigger: a new session takes its type''s procedure code and fee where the booking gives none.'");
+        DB::statement('CREATE TRIGGER appointments_take_the_billing BEFORE INSERT ON appointments FOR EACH ROW EXECUTE FUNCTION scheduling_pkg.appointments_take_the_billing()');
+
         // Sessions together are few among many individual ones: only theirs are indexed.
         DB::statement('CREATE INDEX appointments_patient_group ON appointments (organization_id, patient_group_id, starts_at) WHERE patient_group_id IS NOT NULL');
 
@@ -195,6 +211,7 @@ return new class extends Migration
         Constraint::check('appointments', 'times_in_order', 'ends_at > starts_at');
         Constraint::check('appointments', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');
         Constraint::check('appointments', 'valid_slot', 'concurrency_slot BETWEEN 1 AND 10');
+        Constraint::check('appointments', 'valid_fee', 'fee_cents IS NULL OR fee_cents >= 0');
         Constraint::check('appointments', 'valid_risk_score', 'no_show_risk_score IS NULL OR no_show_risk_score BETWEEN 0 AND 1');
         // a hold (pending) always ends (an expired one keeps when); a request's deadline is its task's due time
         Constraint::check('appointments', 'hold_has_deadline', "status <> 'pending' OR hold_expires_at IS NOT NULL");
@@ -229,6 +246,7 @@ return new class extends Migration
         DB::statement('DROP FUNCTION IF EXISTS scheduling_pkg.attendance_for(varchar)');
         DB::statement('DROP FUNCTION IF EXISTS scheduling_pkg.appointment_attendees_follow_the_session()');
         DB::statement('DROP FUNCTION IF EXISTS scheduling_pkg.appointments_type_fits()');
+        DB::statement('DROP FUNCTION IF EXISTS scheduling_pkg.appointments_take_the_billing()');
         DB::statement('DROP FUNCTION IF EXISTS scheduling_pkg.blocked_range(timestamptz, timestamptz, integer, integer)');
     }
 };

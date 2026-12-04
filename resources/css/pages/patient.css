@@ -427,3 +427,42 @@
 .chart-note-head small {
     color: var(--text-muted);
 }
+
+/* Diagnoses card: the current ones (the primary marked), how to add one, the resolved folded away */
+.diagnosis-list { list-style: none; margin: 0; padding: 0; display: grid; }
+/* one diagnosis: its code, what it is and since when, what can be done with it (on hover or focus) */
+.diagnosis-row { display: grid; grid-template-columns: 4.4rem 1fr auto; gap: 0.6rem; align-items: baseline; padding: 0.45rem 0.5rem; border-radius: 6px; }
+.diagnosis-row + .diagnosis-row { border-top: 1px solid var(--default-border); }
+.diagnosis-row.is-primary { background: rgba(var(--primary-rgb), 0.05); }
+.diagnosis-row > .constant-code { text-align: center; }
+.diagnosis-body { display: grid; gap: 0.1rem; min-width: 0; }
+.diagnosis-name .status { margin-inline-start: 0.4rem; font-size: 0.75rem; }
+.diagnosis-meta { color: var(--text-muted); }
+.diagnosis-actions { display: flex; gap: 0.75rem; font-size: 0.8rem; white-space: nowrap; }
+@media (hover: hover) {
+    .diagnosis-actions { opacity: 0; transition: opacity 0.15s; }
+    .diagnosis-row:hover .diagnosis-actions, .diagnosis-row:focus-within .diagnosis-actions { opacity: 1; }
+}
+.diagnosis-more { margin: 0.4rem 0 0 0.5rem; }
+.diagnosis-add { display: grid; gap: 0.6rem; margin-bottom: 0.9rem; }
+.diagnosis-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.4rem; }
+.diagnosis-picked { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: baseline; }
+.diagnosis-resolved { margin-top: 0.9rem; }
+.diagnosis-resolved summary { cursor: pointer; color: var(--text-muted); }
+.diagnosis-resolved .diagnosis-list { margin-top: 0.4rem; }
+.diagnosis-matches { max-height: 18rem; overflow: auto; }
+.diagnosis-matches button { justify-content: flex-start; align-items: baseline; }
+.diagnosis-matches button.is-active { background: var(--app-hover); }
+.diagnosis-matches .constant-code { flex: none; min-width: 3.9rem; text-align: center; }
+.diagnosis-often { display: grid; gap: 0.3rem; margin-top: 0.5rem; }
+.diagnosis-often-code { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.3rem 0.45rem; border: 0; border-radius: 6px; background: none; color: var(--default-text-color); font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
+.diagnosis-often-code:hover, .diagnosis-often-code:focus-visible { background: var(--app-hover); }
+.diagnosis-often-code span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diagnosis-often-code .constant-code { flex: none; min-width: 3.9rem; text-align: center; }
+.diagnosis-add { display: grid; gap: 0.6rem; margin-bottom: 0.9rem; }
+.diagnosis-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.4rem; }
+.diagnosis-picked { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: baseline; }
+.diagnosis-resolved { margin-top: 0.9rem; }
+.diagnosis-resolved summary { cursor: pointer; color: var(--text-muted); }
+.diagnosis-resolved .diagnosis-list { margin-top: 0.6rem; }
+.chart-balance { margin: 0 0 0.6rem; font-weight: 600; color: rgb(var(--warning-rgb)); }

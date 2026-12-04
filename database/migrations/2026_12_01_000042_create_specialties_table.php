@@ -29,7 +29,7 @@ return new class extends Migration
             $table->id();
             $table->string('code', 30)->unique()->comment('behavioral_health, ophthalmology');
             $table->string('name', 60);
-            $table->boolean('is_sensitive')->default(false)->comment('its clinical records are seen only by clinicians of this specialty (clinical_pkg.can_see_specialty)');
+            $table->boolean('is_sensitive')->default(false)->comment('its clinical records are seen only by clinicians of this specialty (clinical_pkg.visible_specialties)');
             $table->auditColumns();
 
             $table->comment('The lines of care a clinic can offer (behavioral health, eye care, cardiology...). Shared by every clinic.');

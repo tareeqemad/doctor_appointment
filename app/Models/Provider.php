@@ -66,7 +66,7 @@ class Provider extends Model
 
     /**
      * The specialties they practise, from those their clinic offers (provider_specialties). A sensitive
-     * specialty's records are theirs to read (clinical_pkg.can_see_specialty).
+     * specialty's records are theirs to read (clinical_pkg.visible_specialties).
      *
      * @return BelongsToMany<Specialty, $this>
      */

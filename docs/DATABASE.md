@@ -2,7 +2,7 @@
 
 Status: **v3**. Phase 1 (P1) is migrated (`database/migrations/2026_12_0*`) with its models in `app/Models`. P2 and P3 are still design only.
 
-- **Full schema with every column, type and foreign key:** [`database.dbml`](database.dbml) (93 tables). Paste it into [dbdiagram.io](https://dbdiagram.io) to see the whole diagram.
+- **Full schema with every column, type and foreign key:** [`database.dbml`](database.dbml) (95 tables). Paste it into [dbdiagram.io](https://dbdiagram.io) to see the whole diagram.
 - **This file:** the rules, how the domains relate, the constraints that protect the data, and what is built in which phase.
 - **Background research:** `reports/` and `research_notes/`.
 
@@ -98,7 +98,10 @@ The split between PHP and the database (the hybrid rule):
 | | `appointment_attendees_follow_the_group()` | trigger | A person who joins a group joins its upcoming sessions. |
 | | `appointment_attendees_belong()` | constraint trigger | An attendee belongs to the session's group, checked at commit. |
 | | `appointments_type_fits()` | trigger | A session type fits its people (one client, a couple, a family, a group). |
+| | `appointments_take_the_billing()` | trigger | A new session takes its type's procedure code and fee where the booking gives none. |
 | `clinical_pkg` | `progress_notes_signed_is_final()` | trigger | A signed progress note can't be changed or deleted; corrections are addenda. |
+| | `patient_diagnoses_take_the_specialty()` | trigger | A diagnosis takes its provider's specialty (else the clinic's only one), so who reads it follows the clinical policy. |
+| | `patient_diagnoses_move(p_from_patient_id, p_to_patient_id)` | SECURITY DEFINER | A merged chart's diagnoses move to the kept chart (codes it has already and a second primary are dropped), unseen by the merging user. |
 | `agent_pkg` | `agent_conversations_number_location()` | trigger | A conversation takes its location from the number called. |
 | `audit_pkg` | `audit_logs_chain()` | trigger, SECURITY DEFINER | Hash-chains each audit line to the previous line of its clinic. |
 | `platform_pkg` | `plans_lock_prices_in_use()` | trigger, SECURITY DEFINER | A plan's prices are locked once a clinic is on it. |
@@ -112,7 +115,7 @@ A clinic offers one or more **specialties** (behavioral health, primary care, ey
 
 - `organization_specialties` lists what a clinic offers. Everything in a clinic that names a specialty points at it through `(organization_id, specialty_id)`: `provider_specialties`, `appointment_types.specialty_id`, and the clinical records. So the database itself keeps a clinic to its own specialties.
 - A visit type of a one-specialty clinic takes that specialty on its own (`scheduling_pkg.appointment_types_take_the_specialty`). With several, the type names one.
-- **Who reads a clinical record follows its specialty.** A note takes its specialty from its visit's type, and an addendum from its note (`clinical_pkg.clinical_records_take_the_specialty`). The clinical policy (`RowLevelSecurity::clinical`) uses `clinical_pkg.can_see_specialty`: for a sensitive specialty (`specialties.is_sensitive`, behavioral health), only the clinic's active providers who practise it read the record. Jobs, the agent and staff who are not its clinicians don't. A visit with a note keeps a type of the note's specialty (`clinical_pkg.appointments_keep_the_note_specialty`). Notes follow their visit when charts are merged (`ON UPDATE CASCADE`), so a merge needs no right to read them.
+- **Who reads a clinical record follows its specialty.** A note takes its specialty from its visit's type, and an addendum from its note (`clinical_pkg.clinical_records_take_the_specialty`). The clinical policy (`RowLevelSecurity::clinical`) keeps a row whose specialty is in `clinical_pkg.visible_specialties()`, asked once per query (a sub-select), never once per row: for a sensitive specialty (`specialties.is_sensitive`, behavioral health), only the clinic's active providers who practise it read the record. Jobs, the agent and staff who are not its clinicians don't. A visit with a note keeps a type of the note's specialty (`clinical_pkg.appointments_keep_the_note_specialty`). Notes follow their visit when charts are merged (`ON UPDATE CASCADE`), so a merge needs no right to read them.
 - **Features** (`features`, `App\Enums\Feature`). A clinic has one per `core_pkg.feature_enabled`: its own exception in `organization_features` (set by the platform) wins; otherwise its plan must include the feature when plans gate it, and it must offer a specialty that brings it when specialties do. The code asks `clinic_has(Feature::X)` (route middleware `feature:x`), never a clinic id, name or specialty; `BackendConventionsTest` fails otherwise.
 - Today `seeing_together` (couples, families, groups) comes with behavioral health. Crisis alerts stay on for every specialty. Plan features are listed but not enforced yet.
 - **A clinic's request for something special** goes up this ladder and stops at the first step that answers it: (1) a setting or lookup list it already has; (2) its own data (form, template, later custom fields); (3) a feature for everyone, turned on by plan, specialty or exception; (4) the API (later webhooks); (5) a report everyone gets. Never a per-clinic branch, schema, column or `if`.
@@ -353,6 +356,11 @@ Other tables store the **code**, never the id:
 | `patients.gender_identity` | `gender_identities` |
 | `providers.credentials` | `provider_credentials` |
 | `providers.specialty` | `specialties` |
+| `appointment_types.procedure_code`, `appointments.procedure_code` | `procedure_codes` (CPT) |
+
+**Diagnosis codes are not a constant list.** ICD-10-CM is a national code set of thousands of lines that no clinic edits: `diagnosis_codes` holds the behavioral part of the CMS release (F, R45, Z55-Z73 and a few more), shared by every clinic and read-only to the app. A chart's diagnoses are `patient_diagnoses` (clinical, so only its clinicians read them): one current line per code, at most one primary, a resolved line stays as history.
+
+**What a session is billed as** is copied from its type when it is booked (`procedure_code`, `fee_cents`, by `scheduling_pkg.appointments_take_the_billing`, however it is booked) and its provider may change it beside the note. A code or fee given to a type later reaches the sessions that have none yet.
 
 **Enum or constant?** If the code branches on the value (`appointments.status`, `block_type`, `booked_by_type`), it is a PHP enum. If it is only shown, picked and reported on, and clinics may want their own values, it is a constant list.
 

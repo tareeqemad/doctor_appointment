@@ -56,12 +56,15 @@ class AppointmentTypeController extends Controller
             'specialties' => fn () => Specialty::offered()->orderBy('name')->get(['code', 'name'])->map(fn (Specialty $specialty) => ['value' => $specialty->code, 'label' => $specialty->name]),
             'approvalPolicies' => collect(ApprovalPolicy::cases())->map(fn (ApprovalPolicy $policy) => ['value' => $policy->value, 'label' => $policy->label(), 'description' => $policy->description()]),
             'colors' => config('ui.calendar_colors'),
+            'procedureCodes' => fn () => constants('procedure_codes'),
             'providers' => fn () => Provider::query()->where('is_active', true)->orderBy('last_name')->get()
                 ->map(fn (Provider $provider) => ['value' => $provider->ulid, 'label' => $provider->display_name]),
             'figures' => fn () => [
-                ['label' => 'Visit types', 'value' => AppointmentType::count()],
+                ['label' => clinic_words(':Visit types'), 'value' => AppointmentType::count()],
                 ['label' => 'Offered', 'value' => AppointmentType::where('is_active', true)->count(), 'tone' => 'success'],
                 ['label' => 'Pulse can book', 'value' => AppointmentType::where('is_active', true)->where('can_agent_book', true)->count(), 'tone' => 'primary'],
+                // what is offered with no fee: its sessions can't say what a client owes
+                ['label' => 'No fee yet', 'value' => $noFee = AppointmentType::where('is_active', true)->whereNull('fee_cents')->count(), 'tone' => $noFee ? 'warning' : 'success'],
             ],
         ]);
     }
@@ -111,11 +114,26 @@ class AppointmentTypeController extends Controller
         return back()->with('success', "{$appointmentType->name} saved. {$approved} waiting ".($approved === 1 ? 'request' : 'requests').' approved'.($kept ? "; {$kept} stay in Approvals (their time can't be kept)." : '.'));
     }
 
+    /**
+     * A code or fee set on a type reaches its sessions that have none yet (booked before it was set),
+     * so a clinic that adds its fees later still sees what each session owes. A session that has its
+     * own (its provider changed it, or a fee from before) keeps it.
+     */
+    private function billSessionsNotBilledYet(AppointmentType $type): void
+    {
+        foreach (['procedure_code', 'fee_cents'] as $column) {
+            if ($type->{$column} !== null) {
+                $type->appointments()->whereNull($column)->update([$column => $type->{$column}]);
+            }
+        }
+    }
+
     private function save(AppointmentType $type, AppointmentTypeRequest $request): AppointmentType
     {
         return DB::transaction(function () use ($type, $request) {
             $type->fill($request->typeAttributes())->save();
             $type->providers()->sync($request->providerIds());
+            $this->billSessionsNotBilledYet($type);
 
             return $type;
         });

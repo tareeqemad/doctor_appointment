@@ -493,6 +493,8 @@ Table appointment_types {
   is_staff_approval_required boolean [not null, default: false, note: 'agent bookings start as requested']
   can_agent_book boolean [not null, default: true]
   is_active boolean [not null, default: true]
+  procedure_code varchar(10) [note: 'billed as by default: a CPT code from the clinic procedure_codes list']
+  fee_cents integer [note: 'what a session of this type costs; null = not set']
   indexes { (organization_id, code) [unique] }
   Note: 'P1. What is booked.'
 }
@@ -642,6 +644,8 @@ Table appointments {
   ends_at timestamptz [not null]
   buffer_before_minutes smallint [not null, default: 0, note: 'copied from type at booking']
   buffer_after_minutes smallint [not null, default: 0]
+  procedure_code varchar(10) [note: 'copied from type at booking; its provider may change it']
+  fee_cents integer [note: 'copied from type at booking']
   blocked_range tstzrange [not null, note: 'generated: starts_at - buffer_before to ends_at + buffer_after']
   concurrency_slot smallint [not null, default: 1, note: '1..max_concurrent of the block (at most 10)']
   is_overbooked boolean [not null, default: false]
@@ -1487,4 +1491,30 @@ Table patient_ledger_entries {
   payment_id bigint [ref: > payments.id]
   posted_at timestamptz [not null]
   Note: 'P3. Append-only.'
+}
+
+Table diagnosis_codes {
+  id bigint [pk]
+  code varchar(8) [not null, unique, note: 'ICD-10-CM with its dot: F41.1']
+  description varchar(255) [not null]
+  is_active boolean [not null, default: true]
+  Note: 'Shared, read-only to the app: the behavioral part of the CMS ICD-10-CM release.'
+}
+
+Table patient_diagnoses {
+  id bigint [pk]
+  organization_id bigint [not null, ref: > organizations.id]
+  ulid char(26) [not null, unique]
+  patient_id bigint [not null, ref: > patients.id]
+  diagnosis_code_id bigint [not null, ref: > diagnosis_codes.id]
+  provider_id bigint [not null, ref: > providers.id, note: 'who diagnosed']
+  specialty_id bigint [not null, note: 'who reads it (clinical policy); taken from the provider']
+  is_primary boolean [not null, default: false, note: 'at most one, and only while current']
+  diagnosed_on date [not null]
+  resolved_on date [note: 'null = current; resolved lines stay as history']
+  indexes {
+    (organization_id, patient_id, diagnosis_code_id) [unique, note: 'while current']
+    (organization_id, patient_id) [unique, note: 'where primary']
+  }
+  Note: 'Clinical: only the clinic providers of its specialty read it.'
 }

@@ -20,6 +20,9 @@ class AppointmentTypeResource extends JsonResource
         return [
             ...$this->only('code', 'name', 'default_duration_minutes', 'buffer_before_minutes', 'buffer_after_minutes', 'color', 'max_days_ahead', 'recall_interval_days',
                 'is_referral_required', 'is_prior_auth_required', 'can_agent_book', 'can_patient_book', 'has_new_patient_forms', 'is_active'),
+            'procedure_code' => $this->procedure_code,
+            'fee' => $this->fee_cents === null ? null : $this->fee_cents / 100,
+            'fee_label' => $this->fee_cents === null ? null : money($this->fee_cents),
             'category' => $this->category->value,
             'category_label' => $this->category->label(),
             'specialty' => $this->specialty?->code,

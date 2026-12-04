@@ -27,6 +27,7 @@ use App\Models\OrganizationSettings;
 use App\Models\Patient;
 use App\Models\PatientConsent;
 use App\Models\PatientContact;
+use App\Models\PatientDiagnosis;
 use App\Models\PatientEmail;
 use App\Models\PatientForm;
 use App\Models\PatientGroup;
@@ -61,6 +62,9 @@ final class PatientChart
 
     private const PAYMENTS_SHOWN = 10;
 
+    /** Resolved diagnoses shown on the chart, the latest first (with how many there are in all). */
+    private const RESOLVED_SHOWN = 10;
+
     private bool $clinicTexts;
 
     private string $timezone;
@@ -82,6 +86,7 @@ final class PatientChart
             'glance' => $this->glance(),
             ...$this->sessions(),
             'notes' => $this->notes(),
+            'diagnoses' => $this->diagnoses(),
             'phones' => $this->phones(),
             'consents' => $this->consents(),
             'tasks' => $this->tasks(),
@@ -374,6 +379,50 @@ final class PatientChart
     }
 
     /**
+     * What they owe: the fees of the sessions they were seen in, as the session's contact (a couple's or
+     * family's main contact pays for the session), less what they paid. Never below nothing.
+     */
+    private function balanceCents(): int
+    {
+        $fees = (int) $this->chart->appointments()->reorder()->where('status', AppointmentStatus::Completed)->sum('fee_cents');
+        $paid = (int) $this->chart->payments()->where('status', PatientPaymentStatus::Succeeded)->sum('amount_cents');
+
+        return max(0, $fees - $paid);
+    }
+
+    /**
+     * Their diagnoses, for their clinicians (whoever reads notes; the database shows the specialty's
+     * clinicians only): every current one, the primary first, then the latest resolved ones and how many
+     * there are in all (a long history stays one index read, never the whole of it). Null for anyone else.
+     *
+     * @return ?array{current: list<array<string, mixed>>, resolved: list<array<string, mixed>>, resolved_count: int, can_add: bool}
+     */
+    private function diagnoses(): ?array
+    {
+        if (! NoteAuthor::readsNotes($this->viewer)) {
+            return null;
+        }
+        $row = fn (PatientDiagnosis $diagnosis) => [
+            'ulid' => $diagnosis->ulid,
+            'code' => $diagnosis->diagnosisCode->code,
+            'description' => $diagnosis->diagnosisCode->description,
+            'is_primary' => $diagnosis->is_primary,
+            'since' => $diagnosis->diagnosed_on->format('M j, Y'),
+            'since_date' => $diagnosis->diagnosed_on->toDateString(),
+            'until' => $diagnosis->resolved_on?->format('M j, Y'),
+            'by' => $diagnosis->provider->display_name,
+        ];
+        $resolved = $this->chart->diagnoses()->whereNotNull('resolved_on');
+
+        return [
+            'current' => $this->chart->diagnoses()->current()->with('diagnosisCode', 'provider')->orderByDesc('is_primary')->orderBy('diagnosed_on')->orderBy('id')->get()->map($row)->all(),
+            'resolved' => (clone $resolved)->with('diagnosisCode', 'provider')->orderByDesc('resolved_on')->orderByDesc('id')->limit(self::RESOLVED_SHOWN)->get()->map($row)->all(),
+            'resolved_count' => $resolved->count(),
+            'can_add' => $this->viewer->provider !== null,
+        ];
+    }
+
+    /**
      * Their card on file in the clinic's own Stripe, what was charged lately, and the recent sessions a
      * charge can be for (the latest past one not yet paid, first). Null while Stripe isn't connected:
      * Settings says how, the chart has nothing to show.
@@ -388,16 +437,24 @@ final class PatientChart
         $customer = $this->chart->cardOnFile();
         $sessions = $this->chart->sessions()->with('location')->where('appointments.starts_at', '>', now()->subDays(60))->where('appointments.starts_at', '<', now()->addDay())
             ->orderByDesc('appointments.starts_at')->limit(12)->get();
-        $paid = $this->chart->payments()->where('status', PatientPaymentStatus::Succeeded)->whereIn('appointment_id', $sessions->modelKeys())->pluck('appointment_id');
+        $paid = $this->chart->payments()->where('status', PatientPaymentStatus::Succeeded)->whereIn('appointment_id', $sessions->modelKeys())
+            ->groupBy('appointment_id')->selectRaw('appointment_id, sum(amount_cents) AS paid_cents')->pluck('paid_cents', 'appointment_id');
+        $due = fn (Appointment $session) => $session->fee_cents === null ? null : max(0, $session->fee_cents - (int) ($paid[$session->id] ?? 0));
 
         return [
+            'balance_cents' => $this->balanceCents(),
             'card' => $customer?->card(),
             'card_expired' => $customer?->hasExpiredCard() ?? false,
             'can_charge' => $customer !== null && $this->viewer->can('billing.charge'),
             'sessions' => $sessions->map(fn (Appointment $session) => [
                 'ulid' => $session->ulid,
-                'label' => $session->localStart()->format('D, M j · g:i A').($paid->contains($session->id) ? ' · paid' : ''),
-                'is_paid' => $paid->contains($session->id),
+                'label' => $session->localStart()->format('D, M j · g:i A').match (true) {
+                    $due($session) === 0, $due($session) === null && $paid->has($session->id) => ' · paid',
+                    $due($session) !== null => ' · '.money($due($session)).' due',
+                    default => '',
+                },
+                'is_paid' => $due($session) === 0 || ($due($session) === null && $paid->has($session->id)),
+                'due_cents' => $due($session),   // what the charge starts at
             ]),
             'history' => $this->chart->payments()->with('appointment.location', 'createdBy:id,name')->latest('id')->limit(self::PAYMENTS_SHOWN)->get()->map(fn (PatientPayment $payment) => [
                 'ulid' => $payment->ulid,
