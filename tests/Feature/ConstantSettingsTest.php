@@ -91,6 +91,29 @@ class ConstantSettingsTest extends TestCase
         ]);
     }
 
+    public function test_a_clinic_adds_a_cpt_code_as_typed(): void
+    {
+        $this->post('/settings/constants/procedure_codes/values', ['code' => ' h0004 ', 'name' => 'Behavioral health counseling, 15 min'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('constant_details', ['organization_id' => $this->clinic->id, 'code' => 'H0004', 'name' => 'Behavioral health counseling, 15 min']);
+    }
+
+    public function test_a_cpt_code_must_look_like_one_and_be_new_to_the_list(): void
+    {
+        $this->post('/settings/constants/procedure_codes/values', ['code' => 'interactive', 'name' => 'Interactive complexity'])
+            ->assertSessionHasErrors(['code' => "This isn't a CPT or HCPCS code, e.g. 90785."]);
+        $this->post('/settings/constants/procedure_codes/values', ['code' => '90837', 'name' => 'Long session'])
+            ->assertSessionHasErrors(['code' => 'This list already has this code.']);
+        $this->post('/settings/constants/procedure_codes/values', ['name' => 'No code'])
+            ->assertSessionHasErrors('code');
+        $this->post('/settings/constants/cancellation_reasons/values', ['code' => 'X1234', 'name' => 'Flat tire'])
+            ->assertSessionHasErrors('code');
+
+        $this->assertSame(17, ConstantDetail::of('procedure_codes')->count());
+    }
+
     public function test_a_list_cannot_have_two_values_with_the_same_name(): void
     {
         $this->post('/settings/constants/cancellation_reasons/values', ['name' => 'Weather'])

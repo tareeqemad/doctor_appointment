@@ -39,7 +39,8 @@ const names = reactive({});
 const errors = ref({});
 const valueSearch = ref('');
 const valueState = ref('all');
-const addForm = useForm({ name: '' });
+// a list of standard codes (CPT) takes the code as typed; any other list makes it from the name
+const addForm = useForm({ name: '', code: '' });
 
 function openList(item) {
     openCode.value = item.code;
@@ -270,20 +271,34 @@ const add = () =>
 
             <template #footer>
                 <form class="constant-add" @submit.prevent="add">
+                    <div v-if="list?.entered_code" class="constant-add-code">
+                        <input
+                            v-model="addForm.code"
+                            type="text"
+                            class="form-control"
+                            :class="{ 'is-invalid': addForm.errors.code }"
+                            :placeholder="list.entered_code.example"
+                            maxlength="10"
+                            :aria-label="list.entered_code.label"
+                            autocomplete="off"
+                            v-autofocus
+                        />
+                        <small v-if="addForm.errors.code" class="invalid-feedback d-block">{{ addForm.errors.code }}</small>
+                    </div>
                     <div class="flex-grow-1">
                         <input
                             v-model="addForm.name"
                             type="text"
                             class="form-control"
                             :class="{ 'is-invalid': addForm.errors.name }"
-                            placeholder="Add a value, e.g. Car broke down"
+                            :placeholder="list?.entered_code ? 'What it is, in your words' : 'Add a value, e.g. Car broke down'"
                             maxlength="150"
                             aria-label="New value"
-                            v-autofocus
+                            v-autofocus="!list?.entered_code"
                         />
                         <small v-if="addForm.errors.name" class="invalid-feedback d-block">{{ addForm.errors.name }}</small>
                     </div>
-                    <ActionButton action="add" type="submit" :disabled="addForm.processing || !addForm.name.trim()">Add value</ActionButton>
+                    <ActionButton action="add" type="submit" :disabled="addForm.processing || !addForm.name.trim() || (list?.entered_code && !addForm.code.trim())">Add value</ActionButton>
                 </form>
                 <ActionButton action="close" @click="isOpen = false" />
             </template>

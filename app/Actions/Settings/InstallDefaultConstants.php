@@ -148,6 +148,7 @@ class InstallDefaultConstants
                 '90837' => 'Psychotherapy, 53 min or more',
                 '90846' => 'Family or couples therapy, without the client',
                 '90847' => 'Family or couples therapy, with the client',
+                '90849' => 'Multiple-family group therapy',
                 '90853' => 'Group therapy',
                 '90839' => 'Crisis psychotherapy, first 60 min',
                 '90840' => 'Crisis psychotherapy, each added 30 min',

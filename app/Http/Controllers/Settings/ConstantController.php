@@ -33,6 +33,8 @@ class ConstantController extends Controller
                 fn ($page) => $page->through(fn (Constant $list) => [
                     'code' => $list->code,
                     'name' => $list->name,
+                    // a list of standard codes (CPT): the code is typed, in this format
+                    'entered_code' => $list->enteredCode() === null ? null : collect($list->enteredCode())->only('label', 'example'),
                     'values' => $list->details->map(fn (ConstantDetail $value) => $value->only('code', 'name', 'is_active')),
                 ]),
             ))->matchOn('data.code'),

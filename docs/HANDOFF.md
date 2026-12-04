@@ -1,17 +1,17 @@
 # Handoff: where we are and what is left
 
-Last updated 2026-12-04. Read this first, then `CLAUDE.md`, `docs/CONVENTIONS.md` and `docs/DATABASE.md`.
+Last updated 2026-12-04 (afternoon). Read this first, then `CLAUDE.md`, `docs/CONVENTIONS.md` and `docs/DATABASE.md`.
 
 ## 1. Where the code is
 
-- Branch **`claude/amazing-fermi-pef1l2`** (pushed). `main` is at `676bc94`; this branch adds Phase 1 (`70e1e66`) and this note.
-- **Staging** (AWS, Stockholm) runs `676bc94`: Phase 1 is **not** deployed yet (section 4).
-- Pilot user: Danielle (LMFT, The Wise Mind Group) has a real account on staging. **Never re-seed or rebuild staging**: deploy code and `migrate --force` only, after a backup.
+- **`main`** holds Phase 1 (merged in PR #1, `e10e0ec`). Work on a branch, merge to main by pull request.
+- **Staging** (AWS, Stockholm, `https://app.vistorahealth.com`) runs **main only**: today `e10e0ec`, Phase 1 included. The client portal comes next from the other session.
+- Pilot user: Danielle (LMFT, The Wise Mind Group) has a real account on staging. **Never re-seed or rebuild staging**: deploy main's code and `migrate --force` only (section 4).
 
 ## 2. Getting it running on another machine
 
 ```bash
-git fetch origin && git switch claude/amazing-fermi-pef1l2
+git fetch origin && git switch main && git pull
 composer install && npm install && npm run build
 php artisan migrate:fresh --seed     # local demo data only: migrations are edited in place before launch
 php artisan test --parallel --processes=2
@@ -32,57 +32,44 @@ php artisan test --parallel --processes=2
 
 Tests: `tests/Feature/DiagnosesAndBillingTest.php`, `VisitTypeSettingsTest`, `CalendarTest`, `MergePatientsTest`. The whole suite passes (541).
 
-## 4. Next step: deploy Phase 1 to staging (needs Tareq's go-ahead)
+## 4. Deploying to staging
 
-Migrations `000042`, `000290`, `000430` and `000510` were edited in place and already ran on staging, so their changes must be applied by hand, **before** `php artisan migrate --force` (the new migrations `000525` and `000527` then run normally). In the deploy script, after the `pg_dump` backup:
-
-```sql
-BEGIN;
--- session types and sessions: what they are billed as
-ALTER TABLE appointment_types ADD COLUMN IF NOT EXISTS procedure_code varchar(10), ADD COLUMN IF NOT EXISTS fee_cents integer;
-ALTER TABLE appointments ADD COLUMN IF NOT EXISTS procedure_code varchar(10), ADD COLUMN IF NOT EXISTS fee_cents integer;
-COMMENT ON COLUMN appointment_types.procedure_code IS 'billed as by default: a CPT code from the clinic procedure_codes list (90837); each session keeps its own copy';
-COMMENT ON COLUMN appointment_types.fee_cents IS 'the full fee for one session, US cents; each session keeps its own copy';
-COMMENT ON COLUMN appointments.procedure_code IS 'billed as: copied from the type at booking, the provider may change it (a shorter session)';
-COMMENT ON COLUMN appointments.fee_cents IS 'the fee for this session, US cents: copied from the type at booking';
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conname = 'appointment_types_valid_fee') THEN
-    ALTER TABLE appointment_types ADD CONSTRAINT appointment_types_valid_fee CHECK (fee_cents IS NULL OR fee_cents >= 0);
-  END IF;
-  IF NOT EXISTS (SELECT FROM pg_constraint WHERE conname = 'appointments_valid_fee') THEN
-    ALTER TABLE appointments ADD CONSTRAINT appointments_valid_fee CHECK (fee_cents IS NULL OR fee_cents >= 0);
-  END IF;
-END $$;
-COMMIT;
-```
-
-Then the functions and policies, copied **from the migrations themselves** so they never drift:
-
-1. `scheduling_pkg.appointments_take_the_billing()`, its comment and `CREATE TRIGGER appointments_take_the_billing`, from `2026_12_01_000430_create_appointments_table.php`.
-2. `clinical_pkg.visible_specialties()` and its comment, from `2026_12_01_000510_create_progress_notes_table.php`. Then, for `progress_notes` and `progress_note_addenda`: `DROP POLICY IF EXISTS clinical_access ON <table>;` and create it again with `organization_id = core_pkg.current_organization_id() AND specialty_id = ANY ((SELECT clinical_pkg.visible_specialties())::bigint[])` in both `USING` and `WITH CHECK`, `TO app_runtime`. Finally `DROP FUNCTION IF EXISTS clinical_pkg.can_see_specialty(bigint);`.
-
-After `migrate --force`:
+Only with Tareq's go-ahead, one deploy at a time, and only `main`:
 
 ```bash
-# every clinic gets the new procedure_codes (CPT) list; safe to run twice (firstOrCreate)
-php artisan tinker --execute 'App\Models\Organization::all()->each(fn ($clinic) => (new App\Actions\Settings\InstallDefaultConstants)->handle($clinic));'
+aws login                                   # the AWS CLI, signed in (sessions last about 12 h)
+bash docs/staging/deploy.sh                 # builds origin/main, sends it, waits, prints the server's output
+bash docs/staging/deploy.sh fix.sql         # when a migration that already ran there was edited in place
 ```
 
-Optional, with Danielle's OK: the CPT codes on her session types, as the seeder sets them (`WiseMindClinicSeeder::BILLING`: INTAKE 90791, THERAPY 90837, COUPLES 90847, CONSULT fee $0). Her fees are hers to enter (Settings, Session types); no fee is invented.
+`docs/staging/deploy.sh` builds main in a temporary worktree (your working copy is not touched), and then runs `docs/staging/server-deploy.sh` on the server. The server script:
 
-Check after the deploy: `/up`, a client chart (Diagnoses card), Settings, Session types (Billed as column), a session's note (Billing card).
+- takes a database backup (the only one kept);
+- applies the SQL file, if any, as the owner of the tables;
+- runs `migrate --force`;
+- gives every clinic the new default list values (a clinic's own edits are kept);
+- switches the release.
+
+The server ends up with **the live release only, one backup, no script**, and S3 keeps only the live release.
+
+It refuses to start when another deploy is running, or when a migration that already ran on the server was edited in place and no SQL file is given. A migration can be edited in place before launch (the repo rule), but the server already ran it, so the same change goes into a guarded SQL file: `ADD COLUMN IF NOT EXISTS`, `DO $$ … IF NOT EXISTS (SELECT FROM pg_constraint …)`, `CREATE OR REPLACE FUNCTION`, `DROP POLICY IF EXISTS` then `CREATE POLICY`. Copy functions and policies from the migration itself, so the two never drift.
+
+Server facts: SMS stays on the `log` driver (the script refuses otherwise); there is no `migrator` login there (the app's login owns the tables); `php artisan tinker` runs as `www-data` with `HOME=/tmp`.
 
 ## 5. What is left
 
 ### Phases (agreed order; Phase 1 done)
 
-1. ~~Diagnoses, CPT codes and fees~~ (this branch).
+1. ~~Diagnoses, CPT codes and fees~~ (on main and staging).
 2. **Superbill**: a PDF per session or per month for out-of-network clients: practice and provider (NPI, license, tax id), client, date, CPT, fee, paid, diagnoses. It needs **diagnosis pointers**: an `appointment_diagnoses` table (session, patient diagnosis, rank 1–4) filled from the day's diagnoses when the session is billed, so a superbill names the primary of that day even after the chart changes (today "primary" is the current flag).
 3. **Treatment plan**: problems (from the diagnoses), goals, objectives, interventions, review date, signed like a note.
 4. **Measures**: PHQ-9 and GAD-7 sent as forms, scored, charted over time on the chart.
 5. **Video join**: a session's join link for telehealth, for the client and the provider.
 
 ### Smaller follow-ups
+
+- Danielle's session types still have no CPT code and no fee: what she bills (INTAKE 90791, THERAPY 90837, COUPLES 90847 in the seeder) and her fees are hers to set, in Settings, Session types. A clinic adds a code the default list lacks in Settings, Lookup lists, Procedure codes (CPT): the code is typed and checked (CPT or HCPCS), and any code can be turned off.
+- Add-on codes (90785 interactive complexity, 90840 crisis, each added 30 min) and modifiers (95 for telehealth) bill beside a session's main code: the Superbill's lines carry them (a session has one code today).
 
 - A full history view for a chart with more than 10 resolved diagnoses (the chart says "the latest 10" and the count).
 - Late-cancellation and no-show fees (sessions not held owe nothing today).

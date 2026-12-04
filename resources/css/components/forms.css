@@ -89,6 +89,11 @@
     margin-right: auto;
 }
 
+/* a list of standard codes (CPT): the code, short, before what it is */
+.constant-add-code {
+    flex: 0 0 8rem;
+}
+
 /* While a modal is open, toasts move to the bottom so they never cover its header or × button. */
 .app-modal-open .app-toasts {
     top: auto;
