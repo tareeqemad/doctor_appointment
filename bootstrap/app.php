@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\EnsurePlatformStaff;
 use App\Http\Middleware\EnsureScreenUnlocked;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepClientHostApart;
 use App\Http\Middleware\RequireOwnPassword;
 use App\Http\Middleware\ResolveApiClient;
 use App\Http\Middleware\ResolveBookingClinic;
@@ -68,6 +69,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(SubstituteBindings::class, ResolveApiClient::class);
 
         $middleware->api(prepend: [AssignRequestId::class]);
+
+        // each host serves only its own pages (ClientHost): before routing, which knows only its own host's
+        $middleware->prepend(KeepClientHostApart::class);
 
         $middleware->web(append: [
             SecurityHeaders::class,
