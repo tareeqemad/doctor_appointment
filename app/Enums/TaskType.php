@@ -12,6 +12,7 @@ enum TaskType: string
     case FollowUpOutreach = 'follow_up_outreach';
     case ImportReview = 'import_review';
     case PortalIntake = 'portal_intake';
+    case ComingOfAge = 'coming_of_age';
 
     public function label(): string
     {
@@ -23,6 +24,7 @@ enum TaskType: string
             self::FollowUpOutreach => 'Follow-up',
             self::ImportReview => 'Import review',
             self::PortalIntake => 'From the portal',
+            self::ComingOfAge => 'Turned 18',
         };
     }
 }

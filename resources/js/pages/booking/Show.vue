@@ -15,6 +15,8 @@ const props = defineProps({
     types: Array,
     states: Object,
     referralSources: { type: Array, default: () => [] },
+    relationships: { type: Array, default: () => [] },
+    adultAge: { type: Number, default: 18 },
 });
 
 const DAYS_SHOWN = 14;
@@ -34,7 +36,18 @@ const form = useForm({
     patient_note: '',
     sms_consent: true,
     referral_source: '',
+    guardian_name: '',
+    guardian_relationship: props.relationships.some((r) => r.value === 'parent') ? 'parent' : '',
     website: '',
+});
+
+/** Under 18 on the date of birth given: their parent or guardian books, and the phone and email are theirs. */
+const forMinor = computed(() => {
+    const [y, m, d] = (form.date_of_birth || '').split('-').map(Number);
+    if (!y || !m || !d) return false;
+    const today = new Date();
+    const age = today.getFullYear() - y - (today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d) ? 1 : 0);
+    return age < props.adultAge;
 });
 
 const step = ref(1);
@@ -248,22 +261,40 @@ const book = () =>
                     <span>Date of birth</span>
                     <div class="login-input booking-date"><DateInput v-model="form.date_of_birth" max-date="today" /></div>
                 </label>
+                <template v-if="forMinor">
+                    <p class="booking-hint">They're under {{ adultAge }}, so a parent or guardian books for them. The phone and email below are yours.</p>
+                    <div class="booking-pair">
+                        <label class="login-field" :class="{ 'has-error': form.errors.guardian_name }">
+                            <span>Your name</span>
+                            <div class="login-input"><input v-model="form.guardian_name" name="guardian_name" autocomplete="name" required /></div>
+                        </label>
+                        <label class="login-field" :class="{ 'has-error': form.errors.guardian_relationship }">
+                            <span>You are their</span>
+                            <div class="login-input">
+                                <select v-model="form.guardian_relationship" name="guardian_relationship" required>
+                                    <option value="">Choose…</option>
+                                    <option v-for="relationship in relationships" :key="relationship.value" :value="relationship.value">{{ relationship.label }}</option>
+                                </select>
+                            </div>
+                        </label>
+                    </div>
+                </template>
                 <label class="login-field" :class="{ 'has-error': form.errors.phone }">
-                    <span>Mobile phone</span>
+                    <span>{{ forMinor ? 'Your mobile phone' : 'Mobile phone' }}</span>
                     <div class="login-input">
                         <i class="ti ti-device-mobile" />
                         <input v-model="form.phone" name="phone" type="tel" autocomplete="tel-national" placeholder="(555) 010-1234" required />
                     </div>
                 </label>
                 <label class="login-field" :class="{ 'has-error': form.errors.email }">
-                    <span>Email (optional)</span>
+                    <span>{{ forMinor ? 'Your email (optional)' : 'Email (optional)' }}</span>
                     <div class="login-input">
                         <i class="ti ti-mail" />
                         <input v-model="form.email" name="email" type="email" autocomplete="email" />
                     </div>
                 </label>
                 <label class="login-field" :class="{ 'has-error': form.errors.state }">
-                    <span>State you live in{{ form.visit_mode === 'telehealth' ? '' : ' (optional)' }}</span>
+                    <span>{{ forMinor ? 'State they live in' : 'State you live in' }}{{ form.visit_mode === 'telehealth' ? '' : ' (optional)' }}</span>
                     <div class="login-input">
                         <i class="ti ti-map" />
                         <select v-model="form.state" name="state">
@@ -291,7 +322,7 @@ const book = () =>
                 <label class="login-switch booking-consent">
                     <input v-model="form.sms_consent" type="checkbox" />
                     <span class="login-switch-track" />
-                    <span>Text me about this visit (confirmation and reminders). Message and data rates may apply; reply STOP to opt out.</span>
+                    <span>Text me about {{ forMinor ? 'their' : 'this' }} visit (confirmation and reminders). Message and data rates may apply; reply STOP to opt out.</span>
                 </label>
 
                 <div v-if="codeSentTo" class="booking-code" role="group" aria-label="Confirm your number">

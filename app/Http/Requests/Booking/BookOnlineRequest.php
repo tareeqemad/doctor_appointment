@@ -9,9 +9,12 @@ use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\AppointmentType;
 use App\Models\OrganizationSettings;
+use App\Models\Patient;
+use App\Models\PatientContact;
 use App\Support\BlindIndex;
 use App\Support\UsPhone;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -21,6 +24,8 @@ use Illuminate\Validation\Validator;
  * number must have been confirmed with a code on this page (BookingCodeController, kept in the
  * session for a while). A person can only have a few requests waiting at once (online_request_limit),
  * and a number a few people's worth: a family shares one phone, a script hoarding times doesn't get far.
+ * A client under 18 is booked by their parent or guardian, who says who they are; the number and the
+ * address are then the guardian's.
  */
 class BookOnlineRequest extends FormRequest
 {
@@ -56,6 +61,8 @@ class BookOnlineRequest extends FormRequest
             'patient_note' => ['nullable', 'string', 'max:500'],
             'sms_consent' => ['boolean'],
             'referral_source' => ['nullable', Rule::in(constant_codes('referral_sources'))],
+            'guardian_name' => [Rule::requiredIf(fn () => $this->forMinor()), 'nullable', 'string', 'max:150'],
+            'guardian_relationship' => [Rule::requiredIf(fn () => $this->forMinor()), 'nullable', Rule::in(PatientContact::GUARDIAN_RELATIONSHIPS)],
             'website' => ['prohibited'], // a field people never see: a bot that fills it is turned away
         ];
     }
@@ -67,6 +74,8 @@ class BookOnlineRequest extends FormRequest
             'state.required_if' => clinic_words('Choose the state you live in: video :visits depend on it.'),
             'starts_at.required' => 'Choose a time.',
             'date_of_birth.before' => 'Check the date of birth.',
+            'guardian_name.required' => 'Add your name: a parent or guardian books for someone under 18.',
+            'guardian_relationship.required' => 'How are you related to them?',
         ];
     }
 
@@ -79,6 +88,7 @@ class BookOnlineRequest extends FormRequest
             'first_name' => Str::squish((string) $this->input('first_name')),
             'last_name' => Str::squish((string) $this->input('last_name')),
             'email' => Str::lower(trim((string) $this->input('email'))) ?: null,
+            'guardian_name' => Str::squish((string) $this->input('guardian_name')) ?: null,
         ]);
     }
 
@@ -109,11 +119,19 @@ class BookOnlineRequest extends FormRequest
 
                 return;
             }
-            $onNumber = $waiting(fn ($q) => $q->whereHas('phones', fn ($phones) => $phones->where('number_hash', $this->provenPhoneHash())));
+            $onNumber = $waiting(fn ($q) => $q->onNumber($this->provenPhoneHash()));
             if ($onNumber >= $limit * self::PEOPLE_PER_NUMBER) {
                 $validator->errors()->add('phone', "This number already has {$onNumber} requests waiting for the clinic. We'll text you once they're answered, or call us.");
             }
         }];
+    }
+
+    /** The client is under 18 on the date of birth given: their parent or guardian is booking. */
+    public function forMinor(): bool
+    {
+        $born = rescue(fn () => Carbon::createFromFormat('!Y-m-d', (string) $this->input('date_of_birth')), report: false);
+
+        return $born instanceof Carbon && $born->age < Patient::ADULT_AGE;
     }
 
     /** The blind index of the number they gave (confirmed: see after()). */
@@ -132,7 +150,7 @@ class BookOnlineRequest extends FormRequest
             && ($proof['at'] ?? 0) >= now()->subMinutes(self::PROOF_MINUTES)->getTimestamp();
     }
 
-    /** @return array{first_name: string, last_name: string, date_of_birth: string, phone: string, email: ?string, state: ?string, sms_consent: bool, referral_source: ?string} */
+    /** @return array{first_name: string, last_name: string, date_of_birth: string, phone: string, email: ?string, state: ?string, sms_consent: bool, referral_source: ?string, guardian: ?array{name: string, relationship: string}} */
     public function person(): array
     {
         return [
@@ -141,6 +159,7 @@ class BookOnlineRequest extends FormRequest
             'state' => $this->input('state'),
             'sms_consent' => $this->boolean('sms_consent'),
             'referral_source' => $this->input('referral_source') ?: null,
+            'guardian' => $this->forMinor() ? ['name' => $this->input('guardian_name'), 'relationship' => $this->input('guardian_relationship')] : null,
         ];
     }
 }

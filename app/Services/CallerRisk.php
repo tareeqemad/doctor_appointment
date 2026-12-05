@@ -31,7 +31,7 @@ class CallerRisk
         $number = $conversation->caller_phone_hash;
         $signals = [];
 
-        if ($number === null || ! $patient->phones()->where('number_hash', $number)->exists()) {
+        if ($number === null || Patient::whereKey($patient->id)->onNumber($number)->doesntExist()) {
             $signals[] = RiskSignal::NumberNotOnChart;
         }
         if ($conversation->channel === Channel::Voice && $conversation->caller_attestation !== 'A') {
@@ -61,7 +61,7 @@ class CallerRisk
      */
     public function forCallback(Task $task): array
     {
-        $task->loadMissing('patient.phones', 'handoffs.conversation');
+        $task->loadMissing('patient', 'handoffs.conversation');
         $seen = IdentityVerification::query()
             ->whereIn('agent_conversation_id', $task->handoffs->pluck('agent_conversation_id'))
             ->where('is_successful', true)
@@ -69,7 +69,7 @@ class CallerRisk
             ->get()
             ->flatMap(fn (IdentityVerification $check) => $check->risk_signals ?? []);
 
-        if ($task->patient !== null && $task->callback_phone_hash !== null && ! $task->patient->phones->contains('number_hash', $task->callback_phone_hash)) {
+        if ($task->patient !== null && $task->callback_phone_hash !== null && Patient::whereKey($task->patient->id)->onNumber($task->callback_phone_hash)->doesntExist()) {
             $seen->push(RiskSignal::NumberNotOnChart);
         }
 

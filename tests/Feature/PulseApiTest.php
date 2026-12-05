@@ -599,4 +599,39 @@ class PulseApiTest extends TestCase
         $this->tool('clinic_info')->assertStatus(409)->assertJsonPath('error.code', 'conversation_ended');
         $this->tool('teleport')->assertNotFound()->assertJsonPath('error.code', 'unknown_tool');
     }
+
+    public function test_a_parent_calling_for_their_child_is_known_by_their_number_and_gets_the_code(): void
+    {
+        $texts = $this->captureTexts();
+        $maya = Patient::factory()->for($this->clinic)->create(['first_name' => 'Maya', 'last_name' => 'Lopez', 'preferred_name' => null, 'date_of_birth' => '2017-05-01']);
+        $maya->phones()->delete();   // a child with no phone of her own
+        $maya->contacts()->create(['organization_id' => $this->clinic->id, 'is_guardian' => true, 'full_name' => 'Ana Lopez', 'relationship' => 'parent', 'phone' => '+18015550142', 'texts_agreed_at' => now()]);
+
+        $this->tool('find_patient')->assertJsonPath('data.known_number', true)->assertJsonPath('data.patients_on_number', 1);
+        $this->tool('verify_identity', ['first_name' => 'Maya', 'last_name' => 'Lopez', 'date_of_birth' => '2017-05-01'])
+            ->assertJsonPath('data.verified', true)
+            ->assertJsonPath('data.under_18', true)
+            ->assertJsonPath('data.caller_is_guardian', true);
+
+        $this->tool('send_code')->assertJsonPath('data.phone', 'ending in 0142');
+        $this->assertSame('+18015550142', $texts[0]['to']);   // the guardian's phone on file
+        $this->assertNotNull(PatientMessage::sole()->patient_contact_id);
+    }
+
+    public function test_a_new_client_under_18_is_booked_by_their_guardian_on_the_guardians_phone(): void
+    {
+        $this->captureTexts();
+        $child = fn (array $more = []) => $this->newCaller(['new_patient' => ['first_name' => 'Maya', 'last_name' => 'Lopez', 'date_of_birth' => '2013-05-01', 'phone' => '8015550142', 'sms_consent' => true, ...$more]]);
+
+        $this->tool('book', $child())->assertStatus(422)->assertJsonPath('error.code', 'guardian_needed');
+
+        $this->tool('book', $child(['guardian_name' => 'Ana Lopez', 'guardian_relationship' => 'parent']))->assertSuccessful();
+
+        app(TenantContext::class)->enter($this->clinic->id);
+        $maya = Patient::sole();
+        $this->assertSame(0, $maya->phones()->count());   // the number is Ana's, not Maya's
+        $guardian = $maya->guardians()->sole();
+        $this->assertSame(['Ana Lopez', '+18015550142'], [$guardian->full_name, $guardian->phone]);
+        $this->assertTrue($guardian->takesTexts());
+    }
 }

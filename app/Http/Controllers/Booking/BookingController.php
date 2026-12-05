@@ -17,6 +17,8 @@ use App\Models\AppointmentType;
 use App\Models\IdentityVerification;
 use App\Models\Location;
 use App\Models\Organization;
+use App\Models\Patient;
+use App\Models\PatientContact;
 use App\Models\Provider;
 use App\Services\AvailabilityService;
 use Carbon\CarbonImmutable;
@@ -55,6 +57,8 @@ class BookingController extends Controller
             ]),
             'states' => config('ui.us_states'),
             'referralSources' => constants('referral_sources'),
+            'relationships' => collect(constants('contact_relationships'))->whereIn('value', PatientContact::GUARDIAN_RELATIONSHIPS)->values(),
+            'adultAge' => Patient::ADULT_AGE,
         ]);
     }
 
@@ -82,8 +86,8 @@ class BookingController extends Controller
         // One transaction: a time taken a moment ago leaves no new chart behind.
         $appointment = DB::transaction(function () use ($request, $findOrRegister, $bookAppointment, $provider, $location) {
             $patient = $findOrRegister->handle($request->person(), ConsentSource::PatientLink);
-            // the number they confirmed is the phone on this chart: as good as a code on a call (kept, like one)
-            if ($patient->phones()->where('number_hash', $request->provenPhoneHash())->exists()) {
+            // the number they confirmed is on this chart (theirs, or their guardian's): as good as a code on a call (kept, like one)
+            if (Patient::whereKey($patient->id)->onNumber($request->provenPhoneHash())->exists()) {
                 IdentityVerification::create(['patient_id' => $patient->id, 'method' => VerificationMethod::SmsCode, 'is_successful' => true, 'risk_signals' => []]);
             }
 

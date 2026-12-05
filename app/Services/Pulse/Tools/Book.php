@@ -14,6 +14,7 @@ use App\Http\Resources\Agent\VisitResource;
 use App\Models\AgentConversation;
 use App\Models\Location;
 use App\Models\Patient;
+use App\Models\PatientContact;
 use App\Models\PatientGroup;
 use App\Models\Provider;
 use App\Services\Pulse\Schema\Param;
@@ -59,8 +60,10 @@ class Book extends Tool
                 Param::phone('phone')->required(),
                 Param::string('email')->max(255)->rule('email'),
                 Param::oneOf('state', array_keys(config('ui.us_states')))->describe('Where they live (telehealth licensing).'),
-                Param::boolean('sms_consent')->describe('They said yes to texts about their visits.'),
-            ])->describe('Only for someone not on file: leave out for a verified caller.'),
+                Param::boolean('sms_consent')->describe('They said yes to texts about their visits (for a client under 18: the guardian said yes, on their phone).'),
+                Param::string('guardian_name')->max(150)->describe('For a client under 18: the parent or guardian calling. The phone, email and consent are then theirs.'),
+                Param::oneOf('guardian_relationship', PatientContact::GUARDIAN_RELATIONSHIPS)->describe('For a client under 18: how the caller is related to them.'),
+            ])->describe('Only for someone not on file: leave out for a verified caller. A client under 18 is booked by their parent or guardian.'),
         ];
     }
 
@@ -119,6 +122,11 @@ class Book extends Tool
     /** @param  array<string, mixed>  $details */
     private function newPatient(AgentConversation $conversation, array $details): Patient
     {
+        $underAge = CarbonImmutable::parse($details['date_of_birth'])->age < Patient::ADULT_AGE;
+        if ($underAge && (blank($details['guardian_name'] ?? null) || blank($details['guardian_relationship'] ?? null))) {
+            throw new ToolDenied('guardian_needed', 'They are under 18: a parent or guardian books for them. Ask the caller for their own name and whether they are the parent or legal guardian, then book again with guardian_name and guardian_relationship; the phone is the guardian\'s.');
+        }
+
         $patient = $this->findOrRegister->handle([
             'first_name' => Str::squish($details['first_name']),
             'last_name' => Str::squish($details['last_name']),
@@ -127,6 +135,7 @@ class Book extends Tool
             'email' => $details['email'] ?? null,
             'state' => $details['state'] ?? null,
             'sms_consent' => (bool) ($details['sms_consent'] ?? false),
+            'guardian' => $underAge ? ['name' => $details['guardian_name'], 'relationship' => $details['guardian_relationship']] : null,
         ], ConsentSource::Agent);
 
         // Only a chart made just now makes the caller "known". Details that match an existing chart

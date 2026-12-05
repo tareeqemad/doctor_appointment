@@ -20,6 +20,9 @@ class PatientContact extends Model
 {
     use BelongsToOrganization, RecordsAuditTrail, RecordsAuthors;
 
+    /** Who may book or call for a client under 18 (codes in the clinic's contact relationships list). */
+    public const GUARDIAN_RELATIONSHIPS = ['parent', 'guardian'];
+
     protected $guarded = ['id'];
 
     protected function casts(): array

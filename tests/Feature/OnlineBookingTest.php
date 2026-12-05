@@ -277,4 +277,34 @@ class OnlineBookingTest extends TestCase
         $this->assertSame(0, Appointment::count());
         $this->assertSame(0, Patient::count()); // a failed booking leaves no chart behind
     }
+
+    public function test_a_parent_books_for_their_child_and_their_number_is_kept_as_the_guardians(): void
+    {
+        $child = ['first_name' => 'Maya', 'last_name' => 'Lopez', 'date_of_birth' => '2012-06-01', 'email' => 'ana@example.com'];
+        $this->confirmNumber();   // Ana's number
+        $proof = session(BookOnlineRequest::SESSION_KEY);
+        $book = function (array $overrides) use ($proof) {
+            $this->travel(1)->minutes();   // under the page's per-minute limit
+
+            return $this->withSession([BookOnlineRequest::SESSION_KEY => $proof])->post($this->url(), $this->booking($overrides));
+        };
+
+        $book($child)->assertSessionHasErrors(['guardian_name' => 'Add your name: a parent or guardian books for someone under 18.', 'guardian_relationship']);
+        $book([...$child, 'guardian_name' => 'Ana  Lopez', 'guardian_relationship' => 'friend'])->assertSessionHasErrors('guardian_relationship');
+
+        $book([...$child, 'guardian_name' => 'Ana  Lopez', 'guardian_relationship' => 'parent'])->assertSessionHasNoErrors();
+
+        app(TenantContext::class)->enter($this->clinic->id);
+        $maya = Patient::sole();
+        $this->assertSame([0, 0], [$maya->phones()->count(), $maya->emails()->count()]);   // Ana's number and address, not Maya's
+        $guardian = $maya->guardians()->sole();
+        $this->assertSame(['Ana Lopez', 'parent', '+18015550142', 'ana@example.com'], [$guardian->full_name, $guardian->relationship, $guardian->phone, $guardian->email]);
+        $this->assertTrue($guardian->takesTexts());
+        $this->assertSame(0, $maya->consents()->where('consent_type', ConsentType::Sms)->count());   // the yes to texts is Ana's
+
+        // her next visit, booked from the same number, finds Maya's chart
+        $book([...$child, 'guardian_name' => 'Ana Lopez', 'guardian_relationship' => 'parent', 'starts_at' => CarbonImmutable::parse('2027-03-03 09:00', 'America/Denver')->toIso8601String()])->assertSessionHasNoErrors();
+        $this->assertSame(1, Patient::count());
+        $this->assertSame(1, $maya->guardians()->count());
+    }
 }

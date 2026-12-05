@@ -16,6 +16,7 @@ use App\Models\PatientMessage;
 use App\Models\Task;
 use App\Services\Sms\InboundText;
 use App\Services\SmsService;
+use App\Support\BlindIndex;
 use App\Support\Messaging\PatientNotice;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -156,5 +157,24 @@ class GuardianMessagesTest extends TestCase
 
         $this->assertSame(['+18015550142'], array_column($this->texts, 'to'));   // nothing stops silently
         $this->get("/patients/{$maya->ulid}")->assertInertia(fn (Assert $page) => $page->where('patient.minor_messages', 'Them, until a guardian is added'));
+    }
+
+    public function test_a_client_who_turns_18_goes_to_the_front_desk_once_and_their_guardians_number_no_longer_opens_their_chart(): void
+    {
+        $maya = $this->minor(17, ['phone' => '+18015550160']);
+        $maya->update(['date_of_birth' => now()->subYears(18)->addDay()]);   // 18 tomorrow
+        $this->assertSame(1, Patient::onNumber(BlindIndex::phone('+18015550160'))->count());
+
+        $this->artisan('clients:coming-of-age')->assertSuccessful();
+        $this->assertSame(0, Task::where('task_type', TaskType::ComingOfAge)->count());
+
+        $this->travel(1)->days();
+        $this->artisan('clients:coming-of-age')->assertSuccessful();
+        $this->artisan('clients:coming-of-age')->assertSuccessful();
+
+        $task = Task::where('task_type', TaskType::ComingOfAge)->sole();
+        $this->assertSame($maya->id, $task->patient_id);
+        $this->assertSame(0, Patient::onNumber(BlindIndex::phone('+18015550160'))->count());   // a parent's number no longer finds an adult
+        $this->assertNull($maya->fresh()->messagesGoTo());   // to her alone
     }
 }

@@ -9,6 +9,7 @@ use App\Actions\Appointments\ExpireHolds;
 use App\Actions\Appointments\SendDueReminders;
 use App\Actions\Billing\IssueMonthlySuperbills;
 use App\Actions\Clients\QueueClientFollowUps;
+use App\Actions\Clients\QueueComingOfAge;
 use App\Actions\Email\WatchEmail;
 use App\Actions\Messages\SendQueuedMessages;
 use App\Actions\Payments\WatchPayments;
@@ -32,6 +33,7 @@ enum ClinicChore: string
     case CheckEmail = 'check_email';
     case IssueMonthlySuperbills = 'issue_monthly_superbills';
     case CheckPayments = 'check_payments';
+    case ComingOfAge = 'coming_of_age';
 
     /** The artisan command that queues it for every clinic. */
     public function command(): string
@@ -48,6 +50,7 @@ enum ClinicChore: string
             self::CheckEmail => 'email:check',
             self::IssueMonthlySuperbills => 'superbills:issue-monthly',
             self::CheckPayments => 'payments:check',
+            self::ComingOfAge => 'clients:coming-of-age',
         };
     }
 
@@ -65,6 +68,7 @@ enum ClinicChore: string
             self::CheckEmail => "Sign in to each clinic's own mailbox: paused or back on",
             self::IssueMonthlySuperbills => "Make last month's superbills for clients who get one monthly, and share them when each clinic asks",
             self::CheckPayments => "Ask Stripe what each clinic's key may still do",
+            self::ComingOfAge => 'Put the clients with a guardian who turned 18 in each clinic\'s inbox',
         };
     }
 
@@ -80,6 +84,7 @@ enum ClinicChore: string
             self::CheckEmail => $event->dailyAt('11:37'),   // UTC: before the desk opens across the US
             self::IssueMonthlySuperbills => $event->hourlyAt(41),   // each clinic's own day starts at its own midnight; sharing waits whole hours
             self::CheckPayments => $event->dailyAt('11:47'),
+            self::ComingOfAge => $event->dailyAt('12:53'),   // UTC: after midnight across the US, waiting when the desk opens
         };
     }
 
@@ -104,6 +109,7 @@ enum ClinicChore: string
             self::CheckEmail => WatchEmail::class,
             self::IssueMonthlySuperbills => IssueMonthlySuperbills::class,
             self::CheckPayments => WatchPayments::class,
+            self::ComingOfAge => QueueComingOfAge::class,
         })->handle();
     }
 }

@@ -402,6 +402,30 @@ class Patient extends Model
             ->hasVisitAhead(false);
     }
 
+    /** Under 18 today, as isMinor() says it for one chart. */
+    public function scopeMinor(Builder $query): Builder
+    {
+        return $query->whereDate('date_of_birth', '>', now()->subYears(self::ADULT_AGE)->toDateString());
+    }
+
+    /**
+     * Charts this number belongs to: one of the client's own phones, or, while they're under 18, a
+     * guardian's (a parent calling or booking for their child). A guardian's number stops counting the
+     * day the client turns 18.
+     */
+    public function scopeOnNumber(Builder $query, string $numberHash): Builder
+    {
+        return $query->where(fn (Builder $q) => $q
+            ->whereHas('phones', fn (Builder $phones) => $phones->where('number_hash', $numberHash))
+            ->orWhere(fn (Builder $minor) => $minor->minor()->whereHas('guardians', fn (Builder $guardians) => $guardians->where('phone_hash', $numberHash))));
+    }
+
+    /** The guardian this number is, while the client is under 18. */
+    public function guardianOnNumber(?string $numberHash): ?PatientContact
+    {
+        return $numberHash !== null && $this->isMinor() ? $this->guardians()->where('phone_hash', $numberHash)->first() : null;
+    }
+
     /** Came to a session in the last $days days (or, with $was false, didn't). */
     public function scopeSeenWithin(Builder $query, int $days, bool $was = true): Builder
     {
