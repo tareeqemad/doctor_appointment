@@ -1,6 +1,6 @@
 # Handoff: where we are and what is left
 
-Last updated 2026-12-04 (evening). Read this first, then `CLAUDE.md`, `docs/CONVENTIONS.md` and `docs/DATABASE.md`.
+Last updated 2026-12-05. Read this first, then `CLAUDE.md`, `docs/CONVENTIONS.md` and `docs/DATABASE.md`.
 
 ## 1. Where the code is
 
@@ -59,6 +59,23 @@ What Sessions Health does, with what it lacks: a client's held, coded sessions w
 | Monthly | Clinic chore `superbills:issue-monthly`, hourly: from the clinic's day on, last month's sessions for clients marked monthly, one per provider, once a month (a voided one isn't remade); each issued as its provider so behavioral diagnoses are readable; shared after N hours when the clinic asks | `IssueMonthlySuperbills`, `ClinicChore` |
 
 Who may: `billing.charge` (clinic admin, billing role) issues, voids and shares; `billing.view` downloads. A billing-role user who is not the client's clinician can't read behavioral-health diagnoses (clinical RLS), so for those clients the clinician (or the admin who is the provider) issues it. Tests: `tests/Feature/SuperbillTest.php`.
+
+## 3d. The clinic's own accounts, the chart, and clients under 18 (on main)
+
+Each clinic texts, charges and emails from **its own** accounts, so its clients see the clinic, not Vistora, and the clinic's own BAA covers each service. Every provider is called over REST with `Http` (no SDKs), and its keys are stored encrypted on the clinic.
+
+| Area | What | Where |
+|---|---|---|
+| Texting | The clinic's Twilio: it pastes its Account SID and token, picks a number, and Vistora sets the number's webhooks. A test code proves it. A daily chore checks each account and warns the clinic's admins when one stops working (`ConnectionStatus`, `ConnectionNeedsAttention`). Paused texting pauses must-reach messages into call tasks, never silence | `TwilioClient`, `TwilioWebhooks`, `CheckTexting`, `WatchTexting`, `TextingController`, `settings/Texting.vue`; `ClinicTextingTest` |
+| Payments | The clinic's Stripe: saved cards, charge from the chart, history in the chart's Payments card | `StripeClient`, `ChargeClient`, `SyncPaymentCustomers`, `PaymentsController`; `PatientPaymentsTest` |
+| Email | `ClinicMailbox::send()` is the only way a client email leaves. Mailbox on: from it. None or off: from Vistora, in the clinic's name. Paused: `EmailUnavailable`, so a must-reach message becomes a call task. Three ways in (Settings, Email): SMTP (any host, provider found from the MX in `config/mailboxes.php`, a free address like gmail.com allowed with a light warning), Google (Gmail API) and Microsoft 365 (Graph `sendMail`), both OAuth with PKCE; tokens refresh under a cache lock (Microsoft rotates the refresh token). Errors are sorted into `MailboxError` (sign in again, account, try later, the message) so the clinic is told what to do. Daily `email:check` | `app/Services/Mail`, `app/Actions/Email`, `EmailController`, `settings/Email.vue`; `ClinicEmailTest` |
+| Sending at volume | `messages:send-queued` claims due rows in batches of 25 and hands each batch to a queued `DeliverQueuedMessages` job, so several workers send at once; an email is tried up to 3 times (`patient_messages.send_tries`) | `SendQueuedMessages`, `DeliverQueuedMessages`, `EmailPatient` |
+| The chart | `PatientChart` presents it; the page is split into `components/patients/Chart*.vue`. Add or edit a client in one modal (`ClientDetailsModal`, `ClientForm`, `SaveClient`): address, emergency contact, preferred name, pronouns, language, phones. A version fingerprint stops two people's edits overwriting each other; possible duplicates are shown while typing (`PossibleDuplicates`, audited) | `ClientDetailsController`; `ClientDetailsTest`, `PatientChartTest` |
+| Under 18 | `Patient::ADULT_AGE`. A minor has one or more guardians (`patient_contacts.is_guardian`, with their phone and email, each blind-indexed, and when they agreed to texts and to emails). Who gets the clinic's messages is the clinic's choice by age (Settings, Client texts: under `teen_from_age` the guardian; from it, both; defaults 12, Guardian, Both), and a chart may override it (`patients.minor_messages`). `MessagePatient` sends to each one it should reach; a guardian's copy starts "For Maya:". A guardian's reply, STOP and START find the client. A minor with no guardian on file still gets their own messages, and the chart says so. A form for a minor asks who signs (`Signer`, `patient_forms.signed_as`) | `MinorMessages`, `ClinicSettings::minorMessagesAt`, `MessagePatient`, `ReceiveText`; `MinorClientsTest`, `GuardianMessagesTest` |
+
+A guardian here is a **contact** who receives messages. Portal access for a guardian (`patient_access_grants.relationship = guardian`, §5) is a separate, later slice: when it is built, the grant should point at the guardian's `patient_contacts` row, so there is one guardian, not two.
+
+Server: the Google and Microsoft apps (`GOOGLE_CLIENT_*`, `MICROSOFT_CLIENT_*`, redirect URIs in `config/services.php`) must be created by Tareq. The Google app must be **In production**, because testing tokens expire after 7 days. Run more than one queue worker so batches send in parallel.
 
 ## 4. Deploying to staging
 
@@ -170,6 +187,24 @@ Rehearsed on a copy built from the old migrations: the result matched a fresh bu
 - Portal: a warning before the idle timeout, so a client filling in their details doesn't lose what they typed.
 - Portal: staff can't remove a client's email address while a portal grant points at it (the FK refuses); the page should say why, or offer to move the grant to another address.
 - Portal, later slices: cancel or reschedule, messages, payments, guardian access (`relationship = guardian` is reserved).
+
+### The clinic's own accounts and minors (§3d)
+
+- Tested only against faked HTTP: a first real run on staging with a test Twilio number, Stripe in test mode, a Gmail and a Microsoft 365 mailbox.
+- Under 18, still to build:
+  - online booking asks for a guardian when the client is under 18;
+  - Pulse knows a parent calling for their child;
+  - a daily chore for a client turning 18: they get their own messages, and a task to stop reaching the guardian and ask for their own consent.
+- The chart's duplicate check runs when adding a client, not when editing one.
+- Phone numbers are US only.
+- Payments: a card for a new client, and charging automatically after a session.
+- The signer choice on the form page (who signs for a minor) has tests but has never been checked on screen.
+
+### How the work was done (so the next person works the same way)
+
+- Plan first for anything large, then phases, each tested and mergeable on its own; fix the cause, never patch a symptom; each fact once per screen.
+- Before a commit: `vendor/bin/pint --dirty --format agent`, `npm run build`, the full suite green; look at every changed screen in a browser (Playwright screenshots) before calling it done.
+- Never PHI in a URL or a log. Copy for clients is written for therapy clients: discreet by default.
 
 ### Before real patient data
 
