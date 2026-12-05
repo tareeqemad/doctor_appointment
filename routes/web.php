@@ -89,6 +89,7 @@ use App\Http\Controllers\Settings\SettingsHomeController;
 use App\Http\Controllers\Settings\StaffController;
 use App\Http\Controllers\Settings\TextingController;
 use App\Http\Controllers\TimeOffController;
+use App\Support\ClientHost;
 use Illuminate\Support\Facades\Route;
 
 /** The person's own sign-in security: in the clinic app (account.*) and the platform console (platform.account.*). */
@@ -102,73 +103,76 @@ $accountRoutes = function (): void {
     });
 };
 
-// The clinic's public booking page: no account, the clinic from the URL (ResolveBookingClinic).
-Route::prefix('book/{clinic}')->name('booking.')->middleware('booking')->group(function () {
-    Route::get('/', [BookingController::class, 'show'])->name('show');
-    Route::post('slots', [BookingController::class, 'slots'])->middleware('throttle:booking-slots')->name('slots');
-    Route::post('/', [BookingController::class, 'store'])->middleware('throttle:booking-book')->name('store');
-    Route::post('code', [BookingCodeController::class, 'send'])->middleware('throttle:booking-code')->name('code.send');
-    Route::post('code/check', [BookingCodeController::class, 'check'])->middleware('throttle:booking-code-check')->name('code.check');
-    Route::get('booked', [BookingController::class, 'booked'])->name('booked');
-});
-
-// The private link in a visit text: confirm or cancel (ResolvePatientLink finds the clinic from it).
-Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link:appointment_action', 'throttle:visit-link'])->group(function () {
-    Route::get('/', [VisitLinkController::class, 'show'])->name('show');
-    Route::post('unlock', [VisitLinkController::class, 'unlock'])->name('unlock');
-    Route::post('confirm', [VisitLinkController::class, 'confirm'])->name('confirm');
-    Route::post('cancel', [VisitLinkController::class, 'cancel'])->name('cancel');
-    Route::post('slots', [VisitLinkController::class, 'slots'])->name('slots');
-    Route::post('move', [VisitLinkController::class, 'move'])->name('move');
-});
-
-// The private link in a forms text: fill in and sign (opens after their date of birth: FormsLinkController).
-Route::prefix('f/{token}')->name('forms-link.')->middleware(['patient-link:intake', 'throttle:forms-link'])->group(function () {
-    Route::get('/', [FormsLinkController::class, 'show'])->name('show');
-    Route::post('unlock', [FormsLinkController::class, 'unlock'])->name('unlock');
-    Route::get('{form}', [FormsLinkController::class, 'edit'])->name('edit');
-    Route::post('{form}/save', [FormsLinkController::class, 'save'])->name('save');
-    Route::post('{form}/submit', [FormsLinkController::class, 'submit'])->name('submit');
-});
-
-Route::prefix('t/{token}')->name('times-link.')->middleware(['patient-link:slot_offer', 'throttle:times-link'])->group(function () {
-    Route::get('/', [TimesLinkController::class, 'show'])->name('show');
-    Route::post('pick', [TimesLinkController::class, 'pick'])->name('pick');
-});
-
-// The client portal (/portal): a client's own account. The invitation link is public (its token); the rest
-// needs the client's sign-in (guard portal), and the 'portal' middleware opens their own chart at their clinic.
-Route::prefix('portal')->name('portal.')->group(function () {
-    Route::middleware(['patient-link:portal_invite', 'throttle:portal-invite'])->group(function () {
-        Route::get('invite/{token}', [PortalInvitationController::class, 'show'])->name('invite');
-        Route::post('invite/{token}', [PortalInvitationController::class, 'store'])->name('invite.accept');
+// What clients open, on their own host when there is one (ClientHost: CLIENT_URL); else the app's.
+Route::domain(ClientHost::domain())->group(function () {
+    // The clinic's public booking page: no account, the clinic from the URL (ResolveBookingClinic).
+    Route::prefix('book/{clinic}')->name('booking.')->middleware('booking')->group(function () {
+        Route::get('/', [BookingController::class, 'show'])->name('show');
+        Route::post('slots', [BookingController::class, 'slots'])->middleware('throttle:booking-slots')->name('slots');
+        Route::post('/', [BookingController::class, 'store'])->middleware('throttle:booking-book')->name('store');
+        Route::post('code', [BookingCodeController::class, 'send'])->middleware('throttle:booking-code')->name('code.send');
+        Route::post('code/check', [BookingCodeController::class, 'check'])->middleware('throttle:booking-code-check')->name('code.check');
+        Route::get('booked', [BookingController::class, 'booked'])->name('booked');
     });
 
-    Route::middleware('guest:portal')->group(function () {
-        Route::get('login', [PortalSignInController::class, 'create'])->name('login');
-        Route::post('login', [PortalSignInController::class, 'store'])->name('login.store');
-        Route::post('code', [PortalSignInCodeController::class, 'store'])->middleware('throttle:portal-code')->name('code.send');
-        Route::get('code', [PortalSignInCodeController::class, 'show'])->name('code');
-        Route::post('code/check', [PortalSignInCodeController::class, 'check'])->middleware('throttle:portal-code-check')->name('code.check');
+    // The private link in a visit text: confirm or cancel (ResolvePatientLink finds the clinic from it).
+    Route::prefix('v/{token}')->name('visit-link.')->middleware(['patient-link:appointment_action', 'throttle:visit-link'])->group(function () {
+        Route::get('/', [VisitLinkController::class, 'show'])->name('show');
+        Route::post('unlock', [VisitLinkController::class, 'unlock'])->name('unlock');
+        Route::post('confirm', [VisitLinkController::class, 'confirm'])->name('confirm');
+        Route::post('cancel', [VisitLinkController::class, 'cancel'])->name('cancel');
+        Route::post('slots', [VisitLinkController::class, 'slots'])->name('slots');
+        Route::post('move', [VisitLinkController::class, 'move'])->name('move');
     });
 
-    Route::middleware('auth:portal')->group(function () {
-        Route::post('logout', [PortalSignInController::class, 'destroy'])->name('logout');
-        Route::get('clinics', [PortalClinicController::class, 'index'])->name('clinics');
-        Route::post('clinics/{clinic}', [PortalClinicController::class, 'store'])->name('clinics.choose');
-        Route::get('no-clinic', [PortalClinicController::class, 'none'])->name('none');
+    // The private link in a forms text: fill in and sign (opens after their date of birth: FormsLinkController).
+    Route::prefix('f/{token}')->name('forms-link.')->middleware(['patient-link:intake', 'throttle:forms-link'])->group(function () {
+        Route::get('/', [FormsLinkController::class, 'show'])->name('show');
+        Route::post('unlock', [FormsLinkController::class, 'unlock'])->name('unlock');
+        Route::get('{form}', [FormsLinkController::class, 'edit'])->name('edit');
+        Route::post('{form}/save', [FormsLinkController::class, 'save'])->name('save');
+        Route::post('{form}/submit', [FormsLinkController::class, 'submit'])->name('submit');
+    });
 
-        Route::middleware(['portal', 'throttle:portal'])->group(function () {
-            Route::get('/', [PortalHomeController::class, 'index'])->name('home');
-            Route::get('details', [PortalDetailsController::class, 'edit'])->name('details');
-            Route::put('details', [PortalDetailsController::class, 'update'])->name('details.update');
-            Route::get('forms/{form}', [PortalFormController::class, 'edit'])->name('forms.edit');
-            Route::post('forms/{form}/save', [PortalFormController::class, 'save'])->name('forms.save');
-            Route::post('forms/{form}/submit', [PortalFormController::class, 'submit'])->name('forms.submit');
-            Route::get('account', [PortalAccountController::class, 'edit'])->name('account');
-            Route::put('account/password', [PortalAccountController::class, 'update'])->name('account.password');
-            Route::get('documents', [PortalDocumentController::class, 'index'])->name('documents');
-            Route::get('documents/{superbill}/pdf', [PortalDocumentController::class, 'pdf'])->name('documents.pdf');
+    Route::prefix('t/{token}')->name('times-link.')->middleware(['patient-link:slot_offer', 'throttle:times-link'])->group(function () {
+        Route::get('/', [TimesLinkController::class, 'show'])->name('show');
+        Route::post('pick', [TimesLinkController::class, 'pick'])->name('pick');
+    });
+
+    // The client portal (/portal): a client's own account. The invitation link is public (its token); the rest
+    // needs the client's sign-in (guard portal), and the 'portal' middleware opens their own chart at their clinic.
+    Route::prefix('portal')->name('portal.')->group(function () {
+        Route::middleware(['patient-link:portal_invite', 'throttle:portal-invite'])->group(function () {
+            Route::get('invite/{token}', [PortalInvitationController::class, 'show'])->name('invite');
+            Route::post('invite/{token}', [PortalInvitationController::class, 'store'])->name('invite.accept');
+        });
+
+        Route::middleware('guest:portal')->group(function () {
+            Route::get('login', [PortalSignInController::class, 'create'])->name('login');
+            Route::post('login', [PortalSignInController::class, 'store'])->name('login.store');
+            Route::post('code', [PortalSignInCodeController::class, 'store'])->middleware('throttle:portal-code')->name('code.send');
+            Route::get('code', [PortalSignInCodeController::class, 'show'])->name('code');
+            Route::post('code/check', [PortalSignInCodeController::class, 'check'])->middleware('throttle:portal-code-check')->name('code.check');
+        });
+
+        Route::middleware('auth:portal')->group(function () {
+            Route::post('logout', [PortalSignInController::class, 'destroy'])->name('logout');
+            Route::get('clinics', [PortalClinicController::class, 'index'])->name('clinics');
+            Route::post('clinics/{clinic}', [PortalClinicController::class, 'store'])->name('clinics.choose');
+            Route::get('no-clinic', [PortalClinicController::class, 'none'])->name('none');
+
+            Route::middleware(['portal', 'throttle:portal'])->group(function () {
+                Route::get('/', [PortalHomeController::class, 'index'])->name('home');
+                Route::get('details', [PortalDetailsController::class, 'edit'])->name('details');
+                Route::put('details', [PortalDetailsController::class, 'update'])->name('details.update');
+                Route::get('forms/{form}', [PortalFormController::class, 'edit'])->name('forms.edit');
+                Route::post('forms/{form}/save', [PortalFormController::class, 'save'])->name('forms.save');
+                Route::post('forms/{form}/submit', [PortalFormController::class, 'submit'])->name('forms.submit');
+                Route::get('account', [PortalAccountController::class, 'edit'])->name('account');
+                Route::put('account/password', [PortalAccountController::class, 'update'])->name('account.password');
+                Route::get('documents', [PortalDocumentController::class, 'index'])->name('documents');
+                Route::get('documents/{superbill}/pdf', [PortalDocumentController::class, 'pdf'])->name('documents.pdf');
+            });
         });
     });
 });

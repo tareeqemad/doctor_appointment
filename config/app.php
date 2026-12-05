@@ -55,6 +55,14 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Where clients open what is theirs: the portal, the booking page and the links in their texts and
+    | emails (ClientHost). On a host of its own (https://my.vistorahealth.com) their sign-in never shares a
+    | cookie with the staff app's. Empty: the app's own host.
+    */
+
+    'client_url' => env('CLIENT_URL'),
+
+    /*
     | The load balancer or proxy in front of the app ('*' behind a host's own, e.g. Laravel Cloud, Forge with
     | a load balancer, Cloudflare; or its addresses, comma-separated). Then links texted to clients are https
     | and the address a form was signed from is the client's, not the proxy's. Empty: no proxy is trusted.
