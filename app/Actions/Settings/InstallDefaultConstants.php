@@ -182,6 +182,11 @@ class InstallDefaultConstants
                 '90853' => 'Group therapy',
                 '90839' => 'Crisis psychotherapy, first 60 min',
                 '90840' => 'Crisis psychotherapy, each added 30 min',
+                // add-ons (Constant::ADD_ON_PROCEDURE_CODES): billed beside a main code
+                '90785' => 'Interactive complexity',
+                '90833' => 'Psychotherapy 30 min with an office visit',
+                '90836' => 'Psychotherapy 45 min with an office visit',
+                '90838' => 'Psychotherapy 60 min with an office visit',
                 '99202' => 'New patient office visit, low',
                 '99203' => 'New patient office visit, moderate',
                 '99204' => 'New patient office visit, high',

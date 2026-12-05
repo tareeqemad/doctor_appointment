@@ -7,8 +7,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * A superbill as staff shape it before issuing: the provider, the period, and per session the place of
- * service, modifiers and what was paid (dollars). Who may is the route's (billing.charge).
+ * A superbill as staff shape it before issuing: the provider, the period, and per line (a session's code)
+ * the place of service, modifiers and what was paid (dollars). Who may is the route's (billing.charge).
  */
 class PrepareSuperbillRequest extends FormRequest
 {
@@ -45,7 +45,7 @@ class PrepareSuperbillRequest extends FormRequest
     }
 
     /**
-     * Per session ulid, what staff changed: paid in cents.
+     * Per line (SuperbillDraft::lineKey: session and code), what staff changed: paid in cents.
      *
      * @return array<string, array{place_of_service?: string, modifiers?: ?string, paid_cents?: int}>
      */

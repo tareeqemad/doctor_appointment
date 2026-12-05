@@ -111,7 +111,7 @@ class ConstantSettingsTest extends TestCase
         $this->post('/settings/constants/cancellation_reasons/values', ['code' => 'X1234', 'name' => 'Flat tire'])
             ->assertSessionHasErrors('code');
 
-        $this->assertSame(17, ConstantDetail::of('procedure_codes')->count());
+        $this->assertSame(21, ConstantDetail::of('procedure_codes')->count());
     }
 
     public function test_a_list_cannot_have_two_values_with_the_same_name(): void

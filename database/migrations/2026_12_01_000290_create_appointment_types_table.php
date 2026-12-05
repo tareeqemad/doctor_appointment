@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Constant;
 use App\Support\Database\Constraint;
 use App\Support\Database\Stamps;
 use App\Support\Tenancy\RowLevelSecurity;
@@ -34,8 +35,8 @@ return new class extends Migration
             $table->boolean('can_agent_book')->default(true);
             $table->boolean('can_patient_book')->default(false)->comment('offered on the clinic\'s online booking page');
             $table->boolean('has_new_patient_forms')->default(true)->comment('a new client booked for it gets the forms marked for new clients (off: a free consultation, before they are a client)');
-            $table->string('procedure_code', 10)->nullable()->comment('billed as by default: a CPT code from the clinic procedure_codes list (90837); each session keeps its own copy');
-            $table->integer('fee_cents')->nullable()->comment('the full fee for one session, US cents; each session keeps its own copy');
+            $table->string('procedure_code', 10)->nullable()->comment('billed as: a CPT or HCPCS code from the clinic procedure_codes list (90837), the first line of each new session (appointment_procedures)');
+            $table->integer('fee_cents')->nullable()->comment('the fee for that code, US cents; the first line of each new session keeps its own copy');
             $table->boolean('is_active')->default(true);
             $table->auditColumns();
 
@@ -54,6 +55,10 @@ return new class extends Migration
         Constraint::check('appointment_types', 'valid_color', "color IS NULL OR color ~ '^#[0-9A-Fa-f]{6}$'");
         Constraint::check('appointment_types', 'positive_duration', 'default_duration_minutes > 0');
         Constraint::check('appointment_types', 'valid_fee', 'fee_cents IS NULL OR fee_cents >= 0');
+        // a fee is billed as a code: without one, nothing would carry it to the session (a free consultation needs none)
+        Constraint::check('appointment_types', 'fee_has_a_code', 'procedure_code IS NOT NULL OR coalesce(fee_cents, 0) = 0');
+        // and is a main code: an add-on (Constant::ADD_ON_PROCEDURE_CODES) is never a session's first line
+        Constraint::check('appointment_types', 'main_code', 'procedure_code IS NULL OR procedure_code NOT IN ('.Constant::addOnCodesSql().')');
         Constraint::check('appointment_types', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');
         Constraint::check('appointment_types', 'valid_window', 'min_notice_minutes >= 0 AND max_days_ahead > 0');
 

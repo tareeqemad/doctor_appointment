@@ -8,6 +8,7 @@ use App\Enums\ApprovalPolicy;
 use App\Enums\Feature;
 use App\Enums\TypeAudience;
 use App\Models\AppointmentType;
+use App\Models\Constant;
 use App\Models\Provider;
 use App\Models\Specialty;
 use Illuminate\Foundation\Http\FormRequest;
@@ -50,7 +51,9 @@ class AppointmentTypeRequest extends FormRequest
             'can_agent_book' => ['boolean'],
             'can_patient_book' => ['boolean'],
             'has_new_patient_forms' => ['boolean'],
-            'procedure_code' => ['nullable', Rule::in(constant_codes('procedure_codes'))],
+            // a fee is billed as a code (a free consultation needs none)
+            // and is a main code: an add-on is never what a session is billed as first
+            'procedure_code' => [Rule::requiredIf(fn () => (float) $this->input('fee') > 0), 'nullable', Rule::in(constant_codes('procedure_codes')), Rule::notIn(Constant::ADD_ON_PROCEDURE_CODES)],
             'fee' => ['nullable', 'numeric', 'min:0', 'max:99999'],   // dollars, as typed
             'is_active' => ['boolean'],
             'providers' => ['array'],
@@ -63,6 +66,8 @@ class AppointmentTypeRequest extends FormRequest
         return [
             'code.unique' => clinic_words('Another :visit type uses this code.'),
             'code.regex' => 'Use capital letters, digits and dashes only (e.g. NP-60).',
+            'procedure_code.required' => 'A fee needs the code it is billed as.',
+            'procedure_code.not_in' => 'An add-on code is billed beside a main code: choose the main one.',
         ];
     }
 

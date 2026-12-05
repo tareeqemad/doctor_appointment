@@ -226,4 +226,14 @@
 .note-billing-diagnoses li { display: flex; gap: 0.5rem; align-items: baseline; }
 .note-billing-diagnoses .constant-code { flex: none; min-width: 3.9rem; text-align: center; }
 .note-billing-diagnoses .is-primary .constant-code { border-color: rgba(var(--primary-rgb), 0.45); color: rgb(var(--primary-rgb)); }
+.note-billing-letter { flex: none; width: 1.1rem; text-align: center; }
+.note-billing-moves { margin-left: auto; display: flex; gap: 0.15rem; flex: none; }
+.note-billing-moves .btn { margin-top: 0; }
 .note-billing-missing { margin: 0; color: rgb(var(--warning-rgb)); font-size: 0.875rem; }
+/* one code a session is billed as: code, units, fee, remove (the main code first, then its add-ons) */
+.note-billing-line { display: grid; grid-template-columns: minmax(0, 1fr) 3.5rem 6rem auto; gap: 0.4rem; align-items: start; }
+.note-billing-line .btn { margin-top: 0; }
+.note-billing-line .invalid-feedback { grid-column: 1 / -1; margin-top: 0; }
+.note-billing-units { padding-inline: 0.4rem; text-align: center; }
+.note-billing-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.note-billing-actions .btn { margin-top: 0; }

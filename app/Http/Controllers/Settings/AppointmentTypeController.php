@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\AppointmentTypeRequest;
 use App\Http\Resources\Settings\AppointmentTypeResource;
 use App\Models\Appointment;
+use App\Models\AppointmentProcedure;
 use App\Models\AppointmentType;
 use App\Models\Provider;
 use App\Models\Specialty;
@@ -116,15 +117,25 @@ class AppointmentTypeController extends Controller
 
     /**
      * A code or fee set on a type reaches its sessions that have none yet (booked before it was set),
-     * so a clinic that adds its fees later still sees what each session owes. A session that has its
-     * own (its provider changed it, or a fee from before) keeps it.
+     * so a clinic that adds its fees later still sees what each session owes: a session billed as
+     * nothing gets the type's code as its main one, and that code without a fee gets the type's fee.
+     * A session its provider billed otherwise keeps what they said.
      */
     private function billSessionsNotBilledYet(AppointmentType $type): void
     {
-        foreach (['procedure_code', 'fee_cents'] as $column) {
-            if ($type->{$column} !== null) {
-                $type->appointments()->whereNull($column)->update([$column => $type->{$column}]);
-            }
+        if ($type->procedure_code === null) {
+            return;
+        }
+
+        AppointmentProcedure::query()->insertUsing(
+            ['organization_id', 'appointment_id', 'position', 'procedure_code', 'fee_cents'],
+            $type->appointments()->whereDoesntHave('procedures')
+                ->selectRaw('organization_id, id, 1, ?, ?', [$type->procedure_code, $type->fee_cents]),
+        );
+        if ($type->fee_cents !== null) {
+            AppointmentProcedure::query()->whereIn('appointment_id', $type->appointments()->select('id'))
+                ->where('position', 1)->where('procedure_code', $type->procedure_code)->whereNull('fee_cents')
+                ->update(['fee_cents' => $type->fee_cents]);
         }
     }
 

@@ -60,7 +60,8 @@ class SuperbillController extends Controller
                 'chosen' => $chosen->contains('id', $session->id),
             ])->values(),
             'lines' => $draft?->lines()->map(fn (array $line) => [
-                'ulid' => $line['appointment']->ulid,
+                'key' => $line['key'],
+                'session' => $line['appointment']->ulid,
                 'date' => $line['appointment']->localStart()->format('M j'),
                 'place_of_service' => $line['place_of_service'],
                 'procedure_code' => $line['procedure_code'],
@@ -72,6 +73,12 @@ class SuperbillController extends Controller
                 'paid' => number_format($line['paid_cents'] / 100, 2, '.', ''),
             ])->values() ?? [],
             'diagnoses' => $letters->values(),
+            // each session's diagnosis order, set by its provider beside the note: read-only here
+            'orders' => $draft?->lines()->unique(fn (array $line) => $line['appointment']->id)->map(fn (array $line) => [
+                'date' => $line['appointment']->localStart()->format('M j'),
+                'note' => route('notes.edit', $line['appointment']->ulid),
+                'pointers' => $line['pointers'],
+            ])->values() ?? [],
             'totals' => ['fee_cents' => $draft?->totalFeeCents() ?? 0, 'paid_cents' => $draft?->totalPaidCents() ?? 0],
             'missing' => $draft?->missing() ?? ['No held sessions with a code and a fee to bill yet.'],
             'places' => collect(constants('places_of_service'))->map(fn (array $place) => ['value' => $place['value'], 'label' => "{$place['value']} · {$place['label']}"])->values(),

@@ -63,6 +63,16 @@ SQL
 echo "== migrate (additive only)"
 sudo -u www-data php artisan migrate --force --no-interaction 2>&1 | tail -5 | iconv -f utf-8 -t ascii//TRANSLIT -c
 
+echo "== server SQL after migrate (moving data into a table migrate just created)"
+(cd /tmp && sudo -u postgres psql -d clinic_desk -v ON_ERROR_STOP=1 -v owner="$OWNER" -qAt <<'SQL'
+BEGIN;
+SET LOCAL ROLE :"owner";
+SELECT 'nothing to apply' WHERE false;
+__SERVER_SQL_AFTER__
+COMMIT;
+SQL
+)
+
 echo "== every clinic gets new default list values (firstOrCreate: a clinic's own edits are kept)"
 sudo -u www-data HOME=/tmp php artisan tinker --execute 'App\Models\Organization::all()->each(fn ($clinic) => (new App\Actions\Settings\InstallDefaultConstants)->handle($clinic)); echo "  done", PHP_EOL;' 2>&1 | tail -1
 

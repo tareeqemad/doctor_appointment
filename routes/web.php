@@ -30,6 +30,7 @@ use App\Http\Controllers\Inbox\TextTimesController;
 use App\Http\Controllers\Inbox\VisitRequestController;
 use App\Http\Controllers\Messages\PreviewMessageWordingController;
 use App\Http\Controllers\Notes\NoteController;
+use App\Http\Controllers\Notes\OrderVisitDiagnosesController;
 use App\Http\Controllers\Notes\UpdateVisitBillingController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientDuplicateController;
@@ -244,6 +245,7 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
             Route::post('/visits/{appointment:ulid}/note/addenda', [NoteController::class, 'addendum'])->name('notes.addenda.store');
             Route::post('/visits/{appointment:ulid}/note/draft', [NoteController::class, 'draft'])->middleware('throttle:note-drafts')->name('notes.draft');
             Route::patch('/visits/{appointment:ulid}/billing', UpdateVisitBillingController::class)->name('notes.billing');
+            Route::patch('/visits/{appointment:ulid}/diagnoses', OrderVisitDiagnosesController::class)->name('notes.diagnoses');
         });
         Route::get('/appointments/calendar', CalendarController::class)->middleware('can:appointments.view')->name('appointments.calendar');
         Route::middleware('can:appointments.book')->group(function () {

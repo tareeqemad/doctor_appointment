@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Deploys origin/main to the staging server, from a developer's machine (Git Bash on Windows works).
 #
-#   bash docs/staging/deploy.sh                 # main, nothing edited in place
-#   bash docs/staging/deploy.sh path/to/fix.sql # main, plus SQL for migrations edited in place
+#   bash docs/staging/deploy.sh                         # main, nothing edited in place
+#   bash docs/staging/deploy.sh before.sql              # main, plus SQL for migrations edited in place
+#   bash docs/staging/deploy.sh before.sql after.sql    # and SQL that runs after migrate (data moved into a new table)
+#   bash docs/staging/deploy.sh - after.sql             # only after migrate
 #
 # Needs: the AWS CLI signed in (`aws login`), node (npm run build), git. Read docs/HANDOFF.md first.
 # The server is never rebuilt or seeded; only main is deployed; the server keeps one release and one backup.
@@ -12,6 +14,8 @@ REGION=eu-north-1
 INSTANCE=i-0540e8cc8abc008cb
 BUCKET=vistora-staging-deploy-362928919816
 SQL_FILE="${1:-}"
+AFTER_FILE="${2:-}"
+[ "$SQL_FILE" = "-" ] && SQL_FILE=""
 cd "$(git rev-parse --show-toplevel)"
 WORK=$(mktemp -d)
 # the AWS CLI is a Windows program under Git Bash: it reads C:/... paths, not /tmp/... (cygpath exists only there)
@@ -55,12 +59,14 @@ echo "== migrations edited in place since $LIVE (they already ran on the server)
 EDITED=$(git diff --name-status "$LIVE" origin/main -- database/migrations | awk '$1 != "A"' || true)
 if [ -n "$EDITED" ]; then
   echo "$EDITED"
-  if [ -z "$SQL_FILE" ]; then
+  if [ -z "$SQL_FILE$AFTER_FILE" ]; then
     echo "REFUSING: write guarded SQL (IF NOT EXISTS / DO blocks) that applies these edits, and pass its path."
     exit 1
   fi
 fi
-[ -n "$SQL_FILE" ] && [ ! -f "$SQL_FILE" ] && { echo "No such file: $SQL_FILE"; exit 1; }
+for file in "$SQL_FILE" "$AFTER_FILE"; do
+  [ -n "$file" ] && [ ! -f "$file" ] && { echo "No such file: $file"; exit 1; }
+done
 
 echo "== build main"
 git worktree add -q --detach "$WORK/main" origin/main
@@ -73,8 +79,9 @@ git worktree remove --force "$WORK/main"
 echo "== upload"
 aws s3 cp --only-show-errors "$WORK/$RELEASE.tar.gz" "s3://$BUCKET/releases/$RELEASE.tar.gz" --region $REGION
 ARTIFACT=$(aws s3 presign "s3://$BUCKET/releases/$RELEASE.tar.gz" --expires-in 3600 --region $REGION)
-awk -v release="$RELEASE" -v url="$ARTIFACT" -v sql="$SQL_FILE" '
+awk -v release="$RELEASE" -v url="$ARTIFACT" -v sql="$SQL_FILE" -v after="$AFTER_FILE" '
   /__SERVER_SQL__/ { if (sql != "") { while ((getline line < sql) > 0) print line }; next }
+  /__SERVER_SQL_AFTER__/ { if (after != "") { while ((getline line < after) > 0) print line }; next }
   { gsub(/__RELEASE__/, release) }
   # not gsub: the presigned URL has "&" in it, which gsub would read as "the match"
   (at = index($0, "__ARTIFACT_URL__")) { $0 = substr($0, 1, at - 1) url substr($0, at + 16) }

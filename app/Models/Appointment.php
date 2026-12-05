@@ -10,6 +10,7 @@ use App\Enums\CancellationParty;
 use App\Enums\CheckInMethod;
 use App\Enums\ConfirmationMethod;
 use App\Enums\ContinuityMatch;
+use App\Enums\SuperbillStatus;
 use App\Enums\VisitMode;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HappensAtALocation;
@@ -58,7 +59,6 @@ class Appointment extends Model
             'is_late_cancellation' => 'boolean',
             'is_overbooked' => 'boolean',
             'is_new_patient' => 'boolean',
-            'fee_cents' => 'integer',
             'patient_note' => 'encrypted',
             'no_show_risk_score' => 'decimal:3',
         ];
@@ -109,8 +109,35 @@ class Appointment extends Model
     {
         $kept = $this->diagnoses()->with('patientDiagnosis.diagnosisCode')->get()->pluck('patientDiagnosis')->filter()->values();
 
-        return $kept->isNotEmpty() ? $kept : PatientDiagnosis::query()->whereIn('patient_id', $this->attendees()->select('patient_id'))
+        return $kept->isNotEmpty() ? $kept : $this->diagnosisChoices();
+    }
+
+    /**
+     * The diagnoses of the people it saw that were in effect on its day, the primary first: what its provider
+     * picks the session's (up to four, in order) from. Only the ones the acting user may read (clinical RLS).
+     *
+     * @return Collection<int, PatientDiagnosis>
+     */
+    public function diagnosisChoices(): Collection
+    {
+        return PatientDiagnosis::query()->whereIn('patient_id', $this->attendees()->select('patient_id'))
             ->inEffectOn($this->localStart()->toDateString())->with('diagnosisCode')->orderByDesc('is_primary')->orderBy('diagnosed_on')->orderBy('id')->get();
+    }
+
+    /**
+     * What it is billed as: its main code, then its add-ons, each with its fee.
+     *
+     * @return HasMany<AppointmentProcedure, $this>
+     */
+    public function procedures(): HasMany
+    {
+        return $this->hasMany(AppointmentProcedure::class)->orderBy('position');
+    }
+
+    /** Whether it is on an issued superbill: what it is billed as is then fixed (voiding the superbill frees it). */
+    public function isOnIssuedSuperbill(): bool
+    {
+        return $this->superbillLines()->whereHas('superbill', fn (Builder $bill) => $bill->where('status', SuperbillStatus::Issued))->exists();
     }
 
     /** @return HasMany<SuperbillLine, $this> the superbills it was put on (issued or voided) */

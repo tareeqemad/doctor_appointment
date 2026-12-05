@@ -22,6 +22,7 @@ use App\Enums\PatientStatus;
 use App\Enums\SuperbillStatus;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
+use App\Models\AppointmentProcedure;
 use App\Models\FormTemplate;
 use App\Models\Organization;
 use App\Models\OrganizationPaymentAccount;
@@ -448,7 +449,9 @@ final class PatientChart
      */
     private function balanceCents(): int
     {
-        $fees = (int) $this->chart->appointments()->reorder()->where('status', AppointmentStatus::Completed)->sum('fee_cents');
+        $fees = (int) AppointmentProcedure::query()
+            ->whereIn('appointment_id', $this->chart->appointments()->reorder()->where('status', AppointmentStatus::Completed)->select('appointments.id'))
+            ->sum('fee_cents');
         $paid = (int) $this->chart->payments()->where('status', PatientPaymentStatus::Succeeded)->sum('amount_cents');
 
         return max(0, $fees - $paid);
@@ -499,7 +502,8 @@ final class PatientChart
             return null;
         }
         $customer = $this->chart->cardOnFile();
-        $sessions = $this->chart->sessions()->with('location')->where('appointments.starts_at', '>', now()->subDays(60))->where('appointments.starts_at', '<', now()->addDay())
+        // a session owes the fees of what it is billed as (its codes), null while it has none
+        $sessions = $this->chart->sessions()->with('location')->withSum('procedures as fee_cents', 'fee_cents')->where('appointments.starts_at', '>', now()->subDays(60))->where('appointments.starts_at', '<', now()->addDay())
             ->orderByDesc('appointments.starts_at')->limit(12)->get();
         $paid = $this->chart->payments()->where('status', PatientPaymentStatus::Succeeded)->whereIn('appointment_id', $sessions->modelKeys())
             ->groupBy('appointment_id')->selectRaw('appointment_id, sum(amount_cents) AS paid_cents')->pluck('paid_cents', 'appointment_id');

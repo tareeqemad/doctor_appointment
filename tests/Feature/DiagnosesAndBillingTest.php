@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Billing\VoidSuperbill;
 use App\Actions\Patients\MergePatients;
 use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\AppointmentStatus;
 use App\Enums\PatientPaymentStatus;
 use App\Models\Appointment;
+use App\Models\AppointmentProcedure;
 use App\Models\AppointmentType;
 use App\Models\DiagnosisCode;
 use App\Models\Location;
@@ -17,8 +19,12 @@ use App\Models\PatientDiagnosis;
 use App\Models\PatientPayment;
 use App\Models\PaymentCustomer;
 use App\Models\Provider;
+use App\Models\Superbill;
+use App\Models\SuperbillLine;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -56,12 +62,21 @@ class DiagnosesAndBillingTest extends TestCase
         static $day = 0;
         $startsAt = now()->toImmutable()->subDays(++$day)->startOfHour();
 
-        return Appointment::factory()->for($this->clinic)->create([
+        $session = Appointment::factory()->for($this->clinic)->create([
             'patient_id' => $this->client->id, 'provider_id' => $this->provider->id, 'location_id' => Location::factory()->for($this->clinic)->create()->id,
-            'starts_at' => $startsAt, 'ends_at' => $startsAt->addHour(), 'status' => $status, 'procedure_code' => '90837', 'fee_cents' => $feeCents,
+            'starts_at' => $startsAt, 'ends_at' => $startsAt->addHour(), 'status' => $status,
             'completed_at' => $status === AppointmentStatus::Completed ? $startsAt->addHour() : null,
             'cancelled_at' => $status === AppointmentStatus::Cancelled ? $startsAt->subDay() : null,
         ]);
+        AppointmentProcedure::create(['organization_id' => $this->clinic->id, 'appointment_id' => $session->id, 'position' => 1, 'procedure_code' => '90837', 'fee_cents' => $feeCents]);
+
+        return $session;
+    }
+
+    /** @return array<int|string, ?int> what a session is billed as: code => fee */
+    private function billedAs(Appointment $session): array
+    {
+        return $session->procedures()->pluck('fee_cents', 'procedure_code')->all();
     }
 
     public function test_a_clinician_finds_a_code_by_its_start_its_words_or_an_abbreviation(): void
@@ -136,30 +151,146 @@ class DiagnosesAndBillingTest extends TestCase
         $session = $this->heldSession(15000);
         $this->diagnose('F41.1');   // a week ago, before the session: billed for it
         PatientDiagnosis::factory()->for($this->clinic)->code('Z63.0')->create(['provider_id' => $this->provider->id, 'diagnosed_on' => now()->toDateString()]);   // given after: not this session's
+        $diagnosis = $this->client->diagnoses()->whereHas('diagnosisCode', fn ($code) => $code->where('code', 'F41.1'))->sole();
         $this->get("/visits/{$session->ulid}/note")->assertInertia(fn (Assert $page) => $page
             ->where('billing', [
-                'procedure_code' => '90837', 'procedure_label' => 'Psychotherapy, 53 min or more', 'fee' => '150.00', 'fee_label' => '$150.00',
-                'diagnoses' => [['code' => 'F41.1', 'description' => 'Generalized anxiety disorder', 'is_primary' => true]],
-            ]));
+                'procedures' => [['procedure_code' => '90837', 'label' => 'Psychotherapy, 53 min or more', 'units' => 1, 'fee' => '150.00', 'fee_label' => '$150.00']],
+                'total_label' => null,
+                'is_locked' => false,
+                'diagnoses' => [['id' => $diagnosis->id, 'code' => 'F41.1', 'description' => 'Generalized anxiety disorder', 'is_primary' => true]],
+                'diagnosis_choices' => [['id' => $diagnosis->id, 'code' => 'F41.1', 'description' => 'Generalized anxiety disorder', 'is_primary' => true]],
+            ])
+            ->where('procedureCodes', fn ($codes) => collect($codes)->firstWhere('value', '90785')['is_add_on'] && ! collect($codes)->firstWhere('value', '90837')['is_add_on']));
 
-        $this->patch("/visits/{$session->ulid}/billing", ['procedure_code' => '00000'])->assertSessionHasErrors('procedure_code');
-        $this->patch("/visits/{$session->ulid}/billing", ['procedure_code' => '90834', 'fee' => '120'])->assertSessionHas('success');
-        $this->assertSame(['90834', 12000], [$session->fresh()->procedure_code, $session->fresh()->fee_cents]);
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => [['procedure_code' => '00000', 'units' => 1]]])->assertSessionHasErrors('procedures.0.procedure_code');
+        // a shorter session, and the add-on for a session that was hard to hold together
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => [
+            ['procedure_code' => '90834', 'units' => 1, 'fee' => '120'],
+            ['procedure_code' => '90785', 'units' => 1, 'fee' => '25.50'],
+        ]])->assertSessionHas('success');
+        $this->assertSame([90834 => 12000, 90785 => 2550], $this->billedAs($session));
+        $this->assertSame([1, 2], $session->procedures()->pluck('position')->all());
 
         $colleague = $this->signInToClinic($this->clinic, 'provider');
         Provider::factory()->for($this->clinic)->create(['user_id' => $colleague->id]);
-        $this->patch("/visits/{$session->ulid}/billing", ['procedure_code' => '90832'])->assertForbidden();   // not their session
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => []])->assertForbidden();   // not their session
+    }
+
+    public function test_a_code_is_billed_once_per_session_and_a_session_holds_a_few(): void
+    {
+        $session = $this->heldSession(15000);
+        $line = ['procedure_code' => '90837', 'units' => 1, 'fee' => '150'];
+
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => [$line, $line]])->assertSessionHasErrors(['procedures.1.procedure_code' => 'Each code once.']);
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => array_fill(0, 5, $line)])->assertSessionHasErrors('procedures');
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => []])->assertSessionHas('success');   // not billed at all
+        $this->assertSame([], $this->billedAs($session));
     }
 
     public function test_a_session_takes_its_types_code_and_fee_however_it_is_booked(): void
     {
         $type = AppointmentType::factory()->for($this->clinic)->create(['procedure_code' => '90834', 'fee_cents' => 13000]);
+        $free = AppointmentType::factory()->for($this->clinic)->create(['procedure_code' => null, 'fee_cents' => 0]);   // a free consultation
 
         $plain = Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id]);   // as an import or Pulse would write it
-        $shorter = Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id, 'procedure_code' => '90832']);
+        $consultation = Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $free->id]);
 
-        $this->assertSame(['90834', 13000], [$plain->fresh()->procedure_code, $plain->fresh()->fee_cents]);
-        $this->assertSame(['90832', 13000], [$shorter->fresh()->procedure_code, $shorter->fresh()->fee_cents]);
+        $this->assertSame([90834 => 13000], $this->billedAs($plain));
+        $this->assertSame([], $this->billedAs($consultation));
+    }
+
+    public function test_a_session_on_an_issued_superbill_keeps_what_was_billed(): void
+    {
+        $session = $this->heldSession(15000);
+        $superbill = Superbill::factory()->for($this->clinic)->create(['patient_id' => $this->client->id, 'provider_id' => $this->provider->id]);
+        SuperbillLine::factory()->for($this->clinic)->create(['superbill_id' => $superbill->id, 'appointment_id' => $session->id]);
+
+        $this->diagnose('F41.1', ['diagnosed_on' => now()->subYear()->toDateString()]);
+        $this->diagnose('Z63.0', ['diagnosed_on' => now()->subYear()->toDateString()]);
+        $ids = $this->diagnosisIds();
+
+        $this->get("/visits/{$session->ulid}/note")->assertInertia(fn (Assert $page) => $page->where('billing.is_locked', true));
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => [['procedure_code' => '90834', 'units' => 1, 'fee' => '120']]])
+            ->assertSessionHasErrors('procedures');
+        $this->patch("/visits/{$session->ulid}/diagnoses", ['diagnoses' => [$ids['Z63.0'], $ids['F41.1']]])->assertSessionHasErrors('diagnoses');
+        $this->assertSame([90837 => 15000], $this->billedAs($session));
+
+        app(VoidSuperbill::class)->handle($superbill, 'Wrong period');   // voiding it frees the session
+
+        $this->patch("/visits/{$session->ulid}/diagnoses", ['diagnoses' => [$ids['Z63.0'], $ids['F41.1']]])->assertSessionHas('success');
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => [['procedure_code' => '90834', 'units' => 1, 'fee' => '120']]])->assertSessionHas('success');
+        $this->assertSame([90834 => 12000], $this->billedAs($session));
+    }
+
+    public function test_an_add_on_code_goes_beside_a_main_code_and_never_first(): void
+    {
+        $session = $this->heldSession(15000);
+
+        $this->patch("/visits/{$session->ulid}/billing", ['procedures' => [['procedure_code' => '90785', 'units' => 1, 'fee' => '25']]])
+            ->assertSessionHasErrors(['procedures.0.procedure_code' => 'An add-on code needs a main code before it.']);
+        $this->assertSame([90837 => 15000], $this->billedAs($session));   // nothing changed
+
+        // the database refuses it too, whoever writes it: never first
+        $this->assertRefused(fn () => AppointmentProcedure::query()->whereKey($session->procedures()->value('id'))->update(['procedure_code' => '90785']));
+        // and never left without the main code (checked at commit)
+        AppointmentProcedure::create(['organization_id' => $this->clinic->id, 'appointment_id' => $session->id, 'position' => 2, 'procedure_code' => '90785', 'fee_cents' => 2500]);
+        $this->assertRefused(function () use ($session) {
+            $session->procedures()->where('position', 1)->delete();
+            DB::statement('SET CONSTRAINTS ALL IMMEDIATE');   // what a commit checks
+        });
+    }
+
+    private function assertRefused(callable $write): void
+    {
+        DB::beginTransaction();   // a savepoint: the refused write is undone and the test goes on
+        try {
+            $write();
+            $this->fail('The database took it.');
+        } catch (QueryException) {
+            $this->addToAssertionCount(1);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    public function test_the_provider_orders_a_sessions_diagnoses_and_they_show_as_letters(): void
+    {
+        $session = $this->heldSession(15000);
+        $this->diagnose('F41.1', ['diagnosed_on' => now()->subYear()->toDateString()]);
+        $this->diagnose('Z63.0', ['diagnosed_on' => now()->subYear()->toDateString()]);
+        $ids = $this->diagnosisIds();
+
+        $this->patch("/visits/{$session->ulid}/diagnoses", ['diagnoses' => [$ids['Z63.0'], $ids['F41.1']]])->assertSessionHas('success');
+        $this->assertSame([$ids['Z63.0'], $ids['F41.1']], $session->diagnoses()->pluck('patient_diagnosis_id')->all());
+        $this->get("/visits/{$session->ulid}/note")->assertInertia(fn (Assert $page) => $page
+            ->where('billing.diagnoses.0.code', 'Z63.0')
+            ->where('billing.diagnoses.1.code', 'F41.1')
+            ->has('billing.diagnosis_choices', 2));
+
+        // swapped back: the ranks, unique per session, survive a reorder
+        $this->patch("/visits/{$session->ulid}/diagnoses", ['diagnoses' => [$ids['F41.1'], $ids['Z63.0']]])->assertSessionHas('success');
+        $this->assertSame([$ids['F41.1'], $ids['Z63.0']], $session->diagnoses()->pluck('patient_diagnosis_id')->all());
+
+        $someoneElses = PatientDiagnosis::factory()->for($this->clinic)->code('F41.1')->create(['patient_id' => Patient::factory()->for($this->clinic)->create()->id, 'provider_id' => $this->provider->id]);
+        $this->patch("/visits/{$session->ulid}/diagnoses", ['diagnoses' => [$someoneElses->id]])->assertSessionHasErrors('diagnoses');
+        $this->patch("/visits/{$session->ulid}/diagnoses", ['diagnoses' => [$ids['F41.1'], $ids['F41.1']]])->assertSessionHasErrors('diagnoses.1');
+
+        $colleague = $this->signInToClinic($this->clinic, 'provider');
+        Provider::factory()->for($this->clinic)->create(['user_id' => $colleague->id]);
+        $this->patch("/visits/{$session->ulid}/diagnoses", ['diagnoses' => []])->assertForbidden();   // not their session
+    }
+
+    /** @return array<string, int> the client's diagnoses: code => id */
+    private function diagnosisIds(): array
+    {
+        return $this->client->diagnoses()->with('diagnosisCode')->get()->mapWithKeys(fn (PatientDiagnosis $diagnosis) => [$diagnosis->diagnosisCode->code => $diagnosis->id])->all();
+    }
+
+    public function test_a_type_with_a_fee_needs_the_code_it_is_billed_as(): void
+    {
+        $this->expectException(QueryException::class);   // the database refuses it, whoever writes it
+
+        AppointmentType::factory()->for($this->clinic)->create(['procedure_code' => null, 'fee_cents' => 15000]);
     }
 
     public function test_the_charge_starts_at_what_the_session_still_owes_and_the_chart_says_the_balance(): void

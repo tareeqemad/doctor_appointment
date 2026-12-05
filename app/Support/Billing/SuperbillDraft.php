@@ -10,6 +10,7 @@ use App\Enums\SuperbillShows;
 use App\Enums\SuperbillStatus;
 use App\Enums\VisitMode;
 use App\Models\Appointment;
+use App\Models\AppointmentProcedure;
 use App\Models\InsurancePolicy;
 use App\Models\Location;
 use App\Models\Organization;
@@ -42,7 +43,7 @@ class SuperbillDraft
 
     /**
      * @param  Collection<int, Appointment>  $sessions
-     * @param  array<string, array{place_of_service?: string, modifiers?: ?string, paid_cents?: int}>  $changes  per session ulid
+     * @param  array<string, array{place_of_service?: string, modifiers?: ?string, paid_cents?: int}>  $changes  per line key (self::lineKey)
      */
     public function __construct(
         public readonly Patient $patient,
@@ -52,8 +53,8 @@ class SuperbillDraft
     ) {}
 
     /**
-     * Sessions a superbill can name for this client: held (completed, and they attended), with a code and a
-     * fee, and on no issued superbill yet (a voided one frees them).
+     * Sessions a superbill can name for this client: held (completed, and they attended), billed as at least
+     * one code with every code's fee set, and on no issued superbill yet (a voided one frees them).
      *
      * @return Builder<Appointment>
      */
@@ -62,15 +63,22 @@ class SuperbillDraft
         return Appointment::query()
             ->whereHas('attendees', fn (Builder $attendee) => $attendee->where('patient_id', $patient->id)->where('attendance', Attendance::Attended))
             ->where('status', AppointmentStatus::Completed)
-            ->whereNotNull('procedure_code')
-            ->whereNotNull('fee_cents')
+            ->whereHas('procedures')
+            ->whereDoesntHave('procedures', fn (Builder $procedure) => $procedure->whereNull('fee_cents'))
             ->whereDoesntHave('superbillLines', fn (Builder $line) => $line->whereHas('superbill', fn (Builder $bill) => $bill->where('status', SuperbillStatus::Issued)));
     }
 
+    /** How the screen and the request name one line: its session and its code (a code is billed once per session). */
+    public static function lineKey(Appointment $session, string $procedureCode): string
+    {
+        return "{$session->ulid}-{$procedureCode}";
+    }
+
     /**
-     * Each session as it will be billed, in date order, with the letters of the superbill's diagnoses it points at.
+     * Each code as it will be billed, by date and then each session's main code first, with the letters of the
+     * superbill's diagnoses it points at. What a session's client paid is spread over its codes in that order.
      *
-     * @return Collection<int, array{appointment: Appointment, service_on: string, place_of_service: string, procedure_code: string, modifiers: ?string, diagnoses: Collection<int, PatientDiagnosis>, pointers: string, units: int, minutes: int, fee_cents: int, paid_cents: int}>
+     * @return Collection<int, array{key: string, appointment: Appointment, service_on: string, place_of_service: string, procedure_code: string, modifiers: ?string, diagnoses: Collection<int, PatientDiagnosis>, pointers: string, units: int, minutes: ?int, fee_cents: int, paid_cents: int}>
      */
     public function lines(): Collection
     {
@@ -80,27 +88,38 @@ class SuperbillDraft
 
         $settings = OrganizationSettings::for($this->patient->organization_id);
         $sessions = $this->sessions->sortBy('starts_at')->values();
+        $sessions->load('procedures');
         $paid = $this->patient->payments()->where('status', PatientPaymentStatus::Succeeded)->whereIn('appointment_id', $sessions->modelKeys())
             ->groupBy('appointment_id')->selectRaw('appointment_id, sum(amount_cents) AS paid_cents')->pluck('paid_cents', 'appointment_id');
 
-        $lines = $sessions->map(function (Appointment $session) use ($settings, $paid) {
-            $change = $this->changes[$session->ulid] ?? [];
+        $lines = $sessions->flatMap(function (Appointment $session) use ($settings, $paid) {
             $isVideo = $session->visit_mode === VisitMode::Telehealth;
+            // this client's own diagnoses that day (a couple's session also holds the partner's)
+            $diagnoses = $session->billedDiagnoses()->where('patient_id', $this->patient->id)->take(self::MAX_POINTERS)->values();
+            $unspread = (int) ($paid[$session->id] ?? 0);
 
-            return [
-                'appointment' => $session,
-                'service_on' => $session->localStart()->toDateString(),
-                'place_of_service' => $change['place_of_service'] ?? ($isVideo ? $settings->telehealth_place_of_service : '11'),
-                'procedure_code' => $session->procedure_code,
-                'modifiers' => array_key_exists('modifiers', $change) ? $change['modifiers'] : ($isVideo ? '95' : null),
-                // this client's own diagnoses that day (a couple's session also holds the partner's)
-                'diagnoses' => $session->billedDiagnoses()->where('patient_id', $this->patient->id)->take(self::MAX_POINTERS)->values(),
-                'units' => 1,
-                'minutes' => (int) $session->starts_at->diffInMinutes($session->ends_at),
-                'fee_cents' => $session->fee_cents,
-                'paid_cents' => min($session->fee_cents, $change['paid_cents'] ?? (int) ($paid[$session->id] ?? 0)),
-            ];
-        });
+            return $session->procedures->map(function (AppointmentProcedure $procedure) use ($session, $settings, $isVideo, $diagnoses, &$unspread) {
+                $key = self::lineKey($session, $procedure->procedure_code);
+                $change = $this->changes[$key] ?? [];
+                $spread = min($procedure->fee_cents, $unspread);
+                $unspread -= $spread;
+
+                return [
+                    'key' => $key,
+                    'appointment' => $session,
+                    'service_on' => $session->localStart()->toDateString(),
+                    'place_of_service' => $change['place_of_service'] ?? ($isVideo ? $settings->telehealth_place_of_service : '11'),
+                    'procedure_code' => $procedure->procedure_code,
+                    'modifiers' => array_key_exists('modifiers', $change) ? $change['modifiers'] : ($isVideo ? '95' : null),
+                    'diagnoses' => $diagnoses,
+                    'units' => $procedure->units,
+                    // the session's length goes with its main code (an add-on is not timed by it)
+                    'minutes' => $procedure->position === 1 ? (int) $session->starts_at->diffInMinutes($session->ends_at) : null,
+                    'fee_cents' => $procedure->fee_cents,
+                    'paid_cents' => min($procedure->fee_cents, $change['paid_cents'] ?? $spread),
+                ];
+            });
+        })->values();
 
         $letters = $this->letterFor($lines);
 
@@ -138,7 +157,8 @@ class SuperbillDraft
             $supervisor !== null && blank($supervisor->npi) ? "The supervisor {$supervisor->full_name}'s NPI: Providers." : null,
             $this->patient->date_of_birth === null ? 'The client\'s date of birth.' : null,
             $this->clientAddress() === null ? 'The client\'s home address.' : null,
-            ...$this->lines()->filter(fn (array $line) => $line['diagnoses']->isEmpty())
+            // once per session, not per code: a session's lines share its diagnoses
+            ...$this->lines()->filter(fn (array $line) => $line['diagnoses']->isEmpty())->unique(fn (array $line) => $line['appointment']->id)
                 ->map(fn (array $line) => 'A diagnosis for the session on '.$line['appointment']->localStart()->format('M j').' (diagnoses are seen by the client\'s clinicians).')->all(),
             $this->diagnoses()->count() > self::MAX_DIAGNOSES ? 'More than 12 diagnoses: make two superbills for shorter periods.' : null,
         ]));

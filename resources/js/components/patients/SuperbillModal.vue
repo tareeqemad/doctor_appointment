@@ -10,7 +10,7 @@ import Modal from '@/components/Modal.vue';
 import FilterField from '@/components/index/FilterField.vue';
 import { useWords } from '@/composables/useWords';
 import { get_data, money } from '@/helpers';
-import { useForm } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 const { peoplePath } = useWords();
@@ -39,7 +39,7 @@ async function load(fresh = false) {
         const next = await get_data(peoplePath(`/${props.patient.ulid}/superbills/preview`), { ...chosen, changes: kept }, { loading: false });
         // each line starts as previewed; what staff change stays theirs until the period or provider changes
         changes.value = Object.fromEntries(
-            next.lines.map((line) => [line.ulid, kept[line.ulid] ?? { place_of_service: line.place_of_service, modifiers: line.modifiers ?? '', paid: line.paid }]),
+            next.lines.map((line) => [line.key, kept[line.key] ?? { place_of_service: line.place_of_service, modifiers: line.modifiers ?? '', paid: line.paid }]),
         );
         draft.value = next;
         query.value = { provider: next.provider, from: next.from, to: next.to, sessions: next.sessions.filter((s) => s.chosen).map((s) => s.ulid) };
@@ -76,15 +76,15 @@ function toggle(session) {
     load();
 }
 
-const paidCents = computed(() => (draft.value?.lines ?? []).reduce((sum, line) => sum + Math.round(Number(changes.value[line.ulid]?.paid ?? 0) * 100), 0));
+const paidCents = computed(() => (draft.value?.lines ?? []).reduce((sum, line) => sum + Math.round(Number(changes.value[line.key]?.paid ?? 0) * 100), 0));
 const canIssue = computed(() => !loading.value && draft.value && draft.value.lines.length > 0 && draft.value.missing.length === 0);
 
 const form = useForm({});
 function issue() {
     form.transform(() => ({
         provider: query.value.provider,
-        sessions: draft.value.lines.map((line) => line.ulid),
-        changes: Object.fromEntries(draft.value.lines.map((line) => [line.ulid, { ...changes.value[line.ulid], modifiers: (changes.value[line.ulid].modifiers || '').toUpperCase().replace(/\s/g, '') || null }])),
+        sessions: [...new Set(draft.value.lines.map((line) => line.session))], // a session with an add-on has two lines
+        changes: Object.fromEntries(draft.value.lines.map((line) => [line.key, { ...changes.value[line.key], modifiers: (changes.value[line.key].modifiers || '').toUpperCase().replace(/\s/g, '') || null }])),
     })).post(peoplePath(`/${props.patient.ulid}/superbills`), { preserveScroll: true, onSuccess: () => emit('update:modelValue', false) });
 }
 const errors = computed(() => Object.values(form.errors));
@@ -127,22 +127,22 @@ const errors = computed(() => Object.values(form.errors));
                             <tr><th>Date</th><th>Place</th><th>CPT</th><th>Modifiers</th><th>Diagnoses</th><th class="text-end">Minutes</th><th class="text-end">Fee</th><th class="text-end">Paid</th></tr>
                         </thead>
                         <tbody>
-                            <tr v-for="line in draft.lines" :key="line.ulid">
+                            <tr v-for="line in draft.lines" :key="line.key">
                                 <td>{{ line.date }}</td>
                                 <td>
-                                    <select v-model="changes[line.ulid].place_of_service" class="form-select form-select-sm" :aria-label="`Place of service, ${line.date}`">
+                                    <select v-model="changes[line.key].place_of_service" class="form-select form-select-sm" :aria-label="`Place of service, ${line.date} ${line.procedure_code}`">
                                         <option v-for="place in draft.places" :key="place.value" :value="place.value">{{ place.label }}</option>
                                     </select>
                                 </td>
                                 <td>{{ line.procedure_code }}</td>
-                                <td><input v-model="changes[line.ulid].modifiers" class="form-control form-control-sm superbill-modifiers" placeholder="None" maxlength="11" :aria-label="`Modifiers, ${line.date}`" /></td>
+                                <td><input v-model="changes[line.key].modifiers" class="form-control form-control-sm superbill-modifiers" placeholder="None" maxlength="11" :aria-label="`Modifiers, ${line.date} ${line.procedure_code}`" /></td>
                                 <td>
                                     <span v-if="line.pointers">{{ line.pointers }} <small class="text-muted">({{ line.diagnoses.join(', ') }})</small></span>
                                     <span v-else class="text-danger">None</span>
                                 </td>
-                                <td class="text-end">{{ line.minutes }}</td>
+                                <td class="text-end">{{ line.minutes ?? '' }}</td>
                                 <td class="text-end">{{ money(line.fee_cents) }}</td>
-                                <td class="text-end"><input v-model="changes[line.ulid].paid" class="form-control form-control-sm superbill-paid" inputmode="decimal" :aria-label="`Paid, ${line.date}`" /></td>
+                                <td class="text-end"><input v-model="changes[line.key].paid" class="form-control form-control-sm superbill-paid" inputmode="decimal" :aria-label="`Paid, ${line.date} ${line.procedure_code}`" /></td>
                             </tr>
                         </tbody>
                         <tfoot>
@@ -157,6 +157,10 @@ const errors = computed(() => Object.values(form.errors));
                 <ul class="superbill-diagnoses">
                     <li v-for="diagnosis in draft.diagnoses" :key="diagnosis.letter"><strong>{{ diagnosis.letter }}</strong> {{ diagnosis.code }} · {{ diagnosis.description }}</li>
                 </ul>
+                <p v-if="draft.orders.length" class="text-muted mb-0">
+                    Each session's order is set by its provider beside the note:
+                    <template v-for="(order, index) in draft.orders" :key="order.note"><template v-if="index">, </template><Link :href="order.note">{{ order.date }} {{ order.pointers || 'none' }}</Link></template>.
+                </p>
             </section>
 
             <section v-if="draft.missing.length" class="superbill-missing" role="status">

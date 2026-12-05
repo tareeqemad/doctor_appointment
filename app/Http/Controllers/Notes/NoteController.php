@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Notes;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Billing\PointDiagnoses;
 use App\Actions\Notes\AddAddendum;
 use App\Actions\Notes\DraftNote;
 use App\Actions\Notes\NoteAuthor;
@@ -17,6 +18,9 @@ use App\Http\Requests\Notes\AddAddendumRequest;
 use App\Http\Requests\Notes\DraftNoteRequest;
 use App\Http\Requests\Notes\SaveNoteRequest;
 use App\Models\Appointment;
+use App\Models\AppointmentProcedure;
+use App\Models\AppointmentType;
+use App\Models\Constant;
 use App\Models\OrganizationSettings;
 use App\Models\PatientDiagnosis;
 use App\Models\ProgressNote;
@@ -118,18 +122,28 @@ class NoteController extends Controller
                 'group' => $appointment->patientGroup?->ulid,   // a session together: its page, not one person's chart
             ],
             'client' => ['ulid' => $appointment->patient->ulid, 'name' => $appointment->shownAs()['name'], 'mrn' => $appointment->patient->mrn],
-            // what the session is billed as: its type's code and fee at booking, until its provider says otherwise
+            // what the session is billed as: its type's code and fee at booking, then add-ons, until its provider says otherwise
             'billing' => [
-                'procedure_code' => $appointment->procedure_code,
-                'procedure_label' => $appointment->procedure_code === null ? null : constant_name('procedure_codes', $appointment->procedure_code),
-                'fee' => $appointment->fee_cents === null ? null : number_format($appointment->fee_cents / 100, 2, '.', ''),
-                'fee_label' => $appointment->fee_cents === null ? null : money($appointment->fee_cents),
-                // what it is billed for: the diagnoses kept when the note was signed (PointDiagnoses), else the
-                // client's diagnoses in effect on the day of the session, the primary first
-                'diagnoses' => $appointment->billedDiagnoses()
-                    ->map(fn (PatientDiagnosis $diagnosis) => ['code' => $diagnosis->diagnosisCode->code, 'description' => $diagnosis->diagnosisCode->description, 'is_primary' => $diagnosis->is_primary])->all(),
+                'procedures' => $procedures = $appointment->procedures()->get()->map(fn (AppointmentProcedure $procedure) => [
+                    'procedure_code' => $procedure->procedure_code,
+                    'label' => $procedure->label(),
+                    'units' => $procedure->units,
+                    'fee' => $procedure->fee_cents === null ? null : number_format($procedure->fee_cents / 100, 2, '.', ''),
+                    'fee_label' => $procedure->fee_cents === null ? null : money($procedure->fee_cents),
+                ])->all(),
+                'total_label' => count($procedures) > 1 ? money((int) $appointment->procedures()->sum('fee_cents')) : null,
+                // on an issued superbill: what was billed, and for what, stays (voiding the superbill frees it)
+                'is_locked' => $appointment->isOnIssuedSuperbill(),
+                // what it is billed for, A first: the provider's order, else those kept when the note was signed
+                // (PointDiagnoses), else the client's in effect on the day of the session, the primary first
+                'diagnoses' => $appointment->billedDiagnoses()->take(PointDiagnoses::MAX)->values()->map(fn (PatientDiagnosis $diagnosis) => $this->diagnosisRow($diagnosis))->all(),
+                // what the provider orders them from
+                'diagnosis_choices' => $appointment->diagnosisChoices()->map(fn (PatientDiagnosis $diagnosis) => $this->diagnosisRow($diagnosis))->all(),
             ],
-            'procedureCodes' => fn () => constants('procedure_codes'),
+            'procedureCodes' => fn () => collect(constants('procedure_codes'))
+                ->map(fn (array $code) => $code + ['is_add_on' => in_array($code['value'], Constant::ADD_ON_PROCEDURE_CODES, true)])->all(),
+            // what a code's fee starts as when the provider adds it
+            'feesByCode' => fn () => AppointmentType::feesByCode(),
             'note' => [
                 'format' => $format->value,
                 'content' => $note?->content ?? (object) [],
@@ -228,5 +242,11 @@ class NoteController extends Controller
     private function wasDrafted(Request $request, Appointment $visit): bool
     {
         return $request->boolean('ai_drafted') || $request->session()->get(self::DRAFTED.$visit->ulid, false);
+    }
+
+    /** @return array{id: int, code: string, description: string, is_primary: bool} a diagnosis on the Billing card */
+    private function diagnosisRow(PatientDiagnosis $diagnosis): array
+    {
+        return ['id' => $diagnosis->id, 'code' => $diagnosis->diagnosisCode->code, 'description' => $diagnosis->diagnosisCode->description, 'is_primary' => $diagnosis->is_primary];
     }
 }

@@ -25,7 +25,7 @@ class IssueSuperbill
 
     /**
      * @param  list<string>  $sessionUlids
-     * @param  array<string, array{place_of_service?: string, modifiers?: ?string, paid_cents?: int}>  $changes  per session ulid
+     * @param  array<string, array{place_of_service?: string, modifiers?: ?string, paid_cents?: int}>  $changes  per line (SuperbillDraft::lineKey: session and code)
      */
     public function handle(Patient $patient, Provider $provider, array $sessionUlids, array $changes = [], string $issuedBy = 'staff'): Superbill
     {

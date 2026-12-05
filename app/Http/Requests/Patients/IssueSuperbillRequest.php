@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Patients;
 
-/** Issue the superbill as previewed: its provider, the sessions on it, and what staff changed per session. */
+/** Issue the superbill as previewed: its provider, the sessions on it, and what staff changed per line (a session's code). */
 class IssueSuperbillRequest extends PrepareSuperbillRequest
 {
     /** @return array<string, mixed> */

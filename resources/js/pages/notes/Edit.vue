@@ -5,6 +5,7 @@ import AppPage from '@/components/AppPage.vue';
 import Card from '@/components/Card.vue';
 import Modal from '@/components/Modal.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import VisitBilling from '@/components/notes/VisitBilling.vue';
 import { get_data } from '@/helpers';
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -22,8 +23,9 @@ const props = defineProps({
     sectionMax: Number,
     aiDrafts: Boolean,
     summaryMax: Number,
-    billing: Object, // { procedure_code, procedure_label, fee, fee_label, diagnoses }: what the session is billed as, and for
-    procedureCodes: Array, // the clinic's CPT list
+    billing: Object, // what the session is billed as, and for (VisitBilling)
+    procedureCodes: Array, // the clinic's CPT list, each with is_add_on
+    feesByCode: Object, // code => the clinic's fee for it
 });
 
 const isSigned = computed(() => props.note.signed !== null);
@@ -60,13 +62,6 @@ watch(
     },
 );
 onBeforeUnmount(saveDraft);
-
-// ── What the session is billed as: its type's code and fee, changed here when the session was different ──
-const billingForm = useForm({ procedure_code: props.billing.procedure_code ?? '', fee: props.billing.fee ?? '' });
-const saveBilling = () =>
-    billingForm
-        .transform((d) => ({ procedure_code: d.procedure_code || null, fee: d.fee === '' ? null : d.fee }))
-        .patch(`/visits/${props.visit.ulid}/billing`, { preserveScroll: true, only: ['billing'], onSuccess: () => billingForm.defaults() });
 
 // Another visit's note on the same page (Sign → the next one): the form starts again from that note.
 watch(
@@ -268,34 +263,7 @@ const opened = ref(0); // the earlier note shown in full
 
             <div class="col-xl-4">
                 <Card title="Billing" class="mb-3">
-                    <div class="note-billing">
-                        <span class="note-billing-label">Diagnoses</span>
-                        <ul v-if="billing.diagnoses.length" class="note-billing-diagnoses">
-                            <li v-for="diagnosis in billing.diagnoses" :key="diagnosis.code" :class="{ 'is-primary': diagnosis.is_primary }">
-                                <code class="constant-code">{{ diagnosis.code }}</code>
-                                <span>{{ diagnosis.description }}<small v-if="diagnosis.is_primary" class="text-muted"> · primary</small></span>
-                            </li>
-                        </ul>
-                        <p v-else class="note-billing-missing">None on the chart yet: a superbill needs one.</p>
-                        <Link :href="peoplePath(`/${client.ulid}`)" class="plain-link">{{ billing.diagnoses.length ? 'Change on the chart' : 'Add on the chart' }}</Link>
-                    </div>
-                    <form v-if="canWrite" class="note-billing" novalidate @submit.prevent="saveBilling">
-                        <label for="billingCode" class="note-billing-label">Billed as</label>
-                        <select id="billingCode" v-model="billingForm.procedure_code" class="form-select" :class="{ 'is-invalid': billingForm.errors.procedure_code }">
-                            <option value="">Not set</option>
-                            <option v-for="code in procedureCodes" :key="code.value" :value="code.value">{{ code.value }} · {{ code.label }}</option>
-                        </select>
-                        <label for="billingFee" class="note-billing-label">Fee (USD)</label>
-                        <input id="billingFee" v-model="billingForm.fee" type="number" min="0" max="99999" step="0.01" inputmode="decimal" class="form-control" :class="{ 'is-invalid': billingForm.errors.fee }" placeholder="No fee yet" />
-                        <div v-if="billingForm.errors.fee || billingForm.errors.procedure_code" class="invalid-feedback d-block">{{ billingForm.errors.fee || billingForm.errors.procedure_code }}</div>
-                        <ActionButton v-if="billingForm.isDirty" action="save" size="sm" type="submit" :disabled="billingForm.processing" />
-                    </form>
-                    <dl v-else class="note-billing">
-                        <dt class="note-billing-label">Billed as</dt>
-                        <dd>{{ billing.procedure_code ? `${billing.procedure_code} · ${billing.procedure_label}` : 'Not set' }}</dd>
-                        <dt class="note-billing-label">Fee</dt>
-                        <dd>{{ billing.fee_label ?? 'No fee yet' }}</dd>
-                    </dl>
+                    <VisitBilling :visit="visit" :client="client" :billing="billing" :procedure-codes="procedureCodes" :fees-by-code="feesByCode" :can-write="canWrite" />
                 </Card>
                 <Card title="Earlier notes">
                     <p v-if="!earlier.length" class="text-muted mb-0">No earlier signed notes for {{ client.name }}.</p>

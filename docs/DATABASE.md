@@ -98,7 +98,8 @@ The split between PHP and the database (the hybrid rule):
 | | `appointment_attendees_follow_the_group()` | trigger | A person who joins a group joins its upcoming sessions. |
 | | `appointment_attendees_belong()` | constraint trigger | An attendee belongs to the session's group, checked at commit. |
 | | `appointments_type_fits()` | trigger | A session type fits its people (one client, a couple, a family, a group). |
-| | `appointments_take_the_billing()` | trigger | A new session takes its type's procedure code and fee where the booking gives none. |
+| | `appointments_take_the_billing()` | trigger | A new session is billed as its type's code and fee: its first `appointment_procedures` line. |
+| | `appointment_procedures_keep_the_main_code()` | constraint trigger | A session's billing lines include its main code (position 1), checked at commit. |
 | `clinical_pkg` | `progress_notes_signed_is_final()` | trigger | A signed progress note can't be changed or deleted; corrections are addenda. |
 | | `patient_diagnoses_take_the_specialty()` | trigger | A diagnosis takes its provider's specialty (else the clinic's only one), so who reads it follows the clinical policy. |
 | | `patient_diagnoses_move(p_from_patient_id, p_to_patient_id)` | SECURITY DEFINER | A merged chart's diagnoses move to the kept chart (codes it has already and a second primary are dropped), unseen by the merging user. |
@@ -263,6 +264,7 @@ erDiagram
   visit_reasons |o--o{ appointments : "because of"
   appointments |o--o| appointments : "rescheduled from"
   appointment_series |o--o{ appointments : "part of"
+  appointments ||--o{ appointment_procedures : "billed as"
   appointments ||--o{ appointment_status_changes : history
   appointments ||--o{ appointment_stage_changes : "flow board"
   visit_stages |o--o{ appointments : "current stage"
@@ -359,11 +361,11 @@ Other tables store the **code**, never the id:
 | `patients.gender_identity` | `gender_identities` |
 | `providers.credentials` | `provider_credentials` |
 | `providers.specialty` | `specialties` |
-| `appointment_types.procedure_code`, `appointments.procedure_code` | `procedure_codes` (CPT) |
+| `appointment_types.procedure_code`, `appointment_procedures.procedure_code` | `procedure_codes` (CPT) |
 
 **Diagnosis codes are not a constant list.** ICD-10-CM is a national code set of thousands of lines that no clinic edits: `diagnosis_codes` holds the behavioral part of the CMS release (F, R45, Z55-Z73 and a few more), shared by every clinic and read-only to the app. A chart's diagnoses are `patient_diagnoses` (clinical, so only its clinicians read them): one current line per code, at most one primary, a resolved line stays as history.
 
-**What a session is billed as** is copied from its type when it is booked (`procedure_code`, `fee_cents`, by `scheduling_pkg.appointments_take_the_billing`, however it is booked) and its provider may change it beside the note. A code or fee given to a type later reaches the sessions that have none yet.
+**What a session is billed as** is its lines, `appointment_procedures`: one per code (unique per session), in order, each with units and its own fee, so a session owes their sum. The first line is copied from its type when it is booked (by `scheduling_pkg.appointments_take_the_billing`, after insert, however it is booked); a type's fee needs its code, and neither a type nor a session's first line is an add-on (`Constant::ADD_ON_PROCEDURE_CODES`: 90785, 90833, 90836, 90838, 90840). The provider changes the main code and adds add-ons (90785) beside the note, until the session is on an issued superbill. A code or fee given to a type later reaches the sessions that have none yet.
 
 **Superbills** (Phase 2): what an out-of-network client sends their insurer.
 
@@ -383,7 +385,7 @@ erDiagram
 
 - `superbills` is the issued document: period, totals, status (`issued | voided`), who issued it (`staff | system` for the monthly run), when it went to the client's portal (`shared_at`), and `snapshot`, encrypted: everything it prints, as it was. The PDF is drawn from the snapshot (`layout`, `layout_version` name the Blade view), so a later change to the chart or settings never changes an issued superbill, and no file is stored. Only `status`, `shared_at` and the void columns may change (`RowLevelSecurity::appendOnly`).
 - Lines are plain rows so reports, statements and later claims read them without the snapshot: one line per session and code billed (an add-on code is its own line), its modifiers and its diagnosis pointers rows of their own, in order. The letters (A, AB) are computed from positions, never stored.
-- `appointment_diagnoses` keeps the diagnoses a session addressed, filled when its note is signed (or the superbill issued) from the diagnoses in effect that day. It is clinical, like the diagnoses: billing staff who are not the client's clinicians can't read behavioral-health diagnoses, so the monthly run issues each superbill as its provider (`CorePkg::actAs`).
+- `appointment_diagnoses` keeps the diagnoses a session addressed, filled when its note is signed (or the superbill issued) from the diagnoses in effect that day, or chosen and ordered (up to four, rank 1 = A) by the session's provider on the note's Billing card, even after signing, until the session is on an issued superbill; every superbill line of the session points at them in that order. It is clinical, like the diagnoses: billing staff who are not the client's clinicians can't read behavioral-health diagnoses, so the monthly run issues each superbill as its provider (`CorePkg::actAs`).
 - Settings on `organization_settings` (billing address, pay to, footer, signature, telehealth place of service, monthly day and auto-share), `providers` (taxonomy, supervisor, `superbill_shows`) and `patients.has_monthly_superbill`.
 
 **Enum or constant?** If the code branches on the value (`appointments.status`, `block_type`, `booked_by_type`), it is a PHP enum. If it is only shown, picked and reported on, and clinics may want their own values, it is a constant list.

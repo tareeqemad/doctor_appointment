@@ -6,6 +6,7 @@ use App\Actions\Settings\InstallDefaultConstants;
 use App\Enums\ApprovalPolicy;
 use App\Enums\TypeAudience;
 use App\Models\Appointment;
+use App\Models\AppointmentProcedure;
 use App\Models\AppointmentType;
 use App\Models\Organization;
 use App\Models\Patient;
@@ -106,12 +107,25 @@ class VisitTypeSettingsTest extends TestCase
         (new InstallDefaultConstants)->handle($this->clinic);
         $type = AppointmentType::factory()->for($this->clinic)->create(['code' => 'FU']);
         $before = Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id]);
-        $changed = Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id, 'procedure_code' => '90834', 'fee_cents' => 12000]);   // its provider said so
+        $changed = Appointment::factory()->for($this->clinic)->create(['appointment_type_id' => $type->id]);
+        AppointmentProcedure::create(['organization_id' => $this->clinic->id, 'appointment_id' => $changed->id, 'position' => 1, 'procedure_code' => '90834', 'fee_cents' => 12000]);   // its provider said so
 
         $this->put('/settings/visit-types/FU', $this->validType(['code' => 'FU', 'procedure_code' => '90837', 'fee' => 150]))->assertSessionHasNoErrors();
 
-        $this->assertSame(['90837', 15000], [$before->fresh()->procedure_code, $before->fresh()->fee_cents]);
-        $this->assertSame(['90834', 12000], [$changed->fresh()->procedure_code, $changed->fresh()->fee_cents]);
+        $this->assertSame([90837 => 15000], $before->procedures()->pluck('fee_cents', 'procedure_code')->all());
+        $this->assertSame([90834 => 12000], $changed->procedures()->pluck('fee_cents', 'procedure_code')->all());
+    }
+
+    public function test_a_fee_needs_the_code_it_is_billed_as_and_a_free_one_needs_none(): void
+    {
+        (new InstallDefaultConstants)->handle($this->clinic);
+
+        $this->post('/settings/visit-types', $this->validType(['procedure_code' => null, 'fee' => 150]))
+            ->assertSessionHasErrors(['procedure_code' => 'A fee needs the code it is billed as.']);
+        $this->post('/settings/visit-types', $this->validType(['procedure_code' => null, 'fee' => 0]))->assertSessionHasNoErrors();
+        // an add-on is billed beside a main code, never as a type's own
+        $this->post('/settings/visit-types', $this->validType(['code' => 'NP-61', 'procedure_code' => '90785', 'fee' => 25]))
+            ->assertSessionHasErrors(['procedure_code' => 'An add-on code is billed beside a main code: choose the main one.']);
     }
 
     public function test_editing_retires_a_type_and_changes_who_offers_it(): void

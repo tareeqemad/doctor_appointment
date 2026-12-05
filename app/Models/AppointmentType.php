@@ -99,4 +99,17 @@ class AppointmentType extends Model
     {
         return $this->hasMany(AgentEscalationRule::class);
     }
+
+    /**
+     * The clinic's fee for each code its active types are billed as (the first type with a fee), in dollars as
+     * typed: what a code's fee starts as when it is added to a session beside the note.
+     *
+     * @return array<string, string> code => "150.00"
+     */
+    public static function feesByCode(): array
+    {
+        return self::query()->where('is_active', true)->whereNotNull('procedure_code')->whereNotNull('fee_cents')->orderBy('id')
+            ->get(['procedure_code', 'fee_cents'])->unique('procedure_code')
+            ->mapWithKeys(fn (self $type) => [$type->procedure_code => number_format($type->fee_cents / 100, 2, '.', '')])->all();
+    }
 }

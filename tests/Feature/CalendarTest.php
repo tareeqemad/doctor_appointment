@@ -103,7 +103,7 @@ class CalendarTest extends TestCase
         $this->post('/appointments', $this->booking())->assertSessionHasNoErrors();
         $this->type->update(['fee_cents' => 17500]);   // a new fee later: the session keeps the one it was booked at
 
-        $this->assertSame(['90837', 15000], [Appointment::sole()->procedure_code, Appointment::sole()->fee_cents]);
+        $this->assertSame([90837 => 15000], Appointment::sole()->procedures()->pluck('fee_cents', 'procedure_code')->all());
     }
 
     public function test_a_providers_week_has_a_column_per_working_day(): void
