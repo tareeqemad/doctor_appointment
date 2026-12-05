@@ -63,6 +63,15 @@ return [
     'client_url' => env('CLIENT_URL'),
 
     /*
+    | The public website (SiteHost) on the bare domain (https://vistorahealth.com), and where its "Book a
+    | demo" goes (a scheduling link or a mailto:). Empty: no site; no demo link (the page says so).
+    */
+
+    'site_url' => env('SITE_URL'),
+
+    'site_demo_url' => env('SITE_DEMO_URL'),
+
+    /*
     | The load balancer or proxy in front of the app ('*' behind a host's own, e.g. Laravel Cloud, Forge with
     | a load balancer, Cloudflare; or its addresses, comma-separated). Then links texted to clients are https
     | and the address a form was signed from is the client's, not the proxy's. Empty: no proxy is trusted.

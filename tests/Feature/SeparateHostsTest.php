@@ -6,8 +6,11 @@ use App\Models\Organization;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** Clients open what is theirs on a host of its own: never where the staff app keeps its sign-in. */
-class ClientHostTest extends TestCase
+/**
+ * Each host serves its own pages: the website on the bare domain, clients on theirs, never where the staff
+ * app keeps its sign-in.
+ */
+class SeparateHostsTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -15,14 +18,18 @@ class ClientHostTest extends TestCase
 
     private const CLIENT = 'http://my.localhost';
 
+    private const SITE = 'http://site.localhost';
+
     /** @var array<string, string|false> what the environment had before, put back afterwards */
     private array $before = [];
 
     protected function setUp(): void
     {
-        $this->before = ['APP_URL' => getenv('APP_URL'), 'CLIENT_URL' => getenv('CLIENT_URL')];
+        $this->before = ['APP_URL' => getenv('APP_URL'), 'CLIENT_URL' => getenv('CLIENT_URL'), 'SITE_URL' => getenv('SITE_URL'), 'SITE_DEMO_URL' => getenv('SITE_DEMO_URL')];
         $this->setEnv('APP_URL', self::APP);   // read as the app boots, like the server's .env
         $this->setEnv('CLIENT_URL', self::CLIENT);
+        $this->setEnv('SITE_URL', self::SITE);
+        $this->setEnv('SITE_DEMO_URL', null);
 
         parent::setUp();
     }
@@ -69,5 +76,19 @@ class ClientHostTest extends TestCase
         $this->post(self::APP.'/portal/login', ['email' => 'a@example.com'])->assertNotFound();
         $this->post(self::CLIENT.'/login', ['email' => 'a@example.com'])->assertNotFound();
         $this->get(self::APP.'/login')->assertOk();
+    }
+
+    public function test_the_website_shows_on_its_own_host_and_sends_everything_else_to_the_app(): void
+    {
+        $this->get(self::SITE.'/')->assertOk()
+            ->assertSee('Be fully in the room.')
+            ->assertSee(self::APP.'/login', false)
+            ->assertSee(self::CLIENT.'/portal/login', false)
+            ->assertSee('Demos open soon.');   // no demo link set yet
+
+        $this->get(self::SITE.'/login')->assertStatus(301)->assertRedirect(self::APP.'/login');
+        $this->get(self::SITE.'/portal/login')->assertStatus(301)->assertRedirect(self::APP.'/portal/login');
+        $this->post(self::SITE.'/login', ['email' => 'a@example.com'])->assertNotFound();
+        $this->get(self::APP.'/')->assertRedirect();   // the app's own front door is unchanged
     }
 }

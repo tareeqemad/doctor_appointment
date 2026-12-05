@@ -88,9 +88,16 @@ use App\Http\Controllers\Settings\PulseOverviewController;
 use App\Http\Controllers\Settings\SettingsHomeController;
 use App\Http\Controllers\Settings\StaffController;
 use App\Http\Controllers\Settings\TextingController;
+use App\Http\Controllers\SiteController;
 use App\Http\Controllers\TimeOffController;
 use App\Support\ClientHost;
+use App\Support\SiteHost;
 use Illuminate\Support\Facades\Route;
+
+// The public website, on its own host when there is one (SiteHost: SITE_URL); else none.
+if (SiteHost::domain() !== null) {
+    Route::domain(SiteHost::domain())->get('/', SiteController::class)->name('site.home');
+}
 
 /** The person's own sign-in security: in the clinic app (account.*) and the platform console (platform.account.*). */
 $accountRoutes = function (): void {

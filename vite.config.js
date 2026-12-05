@@ -81,7 +81,7 @@ function tablerIcons() {
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/bootstrap.scss', 'resources/css/app.css', 'resources/js/app.js'],
+            input: ['resources/css/bootstrap.scss', 'resources/css/app.css', 'resources/js/app.js', 'resources/css/site.css'],
             refresh: true,
         }),
         vue(),
