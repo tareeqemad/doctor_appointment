@@ -10,6 +10,7 @@ use App\Enums\CancellationParty;
 use App\Enums\CheckInMethod;
 use App\Enums\ConfirmationMethod;
 use App\Enums\ContinuityMatch;
+use App\Enums\ReminderKind;
 use App\Enums\SuperbillStatus;
 use App\Enums\VisitMode;
 use App\Models\Concerns\BelongsToOrganization;
@@ -17,6 +18,7 @@ use App\Models\Concerns\HappensAtALocation;
 use App\Models\Concerns\HasPublicUlid;
 use App\Models\Concerns\RecordsAuditTrail;
 use App\Models\Concerns\RecordsAuthors;
+use App\Support\Messaging\ClientTime;
 use Carbon\CarbonInterface;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -251,6 +253,59 @@ class Appointment extends Model
     public function reminders(): HasMany
     {
         return $this->hasMany(AppointmentReminder::class);
+    }
+
+    /** How long after its end a video session can still be joined (it ran over). */
+    public const VIDEO_OPEN_AFTER_MINUTES = 30;
+
+    /**
+     * Where a video session is joined: its own link, else its provider's room. Null when it isn't by video,
+     * or isn't going ahead (a request not yet confirmed, a cancelled or missed session, one that is over).
+     */
+    public function videoUrl(): ?string
+    {
+        if ($this->visit_mode !== VisitMode::Telehealth || ! in_array($this->status, [AppointmentStatus::Confirmed, AppointmentStatus::CheckedIn], true)) {
+            return null;
+        }
+
+        return $this->video_url ?? $this->provider?->telehealth_url;
+    }
+
+    /** When its video opens: the join reminder's minutes before it starts. */
+    public function videoOpensAt(): CarbonInterface
+    {
+        return $this->starts_at->copy()->subMinutes(ReminderKind::JOIN_MINUTES);
+    }
+
+    /** When its video closes: a little after it ends (it ran over). */
+    public function videoClosesAt(): CarbonInterface
+    {
+        return $this->ends_at->copy()->addMinutes(self::VIDEO_OPEN_AFTER_MINUTES);
+    }
+
+    /** Whether its video can be joined now: it has a link, and it is between the join reminder and a little after its end. */
+    public function isVideoOpen(?CarbonInterface $at = null): bool
+    {
+        $at ??= now();
+
+        return $this->videoUrl() !== null && $at->between($this->videoOpensAt(), $this->videoClosesAt());
+    }
+
+    /**
+     * What a client's page needs to offer the way in: the link, whether it is open now, and the window (the
+     * page opens the button itself when the time comes), with the opening in the client's own time.
+     *
+     * @return array{video_url: ?string, is_video_open: bool, video_opens_at: string, video_closes_at: string, video_opens: string}
+     */
+    public function videoForClient(Patient $client): array
+    {
+        return [
+            'video_url' => $this->videoUrl(),
+            'is_video_open' => $this->isVideoOpen(),
+            'video_opens_at' => $this->videoOpensAt()->toIso8601String(),
+            'video_closes_at' => $this->videoClosesAt()->toIso8601String(),
+            'video_opens' => ClientTime::say($this->videoOpensAt(), $client, $this->location->timezone, 'g:i A'),
+        ];
     }
 
     /** Statuses of a visit that took place (or is taking place): it gets a note. */

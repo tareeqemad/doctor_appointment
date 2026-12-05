@@ -51,7 +51,7 @@ final class CalendarEntry
     private static function place(Appointment $session, bool $withVideoLink): string
     {
         return $session->visit_mode === VisitMode::Telehealth
-            ? ($withVideoLink && $session->provider->telehealth_url ? $session->provider->telehealth_url : 'Video')
+            ? ($withVideoLink && $session->videoUrl() ? $session->videoUrl() : 'Video')
             : collect([$session->location->address_line1, $session->location->city, $session->location->state])->filter()->implode(', ');
     }
 

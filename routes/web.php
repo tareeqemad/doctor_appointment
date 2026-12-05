@@ -7,6 +7,7 @@ use App\Http\Controllers\Account\TwoFactorController;
 use App\Http\Controllers\Appointments\AppointmentController;
 use App\Http\Controllers\Appointments\CalendarController;
 use App\Http\Controllers\Appointments\ChangeAppointmentStatusController;
+use App\Http\Controllers\Appointments\ChangeVideoLinkController;
 use App\Http\Controllers\Appointments\FindOpenSlotsController;
 use App\Http\Controllers\Appointments\LookUpPatientsController;
 use App\Http\Controllers\Appointments\MarkAttendanceController;
@@ -254,6 +255,7 @@ Route::middleware(['auth', 'unlocked', 'own-password'])->group(function () use (
             Route::patch('/appointments/{appointment:ulid}/status', ChangeAppointmentStatusController::class)->name('appointments.status');
             Route::patch('/appointments/{appointment:ulid}/move', MoveVisitController::class)->name('appointments.move');
             Route::patch('/appointments/{appointment:ulid}/attendance', MarkAttendanceController::class)->name('appointments.attendance');
+            Route::patch('/appointments/{appointment:ulid}/video', ChangeVideoLinkController::class)->name('appointments.video');
         });
 
         // The people the clinic sees, under its own word: /clients/… or /patients/… (UseClinicPeopleWord).

@@ -133,10 +133,10 @@ class ClientMessagePrivacyTest extends TestCase
         [$link, $nextLink] = PatientMessage::orderBy('id')->pluck('body')->map(fn (string $body) => preg_match('#/v/[A-Za-z0-9]{40}#', $body, $found) ? $found[0] : null)->all();
         auth()->logout();
 
-        $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.details_locked', true)->where('visit.with', null)->where('visit.video_url', null)->where('visit.when', 'Wednesday, March 3 at 10:00 AM'));
+        $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.details_locked', true)->where('visit.with', null)->where('visit.video', null)->where('visit.when', 'Wednesday, March 3 at 10:00 AM'));
         $this->post("{$link}/unlock", ['date_of_birth' => '1900-01-01'])->assertSessionHasErrors('date_of_birth');
         $this->post("{$link}/unlock", ['date_of_birth' => $this->client->date_of_birth->toDateString()])->assertSessionHasNoErrors();
-        $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.details_locked', false)->where('visit.with', fn ($with) => str_contains($with, 'Hart'))->where('visit.video_url', 'https://zoom.us/j/42'));
+        $this->get($link)->assertInertia(fn (Assert $page) => $page->where('visit.details_locked', false)->where('visit.with', fn ($with) => str_contains($with, 'Hart'))->where('visit.video.video_url', 'https://zoom.us/j/42'));
         $this->get($nextLink)->assertInertia(fn (Assert $page) => $page->where('visit.details_locked', false));   // the same person, in the same browser
     }
 

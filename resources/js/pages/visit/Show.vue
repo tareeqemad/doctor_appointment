@@ -3,6 +3,7 @@ import AuthSubmit from '@/components/auth/AuthSubmit.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
 import PulseBuddy from '@/components/auth/PulseBuddy.vue';
 import DateInput from '@/components/DateInput.vue';
+import { useVideoWindow } from '@/composables/useVideoWindow';
 import { get_data } from '@/helpers';
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
@@ -12,6 +13,9 @@ const props = defineProps({
     clinic: String,
     visit: Object,
 });
+
+const video = useVideoWindow();   // Join appears when the video opens, minutes before
+
 
 const form = useForm({});
 const isCancelling = ref(false);
@@ -73,7 +77,8 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                     <dt>Where</dt>
                     <dd>
                         {{ visit.where }}
-                        <a v-if="visit.video_url && isOpen" :href="visit.video_url" target="_blank" rel="noopener" class="login-link"> · Join video</a>
+                        <a v-if="video.isOpen(visit.video)" :href="visit.video.video_url" target="_blank" rel="noopener" class="login-link"> · Join video</a>
+                        <template v-else-if="video.isAhead(visit.video)"> · join here from {{ visit.video.video_opens }}</template>
                     </dd>
                 </template>
                 <dt>Status</dt>
@@ -101,7 +106,7 @@ const cancel = () => form.post(`/v/${props.token}/cancel`, { preserveScroll: tru
                 <h2>Before your first appointment</h2>
                 <ul>
                     <li v-if="visit.forms_waiting">{{ visit.forms_waiting === 1 ? 'A form waits' : `${visit.forms_waiting} forms wait` }} for you: its link came in its own message.</li>
-                    <li v-if="visit.video_url">It's by video: join from this page a few minutes early, and check your camera and sound first.</li>
+                    <li v-if="visit.video?.video_url">It's by video: join from this page a few minutes early, and check your camera and sound first.</li>
                     <li v-else>Plan to arrive a few minutes early.</li>
                     <li>It's fine to bring questions, or not to know yet what you want to talk about.</li>
                 </ul>

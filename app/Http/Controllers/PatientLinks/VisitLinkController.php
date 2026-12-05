@@ -49,7 +49,8 @@ class VisitLinkController extends Controller
                 'details_locked' => $locked,
                 'with' => $locked ? null : $visit->provider->display_name,
                 'where' => $locked ? null : $visit->visit_mode->placeForPatients($visit->location),
-                'video_url' => ! $locked && $visit->visit_mode->value === 'telehealth' ? $visit->provider->telehealth_url : null,
+                // the way in, from minutes before (the join reminder): shown with the other details
+                'video' => $locked ? null : $visit->videoForClient($link->patient),
                 'status' => $visit->status->value,
                 'is_confirmed_by_patient' => $visit->confirmation_method === ConfirmationMethod::Link,
                 // a request was never confirmed: withdrawing it is never a late cancellation

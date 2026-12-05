@@ -30,6 +30,7 @@ return new class extends Migration
             $table->unsignedBigInteger('patient_group_id')->nullable()->comment('a couple or family session (patient_id is then the group\'s main contact)');
             $table->string('status', 20);
             $table->string('visit_mode', 15)->default('in_person')->comment('in_person | telehealth');
+            $table->string('video_url', 255)->nullable()->comment('the link of a video session made for it alone (a meeting); empty: the room of its provider (providers.telehealth_url)');
             $table->timestampTz('starts_at');
             $table->timestampTz('ends_at');
             $table->smallInteger('buffer_before_minutes')->default(0)->comment('copied from the type at booking');
@@ -195,6 +196,7 @@ return new class extends Migration
         Constraint::check('appointments', 'times_in_order', 'ends_at > starts_at');
         Constraint::check('appointments', 'valid_buffers', 'buffer_before_minutes >= 0 AND buffer_after_minutes >= 0');
         Constraint::check('appointments', 'valid_slot', 'concurrency_slot BETWEEN 1 AND 10');
+        Constraint::check('appointments', 'valid_video_url', "video_url IS NULL OR video_url ~ '^https://'");
         Constraint::check('appointments', 'valid_risk_score', 'no_show_risk_score IS NULL OR no_show_risk_score BETWEEN 0 AND 1');
         // a hold (pending) always ends (an expired one keeps when); a request's deadline is its task's due time
         Constraint::check('appointments', 'hold_has_deadline', "status <> 'pending' OR hold_expires_at IS NOT NULL");

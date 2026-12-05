@@ -7,7 +7,6 @@ use App\Enums\Actor;
 use App\Enums\AppointmentStatus;
 use App\Enums\MessageKind;
 use App\Enums\TokenPurpose;
-use App\Enums\VisitMode;
 use App\Models\Appointment;
 use App\Models\OrganizationSettings;
 use App\Models\Patient;
@@ -88,7 +87,7 @@ class MessageAboutAppointment
             'time' => ClientTime::say($appointment->starts_at, $person, $appointment->location->timezone, 'g:i A'),
             'provider' => $appointment->provider->full_name,
             'first_name' => $person->preferred_name ?: $person->first_name,
-            'video' => $appointment->visit_mode === VisitMode::Telehealth ? $appointment->provider->telehealth_url : null,
+            'video' => $appointment->videoUrl(),
             'phone' => phone_format($appointment->location->phone),
             'visit' => clinic_words(':visit'),
             'a_visit' => clinic_words(':a_visit'),

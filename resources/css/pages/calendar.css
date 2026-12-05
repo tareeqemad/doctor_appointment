@@ -428,6 +428,11 @@
     margin-left: 0.5rem;
     font-weight: 600;
 }
+.visit-video-link {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+}
 .form-note.is-warning {
     background: rgba(var(--warning-rgb), 0.1);
     color: rgb(var(--warning-rgb));

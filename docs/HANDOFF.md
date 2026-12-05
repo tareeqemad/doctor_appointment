@@ -148,7 +148,7 @@ Rehearsed on a copy built from the old migrations: the result matched a fresh bu
 1. ~~Diagnoses, CPT codes and fees~~ (on main and staging).
 2. ~~Superbill~~ (§3c, on main and staging).
 3. **Add-on codes**: `appointment_procedures`, a session's lines (§3); a superbill line per session line, paid spread over them main code first. Staging needs `docs/staging/sql/appointment-procedures-before.sql` and `-after.sql`.
-4. **Video join**: one join link per session (`Appointment::videoUrl()`, an optional `appointments.video_url`), for the client and the provider, open in a window around the start.
+4. **Video join** (branch `video-join`): a session is joined from its own link (`appointments.video_url`, set from the calendar) or else its provider's room, only once it is going ahead (`Appointment::videoUrl()`, the one place every page, message and calendar file reads). It opens with the join reminder (`ReminderKind::JOIN_MINUTES` before) and closes 30 minutes after the end (`isVideoOpen`); the portal and the session's link show Join then, by themselves (`useVideoWindow`). Staging needs `docs/staging/sql/video-link-before.sql`. The video itself stays the provider's service (Doxy.me, Zoom, under their own BAA); a built-in video room would be a vendor decision.
 5. **Measures**, on clinical forms: PHQ-9 and GAD-7 as instruments (items, options, score bands), sent as forms, scored, charted over time; a critical item alerts the clinician.
 6. **Treatment plan**: problems (from the diagnoses), goals, objectives (one may target a measure), interventions, review date; versioned, signed like a note.
 

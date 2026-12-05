@@ -448,8 +448,19 @@ const NOTE_MARKS = {
 };
 
 /** Each next status → the button that sets it. */
-/** The video room opens in its own tab (it's the provider's link, outside Vistora). */
+/** The video room opens in its own tab (the provider's room or the session's own meeting, outside Vistora). */
 const openVideo = (url) => window.open(url, '_blank', 'noopener');
+
+// ── A video session's own link (a meeting made for it); empty: the provider's room ──
+const videoForm = useForm({ video_url: '' });
+watch(
+    () => visit.value?.ulid,
+    () => videoForm.defaults({ video_url: visit.value?.video_url ?? '' }).reset(),
+);
+const saveVideoLink = () =>
+    videoForm
+        .transform((data) => ({ video_url: data.video_url.trim() || null }))
+        .patch(`/appointments/${visit.value.ulid}/video`, { preserveScroll: true, onSuccess: () => (visit.value = null) });
 
 // ── A session held with others: who came ──
 const markAttendance = (person, attendance) =>
@@ -798,9 +809,19 @@ function setStatus(status) {
                         {{ visit.type }} · {{ visit.visit_mode }}
                         <span v-if="visit.is_new_patient" class="chip ms-1">{{ w('New :person') }}</span>
                         <a v-if="visit.telehealth_url" :href="visit.telehealth_url" target="_blank" rel="noopener" class="visit-link"
-                            ><i class="ti ti-video" aria-hidden="true"></i> Video room</a
+                            ><i class="ti ti-video" aria-hidden="true"></i> {{ visit.video_url ? 'Video meeting' : 'Video room' }}</a
                         >
                     </dd>
+                    <template v-if="canBook && visit.can_change_video_link">
+                        <dt><label for="visitVideoLink">Video link</label></dt>
+                        <dd>
+                            <form class="visit-video-link" novalidate @submit.prevent="saveVideoLink">
+                                <input id="visitVideoLink" v-model="videoForm.video_url" type="url" maxlength="255" class="form-control form-control-sm" :class="{ 'is-invalid': videoForm.errors.video_url }" placeholder="The provider's room" />
+                                <ActionButton v-if="videoForm.isDirty" action="save" size="sm" type="submit" :disabled="videoForm.processing" />
+                            </form>
+                            <div v-if="videoForm.errors.video_url" class="invalid-feedback d-block">{{ videoForm.errors.video_url }}</div>
+                        </dd>
+                    </template>
                     <dt>With</dt>
                     <dd>
                         {{ providers.find((p) => p.ulid === visit.provider)?.name }}

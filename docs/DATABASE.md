@@ -280,6 +280,8 @@ erDiagram
   agent_conversations |o--o{ appointments : "booked in"
 ```
 
+**A video session is joined** from its own link (`appointments.video_url`, https only, set from the calendar) or else its provider's room (`providers.telehealth_url`), only while it is going ahead; `Appointment::videoUrl()` is the one place that decides it.
+
 ### 5.5 Staff work and the AI agent
 
 ```mermaid

@@ -60,8 +60,8 @@ class HomeController extends Controller
                 'with' => $session->provider->display_name,
                 'where' => $session->visit_mode->placeForPatients($session->location),
                 'is_video' => $session->visit_mode === VisitMode::Telehealth,
-                // a video link only once the session is confirmed: a request may still be declined
-                'video_url' => $session->visit_mode === VisitMode::Telehealth && $session->status === AppointmentStatus::Confirmed ? $session->provider->telehealth_url : null,
+                // a video link only once the session is confirmed (a request may still be declined); joined from minutes before
+                'video' => $session->videoForClient($patient),
                 'is_requested' => in_array($session->status, [AppointmentStatus::Requested, AppointmentStatus::Pending], true),
             ]),
         ]);

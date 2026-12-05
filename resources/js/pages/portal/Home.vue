@@ -4,6 +4,7 @@
 -->
 <script setup>
 import PortalShell from '@/components/portal/PortalShell.vue';
+import { useVideoWindow } from '@/composables/useVideoWindow';
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
@@ -19,6 +20,9 @@ const props = defineProps({
     /** how many documents the clinic shared (superbills): 0 hides the section */
     documents: Number,
 });
+
+const video = useVideoWindow();   // the Join button appears when a session's video opens
+
 
 const left = computed(() => props.to_do.length + (props.needs_details ? 1 : 0));
 </script>
@@ -70,7 +74,8 @@ const left = computed(() => props.to_do.length + (props.needs_details ? 1 : 0));
                         <small>{{ session.what }} with {{ session.with }} · {{ session.where }}</small>
                         <small v-if="session.is_requested" class="portal-tag">Waiting for the clinic to confirm</small>
                     </span>
-                    <a v-if="session.video_url" :href="session.video_url" target="_blank" rel="noopener" class="login-link portal-join">Join <i class="ti ti-external-link" aria-hidden="true" /></a>
+                    <a v-if="video.isOpen(session.video)" :href="session.video.video_url" target="_blank" rel="noopener" class="login-link portal-join">Join <i class="ti ti-external-link" aria-hidden="true" /></a>
+                    <small v-else-if="video.isAhead(session.video)" class="portal-join-later">Join from {{ session.video.video_opens }}</small>
                 </li>
             </ul>
             <p v-else class="portal-empty"><i class="ti ti-calendar" aria-hidden="true" /> No sessions booked yet. Your clinic will set them up with you.</p>

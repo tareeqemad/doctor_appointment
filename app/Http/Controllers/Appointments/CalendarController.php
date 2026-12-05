@@ -146,7 +146,9 @@ class CalendarController extends Controller
                 'is_telehealth' => $appointment->visit_mode === VisitMode::Telehealth,
                 'phone' => $appointment->patient->primaryPhone?->formatted,
                 'starts_at' => $appointment->starts_at->toIso8601String(),
-                'telehealth_url' => $appointment->visit_mode === VisitMode::Telehealth ? $providers->firstWhere('id', $appointment->provider_id)->telehealth_url : null,
+                'telehealth_url' => $appointment->setRelation('provider', $providers->firstWhere('id', $appointment->provider_id))->videoUrl(),
+                'video_url' => $appointment->video_url,   // its own link, changed here (empty: the provider's room)
+                'can_change_video_link' => $appointment->visit_mode === VisitMode::Telehealth && $appointment->ends_at->isFuture() && ! in_array($appointment->status, [AppointmentStatus::Cancelled, AppointmentStatus::NoShow, AppointmentStatus::Expired], true),
                 'is_new_patient' => $appointment->is_new_patient,
                 'booked_by' => $appointment->booked_by_type->label(),
                 'series' => $appointment->series ? [
