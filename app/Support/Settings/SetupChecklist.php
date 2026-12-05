@@ -38,7 +38,7 @@ final class SetupChecklist
             'visit-types' => ['label' => clinic_words('Choose the :visits you offer'), 'route' => 'settings.visit-types.index',
                 'done' => $whichOf(AppointmentType::class, fn ($q) => $q->where('is_active', true))],
             'forms' => ['label' => clinic_words('Put your own words in the intake forms :people sign'), 'route' => 'settings.forms.index',
-                'done' => $whichOf(FormTemplate::class, fn ($q) => $q->offered())],
+                'done' => $whichOf(FormTemplate::class, fn ($q) => $q->ownForms()->offered())],
             'crisis-rules' => ['label' => 'Have a clinician approve the crisis rules', 'route' => 'settings.pulse-safety.index',
                 'done' => fn (array $clinics) => AgentEscalationRule::clinicsWithCrisisRulesApproved($clinics)],
             'crisis-phone' => ['label' => 'Choose who is texted in a crisis', 'route' => 'settings.crisis-alerts',

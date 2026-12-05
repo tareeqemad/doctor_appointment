@@ -173,7 +173,7 @@ class ClinicTextingTest extends TestCase
 
         $this->assertTrue(app(AlertClinician::class)->handle($this->clinic, null, '+18015550142', 'America/Denver'));   // texting isn't on
 
-        Notification::assertSentTo(auth()->user(), CrisisAlert::class, fn (CrisisAlert $mail) => $mail->callBack === '(801) 555-0142' && str_contains($mail->whyNotTexted, "texting isn't on"));
+        Notification::assertSentTo(auth()->user(), CrisisAlert::class, fn (CrisisAlert $mail) => in_array('Call back: (801) 555-0142.', $mail->lines, true) && str_contains($mail->whyNotTexted, "texting isn't on"));
         Http::assertNothingSent();
     }
 

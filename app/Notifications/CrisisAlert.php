@@ -6,13 +6,15 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Pulse handed over a crisis and the on-call text couldn't go (no number set, texting off or paused,
- * or the text failed): the clinic's admins are emailed instead, at once. What the text would say: the
- * kind of crisis, the time and the number to call back. No name, nothing the caller said.
+ * Something urgent for a clinician (Pulse handed over a crisis, or a client answered a safety question
+ * on a questionnaire) and the on-call text couldn't go (no number set, texting off or paused, or the text
+ * failed): the clinic's admins are emailed instead, at once. What the text would say: what happened, when,
+ * and the number to call back if there is one. No name, nothing the client said or answered.
  */
 class CrisisAlert extends Notification
 {
-    public function __construct(public string $clinic, public string $what, public string $at, public ?string $callBack, public string $whyNotTexted) {}
+    /** @param  list<string>  $lines */
+    public function __construct(public string $clinic, public string $subject, public array $lines, public string $whyNotTexted) {}
 
     /** @return list<string> */
     public function via(object $notifiable): array
@@ -22,11 +24,12 @@ class CrisisAlert extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->error()
-            ->subject("URGENT · {$this->clinic}: Pulse took a call about {$this->what}")
-            ->line("Pulse took a call about {$this->what} at {$this->at} and read the 988/911 script.")
-            ->line($this->callBack ? "Call back: {$this->callBack}." : 'The caller left no number.')
+        $mail = (new MailMessage)->error()->subject("URGENT · {$this->clinic}: {$this->subject}");
+        foreach ($this->lines as $line) {
+            $mail->line($line);
+        }
+
+        return $mail
             ->line("This came by email because the on-call text couldn't go: {$this->whyNotTexted}")
             ->action('Open the inbox', route('inbox'));
     }

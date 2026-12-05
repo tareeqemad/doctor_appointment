@@ -1,5 +1,6 @@
 <script setup>
 import AuthSubmit from '@/components/auth/AuthSubmit.vue';
+import CrisisLine from '@/components/CrisisLine.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
 import PulseBuddy from '@/components/auth/PulseBuddy.vue';
 import DateInput from '@/components/DateInput.vue';
@@ -44,6 +45,7 @@ const send = () => sheet.transform((d) => d).post(to.submit, { preserveScroll: t
         <Link :href="to.back" class="login-link booking-back"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{ urls ? 'Back to your portal' : 'Your forms' }}</Link>
         <h1>{{ form.name }}</h1>
         <p class="login-sub">Your answers go only to {{ clinic }}.</p>
+        <CrisisLine v-if="form.is_measure" class="forms-crisis" note="Your clinic doesn't read your answers the moment you send them." />
 
         <form class="forms-fill" novalidate @submit.prevent="send">
             <template v-for="field in form.fields" :key="field.key">

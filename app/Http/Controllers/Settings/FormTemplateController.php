@@ -22,7 +22,7 @@ class FormTemplateController extends Controller
     {
         $filters = FormTemplateFilter::current();
 
-        $query = FormTemplate::query()
+        $query = FormTemplate::ownForms()
             ->with('latestVersion')
             ->withCount([
                 'forms as waiting_count' => fn ($forms) => $forms->open(),
@@ -42,8 +42,8 @@ class FormTemplateController extends Controller
                 'value' => $type->value, 'label' => $type->label(), 'is_question' => $type->isQuestion(), 'has_options' => $type->hasOptions(),
             ]),
             'figures' => fn () => [
-                ['label' => 'Forms', 'value' => FormTemplate::count()],
-                ['label' => clinic_words('Sent to new :people'), 'value' => FormTemplate::offered()->where('is_for_new_patients', true)->count(), 'tone' => 'primary'],
+                ['label' => 'Forms', 'value' => FormTemplate::ownForms()->count()],
+                ['label' => clinic_words('Sent to new :people'), 'value' => FormTemplate::ownForms()->offered()->where('is_for_new_patients', true)->count(), 'tone' => 'primary'],
             ],
         ]);
     }
@@ -65,6 +65,7 @@ class FormTemplateController extends Controller
 
     public function update(FormTemplateRequest $request, FormTemplate $formTemplate, SaveFormTemplate $save): RedirectResponse
     {
+        abort_if($formTemplate->isMeasure(), 404);   // a standard questionnaire is worded as published
         $save->handle($formTemplate, $request->templateAttributes(), $request->fields(), $request->boolean('needs_signature'));
 
         return back()->with('success', "{$formTemplate->name} saved. Forms already sent keep the questions they were sent with.");

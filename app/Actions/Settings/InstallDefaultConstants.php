@@ -2,13 +2,15 @@
 
 namespace App\Actions\Settings;
 
+use App\Actions\Forms\InstallMeasureForms;
 use App\Models\Constant;
 use App\Models\ConstantDetail;
 use App\Models\Organization;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Gives an organization the default lookup lists. Safe to run again: existing values
+ * Gives an organization the default lookup lists (and the forms of the standard questionnaires its
+ * specialties use: InstallMeasureForms). Safe to run again: existing values
  * (and the clinic's edits to them) are kept, missing ones are added.
  *
  * To add a list: add it here, run this for every organization, and read it with constants('code').
@@ -213,5 +215,7 @@ class InstallDefaultConstants
                 }
             }
         });
+
+        (new InstallMeasureForms)->handle($organization);   // and the standard questionnaires its specialties use
     }
 }

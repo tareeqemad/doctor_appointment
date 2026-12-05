@@ -29,7 +29,7 @@ class DatabaseDesignRulesTest extends TestCase
     ];
 
     /** Clinical records: who may read them follows their specialty (RowLevelSecurity::clinical). */
-    private const CLINICAL_TABLES = ['progress_notes', 'progress_note_addenda', 'patient_diagnoses', 'appointment_diagnoses'];
+    private const CLINICAL_TABLES = ['progress_notes', 'progress_note_addenda', 'patient_diagnoses', 'appointment_diagnoses', 'patient_measure_scores'];
 
     /** Tables whose ids are kept as plain values: the audit trail outlives the rows it describes. */
     private const TABLES_WITHOUT_FOREIGN_KEYS = ['audit_logs'];

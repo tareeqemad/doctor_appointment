@@ -72,6 +72,7 @@ class FormsLinkController extends Controller
                 'fields' => $form->version->fields,
                 'answers' => (object) ($form->answers ?? []),
                 'needs_signature' => $form->version->needs_signature,
+                'is_measure' => $form->template->isMeasure(),   // a standard questionnaire: where help is, while they answer
             ],
             // under 18: who signs, they or their guardian for them, by the name they go by
             'minor' => $link->patient->isMinor() ? ['name' => $link->patient->preferred_name ?: $link->patient->first_name] : null,
@@ -94,7 +95,7 @@ class FormsLinkController extends Controller
         abort_unless(LinkStepUp::isDone($request, $this->link($request)), 403);
         $form = $save->handle($request->form(), $request->validated('answers', []), true, $request->signed(), $request);
 
-        return to_route('forms-link.show', $request->route('token'))->with('success', "Thank you! {$form->template->name} is done.");
+        return to_route('forms-link.show', $request->route('token'))->with('success', $form->template->doneMessage());
     }
 
     /** The link, counted as used. */

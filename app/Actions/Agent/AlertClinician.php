@@ -14,13 +14,13 @@ use Illuminate\Support\Facades\Notification;
 use Throwable;
 
 /**
- * Tells the clinic at once that Pulse handed over a crisis: a text to its urgent-alert number (Settings
- * → Crisis alerts) with the kind of crisis, the time and the number to call back. No name and nothing
- * the caller said. In a small practice the clinician is often in session; this is how they know to
- * call back first.
+ * Tells the clinic at once that something needs a clinician now: Pulse handed over a crisis (handle), or
+ * a client answered a safety question on a questionnaire (aboutAnswer). A text to its urgent-alert number
+ * (Settings → Crisis alerts) says what, when, and the number to call back. No name, nothing the client
+ * said or answered. In a small practice the clinician is often in session; this is how they know first.
  *
- * A crisis never waits on texting: with no number set, texting off or paused, or a text that failed,
- * the clinic's admins are emailed the same words instead (CrisisAlert).
+ * It never waits on texting: with no number set, texting off or paused, or a text that failed, the
+ * clinic's admins are emailed the same words instead (CrisisAlert).
  */
 class AlertClinician
 {
@@ -29,16 +29,38 @@ class AlertClinician
     /** @return bool whether someone was told (texted, or else emailed) */
     public function handle(Organization $clinic, ?AgentEscalationRule $rule, ?string $callbackPhone, string $timezone): bool
     {
-        $to = OrganizationSettings::for($clinic->id)->urgent_alert_phone;
         $what = $rule?->name ?? 'a crisis';
         $callBack = $callbackPhone ? phone_format($callbackPhone) : null;
         $at = now($timezone)->format('g:i A');
 
-        $whyNotTexted = $to
-            ? $this->text($clinic->id, $to, "URGENT · {$clinic->name}: Pulse took a call about {$what} at {$at}. It read the 988/911 script.".($callBack ? " Call back: {$callBack}." : '').' Details in your Vistora inbox.')
-            : 'no on-call mobile is set (Settings → Crisis alerts).';
+        return $this->alert(
+            $clinic,
+            "URGENT · {$clinic->name}: Pulse took a call about {$what} at {$at}. It read the 988/911 script.".($callBack ? " Call back: {$callBack}." : '').' Details in your Vistora inbox.',
+            "Pulse took a call about {$what}",
+            ["Pulse took a call about {$what} at {$at} and read the 988/911 script.", $callBack ? "Call back: {$callBack}." : 'The caller left no number.'],
+        );
+    }
 
-        return $whyNotTexted === null || $this->email($clinic, new CrisisAlert($clinic->name, $what, $at, $callBack, $whyNotTexted));
+    /** A client answered a safety question on a questionnaire (PHQ-9's 9th, above 0): their provider has an urgent task. */
+    public function aboutAnswer(Organization $clinic, string $questionnaire, string $timezone): bool
+    {
+        $at = now($timezone)->format('g:i A');
+
+        return $this->alert(
+            $clinic,
+            "URGENT · {$clinic->name}: a client answered a safety question on a {$questionnaire} at {$at}. Details in your Vistora inbox.",
+            "a safety answer on a {$questionnaire}",
+            ["A client answered a safety question on a {$questionnaire} at {$at}.", 'Their provider has an urgent task in the inbox.'],
+        );
+    }
+
+    /** @param  list<string>  $emailLines */
+    private function alert(Organization $clinic, string $text, string $emailSubject, array $emailLines): bool
+    {
+        $to = OrganizationSettings::for($clinic->id)->urgent_alert_phone;
+        $whyNotTexted = $to ? $this->text($clinic->id, $to, $text) : 'no on-call mobile is set (Settings → Crisis alerts).';
+
+        return $whyNotTexted === null || $this->email($clinic, new CrisisAlert($clinic->name, $emailSubject, $emailLines, $whyNotTexted));
     }
 
     /** @return ?string why the text didn't go, or null */

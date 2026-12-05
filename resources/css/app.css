@@ -46,6 +46,7 @@
 @import './components/message-bubble.css';
 @import './components/progress-steps.css';
 @import './components/wording.css';
+@import './components/crisis-line.css';
 @import './pages/account.css';
 @import './pages/auth.css';
 @import './pages/booking.css';

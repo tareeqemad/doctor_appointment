@@ -1,0 +1,24 @@
+/* CrisisLine.vue: where help is now (988, 911), on any page a client may reach in distress. */
+.crisis-line {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--card-border);
+    border-radius: 1rem;
+    background: var(--card-bg);
+    color: var(--text);
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+.crisis-line i {
+    color: var(--rose);
+    font-size: 1.4rem;
+}
+.crisis-line p {
+    margin: 0;
+}
+.crisis-line a {
+    color: var(--accent);
+    font-weight: 700;
+}

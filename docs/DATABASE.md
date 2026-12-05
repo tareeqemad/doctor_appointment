@@ -104,6 +104,8 @@ The split between PHP and the database (the hybrid rule):
 | | `patient_diagnoses_take_the_specialty()` | trigger | A diagnosis takes its provider's specialty (else the clinic's only one), so who reads it follows the clinical policy. |
 | | `patient_diagnoses_move(p_from_patient_id, p_to_patient_id)` | SECURITY DEFINER | A merged chart's diagnoses move to the kept chart (codes it has already and a second primary are dropped), unseen by the merging user. |
 | | `appointment_diagnoses_take_the_diagnosis()` | trigger, SECURITY DEFINER | A session's diagnosis pointer names a diagnosis of someone the session saw, and takes its specialty (so it reads like the diagnosis). |
+| | `patient_measure_scores_take_the_specialty()` | trigger, SECURITY DEFINER | A measure's score takes its measure's specialty (so it reads like the other clinical records); a form that is no measure has none. |
+| | `patient_measure_scores_record(p_patient_form_id, p_total_score, p_band_level, p_band, p_has_critical_answer)` | SECURITY DEFINER | Keeps a completed measure's score once, for the client who sent it and may not read clinical records. `ClinicalPkg::recordMeasureScore` |
 | `billing_pkg` | `superbills_take_a_number()` | trigger | A superbill is numbered per clinic (SB-0001…), under a lock so two issued at once never share a number. |
 | | `superbill_lines_once_per_session()` | trigger | A session is on one issued superbill at most; voiding the superbill frees it. |
 | `agent_pkg` | `agent_conversations_number_location()` | trigger | A conversation takes its location from the number called. |

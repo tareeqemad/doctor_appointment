@@ -1,6 +1,7 @@
 <script setup>
 import { focus_first_error } from '@/autofocus';
 import AuthSubmit from '@/components/auth/AuthSubmit.vue';
+import CrisisLine from '@/components/CrisisLine.vue';
 import GuestShell from '@/components/auth/GuestShell.vue';
 import PulseBuddy from '@/components/auth/PulseBuddy.vue';
 import DateInput from '@/components/DateInput.vue';
@@ -165,13 +166,7 @@ const book = () =>
         <template #art>
             <div class="booking-art">
                 <PulseBuddy :mood="mood" :message="message" />
-                <aside class="booking-crisis" role="note">
-                    <i class="ti ti-heart-handshake" aria-hidden="true" />
-                    <p>
-                        <b>In crisis or thinking about suicide?</b> Call or text <a href="tel:988">988</a> any time, or call <a href="tel:911">911</a>. This page is not for
-                        emergencies.
-                    </p>
-                </aside>
+                <CrisisLine />
             </div>
         </template>
 

@@ -22,10 +22,12 @@ return new class extends Migration
             $table->ulid('ulid')->unique();
             $table->string('name', 100);
             $table->boolean('is_for_new_patients')->default(false)->comment('sent by itself to each person of a new client\'s first session');
+            $table->foreignId('measure_id')->nullable()->comment('a standard questionnaire (PHQ-9): its questions are the platform\'s, scored when completed, never edited here; one form per measure in a clinic')->constrained('measures')->restrictOnDelete();
             $table->boolean('is_active')->default(true);
             $table->auditColumns();
 
             $table->unique(['organization_id', 'name']);
+            $table->unique(['organization_id', 'measure_id']);
 
             $table->comment('Forms a clinic sends: intake, consent, questionnaires.');
         });

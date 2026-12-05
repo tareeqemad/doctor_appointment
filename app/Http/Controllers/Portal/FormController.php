@@ -34,6 +34,7 @@ class FormController extends Controller
                 'fields' => $toFill->version->fields,
                 'answers' => (object) ($toFill->answers ?? []),
                 'needs_signature' => $toFill->version->needs_signature,
+                'is_measure' => $toFill->template->isMeasure(),   // a standard questionnaire: where help is, while they answer
             ],
             'minor' => $grant->patient->isMinor() ? ['name' => $grant->patient->preferred_name ?: $grant->patient->first_name] : null,
             'today' => now(Organization::findOrFail($grant->organization_id)->timezone)->toDateString(),
@@ -59,6 +60,6 @@ class FormController extends Controller
     {
         $form = $save->handle($request->form(), $request->validated('answers', []), true, $request->signed(), $request);
 
-        return to_route('portal.home')->with('success', "Thank you! {$form->template->name} is done.");
+        return to_route('portal.home')->with('success', $form->template->doneMessage());
     }
 }

@@ -11,6 +11,7 @@ use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /** A form sent to one person, and what they answered and signed (sealed once done: SubmitForm). */
 class PatientForm extends Model
@@ -53,6 +54,12 @@ class PatientForm extends Model
     public function version(): BelongsTo
     {
         return $this->belongsTo(FormTemplateVersion::class, 'form_template_version_id');
+    }
+
+    /** @return HasOne<PatientMeasureScore, $this> its score, when it is a measure completed (clinical: its clinicians read it) */
+    public function score(): HasOne
+    {
+        return $this->hasOne(PatientMeasureScore::class);
     }
 
     /**
